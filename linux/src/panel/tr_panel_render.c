@@ -178,6 +178,25 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        ts_ready && (now_ms < st->copied_until_ms),
                                        st->has_ai_cli, hovered.kind == btn_hit, pressed.kind == btn_hit);
 
+        /* Session Code pill (monospace #8FB2F2) inline beside Copy Link */
+        if (st->direct_token[0]) {
+            char code_txt[80];
+            snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+            double ctw = 0.0, cth = 0.0;
+            double max_cw = l->qr_badge.x - (l->copy_btn.x + l->copy_btn.w + 10.0) - 10.0;
+            if (max_cw >= 64.0) {
+                tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 12.0, &ctw, &cth);
+                double cw = ctw + 14.0;
+                if (cw > max_cw) cw = max_cw;
+                double ch = 24.0;
+                double cx = l->copy_btn.x + l->copy_btn.w + 10.0;
+                double cy = l->copy_btn.y + (l->copy_btn.h - ch) * 0.5;
+                tr_panel_fill_stroke_rounded_rect(g, cr, cx, cy, cw, ch, 6.0,
+                                                  pal->accent_bg, pal->border, 1.0);
+                tr_panel_draw_text_box(g, cr, code_txt, cx, cy, cw, ch, &f_port, pal->accent_icon);
+            }
+        }
+
         /* QR Code Badge */
         if (st->qr_valid) {
             tr_panel_draw_qr_badge(g, cr, l->qr_badge, st->qr_buf, st->qr_valid,
@@ -291,6 +310,25 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             if (st->direct_qr_valid) {
                 tr_panel_draw_qr_badge(g, cr, l->direct_qr, st->direct_qr_buf, st->direct_qr_valid,
                                        hovered.kind == TR_HIT_DIRECT_QR, pal);
+            }
+
+            /* Session Code pill (monospace #8FB2F2) beside Rotate button */
+            if (st->direct_token[0]) {
+                char code_txt[80];
+                snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+                double ctw = 0.0, cth = 0.0;
+                double max_cw = l->direct_qr.x - (l->direct_rotate.x + l->direct_rotate.w + 8.0) - 8.0;
+                if (max_cw >= 56.0) {
+                    tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 10.0, &ctw, &cth);
+                    double cw = ctw + 12.0;
+                    if (cw > max_cw) cw = max_cw;
+                    double ch = 24.0;
+                    double cx = l->direct_rotate.x + l->direct_rotate.w + 8.0;
+                    double cy = l->direct_copy.y + (l->direct_copy.h - ch) * 0.5;
+                    tr_panel_fill_stroke_rounded_rect(g, cr, cx, cy, cw, ch, 6.0,
+                                                      pal->accent_bg, pal->border, 1.0);
+                    tr_panel_draw_text_box(g, cr, code_txt, cx, cy, cw, ch, &f_port, pal->accent_icon);
+                }
             }
         }
     }

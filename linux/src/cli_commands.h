@@ -9,6 +9,9 @@ extern "C" {
 /* Print terminal Unicode QR code for the active viewer URL (great over SSH). */
 int gd_cmd_qr(int argc, char **argv);
 
+/* Print the current session code (direct auth token) and URLs (great over SSH). */
+int gd_cmd_code(int argc, char **argv);
+
 /* Stop running GhostDesk host / systemd user service. */
 int gd_cmd_stop(int argc, char **argv);
 

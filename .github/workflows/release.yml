@@ -42,7 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config gcc \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
-            libsystemd-dev libei-dev libssl-dev dpkg-dev
+            libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev
       - name: Build Full & Headless .deb packages
         run: |
           VER="${{ steps.ver.outputs.version }}"
@@ -82,9 +82,20 @@ jobs:
       - name: Build Windows x64
         shell: pwsh
         run: |
-          ./windows/build.ps1 -Architecture x64 -Version "${{ steps.ver.outputs.version }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $outLines = & ./windows/build.ps1 -Architecture x64 -Version $ver
+          $outLines | Out-Host
+          $outDir = ($outLines | Select-Object -Last 1).Trim()
+          if (-not (Test-Path -LiteralPath $outDir)) {
+            throw "Expected Windows build output directory not found: $outDir"
+          }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Get-ChildItem -Path windows/build -Include *.exe,*.zip -Recurse | Copy-Item -Destination dist/ -Force
+          $zipPath = "dist/ghostdesk_${ver}_windows-x64.zip"
+          Compress-Archive -Path "$outDir\*" -DestinationPath $zipPath -Force
+          Get-ChildItem -Path $outDir -Include *setup*.exe,*installer*.exe -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination dist/ -Force
+          $count = (Get-ChildItem -Path dist -File).Count
+          if ($count -lt 1) { throw "No Windows release artifacts produced in dist/" }
+          Get-ChildItem -Path dist -File | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

@@ -211,7 +211,33 @@ function renderDialogBody() {
   if (activeTab === 'session') {
     const curMode = lastStatus?.sessionMode || 'open_physical';
     const isOff = lastStatus?.screenPower === 'off';
+    const sessionCode = lastStatus?.direct?.token || '';
+    const codeCard = sessionCode
+      ? h('div', { class: 'gdCard' },
+          h('div', { class: 'gdRow' },
+            h('div', {},
+              h('div', { class: 'gdMetaTitle' }, 'Session Code'),
+              h('div', { class: 'gdMetaDesc' }, 'Use for Direct LAN / VPN access. Via SSH: ghostdesk code'),
+            ),
+            h('span', { class: 'gdChip' }, sessionCode),
+          ),
+          h('div', { class: 'gdRow' },
+            h('span', { class: 'gdMetaDesc' }, lastStatus?.direct?.enabled ? `Direct enabled (:${lastStatus.direct.port || 7444})` : 'Direct mode disabled'),
+            h('button', {
+              type: 'button',
+              onclick: async (ev) => {
+                try {
+                  await navigator.clipboard.writeText(sessionCode);
+                  ev.currentTarget.textContent = 'Copied';
+                  setTimeout(() => { ev.target && (ev.target.textContent = 'Copy Code'); }, 1400);
+                } catch {}
+              },
+            }, 'Copy Code'),
+          ),
+        )
+      : null;
     body.replaceChildren(
+      codeCard,
       h('div', { class: 'gdCard' },
         h('div', { class: 'gdRow' },
           h('span', { class: 'gdMetaTitle' }, 'Session Mode'),

@@ -74,7 +74,8 @@ static void print_help(void) {
         "  ghostdesk up [options]     Start the GhostDesk host server\n"
         "  ghostdesk stop             Stop running GhostDesk systemd service\n"
         "  ghostdesk status           Show Tailscale, display, encoder, and session status\n"
-        "  ghostdesk qr [--port N]    Print terminal QR code for viewer URL\n"
+        "  ghostdesk code [--raw]     Print current session code and URLs (SSH-friendly)\n"
+        "  ghostdesk qr [--port N]    Print terminal QR code and session code\n"
         "  ghostdesk screen <cmd>     Physical monitor DPMS: on | off | status\n"
         "  ghostdesk session <cmd>    Mode: open | virtual | new | stop-isolated | status\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
@@ -361,10 +362,14 @@ static int cmd_status(int argc, char **argv) {
     const tr_jv_t *direct = tr_jv_get(root, "direct");
     bool direct_enabled = tr_jv_bool(tr_jv_get(direct, "enabled"), false);
     int64_t direct_port = tr_jv_i64(tr_jv_get(direct, "port"), 7444);
+    const char *direct_token = tr_jv_str(tr_jv_get(direct, "token"), "");
     if (direct_enabled) {
         printf("Direct:     enabled (port %lld)\n", (long long)direct_port);
     } else {
         printf("Direct:     disabled\n");
+    }
+    if (direct_token[0]) {
+        printf("SessionCode: %s\n", direct_token);
     }
 
     const tr_jv_t *displays = tr_jv_get(root, "displays");
@@ -686,6 +691,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "code") == 0) {
+        return gd_cmd_code(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "qr") == 0) {
         return gd_cmd_qr(argc - 2, argv + 2);

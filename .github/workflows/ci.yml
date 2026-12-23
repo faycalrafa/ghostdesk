@@ -30,7 +30,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config gcc \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
-            libsystemd-dev libei-dev libssl-dev dpkg-dev
+            libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev
       - name: Build Full & Headless CLI and run CTest
         run: |
           chmod +x scripts/build-local-deb.sh linux/packaging/deb/build-deb.sh

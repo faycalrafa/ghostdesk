@@ -178,18 +178,22 @@ void tr_panel_cleanup_pending_clips(tr_wl_panel_t *p) {
 }
 
 static void action_ai_fix(tr_wl_panel_t *p) {
-    const char *platform_label = p->theme.detected ? "Linux/Omarchy"
-                               : tr_hypr_detect()  ? "Linux/Hyprland"
-                                                   : "Linux/Wayland";
+    tr_desktop_env_t de = tr_panel_detect_desktop_env(getenv("XDG_CURRENT_DESKTOP"),
+                                                      getenv("HYPRLAND_INSTANCE_SIGNATURE"));
+    const char *platform_label = (de == TR_DESKTOP_KDE)          ? "Linux/KDE Plasma"
+                               : (de == TR_DESKTOP_GNOME)        ? "Linux/GNOME"
+                               : (de == TR_DESKTOP_OMARCHY_HYPR) ? "Linux/Omarchy"
+                                                                 : "Linux/Wayland";
     const char *ts_status = p->state.network_error[0] ? p->state.network_error
                           : p->state.url[0]           ? p->state.url
                                                       : "not connected";
     char prompt[1024];
     snprintf(prompt, sizeof(prompt),
-             "Help me troubleshoot TailRemote on %s (host: %s). "
-             "Status: Tailscale=%s; tailremote host=%s%s%s. "
+             "Help me troubleshoot GhostDesk on %s (host: %s). "
+             "Status: Tailscale=%s; ghostdesk host=%s%s%s. "
+             "If tailscale serve failed, try: sudo tailscale set --operator=$USER. "
              "Please help get Tailscale (tailscale up / serve), hardware video encoding "
-             "(NVENC / VA-API), and Wayland screen capture working cleanly.",
+             "(VA-API / NVENC), and Wayland screen capture working cleanly.",
              platform_label,
              p->state.hostname[0] ? p->state.hostname : "linux-host",
              ts_status,

@@ -136,6 +136,8 @@ int gd_cmd_qr(int argc, char **argv) {
     tr_jv_t *root = tr_json_parse(body, strlen(body));
     free(body);
     const char *url = tr_jv_str(tr_jv_get(root, "url"), "");
+    const tr_jv_t *direct = tr_jv_get(root, "direct");
+    const char *code = tr_jv_str(tr_jv_get(direct, "token"), "");
     if (!url[0]) {
         tr_json_free(root);
         fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
@@ -143,6 +145,54 @@ int gd_cmd_qr(int argc, char **argv) {
     }
     printf("GhostDesk Viewer QR\n");
     print_terminal_qr(url);
+    if (code[0]) {
+        printf("  Session Code: %s\n\n", code);
+    }
+    tr_json_free(root);
+    return 0;
+}
+
+int gd_cmd_code(int argc, char **argv) {
+    uint16_t port = parse_port_opt(argc, argv, 7442);
+    bool raw = false;
+    for (int i = 0; i < argc; ++i) {
+        if (strcmp(argv[i], "--raw") == 0) raw = true;
+    }
+    char *body = local_http_req(port, "GET", "/api/status", NULL);
+    if (!body) {
+        fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
+        return 1;
+    }
+    tr_jv_t *root = tr_json_parse(body, strlen(body));
+    free(body);
+    const tr_jv_t *direct = tr_jv_get(root, "direct");
+    const char *code = tr_jv_str(tr_jv_get(direct, "token"), "");
+    bool enabled = tr_jv_bool(tr_jv_get(direct, "enabled"), false);
+    int64_t dport = tr_jv_i64(tr_jv_get(direct, "port"), 7444);
+    const char *url = tr_jv_str(tr_jv_get(root, "url"), "");
+
+    if (!code[0]) {
+        tr_json_free(root);
+        fprintf(stderr, "No session code available.\n");
+        return 1;
+    }
+    if (raw) {
+        printf("%s\n", code);
+        tr_json_free(root);
+        return 0;
+    }
+    printf("Session Code:  %s\n", code);
+    printf("Direct Mode:   %s (port %lld)\n", enabled ? "enabled" : "disabled", (long long)dport);
+    if (url[0]) {
+        printf("Tailscale URL: %s\n", url);
+    }
+    const tr_jv_t *lan = tr_jv_get(root, "lan");
+    if (tr_jv_is_arr(lan) && tr_jv_len(lan) > 0) {
+        const char *ip = tr_jv_str(tr_jv_get(tr_jv_at(lan, 0), "ip"), "");
+        if (ip[0]) {
+            printf("Direct URL:    http://%s:%lld/T/%s\n", ip, (long long)dport, code);
+        }
+    }
     tr_json_free(root);
     return 0;
 }

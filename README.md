@@ -45,7 +45,8 @@ systemctl --user enable --now ghostdesk-headless.service
 ```sh
 ghostdesk up [--direct] [--headless] [--preset 720p60|720p30|native] [--no-serve]
 ghostdesk status
-ghostdesk qr                         # Terminal QR code (great over SSH)
+ghostdesk code [--raw]               # Print session code (SSH-friendly)
+ghostdesk qr                         # Terminal QR code + session code (great over SSH)
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
 ghostdesk stop
