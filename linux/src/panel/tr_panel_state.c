@@ -87,7 +87,7 @@ void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
     }
 }
 
-static const char *const k_systemd_service_name = "tailremote-host.service";
+static const char *const k_systemd_service_name = "ghostdesk-host.service";
 
 typedef enum {
     AUTOSTART_SD_UNAVAILABLE = 0,
@@ -142,12 +142,12 @@ static bool autostart_sd_run(const char *action, const char *unit) {
 static bool autostart_desktop_path(char *out, size_t cap) {
     const char *xdg = getenv("XDG_CONFIG_HOME");
     if (xdg && xdg[0]) {
-        int n = snprintf(out, cap, "%s/autostart/tailremote.desktop", xdg);
+        int n = snprintf(out, cap, "%s/autostart/ghostdesk.desktop", xdg);
         return n > 0 && (size_t)n < cap;
     }
     const char *home = getenv("HOME");
     if (!home || !home[0]) return false;
-    int n = snprintf(out, cap, "%s/.config/autostart/tailremote.desktop", home);
+    int n = snprintf(out, cap, "%s/.config/autostart/ghostdesk.desktop", home);
     return n > 0 && (size_t)n < cap;
 }
 
@@ -229,15 +229,15 @@ bool tr_panel_autostart_set_enabled(bool enable) {
         *slash = '\0';
         mkdir_parents(dir);
     }
-    const char *exec_bin = (access("/usr/bin/tailremote", X_OK) == 0)
-                               ? "/usr/bin/tailremote"
-                               : "tailremote";
+    const char *exec_bin = (access("/usr/bin/ghostdesk", X_OK) == 0)
+                               ? "/usr/bin/ghostdesk"
+                               : "ghostdesk";
     FILE *fp = fopen(path, "w");
     if (!fp) return false;
     fprintf(fp,
             "[Desktop Entry]\n"
             "Type=Application\n"
-            "Name=TailRemote\n"
+            "Name=GhostDesk\n"
             "Exec=%s up\n"
             "X-GNOME-Autostart-enabled=true\n",
             exec_bin);
@@ -392,17 +392,34 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
 
     st->active_sessions = (int)tr_jv_i64(tr_jv_get(root, "connections"), 0);
     st->incoming_ip_count = 0;
+    st->connected_session_count = 0;
     const tr_jv_t *sessions = tr_jv_get(root, "sessions");
     if (tr_jv_is_arr(sessions)) {
         size_t sn = tr_jv_len(sessions);
-        for (size_t si = 0; si < sn && st->incoming_ip_count < 16; ++si) {
+        for (size_t si = 0; si < sn; ++si) {
             const tr_jv_t *item = tr_jv_at(sessions, si);
             if (!tr_jv_is_obj(item)) continue;
             const char *cip = tr_jv_str(tr_jv_get(item, "clientIp"), NULL);
             if (!cip || !cip[0]) cip = tr_jv_str(tr_jv_get(item, "owner"), NULL);
-            if (cip && cip[0]) {
+            if (cip && cip[0] && st->incoming_ip_count < 16) {
                 snprintf(st->incoming_ips[st->incoming_ip_count++],
                          sizeof(st->incoming_ips[0]), "%s", cip);
+            }
+            if (st->connected_session_count < 8) {
+                tr_panel_session_t *cs = &st->connected_sessions[st->connected_session_count++];
+                memset(cs, 0, sizeof(*cs));
+                snprintf(cs->id, sizeof(cs->id), "%s", tr_jv_str(tr_jv_get(item, "id"), ""));
+                snprintf(cs->client_ip, sizeof(cs->client_ip), "%s", cip && cip[0] ? cip : "Viewer");
+                snprintf(cs->connection_state, sizeof(cs->connection_state), "%s",
+                         tr_jv_str(tr_jv_get(item, "connectionState"), "connecting"));
+                snprintf(cs->encoder, sizeof(cs->encoder), "%s",
+                         tr_jv_str(tr_jv_get(item, "encoder"), ""));
+                snprintf(cs->capture, sizeof(cs->capture), "%s",
+                         tr_jv_str(tr_jv_get(item, "capture"), ""));
+                cs->width = (uint32_t)tr_jv_i64(tr_jv_get(item, "width"), 0);
+                cs->height = (uint32_t)tr_jv_i64(tr_jv_get(item, "height"), 0);
+                cs->fps = (int)tr_jv_i64(tr_jv_get(item, "fps"), 0);
+                cs->direct = tr_jv_bool(tr_jv_get(item, "direct"), true);
             }
         }
     }
@@ -612,6 +629,8 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
 
         dst->incoming_ip_count = src->incoming_ip_count;
         memcpy(dst->incoming_ips, src->incoming_ips, sizeof(dst->incoming_ips));
+        dst->connected_session_count = src->connected_session_count;
+        memcpy(dst->connected_sessions, src->connected_sessions, sizeof(dst->connected_sessions));
 
         dst->update_available = src->update_available;
         if (!src->update_available) dst->update_sheet_open = false;
@@ -660,42 +679,46 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
                  "https://github.com/faycalrafa/ghostdesk/releases/tag/v%s", preview_upd);
     }
 
-    st->share_tab = TR_TAB_TAILSCALE;
-    st->direct_enabled = false;
+    st->share_tab = TR_TAB_DIRECT;
+    st->direct_enabled = true;
     st->direct_port = 7444;
-    snprintf(st->direct_token, sizeof(st->direct_token), "a8f3c92e1b4d7065");
+    snprintf(st->direct_token, sizeof(st->direct_token), "A3K9M7");
     snprintf(st->direct_addrs[0], sizeof(st->direct_addrs[0]), "192.168.1.42");
-    st->direct_addr_count = 1;
+    snprintf(st->direct_addrs[1], sizeof(st->direct_addrs[1]), "100.91.14.8");
+    st->direct_addr_count = 2;
     st->direct_addr_index = 0;
 
-    st->peer_count = 3;
+    st->active_sessions = 1;
+    st->connected_session_count = 1;
+    snprintf(st->connected_sessions[0].id, sizeof(st->connected_sessions[0].id), "sess_demo_01");
+    snprintf(st->connected_sessions[0].client_ip, sizeof(st->connected_sessions[0].client_ip), "192.168.1.105");
+    snprintf(st->connected_sessions[0].connection_state, sizeof(st->connected_sessions[0].connection_state), "connected");
+    snprintf(st->connected_sessions[0].encoder, sizeof(st->connected_sessions[0].encoder), "vaapi");
+    snprintf(st->connected_sessions[0].capture, sizeof(st->connected_sessions[0].capture), "dmabuf");
+    st->connected_sessions[0].width = 1280;
+    st->connected_sessions[0].height = 720;
+    st->connected_sessions[0].fps = 60;
+    st->connected_sessions[0].direct = true;
+
+    st->peer_count = 2;
 
     /* Peer 0: Online direct low-latency */
-    snprintf(st->peers[0].hostname, sizeof(st->peers[0].hostname), "macbook-pro");
-    snprintf(st->peers[0].dns, sizeof(st->peers[0].dns), "macbook-pro.tail9a2f.ts.net");
-    snprintf(st->peers[0].url, sizeof(st->peers[0].url), "https://macbook-pro.tail9a2f.ts.net:7443");
+    snprintf(st->peers[0].hostname, sizeof(st->peers[0].hostname), "studio-desktop");
+    snprintf(st->peers[0].dns, sizeof(st->peers[0].dns), "studio-desktop.tail9a2f.ts.net");
+    snprintf(st->peers[0].url, sizeof(st->peers[0].url), "https://studio-desktop.tail9a2f.ts.net:7443");
     st->peers[0].online = true;
     st->peers[0].is_relayed = false;
+    st->peers[0].is_desktop = true;
     st->peers[0].latency_ms = 11;
 
-    /* Peer 1: Online DERP relayed */
-    snprintf(st->peers[1].hostname, sizeof(st->peers[1].hostname), "studio-desktop");
-    snprintf(st->peers[1].dns, sizeof(st->peers[1].dns), "studio-desktop.tail9a2f.ts.net");
-    snprintf(st->peers[1].url, sizeof(st->peers[1].url), "https://studio-desktop.tail9a2f.ts.net:7443");
-    snprintf(st->peers[1].relay, sizeof(st->peers[1].relay), "sjc");
-    st->peers[1].online = true;
-    st->peers[1].is_relayed = true;
-    st->peers[1].is_desktop = true;
-    st->peers[1].latency_ms = 42;
-
-    /* Peer 2: Offline wakeable */
-    snprintf(st->peers[2].hostname, sizeof(st->peers[2].hostname), "thinkpad-x1");
-    snprintf(st->peers[2].dns, sizeof(st->peers[2].dns), "thinkpad-x1.tail9a2f.ts.net");
-    snprintf(st->peers[2].url, sizeof(st->peers[2].url), "https://thinkpad-x1.tail9a2f.ts.net:7443");
-    st->peers[2].online = false;
-    st->peers[2].can_wake = true;
-    st->peers[2].latency_ms = -1;
-    st->peers[2].last_seen_epoch = (int64_t)time(NULL) - 7200;
+    /* Peer 1: Offline wakeable */
+    snprintf(st->peers[1].hostname, sizeof(st->peers[1].hostname), "thinkpad-x1");
+    snprintf(st->peers[1].dns, sizeof(st->peers[1].dns), "thinkpad-x1.tail9a2f.ts.net");
+    snprintf(st->peers[1].url, sizeof(st->peers[1].url), "https://thinkpad-x1.tail9a2f.ts.net:7443");
+    st->peers[1].online = false;
+    st->peers[1].can_wake = true;
+    st->peers[1].latency_ms = -1;
+    st->peers[1].last_seen_epoch = (int64_t)time(NULL) - 7200;
 
     update_qr_cache(st);
     tr_panel_update_direct_url_and_qr(st);

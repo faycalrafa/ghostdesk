@@ -169,7 +169,7 @@
             <button id="switchDirection" hidden data-i18n="conn.switchDirection">Disconnect and switch</button>
             <button id="keepDirection" hidden data-i18n="conn.cancel">Cancel</button>
             <button id="reconnect" hidden data-i18n="conn.reconnect">Reconnect</button>
-            <button id="copyForAI" type="button" hidden data-i18n="ai.copy">Copy for AI</button>
+            <button id="copyForAI" type="button" hidden data-i18n="issue.info">Issue Info</button>
             <button id="dataSaverButton" type="button" hidden data-i18n="conn.enableDataSaver">Enable Data Saver</button>
             <button id="fallbackH264Button" type="button" hidden data-i18n="conn.tryH264">Switch to H.264</button>
             <button id="addVirtualButton" hidden data-i18n="conn.addVirtual">Add virtual display</button>
@@ -307,6 +307,19 @@
           <button id="gdDlgClose" type="button" class="gdDlgClose" aria-label="Close">×</button>
         </div>
         <div id="gdDlgBody" class="gdDlgBody"></div>
+      </dialog>
+      <dialog id="gdIssueDialog" aria-label="Connection issue details">
+        <div class="gdDlgHeader">
+          <span class="gdMetaTitle">Connection Issue</span>
+          <button id="gdIssueClose" type="button" class="gdDlgClose" aria-label="Close">×</button>
+        </div>
+        <div class="gdDlgBody">
+          <pre id="gdIssueText" class="gdIssuePre"></pre>
+          <div class="gdIssueFooter">
+            <button id="gdIssueDone" type="button">Close</button>
+            <button id="gdIssueCopy" type="button" class="gdBtnPrimary">Copy Issue</button>
+          </div>
+        </div>
       </dialog>
     </main>
   </body>

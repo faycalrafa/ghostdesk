@@ -18,7 +18,9 @@
 
 static bool hit_is_interactive(tr_hit_t h) {
     return h.kind != TR_HIT_NONE && h.kind != TR_HIT_HEADER_DRAG &&
-           h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP;
+           h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP &&
+           h.kind != TR_HIT_ISSUE_SHEET_CARD && h.kind != TR_HIT_ISSUE_SHEET_BACKDROP &&
+           h.kind != TR_HIT_ADDR_DROPDOWN_BACKDROP;
 }
 
 static bool hit_equal(tr_hit_t a, tr_hit_t b) {
@@ -457,7 +459,7 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
     double delta = wl_fixed_to_double(value) * 2.2;
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.connected_session_count + p->state.peer_count);
     double ns = p->scroll_y + delta;
     if (ns < 0.0) ns = 0.0;
     if (ns > max_sc) ns = max_sc;
@@ -563,7 +565,13 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     bool ctrl_or_super = (p->kbd_mods & (0x04U | 0x40U)) != 0;
 
     if (key == TR_KEY_ESC) {
-        if (p->state.update_sheet_open) {
+        if (p->state.issue_sheet_open) {
+            p->state.issue_sheet_open = false;
+            tr_panel_relayout(p);
+        } else if (p->state.addr_dropdown_open) {
+            p->state.addr_dropdown_open = false;
+            tr_panel_relayout(p);
+        } else if (p->state.update_sheet_open) {
             p->state.update_sheet_open = false;
             tr_panel_relayout(p);
         } else {

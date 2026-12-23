@@ -282,3 +282,53 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
                            l->update_sheet_now_btn.w, l->update_sheet_now_btn.h,
                            &f_btn, pal->accent_fg);
 }
+
+void tr_panel_draw_issue_sheet(const tr_gfx_t *g, cairo_t *cr,
+                               const tr_layout_t *l, const tr_palette_t *pal,
+                               const tr_panel_state_t *st,
+                               tr_hit_t hovered, tr_hit_t pressed) {
+    if (!st || !st->issue_sheet_open) return;
+
+    g->set_source_rgba(cr, 0.0, 0.0, 0.0, 0.62);
+    g->rectangle(cr, 0.0, 0.0, (double)l->width, (double)l->height);
+    g->fill(cr);
+
+    tr_rect_t card = l->issue_sheet_card;
+    tr_panel_fill_stroke_rounded_rect(g, cr, card.x, card.y, card.w, card.h,
+                                      (double)TR_CARD_RADIUS, pal->surface, pal->border_strong, 1.0);
+
+    const tr_text_style_t f_title = { "Inter, Sans", 14.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_body  = { "JetBrains Mono, Monospace", 11.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_NONE };
+    const tr_text_style_t f_btn   = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
+
+    double pad = 16.0;
+    tr_panel_draw_text_box(g, cr, "Connection Issue Details",
+                           card.x + pad, card.y + pad, card.w - 2.0 * pad, 22.0,
+                           &f_title, pal->fg);
+    double div_y = card.y + pad + 29.5;
+    tr_panel_draw_hline(g, cr, card.x + pad, card.x + card.w - pad, div_y, pal->divider);
+
+    double box_y = div_y + 10.0;
+    double box_h = l->issue_sheet_copy_btn.y - box_y - 12.0;
+    tr_panel_fill_stroke_rounded_rect(g, cr, card.x + pad, box_y, card.w - 2.0 * pad, box_h,
+                                      8.0, pal->bg, pal->border, 1.0);
+    const char *msg = st->issue_text[0] ? st->issue_text : "No additional diagnostic details available.";
+    draw_wrapped_text(g, cr, msg, card.x + pad + 10.0, box_y + 8.0,
+                      card.w - 2.0 * pad - 20.0, box_h - 16.0, &f_body, pal->fg);
+
+    bool close_hot = (hovered.kind == TR_HIT_ISSUE_SHEET_CLOSE);
+    bool close_prs = (pressed.kind == TR_HIT_ISSUE_SHEET_CLOSE);
+    tr_panel_draw_secondary_btn(g, cr, l->issue_sheet_close_btn, "Close",
+                                false, close_hot, close_prs, &f_btn, pal);
+
+    bool copy_hot = (hovered.kind == TR_HIT_ISSUE_SHEET_COPY);
+    bool copy_prs = (pressed.kind == TR_HIT_ISSUE_SHEET_COPY);
+    tr_rgba_t cbg = copy_prs ? pal->accent_press : copy_hot ? pal->accent_hover : pal->accent;
+    tr_panel_fill_stroke_rounded_rect(g, cr, l->issue_sheet_copy_btn.x, l->issue_sheet_copy_btn.y,
+                                      l->issue_sheet_copy_btn.w, l->issue_sheet_copy_btn.h, 8.0,
+                                      cbg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+    tr_panel_draw_text_box(g, cr, "Copy Issue",
+                           l->issue_sheet_copy_btn.x, l->issue_sheet_copy_btn.y,
+                           l->issue_sheet_copy_btn.w, l->issue_sheet_copy_btn.h,
+                           &f_btn, pal->accent_fg);
+}

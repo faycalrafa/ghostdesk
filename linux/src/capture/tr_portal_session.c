@@ -375,8 +375,7 @@ static bool portal_step_select_devices(sd_bus *bus, const char *session_handle,
 }
 
 static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_handle,
-                                            uint32_t source_types, uint32_t cursor_mode,
-                                            const char *restore_token) {
+                                            uint32_t source_types, uint32_t cursor_mode) {
     char req_tok[64];
     char req_path[256];
     sd_bus_message *m = NULL;
@@ -384,23 +383,11 @@ static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_han
                             req_tok, sizeof(req_tok), req_path, sizeof(req_path), &m, NULL)) {
         return false;
     }
-    int r = 0;
-    if (restore_token && restore_token[0]) {
-        r = sd_bus_message_append(m, "oa{sv}", session_handle, 6,
+    int r = sd_bus_message_append(m, "oa{sv}", session_handle, 4,
                                   "handle_token", "s", req_tok,
                                   "types", "u", source_types,
                                   "multiple", "b", 0,
-                                  "cursor_mode", "u", cursor_mode,
-                                  "persist_mode", "u", (uint32_t)TR_PORTAL_PERSIST_REVOKE,
-                                  "restore_token", "s", restore_token);
-    } else {
-        r = sd_bus_message_append(m, "oa{sv}", session_handle, 5,
-                                  "handle_token", "s", req_tok,
-                                  "types", "u", source_types,
-                                  "multiple", "b", 0,
-                                  "cursor_mode", "u", cursor_mode,
-                                  "persist_mode", "u", (uint32_t)TR_PORTAL_PERSIST_REVOKE);
-    }
+                                  "cursor_mode", "u", cursor_mode);
     if (r < 0) {
         sd_bus_message_unref(m);
         return false;
@@ -413,13 +400,12 @@ static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_han
 }
 
 static bool portal_step_select_sources(sd_bus *bus, const char *session_handle,
-                                       uint32_t source_types, bool show_cursor,
-                                       const char *restore_token) {
-    if (portal_step_select_sources_mode(bus, session_handle, source_types, TR_PORTAL_CURSOR_METADATA, restore_token)) {
+                                       uint32_t source_types, bool show_cursor) {
+    if (portal_step_select_sources_mode(bus, session_handle, source_types, TR_PORTAL_CURSOR_METADATA)) {
         return true;
     }
     uint32_t fallback = show_cursor ? TR_PORTAL_CURSOR_EMBEDDED : TR_PORTAL_CURSOR_HIDDEN;
-    return portal_step_select_sources_mode(bus, session_handle, source_types, fallback, restore_token);
+    return portal_step_select_sources_mode(bus, session_handle, source_types, fallback);
 }
 
 static bool portal_step_start(sd_bus *bus, const char *session_handle, portal_resp_t *resp_out) {
@@ -532,7 +518,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
             break;
         }
         if (portal_step_select_devices(bus, session_handle, tok) &&
-            portal_step_select_sources(bus, session_handle, source_types, show_cursor, tok) &&
+            portal_step_select_sources(bus, session_handle, source_types, show_cursor) &&
             portal_step_start(bus, session_handle, &start_resp)) {
             ok = true;
             break;

@@ -491,34 +491,31 @@ export function initOverlay({
     hudTimer = setInterval(sampleHud, 1000);
   };
 
-  function buildAIPrompt(diag, rtcStats = null) {
-    const lang = getLanguage();
-    const isZh = lang === 'zh-Hans' || lang === 'zh-Hant';
+  function buildIssueReport(diag, rtcStats = null) {
     const host = getHost();
     const prefs = getPrefs();
-    const platform = `Web Viewer (${navigator.userAgent})`;
     const version = host?.update?.current || host?.version || 'unknown';
     const ctx = redactToken(diag.context || 'Web Viewer');
     const err = redactToken(diag.error || 'Unknown error');
     const session = getCurrent();
     const { ice, conn } = getConnStates();
-    const statusParts = [
-      `url=${redactToken(location.href)}`,
-      `hostPlatform=${host?.platform || 'unknown'}`,
-      `ice=${session?.pc?.iceConnectionState || ice}`,
-      `conn=${session?.pc?.connectionState || conn}`,
+    const lines = [
+      `GhostDesk: v${version}`,
+      `Platform: ${host?.platform || 'unknown'} (browser viewer)`,
+      `Context: ${ctx}`,
+      `Error: ${err}`,
+      `ICE state: ${session?.pc?.iceConnectionState || ice}`,
+      `Connection state: ${session?.pc?.connectionState || conn}`,
     ];
-    if (prefs) statusParts.push(`codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : 'auto'}`);
-    if (host?.networkPath) statusParts.push(`path=${host.networkPath}`);
-    if (host?.virtualDisplayDriverDisabled) statusParts.push('vdd=disabled');
-    if (diag.hostErrorCode) statusParts.push(`hostCause=${diag.hostErrorCode}`);
-    if (diag.hostError) statusParts.push(`hostError=${diag.hostError}`);
-    if (rtcStats) statusParts.push(rtcStats);
-    const status = redactToken(statusParts.join(', '));
-    if (isZh) {
-      return `参考 https://tailremote.com/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
+    if (prefs) {
+      lines.push(`Stream: codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : 'auto'}`);
     }
-    return `Troubleshoot this issue using https://tailremote.com/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
+    if (host?.networkPath) lines.push(`Network path: ${host.networkPath}`);
+    if (diag.hostErrorCode) lines.push(`Host cause: ${diag.hostErrorCode}`);
+    if (diag.hostError) lines.push(`Host error: ${redactToken(diag.hostError)}`);
+    if (host?.lastSessionError && !diag.hostError) lines.push(`Host error: ${redactToken(host.lastSessionError)}`);
+    if (rtcStats) lines.push(`WebRTC stats: ${redactToken(rtcStats)}`);
+    return lines.join('\n');
   }
 
   const showConnection = (title, failed = false, aiDiag = null) => {
@@ -541,7 +538,7 @@ export function initOverlay({
     clearTimeout(aiCopyResetTimer);
     aiCopyResetTimer = null;
     copyBtn.classList.remove('copied');
-    copyBtn.textContent = t('ai.copy');
+    copyBtn.textContent = t('issue.info');
     if (failed && aiDiag) {
       lastAIDiag = aiDiag;
       copyBtn.hidden = false;
@@ -657,21 +654,36 @@ export function initOverlay({
     }
   };
 
-  $('copyForAI').onclick = async () => {
+  const issueDlg = $('gdIssueDialog');
+  const issueText = $('gdIssueText');
+  const issueCopy = $('gdIssueCopy');
+  const issueClose = $('gdIssueClose');
+  const issueDone = $('gdIssueDone');
+  if (issueClose && issueDlg) issueClose.onclick = () => issueDlg.close();
+  if (issueDone && issueDlg) issueDone.onclick = () => issueDlg.close();
+  if (issueDlg) {
+    issueDlg.addEventListener('click', (ev) => {
+      if (ev.target === issueDlg) issueDlg.close();
+    });
+  }
+  if (issueCopy) {
+    issueCopy.onclick = async () => {
+      const ok = await copyTextToClipboard(issueText?.textContent || '');
+      if (!ok) return;
+      issueCopy.textContent = t('ai.copied');
+      clearTimeout(aiCopyResetTimer);
+      aiCopyResetTimer = setTimeout(() => {
+        aiCopyResetTimer = null;
+        issueCopy.textContent = 'Copy Issue';
+      }, 1800);
+    };
+  }
+  $('copyForAI').onclick = () => {
     const diag = lastAIDiag;
     if (!diag) return;
-    const prompt = buildAIPrompt(diag, getRtcStats?.());
-    const ok = await copyTextToClipboard(prompt);
-    if (!ok) return;
-    const btn = $('copyForAI');
-    btn.textContent = t('ai.copied');
-    btn.classList.add('copied');
-    clearTimeout(aiCopyResetTimer);
-    aiCopyResetTimer = setTimeout(() => {
-      aiCopyResetTimer = null;
-      btn.textContent = t('ai.copy');
-      btn.classList.remove('copied');
-    }, 2000);
+    if (issueText) issueText.textContent = buildIssueReport(diag, getRtcStats?.());
+    if (issueCopy) issueCopy.textContent = 'Copy Issue';
+    if (issueDlg && !issueDlg.open) issueDlg.showModal();
   };
 
   document.addEventListener('visibilitychange', () => {

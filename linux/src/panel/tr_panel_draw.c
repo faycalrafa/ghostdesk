@@ -547,8 +547,8 @@ void tr_panel_draw_share_action_btn(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r,
                           : pal->accent;
     tr_rgba_t fg = copied ? tr_panel_pick_wcag_button_fg(pal->emerald) : pal->accent_fg;
     tr_panel_draw_primary_btn_chrome(g, cr, r, 8.0, bg, pal);
-    const char *label = ready ? (copied ? "Copied" : "Copy Link")
-                      : (has_ai_cli ? "Fix with AI" : "Copy Prompt for AI");
+    const char *label = ready ? (copied ? "Copied" : "Copy Link") : "Issue Info";
+    (void)has_ai_cli;
     if (ready) {
         double tw = 0.0, th = 0.0;
         tr_panel_measure_text(g, cr, label, f_btn, r.w - 30.0, &tw, &th);

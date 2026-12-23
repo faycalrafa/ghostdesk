@@ -6,24 +6,42 @@
 #include <string.h>
 #include <time.h>
 
-static const char *friendly_ts_subtitle(const tr_panel_state_t *st) {
-    const char *e = st->network_error;
-    if (e[0]) {
-        if (strstr(e, "NeedsLogin") || strstr(e, "login")) return "Tailscale needs sign-in";
-        if (strstr(e, "not found")) return "Tailscale isn't installed";
-        if (strstr(e, "not running") || strstr(e, "stopped") || strstr(e, "Stopped"))
-            return "Tailscale isn't running";
-        return "Tailscale needs attention";
+static bool is_tailnet_ipv4_str(const char *ip) {
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    return ip && sscanf(ip, "%u.%u.%u.%u", &a, &b, &c, &d) == 4 && a == 100 && b >= 64 && b <= 127;
+}
+
+static void render_direct_addr_dropdown(const tr_gfx_t *g, cairo_t *cr, const tr_layout_t *l,
+                                        const tr_palette_t *pal, const tr_panel_state_t *st,
+                                        tr_hit_t hovered, const tr_text_style_t *f_mono,
+                                        const tr_text_style_t *f_tag) {
+    if (!st->addr_dropdown_open || st->direct_addr_count <= 1 || l->direct_addr_menu.w <= 0.0) return;
+    tr_rect_t m = l->direct_addr_menu;
+    tr_panel_fill_stroke_rounded_rect(g, cr, m.x, m.y, m.w, m.h, 8.0,
+                                      tr_panel_rgba_make(0x1E / 255.0, 0x1E / 255.0, 0x21 / 255.0, 1.0),
+                                      pal->border_strong, 1.0);
+    for (size_t i = 0; i < st->direct_addr_count; ++i) {
+        double iy = m.y + 4.0 + (double)i * 30.0;
+        bool is_sel = (i == st->direct_addr_index);
+        bool is_hot = (hovered.kind == TR_HIT_DIRECT_ADDR_ITEM && hovered.peer_index == (int)i);
+        if (is_hot || is_sel) {
+            tr_panel_fill_stroke_rounded_rect(g, cr, m.x + 4.0, iy + 1.0, m.w - 8.0, 28.0, 6.0,
+                                              is_hot ? pal->hover : pal->accent_bg,
+                                              tr_panel_rgba_make(0, 0, 0, 0), 0.0);
+        }
+        const char *ip = st->direct_addrs[i];
+        const char *tag = is_tailnet_ipv4_str(ip) ? "VPN" : "LAN";
+        tr_panel_draw_text_box(g, cr, is_sel ? "✓" : "", m.x + 10.0, iy, 16.0, 30.0, f_tag, pal->emerald);
+        tr_panel_draw_text_box(g, cr, ip, m.x + 26.0, iy, m.w - 68.0, 30.0, f_mono,
+                               is_sel ? pal->fg : pal->fg_secondary);
+        tr_panel_draw_text_box(g, cr, tag, m.x + m.w - 40.0, iy, 30.0, 30.0, f_tag, pal->accent_icon);
     }
-    return st->url[0] ? "Scan QR or copy link to connect" : "Tailscale isn't connected";
 }
 
 void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scale_y,
                      tr_layout_t *l, const tr_palette_t *pal,
                      const tr_panel_state_t *st, double scroll_y,
                      tr_hit_t hovered, tr_hit_t pressed, int64_t now_ms) {
-    const tr_text_style_t f_tab_sel = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
-    const tr_text_style_t f_tab     = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_section = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_host    = { "Inter, Sans", 15.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_hint    = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
@@ -36,6 +54,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     const tr_text_style_t f_pbtn    = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_ver     = { "JetBrains Mono, Monospace", 11.0, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_footer  = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
+    const tr_text_style_t f_title_c = { "Inter, Sans", 13.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
 
     g->save(cr);
     g->scale(cr, scale_x, scale_y);
@@ -57,27 +76,29 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     g->rectangle(cr, 0, 0, (double)l->width, (double)l->height);
     g->fill(cr);
 
-    /* 2. Header bar: Left status pill | Center [Tailscale | LAN / VPN] tabs | Right close button */
-    bool ts_active = (st->url[0] != '\0' && st->network_error[0] == '\0');
+    /* 2. Header bar: Left status pill | Centered GhostDesk title | Right Start/Stop + close */
     bool dn_active = st->direct_enabled;
-    bool online = ts_active || dn_active;
+    bool online = dn_active || (st->url[0] != '\0' && st->network_error[0] == '\0');
     bool has_display = (st->host_running || st->display_count > 0);
-    bool is_ready = online && has_display;
+    bool is_ready = st->host_running && online && has_display;
+    int conn_count = (st->connected_session_count > 0) ? (int)st->connected_session_count : st->active_sessions;
 
     char status_txt[48];
-    if (!online) {
+    if (!st->host_running) {
+        snprintf(status_txt, sizeof(status_txt), "Stopped");
+    } else if (!online) {
         snprintf(status_txt, sizeof(status_txt), "Offline");
     } else if (!has_display) {
         snprintf(status_txt, sizeof(status_txt), "No Display");
-    } else if (st->active_sessions > 0) {
-        snprintf(status_txt, sizeof(status_txt), "%d connected", st->active_sessions);
+    } else if (conn_count > 0) {
+        snprintf(status_txt, sizeof(status_txt), "%d connected", conn_count);
     } else {
         snprintf(status_txt, sizeof(status_txt), "Ready");
     }
 
     double st_tw = 0.0, st_th = 0.0;
-    tr_panel_measure_text(g, cr, status_txt, &f_pill, 110.0, &st_tw, &st_th);
-    double max_pill_w = l->seg_track.x - (l->content_x + (double)TR_OUTER_MARGIN) - 10.0;
+    tr_panel_measure_text(g, cr, status_txt, &f_pill, 120.0, &st_tw, &st_th);
+    double max_pill_w = 136.0;
     double pill_w = st_tw + 28.0;
     if (pill_w < 68.0) pill_w = 68.0;
     if (pill_w > max_pill_w) pill_w = max_pill_w;
@@ -119,40 +140,9 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                l->host_toggle_btn.w, l->host_toggle_btn.h, &f_ht, hfg);
     }
 
-    /* Centered Segmented Tab Control: Tailscale | LAN / VPN */
-    tr_panel_draw_seg_control_bg(g, cr, l->seg_track, pal);
-    for (int t = 0; t < 2; ++t) {
-        bool is_ts = (t == 0);
-        bool selected = (is_ts ? (st->share_tab == TR_TAB_TAILSCALE)
-                               : (st->share_tab == TR_TAB_DIRECT));
-        bool active = is_ts ? ts_active : dn_active;
-        tr_rect_t tr = is_ts ? l->tab_tailscale : l->tab_direct;
-        tr_hit_kind_t hk = is_ts ? TR_HIT_TAB_TAILSCALE : TR_HIT_TAB_DIRECT;
-        bool hot = (hovered.kind == hk);
-
-        if (selected) {
-            tr_panel_draw_seg_active_pill(g, cr, tr, pal);
-        } else if (hot) {
-            tr_panel_fill_stroke_rounded_rect(g, cr, tr.x, tr.y, tr.w, tr.h, 6.0,
-                                              tr_panel_rgba_with_alpha(pal->fg, 0.05), tr_panel_rgba_make(0, 0, 0, 0), 0.0);
-        }
-
-        const char *tlabel = is_ts ? "Tailscale" : "LAN / VPN";
-        const tr_text_style_t *tf = selected ? &f_tab_sel : &f_tab;
-        double ltw = 0.0, lth = 0.0;
-        tr_panel_measure_text(g, cr, tlabel, tf, tr.w - 16.0, &ltw, &lth);
-        double dot_d = 6.0;
-        double gap = 5.0;
-        double content_w = dot_d + gap + ltw;
-        double sx = tr.x + (tr.w - content_w) * 0.5;
-        if (sx < tr.x + 5.0) sx = tr.x + 5.0;
-
-        tr_panel_draw_circle_dot(g, cr, sx + dot_d * 0.5, tr.y + tr.h * 0.5, dot_d * 0.5,
-                                 active ? pal->emerald : tr_panel_rgba_with_alpha(pal->fg, 0.28));
-
-        tr_panel_draw_text_box(g, cr, tlabel, sx + dot_d + gap, tr.y, tr.w - (sx - tr.x) - dot_d - gap, tr.h,
-                               tf, selected ? pal->fg : pal->fg_secondary);
-    }
+    /* Centered brand title (Tailscale tab removed — single unified Share card) */
+    tr_panel_draw_text_box(g, cr, "GhostDesk", l->content_x + (l->content_w - 140.0) * 0.5,
+                           l->content_y + 10.0, 140.0, 26.0, &f_title_c, pal->fg);
 
     /* Header right: Close button */
     if (!st->server_decorations && l->close_btn.w > 0.0) {
@@ -173,78 +163,9 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     tr_panel_draw_text_box(g, cr, "Share This Device", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->share_title_y,
                            220.0, 20.0, &f_section, pal->fg_secondary);
 
-    /* 4. Share Card */
+    /* 4. Unified Share Card (Direct Network / LAN / VPN) */
     tr_panel_draw_card(g, cr, l->share_card, pal);
-
-    if (st->share_tab == TR_TAB_TAILSCALE) {
-        /* 40x40 accent-tinted device icon badge */
-        double badge_x = l->share_card.x + (double)TR_CARD_PAD;
-        double badge_y = l->share_card.y + (double)TR_CARD_PAD;
-        tr_panel_fill_stroke_rounded_rect(g, cr, badge_x, badge_y, 40.0, 40.0, 10.0,
-                                          pal->accent_bg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
-        tr_panel_draw_icon_device(g, cr, badge_x + 20.0, badge_y + 20.0, true, pal->accent_icon);
-
-        double text_x = badge_x + 52.0;
-        double text_w = l->qr_badge.x - text_x - 14.0;
-        tr_panel_draw_text_box(g, cr, st->hostname, text_x, l->share_card.y + 15.0,
-                               text_w, 22.0, &f_host, pal->fg);
-
-        bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');
-        const char *hint_txt = friendly_ts_subtitle(st);
-        tr_rgba_t hint_col = ts_ready ? pal->fg_secondary : pal->warning;
-        tr_panel_draw_text_box(g, cr, hint_txt, text_x, l->share_card.y + 37.0,
-                               text_w, 18.0, &f_hint, hint_col);
-
-        /* Primary Copy Link button (or One-Click Fix with AI when Tailscale isn't ready) */
-        tr_hit_kind_t btn_hit = ts_ready ? TR_HIT_COPY_BTN : TR_HIT_AI_FIX;
-        tr_panel_draw_share_action_btn(g, cr, l->copy_btn, &f_btn, pal, ts_ready,
-                                       ts_ready && (now_ms < st->copied_until_ms),
-                                       st->has_ai_cli, hovered.kind == btn_hit, pressed.kind == btn_hit);
-
-        /* Session Code pill (masked until revealed) + Show/Hide toggle */
-        if (st->direct_token[0]) {
-            char code_txt[80];
-            if (st->token_revealed) {
-                snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
-            } else {
-                snprintf(code_txt, sizeof(code_txt), "CODE ••••••");
-            }
-            const char *eye_lbl = st->token_revealed ? "Hide" : "View";
-            double ctw = 0.0, cth = 0.0;
-            double eye_w = 40.0;
-            double avail = l->qr_badge.x - (l->copy_btn.x + l->copy_btn.w + 10.0) - 10.0;
-            double max_cw = avail - eye_w - 5.0;
-            if (max_cw >= 58.0) {
-                tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 10.0, &ctw, &cth);
-                double cw = ctw + 12.0;
-                if (cw > max_cw) cw = max_cw;
-                double ch = 24.0;
-                double cx = l->copy_btn.x + l->copy_btn.w + 10.0;
-                double cy = l->copy_btn.y + (l->copy_btn.h - ch) * 0.5;
-                l->code_pill = (tr_rect_t){ cx, cy, cw, ch };
-                l->code_eye_btn = (tr_rect_t){ cx + cw + 5.0, cy, eye_w, ch };
-                bool cp_hot = (hovered.kind == TR_HIT_CODE_COPY);
-                bool eye_hot = (hovered.kind == TR_HIT_CODE_TOGGLE);
-                tr_panel_fill_stroke_rounded_rect(g, cr, cx, cy, cw, ch, 6.0,
-                                                  cp_hot ? pal->hover : pal->accent_bg,
-                                                  cp_hot ? pal->border_strong : pal->border, 1.0);
-                tr_panel_draw_text_box(g, cr, code_txt, cx, cy, cw, ch, &f_port, pal->accent_icon);
-                tr_panel_fill_stroke_rounded_rect(g, cr, l->code_eye_btn.x, cy, eye_w, ch, 6.0,
-                                                  eye_hot ? pal->hover : pal->seg_track,
-                                                  eye_hot ? pal->border_strong : pal->border, 1.0);
-                tr_text_style_t f_eye = f_port;
-                f_eye.align = TR_PANGO_ALIGN_CENTER;
-                tr_panel_draw_text_box(g, cr, eye_lbl, l->code_eye_btn.x, cy, eye_w, ch,
-                                       &f_eye, eye_hot ? pal->fg : pal->fg_secondary);
-            }
-        }
-
-        /* QR Code Badge */
-        if (st->qr_valid) {
-            tr_panel_draw_qr_badge(g, cr, l->qr_badge, st->qr_buf, st->qr_valid,
-                                   hovered.kind == TR_HIT_QR_BADGE, pal);
-        }
-    } else {
+    {
         /* Direct Network (LAN / VPN) Share Card */
         double badge_x = l->share_card.x + (double)TR_CARD_PAD;
         double badge_y = l->share_card.y + (double)TR_CARD_PAD;
@@ -330,9 +251,9 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        l->direct_addr.w, l->direct_addr.h, &f_hint, pal->fg_muted);
             }
 
-            /* Direct Copy Link button (or Fix with AI when Direct Network has an error / no URL) */
+            /* Direct Copy Link button (or Issue Info when Direct Network has an error / no URL) */
             bool has_durl = (st->direct_url[0] != '\0' && st->direct_error[0] == '\0');
-            tr_hit_kind_t dhit = has_durl ? TR_HIT_DIRECT_COPY : TR_HIT_AI_FIX;
+            tr_hit_kind_t dhit = has_durl ? TR_HIT_DIRECT_COPY : TR_HIT_ISSUE_INFO;
             tr_panel_draw_share_action_btn(g, cr, l->direct_copy, &f_btn, pal, has_durl,
                                            has_durl && (now_ms < st->direct_copied_until_ms),
                                            st->has_ai_cli, hovered.kind == dhit, pressed.kind == dhit);
@@ -394,11 +315,19 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         }
     }
 
-    /* 5. My Devices section header */
-    tr_panel_draw_text_box(g, cr, "My Devices", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
-                           180.0, 20.0, &f_section, pal->fg_secondary);
+    /* 5. Connected Devices section header */
+    {
+        char dev_hdr[64];
+        if (st->connected_session_count > 0) {
+            snprintf(dev_hdr, sizeof(dev_hdr), "Connected Devices (%zu)", st->connected_session_count);
+        } else {
+            snprintf(dev_hdr, sizeof(dev_hdr), "Connected Devices");
+        }
+        tr_panel_draw_text_box(g, cr, dev_hdr, l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
+                               240.0, 20.0, &f_section, pal->fg_secondary);
+    }
 
-    /* 6. Peers Card */
+    /* 6. Connected Devices & Peers Card */
     tr_panel_draw_card(g, cr, l->peers_card, pal);
 
     g->save(cr);
@@ -407,17 +336,56 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                (double)TR_CARD_RADIUS - 3.0);
     g->clip(cr);
 
-    if (st->peer_count == 0) {
+    size_t sess_n = st->connected_session_count;
+    size_t total_rows = sess_n + st->peer_count;
+    if (total_rows == 0) {
         tr_text_style_t f_empty = f_hint;
         f_empty.align = TR_PANGO_ALIGN_CENTER;
         tr_panel_draw_text_box(g, cr,
-                               st->peers_scanning ? "Scanning devices..." : "No TailRemote devices found",
+                               st->peers_scanning ? "Scanning devices..." : "No devices connected",
                                l->peers_card.x + 16.0, l->peers_card.y + l->peers_card.h * 0.5 - 12.0,
                                l->peers_card.w - 32.0, 24.0, &f_empty, pal->fg_muted);
     } else {
+        for (size_t s = 0; s < sess_n; ++s) {
+            const tr_panel_session_t *cs = &st->connected_sessions[s];
+            tr_rect_t row = tr_panel_peer_row_rect(l, s, scroll_y);
+            if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) continue;
+            if (s > 0) {
+                tr_panel_draw_hline(g, cr, row.x + 60.0,
+                                    row.x + row.w - ((double)TR_CARD_PAD - 1.0),
+                                    row.y + 0.5, pal->divider);
+            }
+            double tile_x = row.x + ((double)TR_CARD_PAD - 1.0);
+            double tile_y = row.y + (row.h - 34.0) * 0.5;
+            tr_panel_fill_stroke_rounded_rect(g, cr, tile_x, tile_y, 34.0, 34.0, 9.0,
+                                              pal->emerald_bg, pal->emerald_border, 1.0);
+            tr_panel_draw_icon_device(g, cr, tile_x + 17.0, tile_y + 17.0, false, pal->emerald);
+            tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);
+            double text_x = row.x + 60.0;
+            double text_w = btn.x - text_x - 12.0;
+            tr_panel_draw_text_box(g, cr, cs->client_ip[0] ? cs->client_ip : "Viewer",
+                                   text_x, row.y + 9.0, text_w, 21.0, &f_peer, pal->fg);
+            char sub[128];
+            if (cs->width > 0 && cs->height > 0 && cs->fps > 0) {
+                snprintf(sub, sizeof(sub), "%s · %ux%u · %dfps%s%s",
+                         strcmp(cs->connection_state, "connected") == 0 ? "Connected" : "Connecting…",
+                         cs->width, cs->height, cs->fps,
+                         cs->encoder[0] ? " · " : "", cs->encoder);
+            } else {
+                snprintf(sub, sizeof(sub), "%s%s%s",
+                         strcmp(cs->connection_state, "connected") == 0 ? "Connected" : "Connecting…",
+                         cs->direct ? " · Direct" : "", cs->encoder[0] ? " · " : "");
+                if (cs->encoder[0]) strncat(sub, cs->encoder, sizeof(sub) - strlen(sub) - 1);
+            }
+            tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
+                                    pal->emerald, pal->emerald_fg, sub, &f_sub);
+            bool btn_hot = (hovered.kind == TR_HIT_SESSION_DISCONNECT && hovered.peer_index == (int)s);
+            bool btn_prs = (pressed.kind == TR_HIT_SESSION_DISCONNECT && pressed.peer_index == (int)s);
+            tr_panel_draw_secondary_btn(g, cr, btn, "Disconnect", false, btn_hot, btn_prs, &f_pbtn, pal);
+        }
         for (size_t i = 0; i < st->peer_count; ++i) {
             const tr_panel_peer_t *peer = &st->peers[i];
-            tr_rect_t row = tr_panel_peer_row_rect(l, i, scroll_y);
+            tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + i, scroll_y);
             if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) {
                 continue;
             }
@@ -432,7 +400,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                 g->fill(cr);
             }
 
-            if (i > 0) {
+            if (sess_n + i > 0) {
                 tr_panel_draw_hline(g, cr, row.x + 60.0,
                                     row.x + row.w - ((double)TR_CARD_PAD - 1.0),
                                     row.y + 0.5, pal->divider);
@@ -539,9 +507,9 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         }
 
         /* Subtle overlay scroll indicator if list overflows */
-        double max_sc = tr_panel_max_peers_scroll(l, st->peer_count);
+        double max_sc = tr_panel_max_peers_scroll(l, total_rows);
         if (max_sc > 0.5) {
-            double total_h = (double)st->peer_count * (double)TR_PEER_ROW_H;
+            double total_h = (double)total_rows * (double)TR_PEER_ROW_H;
             double thumb_h = (l->peers_card.h / total_h) * (l->peers_card.h - 12.0);
             if (thumb_h < 24.0) thumb_h = 24.0;
             double frac = scroll_y / max_sc;
@@ -620,7 +588,10 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         }
     }
 
-    /* 8. Subtle toast overlay if active */
+    /* 8. Floating IP dropdown menu (above cards) */
+    render_direct_addr_dropdown(g, cr, l, pal, st, hovered, &f_mono, &f_port);
+
+    /* 9. Subtle toast overlay if active */
     if (st->toast_text[0] && now_ms < st->toast_until_ms) {
         double tw = 0.0, th = 0.0;
         tr_panel_measure_text(g, cr, st->toast_text, &f_pill, 280.0, &tw, &th);
@@ -635,9 +606,12 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
         tr_panel_draw_text_box(g, cr, st->toast_text, box_x, box_y, box_w, box_h, &f_toast, pal->bg);
     }
 
-    /* 9. In-panel Update Available modal sheet */
+    /* 10. In-panel modals */
     if (st->update_sheet_open) {
         tr_panel_draw_update_sheet(g, cr, l, pal, st, hovered, pressed);
+    }
+    if (st->issue_sheet_open) {
+        tr_panel_draw_issue_sheet(g, cr, l, pal, st, hovered, pressed);
     }
 
     if (shadow_pad > 0) {

@@ -116,6 +116,10 @@ if [[ "$VARIANT" == "full" ]]; then
     install -dm755 "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps"
     ln -s /usr/share/ghostdesk/web/icon.svg \
         "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/ghostdesk.svg"
+    if [[ -f "${SOURCE_DIR}/linux/packaging/ghostdesk-tray.svg" ]]; then
+        install -Dm644 "${SOURCE_DIR}/linux/packaging/ghostdesk-tray.svg" \
+            "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/ghostdesk-tray.svg"
+    fi
     if [[ -f "${SOURCE_DIR}/web/icon-512.png" ]]; then
         install -Dm644 "${SOURCE_DIR}/web/icon-512.png" \
             "${STAGE_DIR}/usr/share/icons/hicolor/512x512/apps/ghostdesk.png"

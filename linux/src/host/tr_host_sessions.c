@@ -112,8 +112,17 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "DELETE") == 0 && sub[0] == '\0') {
         bool need_wake = false;
+        bool is_local = tr_host_is_local_request(host, req, is_direct_req);
         pthread_mutex_lock(&host->mu);
         tr_session_t *s = find_session_locked(host, sid, owner);
+        if (!s && is_local) {
+            for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+                if (host->sessions[i] && strcmp(host->sessions[i]->id, sid) == 0) {
+                    s = host->sessions[i];
+                    break;
+                }
+            }
+        }
         if (!s) {
             pthread_mutex_unlock(&host->mu);
             tailhttp_send_error(conn, 404, "Session closed", NULL, false);

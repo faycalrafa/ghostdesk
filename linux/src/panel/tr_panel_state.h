@@ -47,6 +47,18 @@ typedef struct {
 } tr_panel_peer_t;
 
 typedef struct {
+    char id[40];
+    char client_ip[64];
+    char connection_state[24];
+    char encoder[48];
+    char capture[16];
+    uint32_t width;
+    uint32_t height;
+    int fps;
+    bool direct;
+} tr_panel_session_t;
+
+typedef struct {
     char hostname[128];
     char url[300];
     char version[64];
@@ -77,6 +89,12 @@ typedef struct {
     char port_buf[8];
     bool port_err;
     bool token_revealed;
+    bool addr_dropdown_open;
+    bool issue_sheet_open;
+    char issue_text[768];
+
+    tr_panel_session_t connected_sessions[8];
+    size_t connected_session_count;
 
     /* Cached AI CLI detection for One-Click Fix with AI */
     bool has_ai_cli;

@@ -224,9 +224,17 @@ typedef enum {
     TR_HIT_DIRECT_TOGGLE,
     TR_HIT_DIRECT_PORT,
     TR_HIT_DIRECT_ADDR,
+    TR_HIT_DIRECT_ADDR_ITEM,
+    TR_HIT_ADDR_DROPDOWN_BACKDROP,
     TR_HIT_DIRECT_COPY,
     TR_HIT_DIRECT_ROTATE,
     TR_HIT_DIRECT_QR,
+    TR_HIT_ISSUE_INFO,
+    TR_HIT_ISSUE_SHEET_BACKDROP,
+    TR_HIT_ISSUE_SHEET_CARD,
+    TR_HIT_ISSUE_SHEET_COPY,
+    TR_HIT_ISSUE_SHEET_CLOSE,
+    TR_HIT_SESSION_DISCONNECT,
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
     TR_HIT_LAUNCH_LOGIN,
@@ -269,6 +277,7 @@ typedef struct {
     tr_rect_t direct_toggle;
     tr_rect_t direct_port_pill;
     tr_rect_t direct_addr;
+    tr_rect_t direct_addr_menu;
     tr_rect_t direct_copy;
     tr_rect_t direct_rotate;
     tr_rect_t direct_qr;
@@ -284,6 +293,10 @@ typedef struct {
     tr_rect_t update_sheet_card;
     tr_rect_t update_sheet_now_btn;
     tr_rect_t update_sheet_later_btn;
+
+    tr_rect_t issue_sheet_card;
+    tr_rect_t issue_sheet_copy_btn;
+    tr_rect_t issue_sheet_close_btn;
 } tr_layout_t;
 
 typedef struct {
@@ -382,6 +395,10 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
                                 const tr_layout_t *l, const tr_palette_t *pal,
                                 const tr_panel_state_t *st,
                                 tr_hit_t hovered, tr_hit_t pressed);
+void tr_panel_draw_issue_sheet(const tr_gfx_t *g, cairo_t *cr,
+                               const tr_layout_t *l, const tr_palette_t *pal,
+                               const tr_panel_state_t *st,
+                               tr_hit_t hovered, tr_hit_t pressed);
 
 void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scale_y,
                      tr_layout_t *l, const tr_palette_t *pal,

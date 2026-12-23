@@ -178,53 +178,47 @@ void tr_panel_cleanup_pending_clips(tr_wl_panel_t *p) {
     }
 }
 
-static void action_ai_fix(tr_wl_panel_t *p) {
-    tr_desktop_env_t de = tr_panel_detect_desktop_env(getenv("XDG_CURRENT_DESKTOP"),
-                                                      getenv("HYPRLAND_INSTANCE_SIGNATURE"));
-    const char *platform_label = (de == TR_DESKTOP_KDE)          ? "Linux/KDE Plasma"
-                               : (de == TR_DESKTOP_GNOME)        ? "Linux/GNOME"
-                               : (de == TR_DESKTOP_OMARCHY_HYPR) ? "Linux/Omarchy"
-                                                                 : "Linux/Wayland";
-    const char *ts_status = p->state.network_error[0] ? p->state.network_error
-                          : p->state.url[0]           ? p->state.url
-                                                      : "not connected";
-    char prompt[1024];
-    snprintf(prompt, sizeof(prompt),
-             "Help me troubleshoot GhostDesk on %s (host: %s). "
-             "Status: Tailscale=%s; ghostdesk host=%s%s%s. "
-             "If tailscale serve failed, try: sudo tailscale set --operator=$USER. "
-             "Please help get Tailscale (tailscale up / serve), hardware video encoding "
-             "(VA-API / NVENC), and Wayland screen capture working cleanly.",
-             platform_label,
-             p->state.hostname[0] ? p->state.hostname : "linux-host",
-             ts_status,
-             p->state.host_running ? "reachable" : "not reachable",
-             p->state.direct_error[0] ? "; directError=" : "",
-             p->state.direct_error[0] ? p->state.direct_error : "");
+static void action_open_issue_sheet(tr_wl_panel_t *p) {
+    snprintf(p->state.issue_text, sizeof(p->state.issue_text),
+             "GhostDesk: v%s\n"
+             "Host running: %s\n"
+             "Direct enabled: %s (port %u)\n"
+             "Displays: %d\n"
+             "Direct error: %s\n"
+             "Network error: %s\n"
+             "URL: %s\n"
+             "\nCheck logs: ~/.config/ghostdesk/host.log",
+             p->state.version[0] ? p->state.version : TAILREMOTE_VERSION,
+             p->state.host_running ? "yes" : "no",
+             p->state.direct_enabled ? "yes" : "no",
+             (unsigned)(p->state.direct_port ? p->state.direct_port : TR_DIRECT_DEFAULT_PORT),
+             p->state.display_count,
+             p->state.direct_error[0] ? p->state.direct_error : "none",
+             p->state.network_error[0] ? p->state.network_error : "none",
+             p->state.direct_url[0] ? p->state.direct_url : (p->state.url[0] ? p->state.url : "unavailable"));
+    p->state.issue_sheet_open = true;
+    p->state.addr_dropdown_open = false;
+    tr_panel_relayout(p);
+}
 
-    char cli[32] = { 0 };
-    pid_t copy_pid = -1;
-    pid_t helper_pid = -1;
-    (void)tr_omarchy_launch_ai_fix_async(prompt, cli, sizeof(cli), &copy_pid, &helper_pid);
-    if (copy_pid <= 0 && helper_pid <= 0) {
-        tr_panel_show_toast(p, "Install wl-clipboard to copy", 2400);
-        return;
-    }
-
-    uint32_t gen = p->pending_ai_fix.gen + 1;
-    p->pending_ai_fix.active = true;
-    p->pending_ai_fix.gen = gen;
-    p->pending_ai_fix.copy_done = (copy_pid <= 0);
-    p->pending_ai_fix.copy_ok = false;
-    p->pending_ai_fix.term_done = (helper_pid <= 0);
-    p->pending_ai_fix.term_ok = false;
-    snprintf(p->pending_ai_fix.cli, sizeof(p->pending_ai_fix.cli), "%s", cli);
-
-    if (copy_pid > 0) {
-        panel_track_clip_copy(p, copy_pid, TR_CLIP_OP_AI_COPY, gen, NULL);
-    }
-    if (helper_pid > 0) {
-        panel_track_clip_copy(p, helper_pid, TR_CLIP_OP_AI_TERM, gen, NULL);
+static void action_disconnect_session(tr_wl_panel_t *p, int idx) {
+    if (idx < 0 || (size_t)idx >= p->state.connected_session_count) return;
+    if (!p->state.host_running || p->state.host_port == 0) return;
+    const char *sid = p->state.connected_sessions[idx].id;
+    if (!sid[0]) return;
+    char path[96];
+    snprintf(path, sizeof(path), "/api/sessions/%s", sid);
+    char resp[512];
+    const char *rb = NULL;
+    size_t rlen = 0;
+    int code = 0;
+    if (tr_panel_local_http_request(p->state.host_port, "DELETE", path, NULL, 1500,
+                                    resp, sizeof(resp), &rb, &rlen, &code) && code == 200) {
+        tr_panel_show_toast(p, "Device disconnected", 1600);
+        tr_panel_invalidate_refresh(p);
+        tr_panel_start_refresh_async(p);
+    } else {
+        tr_panel_show_toast(p, "Could not disconnect session", 2000);
     }
 }
 
@@ -260,7 +254,7 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
                                                       p->state.server_decorations,
                                                       p->is_hypr_session);
     tr_panel_compute_layout(p->width, p->height, &p->state, &p->layout);
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.connected_session_count + p->state.peer_count);
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
     p->dirty = true;
 }
@@ -336,13 +330,6 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
     tr_panel_invalidate_refresh(p);
     tr_panel_update_direct_url_and_qr(&p->state);
     tr_panel_show_toast(p, "Direct Network port updated", 1800);
-}
-
-static void action_cycle_direct_addr(tr_wl_panel_t *p) {
-    if (p->state.direct_addr_count <= 1) return;
-    p->state.direct_addr_index = (p->state.direct_addr_index + 1) % p->state.direct_addr_count;
-    tr_panel_update_direct_url_and_qr(&p->state);
-    p->dirty = true;
 }
 
 static void action_rotate_direct_token(tr_wl_panel_t *p) {
@@ -625,8 +612,27 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_QR_BADGE:
         tr_panel_action_copy_url(p);
         break;
+    case TR_HIT_ISSUE_INFO:
     case TR_HIT_AI_FIX:
-        action_ai_fix(p);
+        action_open_issue_sheet(p);
+        break;
+    case TR_HIT_ISSUE_SHEET_COPY:
+        if (p->state.issue_text[0]) {
+            pid_t cpid = tr_omarchy_copy_text_spawn(p->state.issue_text);
+            if (cpid > 0) {
+                panel_track_clip_copy(p, cpid, TR_CLIP_OP_DIRECT_URL, 0, NULL);
+                tr_panel_show_toast(p, "Issue details copied", 1800);
+            } else {
+                tr_panel_show_toast(p, "Install wl-clipboard to copy", 2200);
+            }
+        }
+        break;
+    case TR_HIT_ISSUE_SHEET_CLOSE:
+    case TR_HIT_ISSUE_SHEET_BACKDROP:
+        if (p->state.issue_sheet_open) {
+            p->state.issue_sheet_open = false;
+            tr_panel_relayout(p);
+        }
         break;
     case TR_HIT_DIRECT_TOGGLE:
         action_toggle_direct(p);
@@ -635,7 +641,27 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         action_start_port_edit(p);
         break;
     case TR_HIT_DIRECT_ADDR:
-        action_cycle_direct_addr(p);
+        if (p->state.direct_addr_count > 1) {
+            p->state.addr_dropdown_open = !p->state.addr_dropdown_open;
+            tr_panel_relayout(p);
+        }
+        break;
+    case TR_HIT_DIRECT_ADDR_ITEM:
+        if (hit.peer_index >= 0 && (size_t)hit.peer_index < p->state.direct_addr_count) {
+            p->state.direct_addr_index = (size_t)hit.peer_index;
+            p->state.addr_dropdown_open = false;
+            tr_panel_update_direct_url_and_qr(&p->state);
+            tr_panel_relayout(p);
+        }
+        break;
+    case TR_HIT_ADDR_DROPDOWN_BACKDROP:
+        if (p->state.addr_dropdown_open) {
+            p->state.addr_dropdown_open = false;
+            tr_panel_relayout(p);
+        }
+        break;
+    case TR_HIT_SESSION_DISCONNECT:
+        action_disconnect_session(p, hit.peer_index);
         break;
     case TR_HIT_DIRECT_COPY:
     case TR_HIT_DIRECT_QR:

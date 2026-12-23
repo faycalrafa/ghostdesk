@@ -179,16 +179,18 @@ function syncConnectionWidgets() {
   const modeMsg = h('div', { class: 'gdMetaDesc' }, '');
 
   slot.replaceChildren(
-    h('p', { class: 'gdSectionLabel' }, 'Session Mode'),
-    makeSegmented(SESSION_MODES, curMode, (m) => switchMode(m, modeMsg)),
-    h('p', { class: 'gdSectionLabel' }, 'Stream Preset'),
-    makeSegmented(PRESETS, curPreset, (id) => {
-      setSavedPreset(id);
-      syncConnectionWidgets();
-      renderDialogBody();
-    }, 'gdSeg4'),
-    lastStatus?.screenLocked ? buildUnlockBox() : null,
-    modeMsg,
+    ...[
+      h('p', { class: 'gdSectionLabel' }, 'Session Mode'),
+      makeSegmented(SESSION_MODES, curMode, (m) => switchMode(m, modeMsg)),
+      h('p', { class: 'gdSectionLabel' }, 'Stream Preset'),
+      makeSegmented(PRESETS, curPreset, (id) => {
+        setSavedPreset(id);
+        syncConnectionWidgets();
+        renderDialogBody();
+      }, 'gdSeg4'),
+      lastStatus?.screenLocked ? buildUnlockBox() : null,
+      modeMsg,
+    ].filter(Boolean),
   );
 
   const screenBtn = document.getElementById('gdScreenBtn');
@@ -247,39 +249,41 @@ function renderDialogBody() {
         )
       : null;
     body.replaceChildren(
-      codeCard,
-      h('div', { class: 'gdCard' },
-        h('div', { class: 'gdRow' },
-          h('span', { class: 'gdMetaTitle' }, 'Session Mode'),
-          h('span', { class: 'gdChip' }, curMode),
-        ),
-        makeSegmented(SESSION_MODES, curMode, (m) => switchMode(m, msg)),
-        h('div', { class: 'gdMetaDesc' }, SESSION_MODES.find((x) => x.id === curMode)?.desc || ''),
-      ),
-      h('div', { class: 'gdCard' },
-        h('div', { class: 'gdRow' },
-          h('div', {},
-            h('div', { class: 'gdMetaTitle' }, 'Physical Monitor (DPMS)'),
-            h('div', { class: 'gdMetaDesc' }, 'Keep your desk dark while controlling your open session.'),
+      ...[
+        codeCard,
+        h('div', { class: 'gdCard' },
+          h('div', { class: 'gdRow' },
+            h('span', { class: 'gdMetaTitle' }, 'Session Mode'),
+            h('span', { class: 'gdChip' }, curMode),
           ),
-          h('span', { class: `gdChip ${isOff ? 'gdStatusErr' : 'gdStatusOk'}` }, isOff ? 'off' : (lastStatus?.screenPower || 'on')),
+          makeSegmented(SESSION_MODES, curMode, (m) => switchMode(m, msg)),
+          h('div', { class: 'gdMetaDesc' }, SESSION_MODES.find((x) => x.id === curMode)?.desc || ''),
         ),
-        h('div', { class: 'gdRow' },
-          h('button', { type: 'button', onclick: () => toggleScreenPower(false, msg) }, 'Turn Screen Off'),
-          h('button', { type: 'button', class: 'gdBtnPrimary', onclick: () => toggleScreenPower(true, msg) }, 'Wake Screen'),
-        ),
-      ),
-      lastStatus?.isolatedRunning
-        ? h('div', { class: 'gdCard' },
-            h('div', { class: 'gdRow' },
-              h('span', { class: 'gdMetaTitle' }, 'Isolated Session Active'),
-              h('span', { class: 'gdChip' }, lastStatus.isolatedSocket || 'virtual'),
+        h('div', { class: 'gdCard' },
+          h('div', { class: 'gdRow' },
+            h('div', {},
+              h('div', { class: 'gdMetaTitle' }, 'Physical Monitor (DPMS)'),
+              h('div', { class: 'gdMetaDesc' }, 'Keep your desk dark while controlling your open session.'),
             ),
-            h('button', { type: 'button', onclick: () => switchMode('open_physical', msg) }, 'End Isolated Session'),
-          )
-        : null,
-      lastStatus?.screenLocked ? buildUnlockBox() : null,
-      msg,
+            h('span', { class: `gdChip ${isOff ? 'gdStatusErr' : 'gdStatusOk'}` }, isOff ? 'off' : (lastStatus?.screenPower || 'on')),
+          ),
+          h('div', { class: 'gdRow' },
+            h('button', { type: 'button', onclick: () => toggleScreenPower(false, msg) }, 'Turn Screen Off'),
+            h('button', { type: 'button', class: 'gdBtnPrimary', onclick: () => toggleScreenPower(true, msg) }, 'Wake Screen'),
+          ),
+        ),
+        lastStatus?.isolatedRunning
+          ? h('div', { class: 'gdCard' },
+              h('div', { class: 'gdRow' },
+                h('span', { class: 'gdMetaTitle' }, 'Isolated Session Active'),
+                h('span', { class: 'gdChip' }, lastStatus.isolatedSocket || 'virtual'),
+              ),
+              h('button', { type: 'button', onclick: () => switchMode('open_physical', msg) }, 'End Isolated Session'),
+            )
+          : null,
+        lastStatus?.screenLocked ? buildUnlockBox() : null,
+        msg,
+      ].filter(Boolean),
     );
     return;
   }
@@ -398,7 +402,7 @@ function renderDialogBody() {
         h('div', {},
           h('div', { class: 'gdRow' },
             h('span', { class: 'gdMetaTitle' }, 'GhostDesk'),
-            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.1.0'}`),
+            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.2.0'}`),
           ),
           h('div', { class: 'gdMetaDesc' }, 'A Faycal Rafa project'),
         ),

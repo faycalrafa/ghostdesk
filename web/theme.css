@@ -286,7 +286,8 @@ button:hover:not(:disabled), select:hover {
 
 /* Native Panels & GhostDesk Inspector Dialog */
 dialog#panel,
-dialog#gdDialog {
+dialog#gdDialog,
+dialog#gdIssueDialog {
   background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-card);
@@ -305,9 +306,38 @@ dialog#gdDialog {
   overflow: hidden;
 }
 
+dialog#gdIssueDialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: min(82vh, 520px);
+  overflow: hidden;
+}
+
 dialog#gdDialog::backdrop,
+dialog#gdIssueDialog::backdrop,
 dialog#panel::backdrop {
   background: rgba(0, 0, 0, 0.58);
+}
+
+.gdIssuePre {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.gdIssueFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .gdDlgHeader {

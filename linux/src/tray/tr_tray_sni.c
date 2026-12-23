@@ -41,7 +41,7 @@ static int sni_get_str(sd_bus *bus, const char *path, const char *iface,
     if (strcmp(prop, "Id") == 0) return sd_bus_message_append(reply, "s", "ghostdesk");
     if (strcmp(prop, "Title") == 0) return sd_bus_message_append(reply, "s", "GhostDesk");
     if (strcmp(prop, "Status") == 0) return sd_bus_message_append(reply, "s", "Active");
-    if (strcmp(prop, "IconName") == 0) return sd_bus_message_append(reply, "s", "ghostdesk");
+    if (strcmp(prop, "IconName") == 0) return sd_bus_message_append(reply, "s", "ghostdesk-tray");
     if (strcmp(prop, "OverlayIconName") == 0) return sd_bus_message_append(reply, "s", "");
     if (strcmp(prop, "AttentionIconName") == 0) return sd_bus_message_append(reply, "s", "");
     if (strcmp(prop, "IconThemePath") == 0) return sd_bus_message_append(reply, "s", "/usr/share/icons/hicolor/scalable/apps");
@@ -69,7 +69,7 @@ static int sni_get_menu(sd_bus *bus, const char *path, const char *iface,
 static int sni_get_tooltip(sd_bus *bus, const char *path, const char *iface,
                            const char *prop, sd_bus_message *reply, void *ud, sd_bus_error *err) {
     (void)bus; (void)path; (void)iface; (void)prop; (void)ud; (void)err;
-    return sd_bus_message_append(reply, "(sa(iiay)ss)", "ghostdesk", 0,
+    return sd_bus_message_append(reply, "(sa(iiay)ss)", "ghostdesk-tray", 0,
                                  "GhostDesk", "Remote desktop host running");
 }
 
