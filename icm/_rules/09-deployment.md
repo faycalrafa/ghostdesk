@@ -25,7 +25,8 @@ Canonical source for releasing a verified build. Run only when deployment is exp
 2. Build and publish the artifact with an immutable version tag.
 3. Deploy the exact tag; never deploy “latest” without noting the resolved digest/tag.
 4. Verify health, version, and the changed route/shape live.
-5. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
+5. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version.
+6. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
 
 ## 4. Irreversible actions
 

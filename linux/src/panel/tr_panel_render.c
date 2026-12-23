@@ -545,7 +545,15 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             bool upd_hot = (hovered.kind == TR_HIT_FOOTER_UPDATE);
             bool upd_prs = (pressed.kind == TR_HIT_FOOTER_UPDATE);
             char ulabel[72];
-            snprintf(ulabel, sizeof(ulabel), "v%s", st->update_latest);
+            if (strcmp(st->update_state, "downloading") == 0 ||
+                strcmp(st->update_state, "verifying") == 0 ||
+                strcmp(st->update_state, "installing") == 0) {
+                snprintf(ulabel, sizeof(ulabel), "Updating…");
+            } else if (strcmp(st->update_state, "ready") == 0) {
+                snprintf(ulabel, sizeof(ulabel), "Restarting…");
+            } else {
+                snprintf(ulabel, sizeof(ulabel), "v%s", st->update_latest);
+            }
             double utw = 0.0, uth = 0.0;
             double max_uw = l->launch_login_box.x - (l->content_x + (double)TR_OUTER_MARGIN) - 12.0;
             if (max_uw < 64.0) max_uw = 64.0;

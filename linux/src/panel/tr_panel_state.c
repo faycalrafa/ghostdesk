@@ -439,9 +439,17 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
     const tr_jv_t *upd = tr_jv_get(root, "update");
     const char *ver = tr_jv_str(tr_jv_get(upd, "current"), NULL);
     if (ver && ver[0]) snprintf(st->version, sizeof(st->version), "%s", ver);
-    const char *ustate = tr_jv_str(tr_jv_get(upd, "state"), NULL);
+    const char *ustate = tr_jv_str(tr_jv_get(upd, "state"), "");
     const char *ulatest = tr_jv_str(tr_jv_get(upd, "latest"), NULL);
-    if (ustate && strcmp(ustate, "available") == 0 && ulatest && ulatest[0]) {
+    const char *uerr = tr_jv_str(tr_jv_get(upd, "error"), "");
+    snprintf(st->update_state, sizeof(st->update_state), "%s", ustate ? ustate : "");
+    snprintf(st->update_error, sizeof(st->update_error), "%s", uerr ? uerr : "");
+    bool u_active = (ustate && (strcmp(ustate, "available") == 0 ||
+                                strcmp(ustate, "downloading") == 0 ||
+                                strcmp(ustate, "verifying") == 0 ||
+                                strcmp(ustate, "installing") == 0 ||
+                                strcmp(ustate, "ready") == 0));
+    if (u_active && ulatest && ulatest[0]) {
         st->update_available = true;
         snprintf(st->update_latest, sizeof(st->update_latest), "%s", ulatest);
         const char *unotes = tr_jv_str(tr_jv_get(upd, "notes"), NULL);
@@ -639,6 +647,8 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
         snprintf(dst->update_release_url, sizeof(dst->update_release_url), "%s", src->update_release_url);
         snprintf(dst->update_pkg_url, sizeof(dst->update_pkg_url), "%s", src->update_pkg_url);
         snprintf(dst->update_sha256, sizeof(dst->update_sha256), "%s", src->update_sha256);
+        snprintf(dst->update_state, sizeof(dst->update_state), "%s", src->update_state);
+        snprintf(dst->update_error, sizeof(dst->update_error), "%s", src->update_error);
     }
 
     dst->direct_addr_count = src->direct_addr_count;

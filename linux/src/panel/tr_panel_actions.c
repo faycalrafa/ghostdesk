@@ -1,5 +1,6 @@
 /* cap-exception: ported upstream TailRemote core module */
 #include "tr_panel_peer_actions.h"
+#include "host/tr_ota.h"
 #include "host/tr_update.h"
 #include "tr_proc.h"
 #include "util/tr_hypr.h"
@@ -448,6 +449,8 @@ static void action_toggle_launch_at_login(tr_wl_panel_t *p) {
 
 typedef struct {
     tr_wl_panel_t *panel;
+    bool host_running;
+    uint16_t host_port;
     char latest[64];
     char pkg_url[320];
     char sha256[65];
@@ -458,16 +461,38 @@ static void *update_launch_worker(void *arg) {
     tr_wl_panel_t *p = job->panel;
 
     char toast[96] = { 0 };
-    if (tr_update_launch_terminal(job->latest, job->pkg_url, job->sha256)) {
-        snprintf(toast, sizeof(toast), "Opening terminal to update...");
-    } else {
-        char cmd[1024];
-        if (!tr_update_format_command(job->latest, job->pkg_url, job->sha256, cmd, sizeof(cmd))) {
-            snprintf(toast, sizeof(toast), "No update command available");
-        } else if (tr_omarchy_copy_text(cmd)) {
-            snprintf(toast, sizeof(toast), "Copied update command");
+    if (job->host_running && job->host_port > 0) {
+        char resp[2048];
+        const char *rb = NULL;
+        size_t rlen = 0;
+        int code = 0;
+        if (tr_panel_local_http_request(job->host_port, "POST", "/api/update/install", "{}", 10000,
+                                        resp, sizeof(resp), &rb, &rlen, &code) && code == 200 && rb) {
+            tr_jv_t *root = tr_json_parse(rb, rlen);
+            const tr_jv_t *u = tr_jv_get(root, "update");
+            const char *ust = tr_jv_str(tr_jv_get(u, "state"), "");
+            if (strcmp(ust, "ready") == 0) {
+                snprintf(toast, sizeof(toast), "Restarting GhostDesk...");
+            } else {
+                snprintf(toast, sizeof(toast), "Downloading update in app...");
+            }
+            tr_json_free(root);
         } else {
-            snprintf(toast, sizeof(toast), "Install wl-clipboard to copy");
+            snprintf(toast, sizeof(toast), "Failed to start in-app update");
+        }
+    } else {
+        tr_update_info_t info;
+        memset(&info, 0, sizeof(info));
+        snprintf(info.latest, sizeof(info.latest), "%s", job->latest);
+        snprintf(info.pkg_url, sizeof(info.pkg_url), "%s", job->pkg_url);
+        snprintf(info.sha256, sizeof(info.sha256), "%s", job->sha256);
+        char err[192] = { 0 };
+        atomic_bool stop_flag = false;
+        if (gd_ota_download_and_stage(&info, &stop_flag, err, sizeof(err))) {
+            snprintf(toast, sizeof(toast), "Updated to v%s — restarting...", job->latest);
+            gd_ota_request_restart();
+        } else {
+            snprintf(toast, sizeof(toast), "%s", err[0] ? err : "In-app update failed");
         }
     }
 
@@ -526,6 +551,8 @@ static void action_run_update(tr_wl_panel_t *p) {
     tr_update_launch_job_t *job = (tr_update_launch_job_t *)calloc(1, sizeof(*job));
     if (!job) return;
     job->panel = p;
+    job->host_running = p->state.host_running;
+    job->host_port = p->state.host_port ? p->state.host_port : (p->cfg.host_port ? p->cfg.host_port : 7442);
     snprintf(job->latest, sizeof(job->latest), "%s", p->state.update_latest);
     snprintf(job->pkg_url, sizeof(job->pkg_url), "%s", p->state.update_pkg_url);
     snprintf(job->sha256, sizeof(job->sha256), "%s", p->state.update_sha256);
@@ -702,6 +729,18 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
             if (latest[0]) {
                 p->state.update_available = true;
                 snprintf(p->state.update_latest, sizeof(p->state.update_latest), "%s", latest);
+                snprintf(p->state.update_state, sizeof(p->state.update_state), "%s",
+                         tr_jv_str(tr_jv_get(u, "state"), "available"));
+                snprintf(p->state.update_notes, sizeof(p->state.update_notes), "%s",
+                         tr_jv_str(tr_jv_get(u, "notes"), ""));
+                snprintf(p->state.update_release_url, sizeof(p->state.update_release_url), "%s",
+                         tr_jv_str(tr_jv_get(u, "releaseUrl"), ""));
+                snprintf(p->state.update_pkg_url, sizeof(p->state.update_pkg_url), "%s",
+                         tr_jv_str(tr_jv_get(u, "pkgUrl"), ""));
+                snprintf(p->state.update_sha256, sizeof(p->state.update_sha256), "%s",
+                         tr_jv_str(tr_jv_get(u, "sha256"), ""));
+                snprintf(p->state.update_error, sizeof(p->state.update_error), "%s",
+                         tr_jv_str(tr_jv_get(u, "error"), ""));
                 p->state.update_sheet_open = true;
                 tr_panel_relayout(p);
             } else {

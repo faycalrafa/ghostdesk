@@ -54,7 +54,7 @@ static bool dir_has_index(const char *dir) {
 
 static void resolve_default_web_dir(char *out, size_t cap) {
     char ota_web[PATH_MAX];
-    if (gd_ota_web_dir(ota_web, sizeof(ota_web))) {
+    if (gd_ota_web_dir(TAILREMOTE_VERSION, ota_web, sizeof(ota_web))) {
         snprintf(out, cap, "%s", ota_web);
         return;
     }

@@ -60,7 +60,7 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `POST /api/update/install` (stub) |
+| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings` |
 | Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, preferences) |
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver` |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
@@ -89,7 +89,8 @@ Canonical source for every project-specific fact.
 | Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
 | Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442` |
 | Default branch | `main` |
-| Version source | `VERSION` file at repo root (`1.0.0`) |
+| Version source | `VERSION` file at repo root (`1.2.1`) |
+| Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
 | CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml` (publishes `.deb`, Windows `.exe`/`.zip`, `SHA256SUMS.txt` on `v*` tag) |
 | Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |

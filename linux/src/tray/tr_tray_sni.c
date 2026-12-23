@@ -44,7 +44,19 @@ static int sni_get_str(sd_bus *bus, const char *path, const char *iface,
     if (strcmp(prop, "IconName") == 0) return sd_bus_message_append(reply, "s", "ghostdesk-tray");
     if (strcmp(prop, "OverlayIconName") == 0) return sd_bus_message_append(reply, "s", "");
     if (strcmp(prop, "AttentionIconName") == 0) return sd_bus_message_append(reply, "s", "");
-    if (strcmp(prop, "IconThemePath") == 0) return sd_bus_message_append(reply, "s", "/usr/share/icons/hicolor/scalable/apps");
+    if (strcmp(prop, "IconThemePath") == 0) {
+        const char *home = getenv("HOME");
+        if (home && home[0]) {
+            static char user_dir[512];
+            char probe[600];
+            if (snprintf(user_dir, sizeof(user_dir), "%s/.local/share/icons/hicolor/scalable/apps", home) < (int)sizeof(user_dir) &&
+                snprintf(probe, sizeof(probe), "%s/ghostdesk-tray.svg", user_dir) < (int)sizeof(probe) &&
+                access(probe, R_OK) == 0) {
+                return sd_bus_message_append(reply, "s", user_dir);
+            }
+        }
+        return sd_bus_message_append(reply, "s", "/usr/share/icons/hicolor/scalable/apps");
+    }
     return sd_bus_message_append(reply, "s", "");
 }
 

@@ -8,6 +8,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -210,10 +211,18 @@ bool gd_ota_should_reexec(const char *ota_dir,
     return true;
 }
 
-bool gd_ota_web_dir(char *out, size_t cap) {
+bool gd_ota_web_dir(const char *compiled_ver, char *out, size_t cap) {
     if (!out || cap == 0) return false;
     char base[PATH_MAX];
     if (!gd_ota_base_dir(base, sizeof(base))) return false;
+    if (compiled_ver && compiled_ver[0]) {
+        char ver_path[PATH_MAX], ota_ver[64] = {0};
+        if (snprintf(ver_path, sizeof(ver_path), "%s/current/VERSION", base) >= (int)sizeof(ver_path)) {
+            return false;
+        }
+        if (!read_small_trimmed(ver_path, ota_ver, sizeof(ota_ver))) return false;
+        if (tr_update_semver_is_newer(compiled_ver, ota_ver)) return false;
+    }
     char web[PATH_MAX];
     char idx[PATH_MAX];
     if (snprintf(web, sizeof(web), "%s/current/web", base) >= (int)sizeof(web)) return false;
@@ -367,12 +376,50 @@ bool gd_ota_download_and_stage(const tr_update_info_t *info,
         if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Failed to activate OTA symlink.");
         return false;
     }
+
+    /* Best-effort sync of bundled user-space SVG icons (zero sudo). */
+    const char *home = getenv("HOME");
+    if (home && home[0]) {
+        char icon_dst_dir[PATH_MAX];
+        if (snprintf(icon_dst_dir, sizeof(icon_dst_dir), "%s/.local/share/icons/hicolor/scalable/apps", home) < (int)sizeof(icon_dst_dir) &&
+            mkdir_p(icon_dst_dir)) {
+            static const char *const k_icons[] = { "ghostdesk-tray.svg", "ghostdesk.svg" };
+            for (size_t i = 0; i < 2; ++i) {
+                char src[PATH_MAX], dst[PATH_MAX];
+                if (snprintf(src, sizeof(src), "%s/icons/%s", stage_dir, k_icons[i]) >= (int)sizeof(src)) continue;
+                if (snprintf(dst, sizeof(dst), "%s/%s", icon_dst_dir, k_icons[i]) >= (int)sizeof(dst)) continue;
+                int in_fd = open(src, O_RDONLY);
+                if (in_fd < 0) continue;
+                int out_fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                if (out_fd >= 0) {
+                    char ibuf[4096];
+                    ssize_t r;
+                    while ((r = read(in_fd, ibuf, sizeof(ibuf))) > 0) {
+                        ssize_t ign = write(out_fd, ibuf, (size_t)r);
+                        (void)ign;
+                    }
+                    close(out_fd);
+                }
+                close(in_fd);
+            }
+        }
+    }
     return true;
 }
 
 void gd_ota_request_restart(void) {
-    if (tr_proc_find_in_path("systemctl")) {
+    const char *inv = getenv("INVOCATION_ID");
+    if (inv && inv[0] && tr_proc_find_in_path("systemctl")) {
         const char *argv[] = {"systemctl", "--user", "restart", "--no-block", "ghostdesk-host.service", NULL};
         (void)tr_proc_spawn_detached_check(argv, NULL, 150);
+        return;
     }
+    const char *argv[] = {
+        "sh", "-c",
+        "sleep 0.6; ghostdesk stop >/dev/null 2>&1; "
+        "BIN=\"$HOME/.local/share/ghostdesk/ota/current/ghostdesk\"; "
+        "if [ -x \"$BIN\" ]; then exec \"$BIN\" up; else exec ghostdesk up; fi",
+        NULL
+    };
+    (void)tr_proc_spawn_detached_check(argv, NULL, 150);
 }

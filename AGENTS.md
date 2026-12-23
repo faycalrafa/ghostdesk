@@ -35,6 +35,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
 - Keep AGPL-3.0-only compliance and upstream TailRemote attribution in `LICENSE`, `debian/copyright`, and About UI.
 - No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
+- **Update host machine once done:** After finishing and verifying GhostDesk changes/releases, always update GhostDesk on this local host machine (via user-space OTA / `ghostdesk update` + user icon sync into `~/.local/share/icons/hicolor/scalable/apps/`, or `.deb` install when system files are requested) and restart the running daemon so the host immediately runs the latest version.
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 
 ## Route by task

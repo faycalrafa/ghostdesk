@@ -67,11 +67,13 @@ jobs:
           install -Dm755 linux/build-full/ghostdesk "${OTA_STAGE}/ghostdesk"
           strip --strip-all "${OTA_STAGE}/ghostdesk" || true
           printf '%s\n' "${VER}" > "${OTA_STAGE}/VERSION"
-          mkdir -p "${OTA_STAGE}/web"
+          mkdir -p "${OTA_STAGE}/web" "${OTA_STAGE}/icons"
           cp -a web/. "${OTA_STAGE}/web/"
           rm -f "${OTA_STAGE}/web/CONTEXT.md"
           python3 scripts/minify-web.py "${OTA_STAGE}/web"
-          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web
+          cp -f linux/packaging/ghostdesk-tray.svg "${OTA_STAGE}/icons/ghostdesk-tray.svg"
+          cp -f web/icon.svg "${OTA_STAGE}/icons/ghostdesk.svg"
+          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons
           rm -rf "${OTA_STAGE}"
       - uses: actions/upload-artifact@v4
         with:
