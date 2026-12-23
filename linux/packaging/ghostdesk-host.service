@@ -1,0 +1,14 @@
+[Unit]
+Description=GhostDesk remote desktop host (Faycal Rafa)
+After=graphical-session.target network-online.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ghostdesk up
+Restart=on-failure
+RestartSec=2
+Environment=GHOSTDESK_WARM_PORTAL=1
+
+[Install]
+WantedBy=graphical-session.target default.target

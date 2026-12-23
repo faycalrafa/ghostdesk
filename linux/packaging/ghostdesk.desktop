@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GhostDesk
+GenericName=Remote Desktop Host
+Comment=Lightweight P2P remote desktop host by Faycal Rafa
+Exec=/usr/bin/ghostdesk
+Icon=ghostdesk
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;
+StartupWMClass=ghostdesk

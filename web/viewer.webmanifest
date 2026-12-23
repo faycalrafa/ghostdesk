@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "GhostDesk",
+  "short_name": "GhostDesk",
+  "description": "Lightweight P2P remote desktop host — A Faycal Rafa project",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "launch_handler": { "client_mode": "focus-existing" },
+  "background_color": "#111113",
+  "theme_color": "#171719",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

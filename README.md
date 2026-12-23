@@ -1,0 +1,83 @@
+<div align="center">
+
+<img src="web/icon.svg" width="84" height="84" alt="GhostDesk" />
+
+# GhostDesk
+
+**Ultra-lightweight native P2P remote desktop host for Linux & Windows.**
+
+*Linear / Obsidian Dark aesthetic · Screen-off virtual sessions · 720p 30/60fps iGPU & CPU game presets · Win+L remote unlock · Headless CLI mode · Ubuntu / KDE neon `.deb` packages*
+
+**A [Faycal Rafa](https://github.com/faycalrafa/ghostdesk) project** · [Releases](https://github.com/faycalrafa/ghostdesk/releases) · [License (AGPL-3.0)](LICENSE)
+
+</div>
+
+---
+
+## Highlights
+
+- **Minimalist Linear / Obsidian Dark UI everywhere** — redesigned Web viewer, native Linux Wayland Hub UI, and Windows control panel built around `#111113` matte charcoal surfaces, hairline borders, `#F4F4F5` primary actions, `#8FB2F2` monospace chips, and `#4ADE80` / `#F87171` semantic telemetry.
+- **Fast startup & 720p 30/60fps game streaming** — pre-warmed GPU backend cache, warm standby `xdg-desktop-portal` restore, DMA-BUF zero-copy capture with cursor preserved into VA-API VPP + VCN/NVENC hardware encoding, and tuned low-latency `libx264` CPU fallback.
+- **Screen-off control & dual session modes (Linux / KDE Plasma 6)** —
+  - **Open Session (Physical):** attach to your active desktop and auto-wake DPMS if dark.
+  - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
+  - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
+- **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
+- **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
+- **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
+
+## Quick Install (Ubuntu 24.04+ / KDE neon / Debian)
+
+Download the latest `.deb` from [GitHub Releases](https://github.com/faycalrafa/ghostdesk/releases):
+
+```sh
+# Full Desktop + native Wayland Hub UI
+sudo apt install ./ghostdesk_*_amd64.deb
+systemctl --user enable --now ghostdesk-host.service
+
+# Ultra-light Headless CLI-only (no GUI deps)
+sudo apt install ./ghostdesk-headless_*_amd64.deb
+systemctl --user enable --now ghostdesk-headless.service
+```
+
+## CLI Usage
+
+```sh
+ghostdesk up [--direct] [--headless] [--preset 720p60|720p30|native] [--no-serve]
+ghostdesk status
+ghostdesk qr                         # Terminal QR code (great over SSH)
+ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
+ghostdesk session open|virtual|new|stop-isolated|status
+ghostdesk stop
+```
+
+## Build From Source
+
+```sh
+# Ubuntu / KDE neon dependencies
+sudo apt install cmake ninja-build pkg-config gcc libwayland-dev wayland-protocols \
+  libpipewire-0.3-dev libsystemd-dev libei-dev libssl-dev
+
+# Full Desktop build
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON
+cmake --build linux/build-full
+ctest --test-dir linux/build-full --output-on-failure
+
+# Headless CLI-only build
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF
+cmake --build linux/build-headless
+
+# Build both .deb packages into dist/
+./scripts/build-local-deb.sh
+```
+
+## Roadmap
+
+See [`icm/docs/roadmap-todos.md`](icm/docs/roadmap-todos.md) for upcoming work, including:
+- **Discover-First → P2P Mobile Companion Linking** (mDNS LAN discovery + free STUN + lightweight gRPC/HTTP signaling broker).
+- **Pre-Login SDDM Greeter Capture** (cold-boot remote login before user session start).
+
+## License & Attribution
+
+GhostDesk is free software licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)).
+Core WebRTC (`tailrtc`), HTTP (`tailhttp`), audio (`TailOpus`), and native Linux/Windows host foundations are adapted from [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton (AGPL-3.0). See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

@@ -1,0 +1,95 @@
+# Stack adapters — GhostDesk
+
+Canonical source for every project-specific fact.
+
+## Scope
+
+- **Lives only here:** exact language/runtime/framework versions, stack CLI commands, ports,
+  hostnames, packaging targets, and UI tokens.
+- **Workspace tools are not stack facts:** `python3 -I icm/_tools/links.py`,
+  `python3 -I icm/_tools/check_caps.py`, and `python3 -I icm/_tools/check_icm.py`.
+
+## Identity
+
+| Item | Value |
+|---|---|
+| Project | `GhostDesk` (`ghostdesk`) |
+| Purpose | Lightweight native P2P remote desktop host (Linux primary, Windows secondary) with Linear/Obsidian Dark UI, screen-off virtual sessions, 720p30/60 game streaming, and `.deb` packaging. |
+| Artifact that leaves the workspace | `ghostdesk_<ver>_<arch>.deb`, `ghostdesk-headless_<ver>_<arch>.deb`, Windows `x64` installer & portable `.zip` |
+| Owner | `Faycal Rafa <rafafaycal@gmail.com>` |
+| Repository | `https://github.com/faycalrafa/ghostdesk` |
+| License | `AGPL-3.0-only` (forked/adapted from upstream `LewisOrton/tailremote`) |
+
+## Source roots and layers
+
+| Item | Value |
+|---|---|
+| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `scripts/`, `tests/` |
+| Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+ |
+| Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), zero-bundler vanilla ESM (Web) |
+| Linux layers | `tailrtc`/`shared` → `util`/`settings`/`json` → `capture`/`encoder`/`input`/`session`/`wol`/`mdns` → `host`/`tailhttp` → `panel` (optional) / `main.c` |
+| Web layers | `tokens.css` → `base.css` → `viewer.css`/`panels.css`/`touch.css`; `api.js`/`i18n.js` → `codec.js`/`input*.js`/`transfer*.js` → `panel-*.js`/`panels.js`/`overlay.js` → `session.js`/`app.js` |
+| Forbidden dependencies | `ghostdesk-cli` (`-DGHOSTDESK_ENABLE_HUB_UI=OFF`) must NOT link Cairo, Pango, GTK, Qt, or `src/panel/*.c`; no Apple/macOS code or `tailremote.com` update calls |
+
+## Commands
+
+| Check | Exact command |
+|---|---|
+| Test (Web JS) | `node --test tests/*.test.mjs` |
+| Test (Linux C) | `ctest --test-dir linux/build-full --output-on-failure` |
+| Build (Linux Full) | `cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full` |
+| Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
+| Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
+| Build (Windows x64) | `pwsh windows/build.ps1 -Architecture x64` |
+| Link / doc check | `python3 -I icm/_tools/links.py` |
+| Size caps | `python3 -I icm/_tools/check_caps.py` |
+| ICM integrity check | `python3 -I icm/_tools/check_icm.py --require-clean-specs` |
+| Live health check | `curl -fsS http://127.0.0.1:7442/api/status` |
+
+## Limits
+
+| Item | Value |
+|---|---|
+| File extensions covered by size cap | `.c`, `.h`, `.cpp`, `.hpp`, `.js`, `.mjs`, `.css`, `.html`, `.py`, `.sh`, `.yml`, `.yaml`, `.json`, `.toml` |
+| Max source lines | `500` (ported upstream files >500 lines carry explicit `cap-exception:` headers) |
+| Extra folders `check_caps.py` skips | `build-full`, `build-headless`, `assets` (plus default skips) |
+| Generated files (never hand-edit) | Wayland protocol headers/sources in `build*/`, `dist/*.deb`, minified web copies in staging |
+| Design aesthetic | Linear / Obsidian Dark: canvas `#111113`, chrome `#171719`, surface `#1B1B1E`/`#1E1E21`, active `#262629`, borders `rgba(255,255,255,0.08)`/`0.06`, text `#E4E4E7`/`#8E8E93`, CTA `#F4F4F5` on `#111113`, monospace chips `#8FB2F2` on `rgba(255,255,255,0.07)`, status `#4ADE80`/`#5CB874` & `#F87171`/`#E06C75`; no neon gradients or glowing shadows |
+
+## Data and contracts
+
+| Item | Value |
+|---|---|
+| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `POST /api/update/install` (stub) |
+| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, preferences) |
+| Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver` |
+| Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
+
+## Security and tenancy
+
+| Item | Value |
+|---|---|
+| Auth mechanism | Tailscale peer identity OR Direct mode bearer/session token + loopback `X-Local-Key` for local CLI |
+| Remote unlock | `POST /api/session/unlock` requires authenticated session + Origin check + rate limit (5 attempts / 60s) + PAM verify (`libpam.so.0` dlopen) + `explicit_bzero()` |
+| Public routes | Static `web/` viewer assets, `GET /api/status` (redacted when unauthenticated in direct mode) |
+| Irreversible actions | Release tagging/publishing, terminating isolated desktop sessions, package install |
+
+## Experience
+
+| Item | Value |
+|---|---|
+| Locales | `en` (default) + ported `web/i18n/*.json` (`fr`, `es`, `de`, `ja`, `ko`, `pt`, `zh-Hans`, `zh-Hant`) |
+| Direction | `LTR` |
+| Accessibility baseline | Keyboard navigation, ARIA labels/roles, `focus-visible` outlines, high-contrast `#E4E4E7` on `#111113` |
+
+## Delivery
+
+| Item | Value |
+|---|---|
+| Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
+| Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442` |
+| Default branch | `main` |
+| Version source | `VERSION` file at repo root (`1.0.0`) |
+| Push policy | Local commits only unless owner explicitly asks to push |
+| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml` (publishes `.deb`, Windows `.exe`/`.zip`, `SHA256SUMS.txt` on `v*` tag) |
+| Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |

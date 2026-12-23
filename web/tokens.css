@@ -1,0 +1,60 @@
+/* GhostDesk — Linear / Obsidian Dark Design Tokens */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces (matte neutral charcoal, flat depth via hairline borders) */
+  --bg-canvas: #111113;
+  --bg-chrome: #171719;
+  --bg-surface: #1B1B1E;
+  --bg-elevated: #1E1E21;
+  --bg-active: #262629;
+  --bg-hover: #222226;
+
+  /* Borders & dividers */
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-divider: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  /* Radii */
+  --radius-btn: 8px;
+  --radius-card: 12px;
+  --radius-input: 16px;
+  --radius-pill: 999px;
+
+  /* Text */
+  --text-primary: #E4E4E7;
+  --text-muted: #8E8E93;
+  --text-dim: #6E6E73;
+
+  /* Primary monochrome action */
+  --cta-bg: #F4F4F5;
+  --cta-fg: #111113;
+  --cta-hover: #E4E4E7;
+
+  /* Strictly reserved color accents */
+  --chip-bg: rgba(255, 255, 255, 0.07);
+  --chip-fg: #8FB2F2;
+  --status-ok: #4ADE80;
+  --status-ok-muted: #5CB874;
+  --status-err: #F87171;
+  --status-err-muted: #E06C75;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Override legacy variables cleanly */
+  --bg: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --ink: var(--text-primary);
+  --faint: var(--text-muted);
+  --line: var(--border-hairline);
+  --line-strong: var(--border-strong);
+  --accent: var(--cta-bg);
+  --accent-soft: var(--chip-bg);
+  --accent-ink: var(--chip-fg);
+
+  font: 14px/1.45 var(--font-sans);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+}

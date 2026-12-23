@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  icm-and-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run ICM integrity checks
+        run: |
+          python3 -I icm/_tools/links.py
+          python3 -I icm/_tools/check_caps.py
+          python3 -I icm/_tools/check_icm.py --require-clean-specs
+      - name: Run web JS unit tests
+        run: node --experimental-default-type=module --test tests/*.test.mjs
+
+  linux-ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config gcc \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev \
+            libsystemd-dev libei-dev libssl-dev dpkg-dev
+      - name: Build Full & Headless CLI and run CTest
+        run: |
+          chmod +x scripts/build-local-deb.sh linux/packaging/deb/build-deb.sh
+          ./scripts/build-local-deb.sh
+      - name: Inspect .deb packages
+        run: |
+          for f in dist/*.deb; do
+            echo "=== $f ==="
+            dpkg-deb -I "$f"
+            dpkg-deb -c "$f" | head -n 30
+          done
+      - name: Verify headless CLI has no GUI toolkit links
+        run: |
+          if ldd linux/build-headless/ghostdesk-cli | grep -qiE 'libcairo|libpango|libgtk|libQt|libwayland-cursor'; then
+            echo "FAIL: headless CLI links GUI library"
+            exit 1
+          fi
+          echo "OK: headless CLI is GUI-free"
+
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows host (x64)
+        shell: pwsh
+        run: |
+          if (Test-Path windows/build.ps1) {
+            ./windows/build.ps1 -Architecture x64
+          } else {
+            cmake -S windows -B windows/build-x64 -A x64
+            cmake --build windows/build-x64 --config Release
+          }

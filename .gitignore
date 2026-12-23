@@ -1,0 +1,22 @@
+# Secrets and local state
+icm/tools/tg_config.json
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+
+# Build output, packages, dependencies, logs, editor noise
+node_modules/
+dist/
+build/
+linux/build*/
+windows/build*/
+coverage/
+*.deb
+*.pkg.tar.zst
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
