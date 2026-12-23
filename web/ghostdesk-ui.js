@@ -402,7 +402,7 @@ function renderDialogBody() {
         h('div', {},
           h('div', { class: 'gdRow' },
             h('span', { class: 'gdMetaTitle' }, 'GhostDesk'),
-            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.2.2'}`),
+            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.2.3'}`),
           ),
           h('div', { class: 'gdMetaDesc' }, 'A Faycal Rafa project'),
         ),

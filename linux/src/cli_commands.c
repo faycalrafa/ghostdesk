@@ -8,6 +8,7 @@
 #include "tr_json.h"
 #include "tr_proc.h"
 #include "tr_settings.h"
+#include "tr_tailscale.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -213,12 +214,18 @@ int gd_cmd_code(int argc, char **argv) {
     if (url[0]) {
         printf("Tailscale URL: %s\n", url);
     }
-    const tr_jv_t *lan = tr_jv_get(root, "lan");
-    if (tr_jv_is_arr(lan) && tr_jv_len(lan) > 0) {
-        const char *ip = tr_jv_str(tr_jv_get(tr_jv_at(lan, 0), "ip"), "");
-        if (ip[0]) {
-            printf("Direct URL:    http://%s:%lld/T/%s\n", ip, (long long)dport, code);
+    char pref_ips[1][64];
+    const char *best_ip = "";
+    if (tr_tailscale_local_ipv4s(pref_ips, 1) > 0 && pref_ips[0][0]) {
+        best_ip = pref_ips[0];
+    } else {
+        const tr_jv_t *lan = tr_jv_get(root, "lan");
+        if (tr_jv_is_arr(lan) && tr_jv_len(lan) > 0) {
+            best_ip = tr_jv_str(tr_jv_get(tr_jv_at(lan, 0), "ip"), "");
         }
+    }
+    if (best_ip[0]) {
+        printf("Direct URL:    http://%s:%lld/T/%s\n", best_ip, (long long)dport, code);
     }
     tr_json_free(root);
     return 0;
