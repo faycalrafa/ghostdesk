@@ -513,19 +513,27 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
     for (int attempt = 0; attempt < 2; ++attempt) {
         const char *tok = (attempt == 0 && has_token) ? saved_token : NULL;
         session_handle[0] = '\0';
+        memset(&start_resp, 0, sizeof(start_resp));
 
         if (!portal_step_create_session(bus, session_handle, sizeof(session_handle))) {
             break;
         }
+        bool start_attempted = false;
         if (portal_step_select_devices(bus, session_handle, tok) &&
-            portal_step_select_sources(bus, session_handle, source_types, show_cursor) &&
-            portal_step_start(bus, session_handle, &start_resp)) {
-            ok = true;
-            break;
+            portal_step_select_sources(bus, session_handle, source_types, show_cursor)) {
+            start_attempted = true;
+            if (portal_step_start(bus, session_handle, &start_resp)) {
+                ok = true;
+                break;
+            }
         }
         (void)sd_bus_call_method(bus, TR_PORTAL_DEST, session_handle,
                                  TR_PORTAL_IFACE_SESS, "Close", NULL, NULL, "");
         if (!tok) {
+            break;
+        }
+        /* Do not wipe a saved restore token or spawn a second prompt on Start timeout. */
+        if (start_attempted && !start_resp.done) {
             break;
         }
         if (virtual_display) {

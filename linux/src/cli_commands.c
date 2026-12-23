@@ -10,13 +10,17 @@
 #include "tr_settings.h"
 
 #include <arpa/inet.h>
+#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -220,6 +224,51 @@ int gd_cmd_code(int argc, char **argv) {
     return 0;
 }
 
+static bool is_stray_ghostdesk_host(pid_t pid) {
+    char pbuf[64], cmd[512];
+    snprintf(pbuf, sizeof(pbuf), "/proc/%ld", (long)pid);
+    struct stat st;
+    if (stat(pbuf, &st) != 0 || st.st_uid != getuid()) return false;
+    snprintf(pbuf, sizeof(pbuf), "/proc/%ld/cmdline", (long)pid);
+    int fd = open(pbuf, O_RDONLY);
+    if (fd < 0) return false;
+    ssize_t n = read(fd, cmd, sizeof(cmd) - 1);
+    close(fd);
+    if (n <= 0) return false;
+    cmd[n] = '\0';
+    const char *a0 = cmd;
+    const char *base = strrchr(a0, '/');
+    base = base ? base + 1 : a0;
+    if (strcmp(base, "ghostdesk") != 0 && strcmp(base, "ghostdesk-cli") != 0) return false;
+    size_t l0 = strlen(a0);
+    if ((ssize_t)(l0 + 1) >= n) return false;
+    const char *a1 = cmd + l0 + 1;
+    return strcmp(a1, "up") == 0 || strcmp(a1, "start") == 0;
+}
+
+static int stop_stray_ghostdesk_hosts(void) {
+    DIR *d = opendir("/proc");
+    if (!d) return 0;
+    pid_t self = getpid(), parent = getppid();
+    pid_t found[16];
+    int nfound = 0;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL && nfound < 16) {
+        if (!isdigit((unsigned char)ent->d_name[0])) continue;
+        pid_t pid = (pid_t)strtol(ent->d_name, NULL, 10);
+        if (pid <= 1 || pid == self || pid == parent) continue;
+        if (is_stray_ghostdesk_host(pid) && kill(pid, SIGTERM) == 0) found[nfound++] = pid;
+    }
+    closedir(d);
+    for (int i = 0; i < nfound; ++i) {
+        for (int w = 0; w < 20; ++w) {
+            if (kill(found[i], 0) != 0 && errno == ESRCH) break;
+            usleep(100000);
+        }
+    }
+    return nfound;
+}
+
 int gd_cmd_stop(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -251,6 +300,7 @@ int gd_cmd_stop(int argc, char **argv) {
             (void)unlink(pid_path);
         }
     }
+    stopped += stop_stray_ghostdesk_hosts();
     if (stopped > 0) {
         printf("GhostDesk stopped.\n");
         return 0;
@@ -260,8 +310,11 @@ int gd_cmd_stop(int argc, char **argv) {
 }
 
 int gd_cmd_authorize(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
+    bool physical_only = false, force = false;
+    for (int i = 0; i < argc; ++i) {
+        if (strcmp(argv[i], "--physical-only") == 0) physical_only = true;
+        else if (strcmp(argv[i], "--force") == 0) force = true;
+    }
     printf("Requesting one-time Wayland Remote Control permission for GhostDesk...\n"
            "In the popup, check 'Allow the application to do this without asking next time' and click Allow.\n");
     fflush(stdout);
@@ -273,10 +326,27 @@ int gd_cmd_authorize(int argc, char **argv) {
     tr_portal_session_unref(ps);
     char tok[256] = {0};
     if (tr_portal_token_load(tok, sizeof(tok)) && tok[0]) {
-        printf("Authorized! Restore token saved. Unattended remote sessions will no longer prompt.\n");
+        printf("Authorized desktop capture! Restore token saved.\n");
     } else {
-        printf("Session authorized (note: compositor did not return a persistent restore token).\n");
+        printf("Desktop session authorized (compositor did not return a persistent restore token).\n");
     }
+    if (!physical_only) {
+        char vtok[256] = {0};
+        if (force || !tr_portal_virtual_token_load(vtok, sizeof(vtok)) || !vtok[0]) {
+            printf("Requesting optional virtual/headless display permission...\n");
+            fflush(stdout);
+            tr_portal_session_t *vps = tr_portal_session_open_virtual(true);
+            if (vps) {
+                tr_portal_session_unref(vps);
+                if (tr_portal_virtual_token_load(vtok, sizeof(vtok)) && vtok[0]) {
+                    printf("Authorized virtual/headless capture! Restore token saved.\n");
+                }
+            } else {
+                printf("Note: virtual display portal authorization skipped or unsupported by this compositor.\n");
+            }
+        }
+    }
+    printf("Future SSH 'ghostdesk up' and '--headless' starts will reuse saved tokens without prompting.\n");
     return 0;
 }
 
@@ -309,8 +379,33 @@ int gd_cmd_update(int argc, char **argv) {
         fprintf(stderr, "OTA update failed: %s\n", err[0] ? err : "unknown error");
         return 1;
     }
-    printf("GhostDesk v%s staged and activated! Restarting daemon...\n", info.latest);
-    gd_ota_request_restart();
+    printf("GhostDesk v%s staged and activated! Stopping running instance and restarting...\n", info.latest);
+    (void)gd_cmd_stop(0, NULL);
+    usleep(300000);
+    bool sd_enabled = false;
+    if (tr_proc_find_in_path("systemctl")) {
+        const char *chk[] = {"systemctl", "--user", "is-enabled", "--quiet", "ghostdesk-host.service", NULL};
+        char *out = NULL; size_t len = 0; int ec = -1;
+        if (tr_proc_capture(chk, 2000, 256, true, &out, &len, &ec) == 0 && ec == 0) sd_enabled = true;
+        free(out);
+    }
+    if (sd_enabled) {
+        const char *st[] = {"systemctl", "--user", "start", "ghostdesk-host.service", NULL};
+        char *out = NULL; size_t len = 0; int ec = -1;
+        (void)tr_proc_capture(st, 5000, 1024, true, &out, &len, &ec);
+        free(out);
+    } else {
+        char base[PATH_MAX], exe[PATH_MAX];
+        if (gd_ota_base_dir(base, sizeof(base)) &&
+            snprintf(exe, sizeof(exe), "%s/current/ghostdesk", base) < (int)sizeof(exe) &&
+            access(exe, X_OK) == 0) {
+            const char *up[] = {exe, "up", NULL};
+            (void)tr_proc_spawn_detached_check(up, NULL, 200);
+        } else {
+            const char *up[] = {"ghostdesk", "up", NULL};
+            (void)tr_proc_spawn_detached_check(up, NULL, 200);
+        }
+    }
     return 0;
 }
 

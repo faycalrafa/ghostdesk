@@ -1,20 +1,100 @@
 /* cap-exception: ported upstream TailRemote core module */
 #include "tr_panel_internal.h"
+#include "tr_settings.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
+#include <sys/file.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <wayland-client.h>
+
+static bool is_ghostdesk_panel_pid(pid_t pid) {
+    if (pid <= 1) return false;
+    char path[64], buf[512];
+    snprintf(path, sizeof(path), "/proc/%ld/cmdline", (long)pid);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return false;
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return false;
+    for (ssize_t i = 0; i < n; ++i) {
+        if (buf[i] == '\0') buf[i] = ' ';
+    }
+    buf[n] = '\0';
+    return strstr(buf, "ghostdesk") != NULL;
+}
+
+static bool panel_single_instance_acquire(int *lock_fd_out, char *pid_path_out, size_t pid_cap) {
+    *lock_fd_out = -1;
+    pid_path_out[0] = '\0';
+    char dir[PATH_MAX], lock_path[PATH_MAX];
+    if (!tr_settings_config_dir(dir, sizeof(dir))) return true;
+    (void)mkdir(dir, 0700);
+    if (snprintf(lock_path, sizeof(lock_path), "%s/panel.lock", dir) >= (int)sizeof(lock_path)) return true;
+    if (snprintf(pid_path_out, pid_cap, "%s/panel.pid", dir) >= (int)pid_cap) return true;
+
+    int fd = open(lock_path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) return true;
+
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        if (errno != EWOULDBLOCK) {
+            close(fd);
+            return true;
+        }
+        FILE *fp = fopen(pid_path_out, "r");
+        long old_pid = 0;
+        if (fp) {
+            if (fscanf(fp, "%ld", &old_pid) != 1) old_pid = 0;
+            fclose(fp);
+        }
+        if (old_pid > 1 && (pid_t)old_pid != getpid() && is_ghostdesk_panel_pid((pid_t)old_pid)) {
+            (void)kill((pid_t)old_pid, SIGTERM);
+        }
+        bool locked = false;
+        for (int i = 0; i < 40; ++i) {
+            usleep(25000);
+            if (flock(fd, LOCK_EX | LOCK_NB) == 0) {
+                locked = true;
+                break;
+            }
+        }
+        if (!locked) {
+            close(fd);
+            return false;
+        }
+    }
+
+    char pbuf[32];
+    int plen = snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
+    if (plen > 0) (void)tr_settings_write_atomic_0600(pid_path_out, pbuf, (size_t)plen);
+    *lock_fd_out = fd;
+    return true;
+}
+
+static void panel_single_instance_release(int lock_fd, const char *pid_path) {
+    if (pid_path && pid_path[0]) {
+        FILE *fp = fopen(pid_path, "r");
+        long cur = 0;
+        if (fp) {
+            if (fscanf(fp, "%ld", &cur) != 1) cur = 0;
+            fclose(fp);
+        }
+        if (cur == (long)getpid()) (void)unlink(pid_path);
+    }
+    if (lock_fd >= 0) close(lock_fd);
+}
 
 static volatile sig_atomic_t g_panel_stop = 0;
 
@@ -416,6 +496,13 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     tr_wl_panel_t p;
     memset(&p, 0, sizeof(p));
     if (cfg) p.cfg = *cfg;
+    int inst_lock_fd = -1;
+    char inst_pid_path[PATH_MAX] = {0};
+    if (p.cfg.fuzz_steps == 0) {
+        if (!panel_single_instance_acquire(&inst_lock_fd, inst_pid_path, sizeof(inst_pid_path))) {
+            return 0;
+        }
+    }
     p.width = TR_PANEL_DEFAULT_W;
     p.height = TR_PANEL_DEFAULT_H;
     p.scale = 1;
@@ -428,12 +515,14 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
 
     if (!tr_panel_gfx_load(&p.gfx)) {
         fprintf(stderr, "GhostDesk Hub UI requires libcairo.so.2 (install cairo + pango).\n");
+        panel_single_instance_release(inst_lock_fd, inst_pid_path);
         return 1;
     }
 
     if (!tr_panel_wayland_connect(&p)) {
         if (!p.display) {
             tr_panel_gfx_unload(&p.gfx);
+            panel_single_instance_release(inst_lock_fd, inst_pid_path);
             return 1;
         }
         goto cleanup;
@@ -718,5 +807,6 @@ cleanup:
     if (p.inotify_fd >= 0) close(p.inotify_fd);
     tr_panel_wayland_disconnect(&p);
     tr_panel_gfx_unload(&p.gfx);
+    panel_single_instance_release(inst_lock_fd, inst_pid_path);
     return 0;
 }

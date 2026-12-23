@@ -301,6 +301,8 @@ bool gd_ota_check_remote(const char *current_version,
     return ok;
 }
 
+static void sync_user_icons(const char *stage_dir);
+
 bool gd_ota_download_and_stage(const tr_update_info_t *info,
                                const atomic_bool *stop_flag,
                                char *err_out,
@@ -377,46 +379,90 @@ bool gd_ota_download_and_stage(const tr_update_info_t *info,
         return false;
     }
 
-    /* Best-effort sync of bundled user-space SVG icons (zero sudo). */
-    const char *home = getenv("HOME");
-    if (home && home[0]) {
-        char icon_dst_dir[PATH_MAX];
-        if (snprintf(icon_dst_dir, sizeof(icon_dst_dir), "%s/.local/share/icons/hicolor/scalable/apps", home) < (int)sizeof(icon_dst_dir) &&
-            mkdir_p(icon_dst_dir)) {
-            static const char *const k_icons[] = { "ghostdesk-tray.svg", "ghostdesk.svg" };
-            for (size_t i = 0; i < 2; ++i) {
-                char src[PATH_MAX], dst[PATH_MAX];
-                if (snprintf(src, sizeof(src), "%s/icons/%s", stage_dir, k_icons[i]) >= (int)sizeof(src)) continue;
-                if (snprintf(dst, sizeof(dst), "%s/%s", icon_dst_dir, k_icons[i]) >= (int)sizeof(dst)) continue;
-                int in_fd = open(src, O_RDONLY);
-                if (in_fd < 0) continue;
-                int out_fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-                if (out_fd >= 0) {
-                    char ibuf[4096];
-                    ssize_t r;
-                    while ((r = read(in_fd, ibuf, sizeof(ibuf))) > 0) {
-                        ssize_t ign = write(out_fd, ibuf, (size_t)r);
-                        (void)ign;
-                    }
-                    close(out_fd);
-                }
-                close(in_fd);
-            }
-        }
-    }
+    /* Best-effort sync of bundled user-space SVG + 512x512 PNG icons (zero sudo). */
+    sync_user_icons(stage_dir);
     return true;
 }
 
+static void copy_file_best_effort(const char *src, const char *dst) {
+    int in_fd = open(src, O_RDONLY);
+    if (in_fd < 0) return;
+    int out_fd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out_fd >= 0) {
+        char ibuf[4096];
+        ssize_t r;
+        while ((r = read(in_fd, ibuf, sizeof(ibuf))) > 0) {
+            ssize_t ign = write(out_fd, ibuf, (size_t)r);
+            (void)ign;
+        }
+        close(out_fd);
+    }
+    close(in_fd);
+}
+
+static void sync_user_icons(const char *stage_dir) {
+    const char *home = getenv("HOME");
+    if (!home || !home[0]) return;
+    char svg_dir[PATH_MAX], png_dir[PATH_MAX], hicolor[PATH_MAX], src[PATH_MAX], dst[PATH_MAX];
+    if (snprintf(svg_dir, sizeof(svg_dir), "%s/.local/share/icons/hicolor/scalable/apps", home) < (int)sizeof(svg_dir) &&
+        mkdir_p(svg_dir)) {
+        static const char *const k_svgs[] = { "ghostdesk-tray.svg", "ghostdesk.svg" };
+        for (size_t i = 0; i < 2; ++i) {
+            if (snprintf(src, sizeof(src), "%s/icons/%s", stage_dir, k_svgs[i]) < (int)sizeof(src) &&
+                snprintf(dst, sizeof(dst), "%s/%s", svg_dir, k_svgs[i]) < (int)sizeof(dst)) {
+                copy_file_best_effort(src, dst);
+            }
+        }
+    }
+    if (snprintf(png_dir, sizeof(png_dir), "%s/.local/share/icons/hicolor/512x512/apps", home) < (int)sizeof(png_dir) &&
+        mkdir_p(png_dir)) {
+        if (snprintf(src, sizeof(src), "%s/icons/ghostdesk-512.png", stage_dir) < (int)sizeof(src) &&
+            snprintf(dst, sizeof(dst), "%s/ghostdesk.png", png_dir) < (int)sizeof(dst)) {
+            copy_file_best_effort(src, dst);
+        }
+    }
+    if (snprintf(hicolor, sizeof(hicolor), "%s/.local/share/icons/hicolor", home) < (int)sizeof(hicolor)) {
+        (void)utimensat(AT_FDCWD, hicolor, NULL, 0);
+        if (tr_proc_find_in_path("gtk-update-icon-cache")) {
+            const char *cargv[] = {"gtk-update-icon-cache", "-q", "-t", "-f", hicolor, NULL};
+            char *cout = NULL; size_t clen = 0; int cec = -1;
+            (void)tr_proc_capture(cargv, 4000, 1024, true, &cout, &clen, &cec);
+            free(cout);
+        }
+    }
+    if (tr_proc_find_in_path("kbuildsycoca6")) {
+        const char *kargv[] = {"kbuildsycoca6", NULL};
+        (void)tr_proc_spawn_detached_check(kargv, NULL, 100);
+    } else if (tr_proc_find_in_path("kbuildsycoca5")) {
+        const char *kargv[] = {"kbuildsycoca5", NULL};
+        (void)tr_proc_spawn_detached_check(kargv, NULL, 100);
+    }
+}
+
 void gd_ota_request_restart(void) {
+    bool use_systemd = false;
     const char *inv = getenv("INVOCATION_ID");
-    if (inv && inv[0] && tr_proc_find_in_path("systemctl")) {
+    if (tr_proc_find_in_path("systemctl")) {
+        if (inv && inv[0]) {
+            use_systemd = true;
+        } else {
+            const char *chk[] = {"systemctl", "--user", "is-active", "--quiet", "ghostdesk-host.service", NULL};
+            char *cout = NULL; size_t clen = 0; int cec = -1;
+            if (tr_proc_capture(chk, 2000, 256, true, &cout, &clen, &cec) == 0 && cec == 0) {
+                use_systemd = true;
+            }
+            free(cout);
+        }
+    }
+    if (use_systemd) {
         const char *argv[] = {"systemctl", "--user", "restart", "--no-block", "ghostdesk-host.service", NULL};
         (void)tr_proc_spawn_detached_check(argv, NULL, 150);
         return;
     }
     const char *argv[] = {
         "sh", "-c",
-        "sleep 0.6; ghostdesk stop >/dev/null 2>&1; "
+        "sleep 0.4; ghostdesk stop >/dev/null 2>&1; "
+        "i=0; while [ \"$i\" -lt 20 ] && pgrep -u \"$(id -u)\" -f 'ghostdesk (up|start)' >/dev/null 2>&1; do sleep 0.1; i=$((i+1)); done; "
         "BIN=\"$HOME/.local/share/ghostdesk/ota/current/ghostdesk\"; "
         "if [ -x \"$BIN\" ]; then exec \"$BIN\" up; else exec ghostdesk up; fi",
         NULL

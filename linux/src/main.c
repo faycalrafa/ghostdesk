@@ -613,13 +613,21 @@ static int cmd_up(int argc, char **argv) {
         status_query_err_t qerr = STATUS_Q_OK;
         tr_jv_t *existing = query_local_status(cfg.port, &qerr);
         if (existing) {
-            const char *url = tr_jv_str(tr_jv_get(existing, "url"), "");
-            const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(existing, "direct"), "token"), "");
-            printf("GhostDesk is already running on port %u\n", (unsigned)cfg.port);
-            if (url[0]) printf("  Viewer URL: %s\n", url);
-            if (tok[0]) printf("  Token:      %s\n", tok);
-            tr_json_free(existing);
-            return 0;
+            const char *existing_ver = tr_jv_str(tr_jv_get(existing, "version"), "");
+            if (existing_ver[0] && tr_update_semver_is_newer(TAILREMOTE_VERSION, existing_ver)) {
+                printf("Stopping older GhostDesk v%s to launch v%s...\n", existing_ver, TAILREMOTE_VERSION);
+                tr_json_free(existing);
+                (void)gd_cmd_stop(0, NULL);
+                usleep(300000);
+            } else {
+                const char *url = tr_jv_str(tr_jv_get(existing, "url"), "");
+                const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(existing, "direct"), "token"), "");
+                printf("GhostDesk is already running on port %u\n", (unsigned)cfg.port);
+                if (url[0]) printf("  Viewer URL: %s\n", url);
+                if (tok[0]) printf("  Token:      %s\n", tok);
+                tr_json_free(existing);
+                return 0;
+            }
         }
 
         char cfg_dir[PATH_MAX], log_path[PATH_MAX], pid_path[PATH_MAX];

@@ -373,28 +373,115 @@ bool tr_tailscale_peer_network_path(const tr_ts_status_t *st, const char *peer_i
     return false;
 }
 
+static bool ts_starts_with(const char *s, const char *prefix) {
+    return s && prefix && strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+static bool ts_parse_ipv4_octets(const char *ip, int *o0, int *o1) {
+    if (!ip || !ip[0]) return false;
+    int a = -1, b = -1, c = -1, d = -1;
+    if (sscanf(ip, "%d.%d.%d.%d", &a, &b, &c, &d) != 4) return false;
+    if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return false;
+    if (o0) *o0 = a;
+    if (o1) *o1 = b;
+    return true;
+}
+
+int tr_tailscale_iface_priority(const char *ifname, const char *ip) {
+    const char *name = ifname ? ifname : "";
+    int o0 = -1, o1 = -1;
+    bool has_ip = ts_parse_ipv4_octets(ip, &o0, &o1);
+
+    /* Priority 0: Tailscale VPN interface or 100.64.0.0/10 CGNAT range */
+    if (ts_starts_with(name, "tailscale") ||
+        (has_ip && o0 == 100 && o1 >= 64 && o1 <= 127)) {
+        return 0;
+    }
+
+    /* Priority 1: Other active VPN tunnel interfaces */
+    static const char *const k_vpn_prefixes[] = {
+        "wg", "tun", "tap", "utun", "nordlynx", "mullvad",
+        "proton", "zt", "ppp", "ipsec", "cscotun", "gpd",
+        "nebula", "ygg",
+    };
+    for (size_t i = 0; i < sizeof(k_vpn_prefixes) / sizeof(k_vpn_prefixes[0]); ++i) {
+        if (ts_starts_with(name, k_vpn_prefixes[i])) return 1;
+    }
+
+    /* Priority 3: Container / VM virtual bridges and link-local 169.254.0.0/16 */
+    if (has_ip && o0 == 169 && o1 == 254) return 3;
+    static const char *const k_virt_prefixes[] = {
+        "docker", "br-", "virbr", "veth", "cni", "flannel",
+        "cali", "kube", "podman", "lxc", "lxd", "vboxnet",
+        "vmnet", "incus",
+    };
+    for (size_t i = 0; i < sizeof(k_virt_prefixes) / sizeof(k_virt_prefixes[0]); ++i) {
+        if (ts_starts_with(name, k_virt_prefixes[i])) return 3;
+    }
+
+    /* Priority 2: Standard LAN / Wi-Fi interfaces */
+    return 2;
+}
+
+typedef struct {
+    char ip[64];
+    int prio;
+    size_t idx;
+} tr_ip_cand_t;
+
 size_t tr_tailscale_local_ipv4s(char out[][64], size_t max_out) {
     if (!out || max_out == 0) return 0;
     struct ifaddrs *ifaddr = NULL;
     if (getifaddrs(&ifaddr) != 0 || !ifaddr) return 0;
 
-    size_t count = 0;
-    for (struct ifaddrs *ifa = ifaddr; ifa && count < max_out; ifa = ifa->ifa_next) {
+    tr_ip_cand_t cands[64];
+    size_t cand_count = 0;
+    bool has_real_iface = false;
+
+    for (struct ifaddrs *ifa = ifaddr; ifa && cand_count < 64; ifa = ifa->ifa_next) {
         if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
         if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0) continue;
         struct sockaddr_in *sin = (struct sockaddr_in *)ifa->ifa_addr;
         char ip[64];
         if (!inet_ntop(AF_INET, &sin->sin_addr, ip, sizeof(ip))) continue;
+
+        int prio = tr_tailscale_iface_priority(ifa->ifa_name, ip);
         bool dup = false;
-        for (size_t j = 0; j < count; ++j) {
-            if (strcmp(out[j], ip) == 0) { dup = true; break; }
+        for (size_t j = 0; j < cand_count; ++j) {
+            if (strcmp(cands[j].ip, ip) == 0) {
+                if (prio < cands[j].prio) cands[j].prio = prio;
+                dup = true;
+                break;
+            }
         }
         if (!dup) {
-            snprintf(out[count++], 64, "%s", ip);
+            snprintf(cands[cand_count].ip, sizeof(cands[cand_count].ip), "%s", ip);
+            cands[cand_count].prio = prio;
+            cands[cand_count].idx = cand_count;
+            cand_count++;
         }
+        if (prio <= 2) has_real_iface = true;
     }
     freeifaddrs(ifaddr);
-    return count;
+
+    /* Stable insertion sort by (prio ASC, idx ASC) */
+    for (size_t i = 1; i < cand_count; ++i) {
+        tr_ip_cand_t key = cands[i];
+        size_t j = i;
+        while (j > 0 && (cands[j - 1].prio > key.prio ||
+                         (cands[j - 1].prio == key.prio && cands[j - 1].idx > key.idx))) {
+            cands[j] = cands[j - 1];
+            --j;
+        }
+        cands[j] = key;
+    }
+
+    size_t written = 0;
+    for (size_t i = 0; i < cand_count && written < max_out; ++i) {
+        if (has_real_iface && cands[i].prio >= 3) continue;
+        snprintf(out[written++], 64, "%s", cands[i].ip);
+    }
+    return written;
 }
 
 static bool ts_is_alnum(unsigned char c) {

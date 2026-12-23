@@ -1,5 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="#F4F4F5"/>
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M32 13C22.06 13 15 20.1 15 29.5V46.2C15 48.1 17.05 49.28 18.7 48.32L22.5 46.1C23.58 45.47 24.92 45.47 26 46.1L29.5 48.14C31.05 49.04 32.95 49.04 34.5 48.14L38 46.1C39.08 45.47 40.42 45.47 41.5 46.1L45.3 48.32C46.95 49.28 49 48.1 49 46.2V29.5C49 20.1 41.94 13 32 13ZM25.5 26C27.43 26 29 27.57 29 29.5V31.5C29 33.43 27.43 35 25.5 35C23.57 35 22 33.43 22 31.5V29.5C22 27.57 23.57 26 25.5 26ZM38.5 26C40.43 26 42 27.57 42 29.5V31.5C42 33.43 40.43 35 38.5 35C36.57 35 35 33.43 35 31.5V29.5C35 27.57 36.57 26 38.5 26Z" fill="#111113"/>
-  <circle cx="48" cy="16" r="5" fill="#3B82F6" stroke="#F4F4F5" stroke-width="2.5"/>
+  <defs>
+    <linearGradient id="gd-main" x1="8" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#0284C7"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="gd-facet" x1="20" y1="6" x2="56" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <clipPath id="gd-silhouette">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M32 5C18.75 5 8 15.75 8 29V54.2C8 57.05 11.12 58.8 13.55 57.32L19.1 53.92C20.88 52.83 23.12 52.83 24.9 53.92L29.1 56.5C30.88 57.59 33.12 57.59 34.9 56.5L39.1 53.92C40.88 52.83 43.12 52.83 44.9 53.92L50.45 57.32C52.88 58.8 56 57.05 56 54.2V29C56 15.75 45.25 5 32 5ZM22.5 23.5C25.54 23.5 28 25.96 28 29V33C28 36.04 25.54 38.5 22.5 38.5C19.46 38.5 17 36.04 17 33V29C17 25.96 19.46 23.5 22.5 23.5ZM41.5 23.5C44.54 23.5 47 25.96 47 29V33C47 36.04 44.54 38.5 41.5 38.5C38.46 38.5 36 36.04 36 33V29C36 25.96 38.46 23.5 41.5 23.5Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#gd-silhouette)">
+    <!-- Base cobalt/azure ghost body -->
+    <rect x="0" y="0" width="64" height="64" fill="url(#gd-main)"/>
+    <!-- Crisp diagonal upper-right blue facet (VS Code layered blue feel) -->
+    <polygon points="12,0 64,0 64,52" fill="url(#gd-facet)" opacity="0.58"/>
+    <!-- Subtle lower-left darker depth facet -->
+    <polygon points="0,34 40,64 0,64" fill="#1E3A8A" opacity="0.34"/>
+  </g>
 </svg>

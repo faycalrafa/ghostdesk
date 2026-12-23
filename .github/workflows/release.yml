@@ -73,6 +73,7 @@ jobs:
           python3 scripts/minify-web.py "${OTA_STAGE}/web"
           cp -f linux/packaging/ghostdesk-tray.svg "${OTA_STAGE}/icons/ghostdesk-tray.svg"
           cp -f web/icon.svg "${OTA_STAGE}/icons/ghostdesk.svg"
+          cp -f web/icon-512.png "${OTA_STAGE}/icons/ghostdesk-512.png"
           tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons
           rm -rf "${OTA_STAGE}"
       - uses: actions/upload-artifact@v4

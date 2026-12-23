@@ -58,7 +58,12 @@ bool tr_tailscale_serve_is_active(uint16_t https_port);
 bool tr_tailscale_peer_network_path(const tr_ts_status_t *st, const char *peer_ip,
                                     char *out, size_t out_cap);
 
-/* Collect local IPv4 addresses (non-loopback) for Direct Network fallback. Returns count written. */
+/* Return interface selection priority for Direct Network QR/URL ordering:
+ * 0 = Tailscale VPN, 1 = other VPN tunnel, 2 = LAN/Wi-Fi, 3 = virtual bridge / link-local. */
+int tr_tailscale_iface_priority(const char *ifname, const char *ip);
+
+/* Collect local IPv4 addresses (non-loopback) sorted by VPN-first priority for Direct Network.
+ * Returns count written. */
 size_t tr_tailscale_local_ipv4s(char out[][64], size_t max_out);
 
 /* Sanitize a hostname into a Tailscale DNS label (RFC 1035). Returns length written. */

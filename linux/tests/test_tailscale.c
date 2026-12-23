@@ -128,6 +128,26 @@ int main(void) {
     CHECK(tr_tailscale_serve_start_with_bin(path, 7442, 7443, err, sizeof(err)) == 0);
     unlink(path);
 
+    /* 6. VPN-first interface priority ordering */
+    CHECK(tr_tailscale_iface_priority("tailscale0", "100.119.15.28") == 0);
+    CHECK(tr_tailscale_iface_priority("ts0", "100.64.0.5") == 0);
+    CHECK(tr_tailscale_iface_priority("wg0", "10.8.0.2") == 1);
+    CHECK(tr_tailscale_iface_priority("tun0", "10.9.0.6") == 1);
+    CHECK(tr_tailscale_iface_priority("mullvad0", "10.64.0.1") == 1);
+    CHECK(tr_tailscale_iface_priority("wlp2s0", "192.168.1.51") == 2);
+    CHECK(tr_tailscale_iface_priority("enp1s0", "10.42.0.1") == 2);
+    CHECK(tr_tailscale_iface_priority("docker0", "172.17.0.1") == 3);
+    CHECK(tr_tailscale_iface_priority("br-1234abcd", "172.18.0.1") == 3);
+    CHECK(tr_tailscale_iface_priority("veth9a8b", "172.19.0.2") == 3);
+    CHECK(tr_tailscale_iface_priority("enp1s0", "169.254.1.2") == 3);
+
+    char ips[8][64];
+    size_t ip_count = tr_tailscale_local_ipv4s(ips, 8);
+    CHECK(ip_count > 0);
+    for (size_t i = 1; i < ip_count; ++i) {
+        CHECK(strcmp(ips[i], ips[i - 1]) != 0);
+    }
+
     rmdir(tmpdir);
 
     puts("test_tailscale: all checks passed");
