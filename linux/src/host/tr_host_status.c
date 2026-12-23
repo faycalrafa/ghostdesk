@@ -37,20 +37,23 @@ void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d) {
     tr_jb_obj_end(jb);
 }
 
-static void write_update_json(tr_jb_t *jb, const tr_update_info_t *upd) {
+static void write_update_json(tr_jb_t *jb, const tr_update_info_t *upd,
+                              gd_ota_state_t ota_state, bool auto_update, const char *ota_error) {
     tr_jb_obj_begin(jb);
     tr_jb_kv_str(jb, "current", TAILREMOTE_VERSION);
+    tr_jb_kv_bool(jb, "autoUpdate", auto_update);
+    const char *state_str = gd_ota_state_str(ota_state);
     if (upd && upd->available && upd->latest[0]) {
         tr_jb_kv_str(jb, "available", upd->latest);
         tr_jb_kv_str(jb, "latest", upd->latest);
-        tr_jb_kv_str(jb, "state", "available");
+        if (ota_state == GD_OTA_STATE_IDLE) state_str = "available";
         if (upd->notes[0]) tr_jb_kv_str(jb, "notes", upd->notes);
         if (upd->release_url[0]) tr_jb_kv_str(jb, "releaseUrl", upd->release_url);
         if (upd->pkg_url[0]) tr_jb_kv_str(jb, "pkgUrl", upd->pkg_url);
         if (upd->sha256[0]) tr_jb_kv_str(jb, "sha256", upd->sha256);
-    } else {
-        tr_jb_kv_str(jb, "state", "idle");
     }
+    tr_jb_kv_str(jb, "state", state_str);
+    if (ota_error && ota_error[0]) tr_jb_kv_str(jb, "error", ota_error);
     tr_jb_obj_end(jb);
 }
 
@@ -167,7 +170,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     }
 
     tr_jb_key(&jb, "update");
-    write_update_json(&jb, &host->update);
+    write_update_json(&jb, &host->update, host->ota_state, host->auto_update, host->ota_error);
 
     if (local && !host->cfg.direct_mode) {
         bool dn_enabled = (host->direct_http != NULL);
@@ -303,55 +306,26 @@ void tr_host_handle_status(tr_host_t *host, tailhttp_conn_t *conn,
     free(json);
 }
 
-#define TR_UPDATE_LAUNCH_COOLDOWN_MS 15000ULL
-
-void tr_host_handle_update_install(tr_host_t *host, tailhttp_conn_t *conn) {
-    tr_update_info_t upd;
-    bool already_launched = false;
-
+static bool host_has_active_sessions_now(tr_host_t *host) {
     pthread_mutex_lock(&host->mu);
-    uint64_t now = tr_host_now_ms();
-    upd = host->update;
-    if (upd.available && upd.latest[0]) {
-        if (host->update_launching ||
-            (host->update_launch_ms > 0 &&
-             (now < host->update_launch_ms ||
-              now - host->update_launch_ms < TR_UPDATE_LAUNCH_COOLDOWN_MS))) {
-            already_launched = true;
-        } else {
-            host->update_launching = true;
-        }
+    bool active = false;
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        if (host->sessions[i]) { active = true; break; }
     }
     pthread_mutex_unlock(&host->mu);
+    return active;
+}
 
-    if (!upd.available || !upd.latest[0]) {
-        tailhttp_send_error(conn, 409, "No update available.", NULL, false);
-        return;
-    }
-
-    if (!already_launched) {
-        bool ok = tr_update_launch_terminal(upd.latest,
-                                            upd.pkg_url[0] ? upd.pkg_url : NULL,
-                                            upd.sha256[0] ? upd.sha256 : NULL);
-        pthread_mutex_lock(&host->mu);
-        host->update_launching = false;
-        if (ok) {
-            host->update_launch_ms = tr_host_now_ms();
-        }
-        pthread_mutex_unlock(&host->mu);
-        if (!ok) {
-            tailhttp_send_error(conn, 500, "Could not open a terminal on the host.", NULL, false);
-            return;
-        }
-    }
-
+static void send_update_response(tailhttp_conn_t *conn, bool ok, bool launched,
+                                 const tr_update_info_t *upd, gd_ota_state_t st,
+                                 bool auto_update, const char *err) {
     tr_jb_t jb;
     tr_jb_init(&jb, 512);
     tr_jb_obj_begin(&jb);
-    tr_jb_kv_bool(&jb, "ok", true);
-    tr_jb_kv_bool(&jb, "launched", !already_launched);
+    tr_jb_kv_bool(&jb, "ok", ok);
+    tr_jb_kv_bool(&jb, "launched", launched);
     tr_jb_key(&jb, "update");
-    write_update_json(&jb, &upd);
+    write_update_json(&jb, upd, st, auto_update, err);
     tr_jb_obj_end(&jb);
     size_t jlen = 0;
     char *json = tr_jb_take(&jb, &jlen);
@@ -361,6 +335,171 @@ void tr_host_handle_update_install(tr_host_t *host, tailhttp_conn_t *conn) {
     }
     tailhttp_send_json(conn, 200, json, jlen, NULL);
     free(json);
+}
+
+void tr_host_handle_update_check(tr_host_t *host, tailhttp_conn_t *conn) {
+    tr_update_info_t info;
+    char err[192] = {0};
+    pthread_mutex_lock(&host->mu);
+    bool prev_auto = host->auto_update;
+    gd_ota_state_t cur_st = host->ota_state;
+    if (cur_st == GD_OTA_STATE_DOWNLOADING || cur_st == GD_OTA_STATE_VERIFYING ||
+        cur_st == GD_OTA_STATE_INSTALLING) {
+        tr_update_info_t snap = host->update;
+        char serr[192];
+        snprintf(serr, sizeof(serr), "%s", host->ota_error);
+        pthread_mutex_unlock(&host->mu);
+        send_update_response(conn, true, false, &snap, cur_st, prev_auto, serr);
+        return;
+    }
+    host->ota_state = GD_OTA_STATE_CHECKING;
+    host->ota_error[0] = '\0';
+    pthread_mutex_unlock(&host->mu);
+
+    bool ok = gd_ota_check_remote(TAILREMOTE_VERSION, &host->update_stop, &info, err, sizeof(err));
+
+    pthread_mutex_lock(&host->mu);
+    if (ok) {
+        host->update = info;
+        host->ota_state = info.available ? GD_OTA_STATE_AVAILABLE : GD_OTA_STATE_IDLE;
+        host->ota_error[0] = '\0';
+    } else {
+        host->ota_state = GD_OTA_STATE_ERROR;
+        snprintf(host->ota_error, sizeof(host->ota_error), "%s", err[0] ? err : "Update check failed.");
+    }
+    tr_update_info_t snap = host->update;
+    gd_ota_state_t st = host->ota_state;
+    bool auto_u = host->auto_update;
+    char serr[192];
+    snprintf(serr, sizeof(serr), "%s", host->ota_error);
+    pthread_mutex_unlock(&host->mu);
+
+    send_update_response(conn, ok, false, &snap, st, auto_u, serr);
+}
+
+typedef struct {
+    tr_host_t *host;
+    tr_update_info_t info;
+} ota_install_job_t;
+
+static void *ota_install_worker(void *arg) {
+    ota_install_job_t *job = (ota_install_job_t *)arg;
+    tr_host_t *host = job->host;
+    char err[192] = {0};
+
+    bool ok = gd_ota_download_and_stage(&job->info, &host->update_stop, err, sizeof(err));
+    bool should_restart = false;
+
+    pthread_mutex_lock(&host->mu);
+    if (ok) {
+        host->ota_state = GD_OTA_STATE_READY;
+        host->ota_error[0] = '\0';
+        if (!host->stopping && !host->ota_restart_requested) {
+            should_restart = true;
+        }
+    } else {
+        host->ota_state = GD_OTA_STATE_ERROR;
+        snprintf(host->ota_error, sizeof(host->ota_error), "%s", err[0] ? err : "OTA update failed.");
+    }
+    host->update_launching = false;
+    pthread_mutex_unlock(&host->mu);
+
+    if (should_restart && !host_has_active_sessions_now(host)) {
+        pthread_mutex_lock(&host->mu);
+        host->ota_restart_requested = true;
+        pthread_mutex_unlock(&host->mu);
+        gd_ota_request_restart();
+    }
+    free(job);
+    return NULL;
+}
+
+void tr_host_handle_update_install(tr_host_t *host, tailhttp_conn_t *conn) {
+    pthread_mutex_lock(&host->mu);
+    tr_update_info_t upd = host->update;
+    bool busy = host->update_launching ||
+                host->ota_state == GD_OTA_STATE_DOWNLOADING ||
+                host->ota_state == GD_OTA_STATE_VERIFYING ||
+                host->ota_state == GD_OTA_STATE_INSTALLING;
+    bool ready = (host->ota_state == GD_OTA_STATE_READY);
+    bool auto_u = host->auto_update;
+    if (!upd.available || !upd.latest[0]) {
+        pthread_mutex_unlock(&host->mu);
+        tailhttp_send_error(conn, 409, "No update available.", NULL, false);
+        return;
+    }
+    if (ready) {
+        host->ota_restart_requested = true;
+        pthread_mutex_unlock(&host->mu);
+        gd_ota_request_restart();
+        send_update_response(conn, true, true, &upd, GD_OTA_STATE_READY, auto_u, "");
+        return;
+    }
+    if (busy) {
+        gd_ota_state_t st = host->ota_state;
+        pthread_mutex_unlock(&host->mu);
+        send_update_response(conn, true, false, &upd, st, auto_u, "");
+        return;
+    }
+    if (host->ota_thread_active) {
+        pthread_t old = host->ota_thread;
+        host->ota_thread_active = false;
+        pthread_mutex_unlock(&host->mu);
+        pthread_join(old, NULL);
+        pthread_mutex_lock(&host->mu);
+    }
+
+    ota_install_job_t *job = (ota_install_job_t *)calloc(1, sizeof(*job));
+    if (!job) {
+        pthread_mutex_unlock(&host->mu);
+        tailhttp_send_error(conn, 500, "Out of memory", NULL, false);
+        return;
+    }
+    job->host = host;
+    job->info = upd;
+    host->update_launching = true;
+    host->ota_state = GD_OTA_STATE_DOWNLOADING;
+    host->ota_error[0] = '\0';
+    if (pthread_create(&host->ota_thread, NULL, ota_install_worker, job) != 0) {
+        free(job);
+        host->update_launching = false;
+        host->ota_state = GD_OTA_STATE_ERROR;
+        snprintf(host->ota_error, sizeof(host->ota_error), "Could not start OTA worker thread.");
+        pthread_mutex_unlock(&host->mu);
+        tailhttp_send_error(conn, 500, "Could not start OTA worker thread.", NULL, false);
+        return;
+    }
+    host->ota_thread_active = true;
+    pthread_mutex_unlock(&host->mu);
+    send_update_response(conn, true, true, &upd, GD_OTA_STATE_DOWNLOADING, auto_u, "");
+}
+
+void tr_host_handle_update_settings(tr_host_t *host, tailhttp_conn_t *conn,
+                                    const tailhttp_req_t *req, bool local, bool is_direct_req) {
+    if (is_direct_req && !local) {
+        tailhttp_send_error(conn, 403, "Tailnet or local access required.", NULL, false);
+        return;
+    }
+    tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
+    const tr_jv_t *av = tr_jv_get(body, "autoUpdate");
+    bool has_auto = (av != NULL);
+    bool val = tr_jv_bool(av, true);
+    tr_json_free(body);
+
+    if (has_auto) {
+        (void)tr_settings_save_auto_update(val);
+        pthread_mutex_lock(&host->mu);
+        host->auto_update = val;
+        pthread_mutex_unlock(&host->mu);
+    }
+    pthread_mutex_lock(&host->mu);
+    tr_update_info_t snap = host->update;
+    gd_ota_state_t st = host->ota_state;
+    bool auto_u = host->auto_update;
+    char serr[192];
+    snprintf(serr, sizeof(serr), "%s", host->ota_error);
+    pthread_mutex_unlock(&host->mu);
+    send_update_response(conn, true, false, &snap, st, auto_u, serr);
 }
 
 void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,

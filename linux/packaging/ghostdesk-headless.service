@@ -4,10 +4,9 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/ghostdesk-cli up --headless
+ExecStart=/usr/bin/ghostdesk-cli up --headless --foreground
 Restart=on-failure
 RestartSec=2
-Environment=GHOSTDESK_WARM_PORTAL=1
 
 [Install]
 WantedBy=default.target

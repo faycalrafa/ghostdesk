@@ -375,7 +375,8 @@ static bool portal_step_select_devices(sd_bus *bus, const char *session_handle,
 }
 
 static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_handle,
-                                            uint32_t source_types, uint32_t cursor_mode) {
+                                            uint32_t source_types, uint32_t cursor_mode,
+                                            const char *restore_token) {
     char req_tok[64];
     char req_path[256];
     sd_bus_message *m = NULL;
@@ -383,11 +384,23 @@ static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_han
                             req_tok, sizeof(req_tok), req_path, sizeof(req_path), &m, NULL)) {
         return false;
     }
-    int r = sd_bus_message_append(m, "oa{sv}", session_handle, 4,
+    int r = 0;
+    if (restore_token && restore_token[0]) {
+        r = sd_bus_message_append(m, "oa{sv}", session_handle, 6,
                                   "handle_token", "s", req_tok,
                                   "types", "u", source_types,
                                   "multiple", "b", 0,
-                                  "cursor_mode", "u", cursor_mode);
+                                  "cursor_mode", "u", cursor_mode,
+                                  "persist_mode", "u", (uint32_t)TR_PORTAL_PERSIST_REVOKE,
+                                  "restore_token", "s", restore_token);
+    } else {
+        r = sd_bus_message_append(m, "oa{sv}", session_handle, 5,
+                                  "handle_token", "s", req_tok,
+                                  "types", "u", source_types,
+                                  "multiple", "b", 0,
+                                  "cursor_mode", "u", cursor_mode,
+                                  "persist_mode", "u", (uint32_t)TR_PORTAL_PERSIST_REVOKE);
+    }
     if (r < 0) {
         sd_bus_message_unref(m);
         return false;
@@ -400,12 +413,13 @@ static bool portal_step_select_sources_mode(sd_bus *bus, const char *session_han
 }
 
 static bool portal_step_select_sources(sd_bus *bus, const char *session_handle,
-                                       uint32_t source_types, bool show_cursor) {
-    if (portal_step_select_sources_mode(bus, session_handle, source_types, TR_PORTAL_CURSOR_METADATA)) {
+                                       uint32_t source_types, bool show_cursor,
+                                       const char *restore_token) {
+    if (portal_step_select_sources_mode(bus, session_handle, source_types, TR_PORTAL_CURSOR_METADATA, restore_token)) {
         return true;
     }
     uint32_t fallback = show_cursor ? TR_PORTAL_CURSOR_EMBEDDED : TR_PORTAL_CURSOR_HIDDEN;
-    return portal_step_select_sources_mode(bus, session_handle, source_types, fallback);
+    return portal_step_select_sources_mode(bus, session_handle, source_types, fallback, restore_token);
 }
 
 static bool portal_step_start(sd_bus *bus, const char *session_handle, portal_resp_t *resp_out) {
@@ -488,6 +502,18 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         return NULL;
     }
 
+    /* Register canonical app ID so KDE/GNOME scopes restore tokens to ghostdesk.desktop
+     * instead of the launching terminal (e.g. Konsole). Best-effort; ignore if unsupported. */
+    {
+        sd_bus_error reg_err = SD_BUS_ERROR_NULL;
+        sd_bus_message *reg_reply = NULL;
+        (void)sd_bus_call_method(bus, TR_PORTAL_DEST, TR_PORTAL_PATH,
+                                 "org.freedesktop.host.portal.Registry", "Register",
+                                 &reg_err, &reg_reply, "sa{sv}", "ghostdesk", 0);
+        sd_bus_error_free(&reg_err);
+        if (reg_reply) sd_bus_message_unref(reg_reply);
+    }
+
     char saved_token[TR_PORTAL_TOKEN_MAX];
     bool has_token = virtual_display
         ? tr_portal_virtual_token_load(saved_token, sizeof(saved_token))
@@ -506,7 +532,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
             break;
         }
         if (portal_step_select_devices(bus, session_handle, tok) &&
-            portal_step_select_sources(bus, session_handle, source_types, show_cursor) &&
+            portal_step_select_sources(bus, session_handle, source_types, show_cursor, tok) &&
             portal_step_start(bus, session_handle, &start_resp)) {
             ok = true;
             break;

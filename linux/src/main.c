@@ -3,11 +3,14 @@
 #include "tr_encoder.h"
 #include "cli_commands.h"
 #include "host/tr_host.h"
+#include "host/tr_ota.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #ifndef GHOSTDESK_HEADLESS_ONLY
 #include "panel/tr_panel.h"
+#include "tray/tr_tray_sni.h"
 #endif
+#include "tr_proc.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "util/tr_diag.h"
@@ -16,6 +19,7 @@
 #include <arpa/inet.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -49,6 +53,11 @@ static bool dir_has_index(const char *dir) {
 }
 
 static void resolve_default_web_dir(char *out, size_t cap) {
+    char ota_web[PATH_MAX];
+    if (gd_ota_web_dir(ota_web, sizeof(ota_web))) {
+        snprintf(out, cap, "%s", ota_web);
+        return;
+    }
     const char *candidates[] = {
         "web",
         "../web",
@@ -71,11 +80,14 @@ static void print_help(void) {
         "https://github.com/faycalrafa/ghostdesk\n\n"
         "Usage:\n"
         "  ghostdesk                  Open Hub UI (or 'up' when headless)\n"
-        "  ghostdesk up [options]     Start the GhostDesk host server\n"
-        "  ghostdesk stop             Stop running GhostDesk systemd service\n"
-        "  ghostdesk status           Show Tailscale, display, encoder, and session status\n"
+        "  ghostdesk up [options]     Start host server in background (detached)\n"
+        "  ghostdesk start [options]  Alias for 'up'\n"
+        "  ghostdesk stop             Stop running GhostDesk daemon/service\n"
+        "  ghostdesk status           Show status, URL, token, display, and encoder info\n"
         "  ghostdesk code [--raw]     Print current session code and URLs (SSH-friendly)\n"
         "  ghostdesk qr [--port N]    Print terminal QR code and session code\n"
+        "  ghostdesk authorize        One-time Wayland portal permission setup\n"
+        "  ghostdesk update [--check] Check & install GitHub OTA update\n"
         "  ghostdesk screen <cmd>     Physical monitor DPMS: on | off | status\n"
         "  ghostdesk session <cmd>    Mode: open | virtual | new | stop-isolated | status\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
@@ -84,6 +96,7 @@ static void print_help(void) {
         "  ghostdesk --version, -v    Print version\n"
         "  ghostdesk --help, -h       Show this help\n\n"
         "Options for 'up':\n"
+        "  --foreground, -f           Run in foreground (for systemd or debugging)\n"
         "  --port <N>                 Local HTTP listen port (default: 7442)\n"
         "  --https-port <N>           Tailscale Serve HTTPS port (default: 7443)\n"
         "  --web-dir <DIR>            Path to web/ static assets\n"
@@ -344,11 +357,16 @@ static int cmd_status(int argc, char **argv) {
 
     if (!root) {
         if (qerr == STATUS_Q_NOT_RUNNING) {
-            printf("Status:     Not running (start with: systemctl --user start ghostdesk-host.service)\n");
+            printf("Status:     Not running (start with: ghostdesk up)\n");
         } else if (qerr == STATUS_Q_TIMEOUT) {
             printf("Status:     Unresponsive (timed out querying 127.0.0.1:%u/api/status)\n", (unsigned)port);
         } else {
             printf("Status:     Error (invalid response from 127.0.0.1:%u/api/status)\n", (unsigned)port);
+        }
+        tr_direct_settings_t ds;
+        tr_settings_load_direct(&ds);
+        if (ds.token[0]) {
+            printf("Token:      %s\n", ds.token);
         }
         print_local_diagnostics();
         return 1;
@@ -369,7 +387,7 @@ static int cmd_status(int argc, char **argv) {
         printf("Direct:     disabled\n");
     }
     if (direct_token[0]) {
-        printf("SessionCode: %s\n", direct_token);
+        printf("Token:      %s\n", direct_token);
     }
 
     const tr_jv_t *displays = tr_jv_get(root, "displays");
@@ -508,18 +526,55 @@ static int cmd_status(int argc, char **argv) {
     return 0;
 }
 
+#ifndef GHOSTDESK_HEADLESS_ONLY
+typedef struct {
+    tr_host_t *host;
+    uint16_t port;
+} tray_ctx_t;
+
+static void tray_cb_open_panel(void *ud) {
+    (void)ud;
+    const char *argv[] = {"ghostdesk", "panel", NULL};
+    (void)tr_proc_spawn_detached_check(argv, NULL, 100);
+}
+
+static void tray_cb_copy_code(void *ud) {
+    tray_ctx_t *ctx = (tray_ctx_t *)ud;
+    if (ctx && ctx->host) {
+        const char *tok = tr_host_direct_token(ctx->host);
+        if (tok && tok[0]) (void)tr_omarchy_copy_text_spawn(tok);
+    }
+}
+
+static void tray_cb_check_updates(void *ud) {
+    tray_ctx_t *ctx = (tray_ctx_t *)ud;
+    if (ctx && ctx->port > 0) {
+        char *r = gd_local_http_req(ctx->port, "POST", "/api/update/check", "{}");
+        free(r);
+    }
+}
+
+static void tray_cb_stop_host(void *ud) {
+    (void)ud;
+    g_stop = 1;
+}
+#endif
+
 static int cmd_up(int argc, char **argv) {
     tr_host_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.port = 7442;
     cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
+    bool foreground = false;
 
     char default_web[PATH_MAX];
     resolve_default_web_dir(default_web, sizeof(default_web));
     cfg.web_dir = default_web;
 
     for (int i = 0; i < argc; ++i) {
-        if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--foreground") == 0 || strcmp(argv[i], "-f") == 0) {
+            foreground = true;
+        } else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             int p = atoi(argv[++i]);
             if (p <= 0 || p > 65535) {
                 fprintf(stderr, "Invalid --port value\n");
@@ -554,6 +609,69 @@ static int cmd_up(int argc, char **argv) {
         }
     }
 
+    if (!foreground) {
+        status_query_err_t qerr = STATUS_Q_OK;
+        tr_jv_t *existing = query_local_status(cfg.port, &qerr);
+        if (existing) {
+            const char *url = tr_jv_str(tr_jv_get(existing, "url"), "");
+            const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(existing, "direct"), "token"), "");
+            printf("GhostDesk is already running on port %u\n", (unsigned)cfg.port);
+            if (url[0]) printf("  Viewer URL: %s\n", url);
+            if (tok[0]) printf("  Token:      %s\n", tok);
+            tr_json_free(existing);
+            return 0;
+        }
+
+        char cfg_dir[PATH_MAX], log_path[PATH_MAX], pid_path[PATH_MAX];
+        if (tr_settings_config_dir(cfg_dir, sizeof(cfg_dir))) {
+            (void)mkdir(cfg_dir, 0700);
+        }
+        if (!gd_log_file_path(log_path, sizeof(log_path))) snprintf(log_path, sizeof(log_path), "/tmp/ghostdesk.log");
+        if (!gd_pid_file_path(pid_path, sizeof(pid_path))) pid_path[0] = '\0';
+
+        pid_t pid = fork();
+        if (pid < 0) {
+            perror("fork");
+            return 1;
+        }
+        if (pid > 0) {
+            if (pid_path[0]) {
+                char pbuf[32];
+                int plen = snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)pid);
+                if (plen > 0) (void)tr_settings_write_atomic_0600(pid_path, pbuf, (size_t)plen);
+            }
+            tr_jv_t *st = NULL;
+            for (int i = 0; i < 30; ++i) {
+                usleep(100000);
+                st = query_local_status(cfg.port, &qerr);
+                if (st) break;
+            }
+            printf("GhostDesk %s started (PID %ld)\n", TAILREMOTE_VERSION, (long)pid);
+            if (st) {
+                const char *url = tr_jv_str(tr_jv_get(st, "url"), "");
+                const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(st, "direct"), "token"), "");
+                if (url[0]) printf("  Viewer URL: %s\n", url);
+                if (tok[0]) printf("  Token:      %s\n", tok);
+                tr_json_free(st);
+            } else {
+                printf("  Local HTTP: http://%s:%u\n", cfg.direct_mode ? "0.0.0.0" : "127.0.0.1", (unsigned)cfg.port);
+            }
+            printf("  Logs:       %s\n", log_path);
+            printf("  Stop:       ghostdesk stop\n");
+            return 0;
+        }
+
+        (void)setsid();
+        int log_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+        int null_fd = open("/dev/null", O_RDONLY);
+        if (null_fd >= 0) { dup2(null_fd, STDIN_FILENO); close(null_fd); }
+        if (log_fd >= 0) {
+            dup2(log_fd, STDOUT_FILENO);
+            dup2(log_fd, STDERR_FILENO);
+            close(log_fd);
+        }
+    }
+
     signal(SIGPIPE, SIG_IGN);
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
@@ -572,15 +690,27 @@ static int cmd_up(int argc, char **argv) {
         return 1;
     }
 
+#ifndef GHOSTDESK_HEADLESS_ONLY
+    tray_ctx_t tctx = { .host = host, .port = tr_host_http_port(host) };
+    gd_tray_cfg_t tcfg = {
+        .host_port = tctx.port,
+        .on_open_panel = tray_cb_open_panel,
+        .on_copy_code = tray_cb_copy_code,
+        .on_check_updates = tray_cb_check_updates,
+        .on_stop_host = tray_cb_stop_host,
+        .userdata = &tctx,
+    };
+    gd_tray_t *tray = gd_tray_start(&tcfg);
+#endif
+
     printf("GhostDesk %s running\n", TAILREMOTE_VERSION);
     printf("  Local HTTP: http://%s:%u\n",
            cfg.direct_mode ? "0.0.0.0" : "127.0.0.1",
            (unsigned)tr_host_http_port(host));
     printf("  Viewer URL: %s\n", tr_host_url(host));
     if (cfg.direct_mode) {
-        printf("  Auth Token: %s\n", tr_host_direct_token(host));
+        printf("  Token:      %s\n", tr_host_direct_token(host));
     }
-    printf("Press Ctrl+C to stop.\n");
     fflush(stdout);
 
     struct timespec ts = { .tv_sec = 0, .tv_nsec = 200000000L };
@@ -589,7 +719,14 @@ static int cmd_up(int argc, char **argv) {
     }
 
     printf("\nShutting down GhostDesk...\n");
+#ifndef GHOSTDESK_HEADLESS_ONLY
+    gd_tray_stop(tray);
+#endif
     tr_host_destroy(host);
+    if (!foreground) {
+        char pid_path[PATH_MAX];
+        if (gd_pid_file_path(pid_path, sizeof(pid_path))) (void)unlink(pid_path);
+    }
     return 0;
 }
 
@@ -666,6 +803,7 @@ static int cmd_panel(int argc, char **argv) {
 #endif
 
 int main(int argc, char **argv) {
+    gd_ota_maybe_reexec(argc, argv, TAILREMOTE_VERSION);
     if (argc < 2) {
 #ifndef GHOSTDESK_HEADLESS_ONLY
         const char *wl = getenv("WAYLAND_DISPLAY");
@@ -701,6 +839,12 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "stop") == 0) {
         return gd_cmd_stop(argc - 2, argv + 2);
     }
+    if (strcmp(argv[1], "authorize") == 0) {
+        return gd_cmd_authorize(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "update") == 0) {
+        return gd_cmd_update(argc - 2, argv + 2);
+    }
     if (strcmp(argv[1], "screen") == 0) {
         return gd_cmd_screen(argc - 2, argv + 2);
     }
@@ -720,7 +864,7 @@ int main(int argc, char **argv) {
         return cmd_panel(argc - 1, argv + 1);
     }
 #endif
-    if (strcmp(argv[1], "up") == 0) {
+    if (strcmp(argv[1], "up") == 0 || strcmp(argv[1], "start") == 0) {
         return cmd_up(argc - 2, argv + 2);
     }
     fprintf(stderr, "Unknown command: %s\n\n", argv[1]);

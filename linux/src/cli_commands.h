@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -15,11 +17,26 @@ int gd_cmd_code(int argc, char **argv);
 /* Stop running GhostDesk host / systemd user service. */
 int gd_cmd_stop(int argc, char **argv);
 
+/* Trigger one-time Wayland RemoteDesktop/ScreenCast portal consent bound to ghostdesk. */
+int gd_cmd_authorize(int argc, char **argv);
+
+/* Check and install GitHub Releases OTA updates from the CLI. */
+int gd_cmd_update(int argc, char **argv);
+
 /* Control physical monitor DPMS power: on | off | status. */
 int gd_cmd_screen(int argc, char **argv);
 
 /* Control session mode: open | virtual | new | stop-isolated | status. */
 int gd_cmd_session(int argc, char **argv);
+
+/* Shared helper to send a local authenticated HTTP request to GhostDesk. */
+char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body);
+
+/* Return ~/.config/ghostdesk/host.pid path. */
+bool gd_pid_file_path(char *out, size_t cap);
+
+/* Return ~/.config/ghostdesk/host.log path. */
+bool gd_log_file_path(char *out, size_t cap);
 
 #ifdef __cplusplus
 }

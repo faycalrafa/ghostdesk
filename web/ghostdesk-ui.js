@@ -19,6 +19,7 @@ const SESSION_MODES = [
 
 let lastStatus = null;
 let activeTab = 'session';
+let tokenRevealed = false;
 
 function getSavedPreset() {
   try {
@@ -39,7 +40,7 @@ function h(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs)) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
-    else if (k === 'onclick' || k === 'onsubmit') el[k] = v;
+    else if (k === 'onclick' || k === 'onsubmit' || k === 'onchange') el[k] = v;
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, String(v));
   }
@@ -217,22 +218,31 @@ function renderDialogBody() {
           h('div', { class: 'gdRow' },
             h('div', {},
               h('div', { class: 'gdMetaTitle' }, 'Session Code'),
-              h('div', { class: 'gdMetaDesc' }, 'Use for Direct LAN / VPN access. Via SSH: ghostdesk code'),
+              h('div', { class: 'gdMetaDesc' }, 'Use for Direct LAN / VPN access. Via SSH: ghostdesk status'),
             ),
-            h('span', { class: 'gdChip' }, sessionCode),
+            h('span', { class: 'gdChip' }, tokenRevealed ? sessionCode : '••••••'),
           ),
           h('div', { class: 'gdRow' },
             h('span', { class: 'gdMetaDesc' }, lastStatus?.direct?.enabled ? `Direct enabled (:${lastStatus.direct.port || 7444})` : 'Direct mode disabled'),
-            h('button', {
-              type: 'button',
-              onclick: async (ev) => {
-                try {
-                  await navigator.clipboard.writeText(sessionCode);
-                  ev.currentTarget.textContent = 'Copied';
-                  setTimeout(() => { ev.target && (ev.target.textContent = 'Copy Code'); }, 1400);
-                } catch {}
-              },
-            }, 'Copy Code'),
+            h('div', { class: 'gdRow', style: 'gap:6px' },
+              h('button', {
+                type: 'button',
+                onclick: () => {
+                  tokenRevealed = !tokenRevealed;
+                  renderDialogBody();
+                },
+              }, tokenRevealed ? 'Hide' : 'View'),
+              h('button', {
+                type: 'button',
+                onclick: async (ev) => {
+                  try {
+                    await navigator.clipboard.writeText(sessionCode);
+                    ev.currentTarget.textContent = 'Copied';
+                    setTimeout(() => { ev.target && (ev.target.textContent = 'Copy Code'); }, 1400);
+                  } catch {}
+                },
+              }, 'Copy Code'),
+            ),
           ),
         )
       : null;
@@ -312,14 +322,83 @@ function renderDialogBody() {
   }
 
   /* Settings & About Tab */
+  const upd = lastStatus?.update || {};
+  const updState = upd.state || 'idle';
+  const updAvail = upd.available || '';
+  const autoUpd = upd.autoUpdate !== false;
+  const updMsg = h('div', { class: 'gdMetaDesc' }, upd.error || (updAvail ? `Update v${updAvail} is available.` : `State: ${updState}`));
+  const updatesCard = h('div', { class: 'gdCard' },
+    h('div', { class: 'gdRow' },
+      h('div', {},
+        h('div', { class: 'gdMetaTitle' }, 'Updates (GitHub OTA)'),
+        h('div', { class: 'gdMetaDesc' }, 'Downloads & verifies SHA-256 bundle from GitHub Releases.'),
+      ),
+      h('span', { class: `gdChip ${updAvail || updState === 'ready' ? 'gdStatusOk' : (updState === 'error' ? 'gdStatusErr' : '')}` },
+        updAvail ? `v${updAvail}` : updState),
+    ),
+    h('div', { class: 'gdRow' },
+      h('label', { class: 'gdMetaDesc', style: 'display:flex;align-items:center;gap:6px;cursor:pointer' },
+        h('input', {
+          type: 'checkbox',
+          checked: autoUpd,
+          onchange: async (ev) => {
+            try {
+              const r = await api('/api/update/settings', 'POST', { autoUpdate: ev.currentTarget.checked });
+              if (lastStatus && r?.update) lastStatus.update = r.update;
+              renderDialogBody();
+            } catch (err) {
+              updMsg.className = 'gdMetaDesc gdStatusErr';
+              updMsg.textContent = err?.detail || err?.message || 'Failed to save setting';
+            }
+          },
+        }),
+        'Auto-update silently',
+      ),
+      h('div', { class: 'gdRow', style: 'gap:6px' },
+        h('button', {
+          type: 'button',
+          onclick: async () => {
+            updMsg.textContent = 'Checking GitHub Releases…';
+            try {
+              const r = await api('/api/update/check', 'POST', {});
+              if (lastStatus && r?.update) lastStatus.update = r.update;
+              renderDialogBody();
+            } catch (err) {
+              updMsg.className = 'gdMetaDesc gdStatusErr';
+              updMsg.textContent = err?.detail || err?.message || 'Check failed';
+            }
+          },
+        }, 'Check for Updates'),
+        updAvail
+          ? h('button', {
+              type: 'button',
+              class: 'gdBtnPrimary',
+              onclick: async () => {
+                updMsg.textContent = 'Downloading & staging OTA update…';
+                try {
+                  const r = await api('/api/update/install', 'POST', {});
+                  if (lastStatus && r?.update) lastStatus.update = r.update;
+                  renderDialogBody();
+                } catch (err) {
+                  updMsg.className = 'gdMetaDesc gdStatusErr';
+                  updMsg.textContent = err?.detail || err?.message || 'Install failed';
+                }
+              },
+            }, updState === 'ready' ? 'Restart to Apply' : 'Install Update Now')
+          : null,
+      ),
+    ),
+    updMsg,
+  );
   body.replaceChildren(
+    updatesCard,
     h('div', { class: 'gdCard' },
       h('div', { class: 'gdAboutHeader' },
         h('img', { src: '/icon-180.png', alt: 'GhostDesk' }),
         h('div', {},
           h('div', { class: 'gdRow' },
             h('span', { class: 'gdMetaTitle' }, 'GhostDesk'),
-            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.0.0'}`),
+            h('span', { class: 'gdChip' }, `v${lastStatus?.version || '1.1.0'}`),
           ),
           h('div', { class: 'gdMetaDesc' }, 'A Faycal Rafa project'),
         ),

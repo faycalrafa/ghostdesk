@@ -76,6 +76,7 @@ typedef struct {
     bool port_editing;
     char port_buf[8];
     bool port_err;
+    bool token_revealed;
 
     /* Cached AI CLI detection for One-Click Fix with AI */
     bool has_ai_cli;

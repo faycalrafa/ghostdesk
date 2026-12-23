@@ -214,6 +214,9 @@ typedef enum {
     TR_HIT_HEADER_DRAG,
     TR_HIT_TAB_TAILSCALE,
     TR_HIT_TAB_DIRECT,
+    TR_HIT_HOST_TOGGLE,
+    TR_HIT_CODE_COPY,
+    TR_HIT_CODE_TOGGLE,
     TR_HIT_CLOSE_BTN,
     TR_HIT_COPY_BTN,
     TR_HIT_AI_FIX,
@@ -252,7 +255,10 @@ typedef struct {
     tr_rect_t seg_track;
     tr_rect_t tab_tailscale;
     tr_rect_t tab_direct;
+    tr_rect_t host_toggle_btn;
     tr_rect_t close_btn;
+    tr_rect_t code_pill;
+    tr_rect_t code_eye_btn;
 
     double share_title_y;
     tr_rect_t share_card;

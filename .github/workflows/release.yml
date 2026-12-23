@@ -62,6 +62,17 @@ jobs:
           bash linux/packaging/deb/build-deb.sh --binary linux/build-headless/ghostdesk-cli \
             --version "${VER}" --variant headless --arch "${ARCH}" --out-dir dist
           tar -C linux/build-headless -czf "dist/ghostdesk-cli_${VER}_${ARCH}.tar.gz" ghostdesk-cli
+
+          OTA_STAGE="$(mktemp -d)"
+          install -Dm755 linux/build-full/ghostdesk "${OTA_STAGE}/ghostdesk"
+          strip --strip-all "${OTA_STAGE}/ghostdesk" || true
+          printf '%s\n' "${VER}" > "${OTA_STAGE}/VERSION"
+          mkdir -p "${OTA_STAGE}/web"
+          cp -a web/. "${OTA_STAGE}/web/"
+          rm -f "${OTA_STAGE}/web/CONTEXT.md"
+          python3 scripts/minify-web.py "${OTA_STAGE}/web"
+          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web
+          rm -rf "${OTA_STAGE}"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -91,7 +102,12 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $zipPath = "dist/ghostdesk_${ver}_windows-x64.zip"
-          Compress-Archive -Path "$outDir\*" -DestinationPath $zipPath -Force
+          $stage = Join-Path $env:TEMP "ghostdesk-win-stage-$ver"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Get-ChildItem -Path $outDir -Exclude *.pdb,*.lib,*.exp | Copy-Item -Destination $stage -Recurse -Force
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -Force
+          Remove-Item -Recurse -Force $stage
           Get-ChildItem -Path $outDir -Include *setup*.exe,*installer*.exe -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination dist/ -Force
           $count = (Get-ChildItem -Path dist -File).Count
           if ($count -lt 1) { throw "No Windows release artifacts produced in dist/" }
@@ -109,9 +125,35 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Generate SHA256SUMS.txt
+      - name: Generate latest.json & SHA256SUMS.txt
         run: |
           cd release-assets
+          VER="${GITHUB_REF#refs/tags/v}"
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            VER="$(ls ghostdesk_*.deb 2>/dev/null | head -n1 | sed -E 's/^ghostdesk_([^_]+)_.*/\1/')"
+          fi
+          AMD64_TGZ="ghostdesk-ota_${VER}_amd64.tar.gz"
+          ARM64_TGZ="ghostdesk-ota_${VER}_arm64.tar.gz"
+          AMD64_SHA="$(sha256sum "${AMD64_TGZ}" | awk '{print $1}')"
+          ARM64_SHA="$(sha256sum "${ARM64_TGZ}" | awk '{print $1}')"
+          BASE_URL="https://github.com/faycalrafa/ghostdesk/releases/download/v${VER}"
+          cat > latest.json <<EOF
+          {
+            "version": "${VER}",
+            "releaseUrl": "https://github.com/faycalrafa/ghostdesk/releases/tag/v${VER}",
+            "notes": "GhostDesk v${VER} — OTA bundle (SHA-256 verified)",
+            "platforms": {
+              "linux-amd64": {
+                "url": "${BASE_URL}/${AMD64_TGZ}",
+                "sha256": "${AMD64_SHA}"
+              },
+              "linux-arm64": {
+                "url": "${BASE_URL}/${ARM64_TGZ}",
+                "sha256": "${ARM64_SHA}"
+              }
+            }
+          }
+          EOF
           sha256sum * > SHA256SUMS.txt
           ls -lh
       - name: Publish GitHub Release

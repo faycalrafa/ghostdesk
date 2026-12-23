@@ -44,9 +44,18 @@ void tr_host_handle_status(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_
     (void)h; (void)r; (void)d;
     tailhttp_send_json(c, 200, "{}", 2, NULL);
 }
+void tr_host_handle_update_check(tr_host_t *h, tailhttp_conn_t *c) {
+    (void)h;
+    tailhttp_send_json(c, 200, "{}", 2, NULL);
+}
 void tr_host_handle_update_install(tr_host_t *h, tailhttp_conn_t *c) {
     (void)h;
     tailhttp_send_error(c, 409, "No update.", NULL, false);
+}
+void tr_host_handle_update_settings(tr_host_t *h, tailhttp_conn_t *c,
+                                    const tailhttp_req_t *r, bool l, bool d) {
+    (void)h; (void)r; (void)l; (void)d;
+    tailhttp_send_json(c, 200, "{}", 2, NULL);
 }
 void tr_host_handle_index_html(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r,
                                bool d, bool i, const char *e) {

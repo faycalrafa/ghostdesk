@@ -3,6 +3,7 @@
 #include "tr_host.h"
 #include "tr_capture_fit.h"
 #include "tr_vdisp_state.h"
+#include "tr_ota.h"
 #include "tr_update.h"
 #include "tr_audio.h"
 #include "tr_capture.h"
@@ -113,6 +114,12 @@ struct tr_host {
     tr_omarchy_theme_t omarchy;
     tr_sleep_inhibit_t sleep_inhibit;
     tr_update_info_t update;
+    gd_ota_state_t ota_state;
+    char ota_error[192];
+    bool auto_update;
+    bool ota_restart_requested;
+    pthread_t ota_thread;
+    bool ota_thread_active;
     bool update_launching;
     uint64_t update_launch_ms;
     char notified_update_version[64];
@@ -165,7 +172,10 @@ int tr_host_start_http(tr_host_t *host);
 void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d);
 void tr_host_handle_status(tr_host_t *host, tailhttp_conn_t *conn,
                            const tailhttp_req_t *req, bool is_direct_req);
+void tr_host_handle_update_check(tr_host_t *host, tailhttp_conn_t *conn);
 void tr_host_handle_update_install(tr_host_t *host, tailhttp_conn_t *conn);
+void tr_host_handle_update_settings(tr_host_t *host, tailhttp_conn_t *conn,
+                                    const tailhttp_req_t *req, bool local, bool is_direct_req);
 void tr_host_handle_index_html(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                                bool is_direct_req, bool inline_status, const char *extra_headers);
 void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,

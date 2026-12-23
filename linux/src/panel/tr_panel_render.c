@@ -96,6 +96,29 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     tr_panel_draw_text_box(g, cr, status_txt, pill_x + 19.0, pill_y, pill_w - 24.0, pill_h,
                            &f_pill, pill_fg);
 
+    /* Start / Stop Host Button (right-aligned before Close) */
+    if (l->host_toggle_btn.w > 0.0) {
+        bool ht_hot = (hovered.kind == TR_HIT_HOST_TOGGLE);
+        bool ht_prs = (pressed.kind == TR_HIT_HOST_TOGGLE);
+        tr_rgba_t hbg = st->host_running
+            ? (ht_prs ? pal->press : ht_hot ? pal->hover : pal->seg_track)
+            : (ht_prs ? pal->accent_press : ht_hot ? pal->accent_hover : pal->accent);
+        tr_rgba_t hbd = st->host_running
+            ? (ht_hot ? pal->destructive : pal->border)
+            : pal->accent;
+        tr_rgba_t hfg = st->host_running
+            ? (ht_hot ? pal->destructive : pal->fg_secondary)
+            : pal->accent_fg;
+        tr_panel_fill_stroke_rounded_rect(g, cr, l->host_toggle_btn.x, l->host_toggle_btn.y,
+                                          l->host_toggle_btn.w, l->host_toggle_btn.h, 6.0,
+                                          hbg, hbd, 1.0);
+        tr_text_style_t f_ht = f_pill;
+        f_ht.align = TR_PANGO_ALIGN_CENTER;
+        tr_panel_draw_text_box(g, cr, st->host_running ? "Stop" : "Start",
+                               l->host_toggle_btn.x, l->host_toggle_btn.y,
+                               l->host_toggle_btn.w, l->host_toggle_btn.h, &f_ht, hfg);
+    }
+
     /* Centered Segmented Tab Control: Tailscale | LAN / VPN */
     tr_panel_draw_seg_control_bg(g, cr, l->seg_track, pal);
     for (int t = 0; t < 2; ++t) {
@@ -178,22 +201,41 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        ts_ready && (now_ms < st->copied_until_ms),
                                        st->has_ai_cli, hovered.kind == btn_hit, pressed.kind == btn_hit);
 
-        /* Session Code pill (monospace #8FB2F2) inline beside Copy Link */
+        /* Session Code pill (masked until revealed) + Show/Hide toggle */
         if (st->direct_token[0]) {
             char code_txt[80];
-            snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+            if (st->token_revealed) {
+                snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+            } else {
+                snprintf(code_txt, sizeof(code_txt), "CODE ••••••");
+            }
+            const char *eye_lbl = st->token_revealed ? "Hide" : "View";
             double ctw = 0.0, cth = 0.0;
-            double max_cw = l->qr_badge.x - (l->copy_btn.x + l->copy_btn.w + 10.0) - 10.0;
-            if (max_cw >= 64.0) {
-                tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 12.0, &ctw, &cth);
-                double cw = ctw + 14.0;
+            double eye_w = 40.0;
+            double avail = l->qr_badge.x - (l->copy_btn.x + l->copy_btn.w + 10.0) - 10.0;
+            double max_cw = avail - eye_w - 5.0;
+            if (max_cw >= 58.0) {
+                tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 10.0, &ctw, &cth);
+                double cw = ctw + 12.0;
                 if (cw > max_cw) cw = max_cw;
                 double ch = 24.0;
                 double cx = l->copy_btn.x + l->copy_btn.w + 10.0;
                 double cy = l->copy_btn.y + (l->copy_btn.h - ch) * 0.5;
+                l->code_pill = (tr_rect_t){ cx, cy, cw, ch };
+                l->code_eye_btn = (tr_rect_t){ cx + cw + 5.0, cy, eye_w, ch };
+                bool cp_hot = (hovered.kind == TR_HIT_CODE_COPY);
+                bool eye_hot = (hovered.kind == TR_HIT_CODE_TOGGLE);
                 tr_panel_fill_stroke_rounded_rect(g, cr, cx, cy, cw, ch, 6.0,
-                                                  pal->accent_bg, pal->border, 1.0);
+                                                  cp_hot ? pal->hover : pal->accent_bg,
+                                                  cp_hot ? pal->border_strong : pal->border, 1.0);
                 tr_panel_draw_text_box(g, cr, code_txt, cx, cy, cw, ch, &f_port, pal->accent_icon);
+                tr_panel_fill_stroke_rounded_rect(g, cr, l->code_eye_btn.x, cy, eye_w, ch, 6.0,
+                                                  eye_hot ? pal->hover : pal->seg_track,
+                                                  eye_hot ? pal->border_strong : pal->border, 1.0);
+                tr_text_style_t f_eye = f_port;
+                f_eye.align = TR_PANGO_ALIGN_CENTER;
+                tr_panel_draw_text_box(g, cr, eye_lbl, l->code_eye_btn.x, cy, eye_w, ch,
+                                       &f_eye, eye_hot ? pal->fg : pal->fg_secondary);
             }
         }
 
@@ -312,22 +354,41 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        hovered.kind == TR_HIT_DIRECT_QR, pal);
             }
 
-            /* Session Code pill (monospace #8FB2F2) beside Rotate button */
+            /* Session Code pill (masked until revealed) + View/Hide toggle beside Rotate */
             if (st->direct_token[0]) {
                 char code_txt[80];
-                snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+                if (st->token_revealed) {
+                    snprintf(code_txt, sizeof(code_txt), "CODE %s", st->direct_token);
+                } else {
+                    snprintf(code_txt, sizeof(code_txt), "••••••");
+                }
+                const char *eye_lbl = st->token_revealed ? "Hide" : "View";
                 double ctw = 0.0, cth = 0.0;
-                double max_cw = l->direct_qr.x - (l->direct_rotate.x + l->direct_rotate.w + 8.0) - 8.0;
-                if (max_cw >= 56.0) {
-                    tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 10.0, &ctw, &cth);
-                    double cw = ctw + 12.0;
+                double eye_w = 38.0;
+                double avail = l->direct_qr.x - (l->direct_rotate.x + l->direct_rotate.w + 8.0) - 8.0;
+                double max_cw = avail - eye_w - 4.0;
+                if (max_cw >= 46.0) {
+                    tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 8.0, &ctw, &cth);
+                    double cw = ctw + 10.0;
                     if (cw > max_cw) cw = max_cw;
                     double ch = 24.0;
                     double cx = l->direct_rotate.x + l->direct_rotate.w + 8.0;
                     double cy = l->direct_copy.y + (l->direct_copy.h - ch) * 0.5;
+                    l->code_pill = (tr_rect_t){ cx, cy, cw, ch };
+                    l->code_eye_btn = (tr_rect_t){ cx + cw + 4.0, cy, eye_w, ch };
+                    bool cp_hot = (hovered.kind == TR_HIT_CODE_COPY);
+                    bool eye_hot = (hovered.kind == TR_HIT_CODE_TOGGLE);
                     tr_panel_fill_stroke_rounded_rect(g, cr, cx, cy, cw, ch, 6.0,
-                                                      pal->accent_bg, pal->border, 1.0);
+                                                      cp_hot ? pal->hover : pal->accent_bg,
+                                                      cp_hot ? pal->border_strong : pal->border, 1.0);
                     tr_panel_draw_text_box(g, cr, code_txt, cx, cy, cw, ch, &f_port, pal->accent_icon);
+                    tr_panel_fill_stroke_rounded_rect(g, cr, l->code_eye_btn.x, cy, eye_w, ch, 6.0,
+                                                      eye_hot ? pal->hover : pal->seg_track,
+                                                      eye_hot ? pal->border_strong : pal->border, 1.0);
+                    tr_text_style_t f_eye = f_port;
+                    f_eye.align = TR_PANGO_ALIGN_CENTER;
+                    tr_panel_draw_text_box(g, cr, eye_lbl, l->code_eye_btn.x, cy, eye_w, ch,
+                                           &f_eye, eye_hot ? pal->fg : pal->fg_secondary);
                 }
             }
         }

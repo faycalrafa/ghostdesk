@@ -144,6 +144,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_sessions.c
   src/host/tr_host_session_ctrl.c
   src/host/tr_host_transfer.c
+  src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
   src/session/tr_kde_power.c
@@ -194,6 +195,7 @@ set(TR_LINUX_SOURCES
 if(GHOSTDESK_ENABLE_HUB_UI)
   set(GD_TARGET_NAME ghostdesk)
   list(APPEND TR_LINUX_SOURCES
+    src/tray/tr_tray_sni.c
     src/panel/tr_panel_state.c
     src/panel/tr_panel_peers.c
     src/panel/tr_panel_theme.c
@@ -220,7 +222,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED TAILREMOTE_VERSION)
-  set(TAILREMOTE_VERSION "1.0.0")
+  set(TAILREMOTE_VERSION "1.1.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
@@ -246,10 +248,12 @@ target_link_options(${GD_TARGET_NAME} PRIVATE
   $<$<AND:$<CONFIG:Release>,$<BOOL:${TR_HAVE_LD_PACK_REL}>>:-Wl,-z,pack-relative-relocs>
   $<$<AND:$<CONFIG:Release>,$<C_COMPILER_ID:GNU>>:-flto=auto>
 )
+find_package(OpenSSL REQUIRED)
 target_link_libraries(${GD_TARGET_NAME} PRIVATE
   tailrtc
   tailopus
   tailhttp
+  OpenSSL::Crypto
   PkgConfig::WAYLAND_CLIENT
   dl
   pthread
@@ -304,7 +308,8 @@ if(BUILD_TESTING)
 
   add_executable(test_update_check
     tests/test_update_check.c
-    src/host/tr_update.c
+    src/host/tr_ota.c
+  src/host/tr_update.c
     src/tr_json.c
     src/tr_proc.c
     src/util/tr_proc_spawn.c
@@ -319,8 +324,28 @@ if(BUILD_TESTING)
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_update_check PRIVATE pthread m)
+  target_link_libraries(test_update_check PRIVATE OpenSSL::Crypto pthread m)
   add_test(NAME test_update_check COMMAND test_update_check $<TARGET_FILE:${GD_TARGET_NAME}>)
+
+  add_executable(test_ota
+    tests/test_ota.c
+    src/host/tr_ota.c
+    src/host/tr_update.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_ota PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_ota PRIVATE _GNU_SOURCE)
+  target_compile_options(test_ota PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_ota PRIVATE OpenSSL::Crypto pthread m)
+  add_test(NAME test_ota COMMAND test_ota)
 
   add_executable(test_wol
     tests/test_wol.c

@@ -5,10 +5,9 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/ghostdesk up
+ExecStart=/usr/bin/ghostdesk up --foreground
 Restart=on-failure
 RestartSec=2
-Environment=GHOSTDESK_WARM_PORTAL=1
 
 [Install]
 WantedBy=graphical-session.target default.target

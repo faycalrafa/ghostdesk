@@ -4,25 +4,12 @@
 #include <math.h>
 #include <string.h>
 
-tr_rgba_t tr_panel_rgba_make(double r, double g, double b, double a) {
-    tr_rgba_t c = { r, g, b, a };
-    return c;
-}
-
-tr_rgba_t tr_panel_rgba_with_alpha(tr_rgba_t c, double a) {
-    c.a = a;
-    return c;
-}
-
+tr_rgba_t tr_panel_rgba_make(double r, double g, double b, double a) { tr_rgba_t c = { r, g, b, a }; return c; }
+tr_rgba_t tr_panel_rgba_with_alpha(tr_rgba_t c, double a) { c.a = a; return c; }
 static tr_rgba_t rgba_mix(tr_rgba_t a, tr_rgba_t b, double t) {
     if (t < 0.0) t = 0.0;
     if (t > 1.0) t = 1.0;
-    tr_rgba_t out = {
-        a.r + (b.r - a.r) * t,
-        a.g + (b.g - a.g) * t,
-        a.b + (b.b - a.b) * t,
-        a.a + (b.a - a.a) * t,
-    };
+    tr_rgba_t out = { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t };
     return out;
 }
 
@@ -225,8 +212,10 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
 
     if (st && st->server_decorations) {
         l->close_btn = (tr_rect_t){ 0.0, 0.0, 0.0, 0.0 };
+        l->host_toggle_btn = (tr_rect_t){ ox + content_w - m - 56.0, oy + 11.0, 56.0, 24.0 };
     } else {
         l->close_btn = (tr_rect_t){ ox + content_w - m - 26.0, oy + 10.0, 26.0, 26.0 };
+        l->host_toggle_btn = (tr_rect_t){ ox + content_w - m - 26.0 - 8.0 - 56.0, oy + 11.0, 56.0, 24.0 };
     }
 
     /* 2. Share Section */
@@ -401,22 +390,13 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         return h;
     }
 
-    if (!st->server_decorations && l->close_btn.w > 0.0 && rect_contains(l->close_btn, x, y)) {
-        h.kind = TR_HIT_CLOSE_BTN;
-        return h;
-    }
-    if (rect_contains(l->tab_tailscale, x, y)) {
-        h.kind = TR_HIT_TAB_TAILSCALE;
-        return h;
-    }
-    if (rect_contains(l->tab_direct, x, y)) {
-        h.kind = TR_HIT_TAB_DIRECT;
-        return h;
-    }
-    if (!st->server_decorations && rect_contains(l->header, x, y)) {
-        h.kind = TR_HIT_HEADER_DRAG;
-        return h;
-    }
+    if (!st->server_decorations && l->close_btn.w > 0.0 && rect_contains(l->close_btn, x, y)) { h.kind = TR_HIT_CLOSE_BTN; return h; }
+    if (l->host_toggle_btn.w > 0.0 && rect_contains(l->host_toggle_btn, x, y)) { h.kind = TR_HIT_HOST_TOGGLE; return h; }
+    if (l->code_eye_btn.w > 0.0 && rect_contains(l->code_eye_btn, x, y)) { h.kind = TR_HIT_CODE_TOGGLE; return h; }
+    if (l->code_pill.w > 0.0 && rect_contains(l->code_pill, x, y)) { h.kind = TR_HIT_CODE_COPY; return h; }
+    if (rect_contains(l->tab_tailscale, x, y)) { h.kind = TR_HIT_TAB_TAILSCALE; return h; }
+    if (rect_contains(l->tab_direct, x, y)) { h.kind = TR_HIT_TAB_DIRECT; return h; }
+    if (!st->server_decorations && rect_contains(l->header, x, y)) { h.kind = TR_HIT_HEADER_DRAG; return h; }
 
     if (st->share_tab == TR_TAB_TAILSCALE) {
         bool ts_ready = (st->url[0] != '\0' && st->network_error[0] == '\0');

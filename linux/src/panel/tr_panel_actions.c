@@ -1,6 +1,7 @@
 /* cap-exception: ported upstream TailRemote core module */
 #include "tr_panel_peer_actions.h"
 #include "host/tr_update.h"
+#include "tr_proc.h"
 #include "util/tr_hypr.h"
 enum {
     TR_CLIP_OP_NONE = 0,
@@ -577,6 +578,35 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_CLOSE_BTN:
         p->running = false;
         break;
+    case TR_HIT_HOST_TOGGLE:
+        if (p->state.host_running) {
+            const char *stop_argv[] = {"ghostdesk", "stop", NULL};
+            (void)tr_proc_spawn_detached_check(stop_argv, NULL, 150);
+            tr_panel_show_toast(p, "Stopping GhostDesk…", 1800);
+            p->state.host_running = false;
+        } else {
+            const char *start_argv[] = {"ghostdesk", "up", NULL};
+            (void)tr_proc_spawn_detached_check(start_argv, NULL, 150);
+            tr_panel_show_toast(p, "Starting GhostDesk…", 1800);
+            p->state.host_running = true;
+        }
+        p->dirty = true;
+        break;
+    case TR_HIT_CODE_TOGGLE:
+        p->state.token_revealed = !p->state.token_revealed;
+        p->dirty = true;
+        break;
+    case TR_HIT_CODE_COPY:
+        if (p->state.direct_token[0]) {
+            pid_t cpid = tr_omarchy_copy_text_spawn(p->state.direct_token);
+            if (cpid > 0) {
+                panel_track_clip_copy(p, cpid, TR_CLIP_OP_DIRECT_URL, 0, NULL);
+                tr_panel_show_toast(p, "Session code copied", 1800);
+            } else {
+                tr_panel_show_toast(p, "Install wl-clipboard to copy", 2200);
+            }
+        }
+        break;
     case TR_HIT_TAB_TAILSCALE:
         if (p->state.share_tab != TR_TAB_TAILSCALE) {
             p->state.share_tab = TR_TAB_TAILSCALE;
@@ -633,10 +663,34 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         }
         break;
     case TR_HIT_FOOTER_VERSION: {
-        char msg[96];
-        snprintf(msg, sizeof(msg), "TailRemote v%s — Up to date",
-                 p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
-        tr_panel_show_toast(p, msg, 1800);
+        char resp[2048];
+        const char *rb = NULL;
+        size_t rlen = 0;
+        int code = 0;
+        if (tr_panel_local_http_request(p->cfg.host_port ? p->cfg.host_port : 7442,
+                                        "POST", "/api/update/check", "{}", 8000,
+                                        resp, sizeof(resp), &rb, &rlen, &code) && code == 200 && rb) {
+            tr_jv_t *root = tr_json_parse(rb, rlen);
+            const tr_jv_t *u = tr_jv_get(root, "update");
+            const char *latest = tr_jv_str(tr_jv_get(u, "available"), "");
+            if (latest[0]) {
+                p->state.update_available = true;
+                snprintf(p->state.update_latest, sizeof(p->state.update_latest), "%s", latest);
+                p->state.update_sheet_open = true;
+                tr_panel_relayout(p);
+            } else {
+                char msg[96];
+                snprintf(msg, sizeof(msg), "GhostDesk v%s — Up to date",
+                         p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
+                tr_panel_show_toast(p, msg, 1800);
+            }
+            tr_json_free(root);
+        } else {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "GhostDesk v%s",
+                     p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
+            tr_panel_show_toast(p, msg, 1800);
+        }
         break;
     }
     case TR_HIT_LAUNCH_LOGIN:

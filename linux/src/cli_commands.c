@@ -1,5 +1,7 @@
 #include "cli_commands.h"
 #include "MiniQr.h"
+#include "capture/tr_portal_session.h"
+#include "host/tr_ota.h"
 #include "session/tr_isolated_session.h"
 #include "session/tr_kde_power.h"
 #include "session/tr_session_lock.h"
@@ -8,6 +10,9 @@
 #include "tr_settings.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
+#include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +20,25 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-static char *local_http_req(uint16_t port, const char *method, const char *path, const char *json_body) {
+#ifndef TAILREMOTE_VERSION
+#define TAILREMOTE_VERSION "1.1.0"
+#endif
+
+bool gd_pid_file_path(char *out, size_t cap) {
+    char dir[PATH_MAX];
+    if (!tr_settings_config_dir(dir, sizeof(dir))) return false;
+    int n = snprintf(out, cap, "%s/host.pid", dir);
+    return n > 0 && (size_t)n < cap;
+}
+
+bool gd_log_file_path(char *out, size_t cap) {
+    char dir[PATH_MAX];
+    if (!tr_settings_config_dir(dir, sizeof(dir))) return false;
+    int n = snprintf(out, cap, "%s/host.log", dir);
+    return n > 0 && (size_t)n < cap;
+}
+
+char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return NULL;
     struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
@@ -128,7 +151,7 @@ static void print_terminal_qr(const char *url) {
 
 int gd_cmd_qr(int argc, char **argv) {
     uint16_t port = parse_port_opt(argc, argv, 7442);
-    char *body = local_http_req(port, "GET", "/api/status", NULL);
+    char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
     if (!body) {
         fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
         return 1;
@@ -158,7 +181,7 @@ int gd_cmd_code(int argc, char **argv) {
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--raw") == 0) raw = true;
     }
-    char *body = local_http_req(port, "GET", "/api/status", NULL);
+    char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
     if (!body) {
         fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
         return 1;
@@ -210,11 +233,84 @@ int gd_cmd_stop(int argc, char **argv) {
         if (tr_proc_capture(u2, 4000, 1024, true, &out, &len, &ec) == 0 && ec == 0) stopped++;
         free(out);
     }
+    char pid_path[PATH_MAX];
+    if (gd_pid_file_path(pid_path, sizeof(pid_path))) {
+        FILE *fp = fopen(pid_path, "r");
+        if (fp) {
+            long pid = 0;
+            if (fscanf(fp, "%ld", &pid) == 1 && pid > 1) {
+                if (kill((pid_t)pid, SIGTERM) == 0) {
+                    for (int i = 0; i < 30; ++i) {
+                        if (kill((pid_t)pid, 0) != 0 && errno == ESRCH) break;
+                        usleep(100000);
+                    }
+                    stopped++;
+                }
+            }
+            fclose(fp);
+            (void)unlink(pid_path);
+        }
+    }
     if (stopped > 0) {
-        printf("GhostDesk service stopped.\n");
+        printf("GhostDesk stopped.\n");
         return 0;
     }
-    printf("No active GhostDesk systemd user service found (if running in foreground, press Ctrl+C).\n");
+    printf("No active GhostDesk daemon or systemd user service found.\n");
+    return 0;
+}
+
+int gd_cmd_authorize(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    printf("Requesting one-time Wayland Remote Control permission for GhostDesk...\n"
+           "In the popup, check 'Allow the application to do this without asking next time' and click Allow.\n");
+    fflush(stdout);
+    tr_portal_session_t *ps = tr_portal_session_open(true);
+    if (!ps) {
+        fprintf(stderr, "Authorization cancelled or portal unavailable.\n");
+        return 1;
+    }
+    tr_portal_session_unref(ps);
+    char tok[256] = {0};
+    if (tr_portal_token_load(tok, sizeof(tok)) && tok[0]) {
+        printf("Authorized! Restore token saved. Unattended remote sessions will no longer prompt.\n");
+    } else {
+        printf("Session authorized (note: compositor did not return a persistent restore token).\n");
+    }
+    return 0;
+}
+
+int gd_cmd_update(int argc, char **argv) {
+    bool check_only = false;
+    for (int i = 0; i < argc; ++i) {
+        if (strcmp(argv[i], "--check") == 0) check_only = true;
+    }
+    tr_update_info_t info;
+    char err[192] = {0};
+    atomic_bool stop_flag = false;
+    printf("Checking GitHub Releases for updates (current: v%s, platform: %s)...\n",
+           TAILREMOTE_VERSION, gd_ota_platform_key());
+    if (!gd_ota_check_remote(TAILREMOTE_VERSION, &stop_flag, &info, err, sizeof(err))) {
+        fprintf(stderr, "Update check failed: %s\n", err[0] ? err : "unknown error");
+        return 1;
+    }
+    if (!info.available) {
+        printf("GhostDesk v%s is up to date (latest: v%s).\n",
+               TAILREMOTE_VERSION, info.latest[0] ? info.latest : TAILREMOTE_VERSION);
+        return 0;
+    }
+    printf("Update available: v%s -> v%s\n", TAILREMOTE_VERSION, info.latest);
+    if (info.notes[0]) printf("%s\n", info.notes);
+    if (check_only) return 0;
+
+    printf("Downloading and verifying SHA-256...\n");
+    fflush(stdout);
+    if (!gd_ota_download_and_stage(&info, &stop_flag, err, sizeof(err))) {
+        fprintf(stderr, "OTA update failed: %s\n", err[0] ? err : "unknown error");
+        return 1;
+    }
+    printf("GhostDesk v%s staged and activated! Restarting daemon...\n", info.latest);
+    gd_ota_request_restart();
     return 0;
 }
 
@@ -247,7 +343,7 @@ int gd_cmd_session(int argc, char **argv) {
     uint16_t port = parse_port_opt(argc, argv, 7442);
 
     if (strcmp(action, "status") == 0) {
-        char *body = local_http_req(port, "GET", "/api/session/mode", NULL);
+        char *body = gd_local_http_req(port, "GET", "/api/session/mode", NULL);
         if (body) {
             printf("%s\n", body);
             free(body);
@@ -262,7 +358,7 @@ int gd_cmd_session(int argc, char **argv) {
         return 0;
     }
     if (strcmp(action, "stop-isolated") == 0) {
-        char *body = local_http_req(port, "POST", "/api/session/mode", "{\"mode\":\"open_physical\"}");
+        char *body = gd_local_http_req(port, "POST", "/api/session/mode", "{\"mode\":\"open_physical\"}");
         if (body) {
             printf("%s\n", body);
             free(body);
@@ -280,7 +376,7 @@ int gd_cmd_session(int argc, char **argv) {
     }
     char req_json[128];
     snprintf(req_json, sizeof(req_json), "{\"mode\":\"%s\"}", gd_session_mode_str(mode));
-    char *body = local_http_req(port, "POST", "/api/session/mode", req_json);
+    char *body = gd_local_http_req(port, "POST", "/api/session/mode", req_json);
     if (body) {
         printf("%s\n", body);
         free(body);

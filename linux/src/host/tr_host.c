@@ -391,29 +391,62 @@ static void cleanup_idle_virtual_display(tr_host_t *host) {
 
 static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
     tr_update_info_t info;
-    if (!tr_update_fetch(TAILREMOTE_VERSION, &host->update_stop, &info)) {
+    char ota_err[192] = {0};
+    if (!gd_ota_check_remote(TAILREMOTE_VERSION, &host->update_stop, &info, ota_err, sizeof(ota_err))) {
         return now + 30ULL * 60ULL * 1000ULL;
     }
 
     char notify_ver[64] = {0};
+    bool should_auto_stage = false;
     pthread_mutex_lock(&host->mu);
     if (!host->stopping) {
         host->update = info;
-        if (info.available && info.latest[0] &&
-            strcmp(host->notified_update_version, info.latest) != 0) {
-            snprintf(host->notified_update_version, sizeof(host->notified_update_version),
-                     "%s", info.latest);
-            snprintf(notify_ver, sizeof(notify_ver), "%s", info.latest);
+        if (info.available && info.latest[0]) {
+            if (host->ota_state != GD_OTA_STATE_READY) {
+                host->ota_state = GD_OTA_STATE_AVAILABLE;
+                should_auto_stage = host->auto_update;
+            }
+            if (strcmp(host->notified_update_version, info.latest) != 0) {
+                snprintf(host->notified_update_version, sizeof(host->notified_update_version),
+                         "%s", info.latest);
+                snprintf(notify_ver, sizeof(notify_ver), "%s", info.latest);
+            }
+        } else {
+            host->ota_state = GD_OTA_STATE_IDLE;
         }
+        host->ota_error[0] = '\0';
     }
     pthread_mutex_unlock(&host->mu);
 
-    if (notify_ver[0]) {
+    if (should_auto_stage && !atomic_load(&host->update_stop)) {
+        pthread_mutex_lock(&host->mu);
+        host->ota_state = GD_OTA_STATE_DOWNLOADING;
+        pthread_mutex_unlock(&host->mu);
+        if (gd_ota_download_and_stage(&info, &host->update_stop, ota_err, sizeof(ota_err))) {
+            bool idle_restart = false;
+            pthread_mutex_lock(&host->mu);
+            host->ota_state = GD_OTA_STATE_READY;
+            host->ota_error[0] = '\0';
+            if (!host->stopping && !host_has_active_sessions_locked(host) && !host->ota_restart_requested) {
+                host->ota_restart_requested = true;
+                idle_restart = true;
+            }
+            pthread_mutex_unlock(&host->mu);
+            if (idle_restart) {
+                gd_ota_request_restart();
+            }
+        } else {
+            pthread_mutex_lock(&host->mu);
+            host->ota_state = GD_OTA_STATE_ERROR;
+            snprintf(host->ota_error, sizeof(host->ota_error), "%s", ota_err);
+            pthread_mutex_unlock(&host->mu);
+        }
+    } else if (notify_ver[0]) {
         char body[192];
         snprintf(body, sizeof(body),
-                 "TailRemote v%s is available. Click Update in the TailRemote panel to upgrade.",
+                 "GhostDesk v%s is available. Update from Settings, Hub UI, or 'ghostdesk update'.",
                  notify_ver);
-        (void)tr_omarchy_notify("TailRemote update available", body);
+        (void)tr_omarchy_notify("GhostDesk update available", body);
     }
     return now + 6ULL * 3600ULL * 1000ULL;
 }
@@ -422,8 +455,8 @@ static void *reaper_thread_main(void *arg) {
     tr_host_t *host = (tr_host_t *)arg;
     uint64_t start_ms = tr_host_now_ms();
     uint64_t last_ts_check_ms = start_ms;
-    const char *upd_env = getenv("TAILREMOTE_UPDATE_URL");
-    uint64_t next_update_check_ms = start_ms + ((upd_env && upd_env[0]) ? 1000ULL : 5000ULL);
+    const char *upd_env = getenv("GHOSTDESK_UPDATE_URL");
+    uint64_t next_update_check_ms = start_ms + ((upd_env && upd_env[0]) ? 1000ULL : 20000ULL);
     bool ts_needs_recovery = false;
 
     pthread_mutex_lock(&host->mu);
@@ -463,6 +496,16 @@ static void *reaper_thread_main(void *arg) {
         }
         if (now >= next_update_check_ms) {
             next_update_check_ms = run_update_check(host, tr_host_now_ms());
+        } else {
+            bool do_restart = false;
+            pthread_mutex_lock(&host->mu);
+            if (host->ota_state == GD_OTA_STATE_READY && !host->stopping &&
+                !host->ota_restart_requested && !host_has_active_sessions_locked(host)) {
+                host->ota_restart_requested = true;
+                do_restart = true;
+            }
+            pthread_mutex_unlock(&host->mu);
+            if (do_restart) gd_ota_request_restart();
         }
 
         pthread_mutex_lock(&host->reaper_mu);
@@ -523,6 +566,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     pthread_cond_init(&host->reaper_cv, &cv_attr);
     pthread_condattr_destroy(&cv_attr);
     tr_sleep_inhibit_init(&host->sleep_inhibit);
+    host->auto_update = tr_settings_load_auto_update();
     host->transfer = tr_transfer_create();
     host->input = tr_input_create();
     tr_omarchy_read_theme(&host->omarchy);
@@ -656,6 +700,11 @@ void tr_host_stop(tr_host_t *host) {
         pthread_mutex_unlock(&host->reaper_mu);
         pthread_join(host->reaper_thread, NULL);
         host->reaper_started = false;
+    }
+    if (host->ota_thread_active) {
+        pthread_t ot = host->ota_thread;
+        host->ota_thread_active = false;
+        pthread_join(ot, NULL);
     }
     /* Stop main control server before direct_http */
     if (host->http) {
