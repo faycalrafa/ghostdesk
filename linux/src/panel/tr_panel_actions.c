@@ -592,20 +592,28 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_CLOSE_BTN:
         p->running = false;
         break;
-    case TR_HIT_HOST_TOGGLE:
+    case TR_HIT_HOST_TOGGLE: {
+        char self_exe[PATH_MAX];
+        ssize_t sl = readlink("/proc/self/exe", self_exe, sizeof(self_exe) - 1);
+        const char *exe = "ghostdesk";
+        if (sl > 0) {
+            self_exe[sl] = '\0';
+            if (access(self_exe, X_OK) == 0) exe = self_exe;
+        }
         if (p->state.host_running) {
-            const char *stop_argv[] = {"ghostdesk", "stop", NULL};
+            const char *stop_argv[] = {exe, "stop", NULL};
             (void)tr_proc_spawn_detached_check(stop_argv, NULL, 150);
             tr_panel_show_toast(p, "Stopping GhostDesk…", 1800);
             p->state.host_running = false;
         } else {
-            const char *start_argv[] = {"ghostdesk", "up", NULL};
+            const char *start_argv[] = {exe, "up", NULL};
             (void)tr_proc_spawn_detached_check(start_argv, NULL, 150);
             tr_panel_show_toast(p, "Starting GhostDesk…", 1800);
             p->state.host_running = true;
         }
         p->dirty = true;
         break;
+    }
     case TR_HIT_CODE_TOGGLE:
         p->state.token_revealed = !p->state.token_revealed;
         p->dirty = true;

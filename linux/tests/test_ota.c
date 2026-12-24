@@ -94,6 +94,12 @@ static int test_reexec_decision(void) {
     CHECK(gd_ota_should_reexec(base, "1.2.0", "/usr/bin/ghostdesk", target, sizeof(target)) == false);
     CHECK(gd_ota_should_reexec(base, "1.1.0", exe_p, target, sizeof(target)) == false);
 
+    /* Ensure child processes do not inherit GHOSTDESK_NO_OTA_REEXEC after re-exec. */
+    CHECK(setenv("GHOSTDESK_NO_OTA_REEXEC", "1", 1) == 0);
+    char *dummy_argv[] = { (char *)"ghostdesk", NULL };
+    gd_ota_maybe_reexec(1, dummy_argv, "1.2.0");
+    CHECK(getenv("GHOSTDESK_NO_OTA_REEXEC") == NULL);
+
     (void)unlink(cur_p);
     (void)unlink(exe_p);
     (void)unlink(ver_p);

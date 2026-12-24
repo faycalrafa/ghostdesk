@@ -237,7 +237,10 @@ bool gd_ota_web_dir(const char *compiled_ver, char *out, size_t cap) {
 
 void gd_ota_maybe_reexec(int argc, char **argv, const char *compiled_ver) {
     (void)argc;
-    if (getenv("GHOSTDESK_NO_OTA_REEXEC")) return;
+    if (getenv("GHOSTDESK_NO_OTA_REEXEC")) {
+        unsetenv("GHOSTDESK_NO_OTA_REEXEC");
+        return;
+    }
     char base[PATH_MAX];
     if (!gd_ota_base_dir(base, sizeof(base))) return;
     char self[PATH_MAX] = {0};

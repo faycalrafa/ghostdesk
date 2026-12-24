@@ -367,7 +367,7 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
     const char *body = NULL;
     size_t blen = 0;
     int status = 0;
-    if (!tr_panel_local_http_request(port, "GET", "/api/status", NULL, 350,
+    if (!tr_panel_local_http_request(port, "GET", "/api/status", NULL, 1000,
                                      buf, sizeof(buf), &body, &blen, &status) ||
         status != 200 || blen == 0) {
         return false;
