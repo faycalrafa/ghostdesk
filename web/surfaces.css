@@ -253,6 +253,7 @@ dialog,
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: var(--space-1) var(--space-3);
   width: 100%;
   padding-top: var(--space-3);
@@ -269,6 +270,15 @@ dialog,
 }
 .gdAttributionLine a:hover {
   text-decoration: underline;
+}
+/* A 44px touch area; the negative margin keeps the card compact */
+@media (any-pointer: coarse) {
+  .gdAttributionLine a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: calc(-1 * var(--space-3));
+  }
 }
 
 /* Short landscape: status on the left, session controls on the right */

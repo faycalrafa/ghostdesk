@@ -71,7 +71,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 10 — Documentation and full verification
 - [x] Slice 11 — Gamepad defects from verification
 - [x] Slice 12 — Text, language, and repaint defects
-- [ ] Slice 13 — Spacing scale and small leftovers
+- [x] Slice 13 — Spacing scale and small leftovers
 
 ## Slice 1 — Single quality setting
 

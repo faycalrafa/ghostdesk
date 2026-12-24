@@ -53,7 +53,7 @@ select {
   border: 1px solid var(--line);
   background: var(--surface);
   border-radius: 8px;
-  padding: 7px 12px;
+  padding: var(--space-2) var(--space-3);
   font-weight: 550;
   line-height: 1.4;
   text-decoration: none;
@@ -65,7 +65,7 @@ select {
 select {
   -webkit-appearance: none;
   appearance: none;
-  padding-right: 32px;
+  padding-right: var(--space-6);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
@@ -187,7 +187,7 @@ body.view-mode {
   display: none;
 }
 
-#displaySwitcher, #displaySwitcherItems { display: inline-flex; align-items: center; gap: 3px; }
+#displaySwitcher, #displaySwitcherItems { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 #sound .icon-on,
 #sound[aria-pressed='true'] .icon-off,
@@ -204,7 +204,7 @@ body.view-mode {
 .updateCard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
   min-width: 240px;
   width: 100%;
 }
@@ -212,7 +212,7 @@ body.view-mode {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .updateTitle {
   font-size: var(--text-md);
@@ -226,7 +226,7 @@ body.view-mode {
   color: #93c5fd;
   background: rgba(59, 130, 246, 0.16);
   border: 1px solid rgba(96, 165, 250, 0.25);
-  padding: 2px 8px;
+  padding: 2px var(--space-2); /* optical */
   border-radius: 999px;
 }
 .updateNotes {
@@ -241,7 +241,7 @@ body.view-mode {
 .updateProgressWrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .updateProgressTrack {
   width: 100%;
@@ -331,12 +331,12 @@ body.view-mode {
 .tqTop {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .tqBadge {
   flex: none;
-  padding: 2px 7px;
+  padding: 2px var(--space-2); /* optical */
   border-radius: 999px;
   font-size: var(--text-sm);
   font-weight: 650;
@@ -391,7 +391,7 @@ body.view-mode {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-sm);
   color: rgba(244, 244, 245, 0.66);
 }
@@ -412,7 +412,7 @@ body.view-mode {
 .dropDefaultTag {
   font-size: var(--text-sm);
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 1px var(--space-2); /* optical */
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   color: rgba(244, 244, 245, 0.78);
@@ -480,8 +480,8 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #dropDoc
 .dropCursorPill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px 6px 9px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   border-radius: 999px;
   background: rgba(18, 19, 24, 0.86);
   -webkit-backdrop-filter: blur(16px) saturate(160%);
@@ -561,8 +561,8 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #dropDoc
   display: grid;
   grid-template-columns: 62px 26px 62px;
   align-items: stretch;
-  gap: 6px;
-  padding: 8px 8px calc(22px + env(safe-area-inset-bottom));
+  gap: 6px; /* optical */
+  padding: 8px 8px calc(22px + env(safe-area-inset-bottom)); /* optical */
   isolation: isolate;
   background: transparent;
   touch-action: none;
@@ -747,7 +747,7 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #dropDoc
 }
 #mouseDock .mouseWheel {
   position: relative;
-  margin: 6px 0;
+  margin: 6px 0; /* optical */
   border-radius: 999px;
   background: linear-gradient(
     180deg,
@@ -896,7 +896,7 @@ dialog[open] {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 1px;
+  gap: 1px; /* optical */
 }
 .rowTitle {
   font-size: var(--text-md);
@@ -910,7 +910,7 @@ dialog[open] {
 .displayRowActions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: none;
 }
 .displayRow .rowIconBtn {
@@ -948,7 +948,7 @@ dialog[open] {
   background: rgba(239, 68, 68, 0.18) !important;
   color: #f87171 !important;
 }
-.displaySection .addVirtualRow { width: 100%; min-width: 0; height: auto; min-height: 44px; padding: 0 11px; text-align: left; border: 1px dashed var(--border-strong) !important; border-radius: var(--radius-btn); background: transparent !important; color: var(--faint) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.displaySection .addVirtualRow { width: 100%; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--space-3); text-align: left; border: 1px dashed var(--border-strong) !important; border-radius: var(--radius-btn); background: transparent !important; color: var(--faint) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .addVirtualRow:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.06) !important;
   border-color: rgba(255, 255, 255, 0.24) !important;
@@ -958,8 +958,8 @@ dialog[open] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 0;
-  gap: 12px;
+  padding: var(--space-2) 0;
+  gap: var(--space-3);
 }
 .field > span { font-size: var(--text-md); font-weight: 500; color: rgba(244, 244, 245, 0.9); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .controlsSection, .displayMode { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -967,7 +967,7 @@ dialog[open] {
 .controlsSection .segmented button { min-width: 52px; text-align: center; }
 .controlsSection .sub { margin: 0; }
 #panelContent .sub {
-  margin: 8px 0 4px;
+  margin: var(--space-2) 0 var(--space-1);
 }
 #panelContent select {
   max-width: 64%;
@@ -980,8 +980,8 @@ dialog[open] {
   text-decoration: underline;
 }
 #panelContent details {
-  margin: 12px 0 4px;
-  padding-top: 10px;
+  margin: var(--space-3) 0 var(--space-1);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 #panelContent details summary {
@@ -1006,25 +1006,25 @@ dialog[open] {
 }
 .readings {
   font-size: var(--text-sm);
-  margin: 8px 0;
+  margin: var(--space-2) 0;
 }
 .readings dt {
   font-weight: 600;
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 .readings dd {
   font-variant-numeric: tabular-nums;
   color: var(--faint);
-  margin: 2px 0;
+  margin: 2px 0; /* optical */
 }
 .readings dd.relay-fix-row {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 .relay-fix-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border-radius: 7px;
   border: 1px solid var(--line);
   background: var(--surface-2, rgba(128, 128, 128, 0.12));
@@ -1052,7 +1052,7 @@ body:not(.touch-mode) .touch-only {
   bottom: var(--kb-offset, 0px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right))
     max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-2), env(safe-area-inset-left));
   background: var(--bg-chrome);
@@ -1062,7 +1062,7 @@ body:not(.touch-mode) .touch-only {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   width: 100%;
 }
 .keyBarHide {
@@ -1088,7 +1088,7 @@ body:not(.touch-mode) .touch-only {
   color: var(--cta-fg);
 }
 #keyBar .keyBarDense button {
-  padding: 0 2px;
+  padding: 0 2px; /* optical */
 }
 #keyBar .keyBarModeBtn {
   font-weight: 650;

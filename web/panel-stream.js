@@ -6,7 +6,7 @@ import { h, switchRow } from './session-controls.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
-  if (path === 'direct') return 'Direct';
+  if (path === 'direct') return t('read.direct');
   if (path.startsWith('relay:')) {
     const region = path.slice(6).trim();
     return region ? 'DERP (' + region + ')' : 'DERP';

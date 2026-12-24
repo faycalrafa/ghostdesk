@@ -163,6 +163,9 @@ class ViewerActivity : ComponentActivity() {
                     if (!answered) {
                         mainHandler.removeCallbacks(noAnswer)
                         if (handled != "true") leaveOnSecondPress()
+                    } else if (handled == "true") {
+                        // A late answer: the page used this press, so it does not count.
+                        lastBackMs = 0L
                     }
                 }
             }

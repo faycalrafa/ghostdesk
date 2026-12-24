@@ -209,8 +209,8 @@ body.touch-mode.gamepad-on #viewer #transferStack#transferStack {
 /* Narrow phones: keep five dock items at 44px by tightening the space around them */
 @media (max-width: 359px) {
   #toolbar:has(#gamepadButton:not([hidden])) {
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* optical */
+    padding: 2px; /* optical */
   }
   #toolbar:has(#gamepadButton:not([hidden])) .toolbarStats {
     gap: var(--space-1);

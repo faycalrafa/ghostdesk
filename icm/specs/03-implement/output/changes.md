@@ -170,3 +170,20 @@
 - Orchestrator follow-up (Slice 12, small fix): translations never loaded. `web/i18n.js` fetched them from a GitHub address
   that returns 404, and `scripts/minify-web.py` removed `i18n/` from packages. Packs now ship with the viewer and load from
   `/i18n/` on the host, with a test. Served correctly by the real Linux static file code; the Windows package was not checked.
+
+## Slice 13 — Spacing scale and small leftovers
+
+- Files changed: `web/style.css`, `web/controls.css`, `web/surfaces.css`, `web/gamepad.css`,
+  `web/panel-stream.js`, `web/session-controls.js`, `web/i18n.js`, `web/i18n/*.json`,
+  `android/.../ui/viewer/ViewerActivity.kt`, `tests/type-scale.test.mjs`, `tests/control-center.test.mjs`.
+  `tokens.css`, `theme.css` and `dock.css` already complied.
+- Tests added: every spacing px literal in `web/*.css` is marked `/* optical */`; an unlocked status
+  clears the unlock field and removes the box.
+- N3: `renderConnectionControls` removes unlock boxes on both surfaces, so `control-center.js` was not
+  touched; checked in headless Chrome with a focused field on each.
+- `.ccBtn` side padding is `--space-3` (12 px, as N1 and slice 4 item 3 ask), not `--space-4` as the
+  literal 14 px would map.
+- Mouse control gap, padding and wheel margin are kept as marked artwork positions.
+- N2: the link's touch area overlaps the card's own padding, so the card grows 2-3 px.
+- Japanese session modes are now "使用中", "画面オフ", "新規".
+- Not tested: Android Back on a device.

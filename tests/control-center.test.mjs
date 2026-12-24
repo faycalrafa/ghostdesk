@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pointerModeFrom, pointerStateFor } from '../web/control-center.js';
-import { buildUnlockBox } from '../web/session-controls.js';
+import { buildUnlockBox, fetchStatus, renderConnectionControls } from '../web/session-controls.js';
 import { SUPPORTED_LOCALES, t } from '../web/i18n.js';
 import { QUALITY_IDS } from '../web/quality.js';
 
@@ -76,6 +76,30 @@ test('an unlock error survives a repaint until a successful unlock, and the pass
     ok = true;
     await submit(repainted);
     assert.equal(error(buildUnlockBox()).hidden, true);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.fetch;
+  }
+});
+
+test('an unlocked status removes the unlock box, focused or not, and clears the field first', async () => {
+  const input = { value: 'unlock-test-value', tagName: 'INPUT', onblur: () => {} };
+  let valueAtRemoval = null;
+  const box = { querySelector: () => input, remove: () => { valueAtRemoval = input.value; } };
+  globalThis.document = { activeElement: input, querySelectorAll: () => [box] };
+  const slot = { closest: () => ({ hidden: true }) };
+  const status = async (screenLocked) => {
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ screenLocked }) });
+    await fetchStatus();
+    renderConnectionControls(slot);
+  };
+  try {
+    await status(true);
+    assert.equal(valueAtRemoval, null);
+    assert.equal(input.value, 'unlock-test-value');
+    await status(false);
+    assert.equal(valueAtRemoval, '');
+    assert.equal(input.onblur, null);
   } finally {
     delete globalThis.document;
     delete globalThis.fetch;

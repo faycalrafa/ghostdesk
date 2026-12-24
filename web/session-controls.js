@@ -388,6 +388,18 @@ export function buildHostSection({ showToast } = {}) {
   ].filter(Boolean);
 }
 
+// An unlocked desktop needs no password: empty and remove the box on every surface, even while it
+// is being typed in, so the repaints that spare a focused field can run.
+function dropUnlockBoxes() {
+  if (!lastStatus || lastStatus.screenLocked) return;
+  for (const box of document.querySelectorAll('.gdUnlockBox')) {
+    const input = box.querySelector('input');
+    input.onblur = null;
+    input.value = '';
+    box.remove();
+  }
+}
+
 // A repaint skipped to keep the password field runs once the empty field is left.
 function repaintAfterTyping(slot, input) {
   input.onblur = () => {
@@ -396,7 +408,9 @@ function repaintAfterTyping(slot, input) {
 }
 
 export function renderConnectionControls(slot = document.getElementById('gdConnControls')) {
-  if (!slot || slot.closest('#connection')?.hidden) return;
+  if (!slot) return;
+  dropUnlockBoxes();
+  if (slot.closest('#connection')?.hidden) return;
   const active = document.activeElement;
   if (active?.tagName === 'INPUT' && slot.contains(active)) {
     repaintAfterTyping(slot, active);

@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'e665828c5721';
+export const I18N_VERSION = 'd8303f83d883';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -124,6 +124,7 @@ const EN_DICT = {
   "read.encoder": "Host encoder",
   "read.decoder": "Browser decoder",
   "read.connection": "Connection",
+  "read.direct": "Direct",
   "read.waitMedia": "Waiting for media…",
   "read.waitEncoder": "Waiting for encoder…",
   "read.waitNetwork": "Waiting for network…",
