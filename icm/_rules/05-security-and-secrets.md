@@ -51,7 +51,21 @@ Canonical source for caller trust, tenant/scope isolation, input safety, and sec
 - Production runs with production mode, debug bypasses disabled, least-privilege credentials, and
   high-entropy secrets. Rotate any credential that was ever committed.
 
-## 6. Verification
+## 6. Android signing key
+
+- Every APK, local or released, is signed with one permanent key. It lives in exactly two places:
+  `android/app/keystore/release.keystore` on the owner's computer (never committed) and the
+  `ANDROID_KEYSTORE_B64` secret of the GitHub repository. Both hold the same file.
+- Its certificate fingerprint is pinned in `android/signing-cert.sha256`. The Gradle build and the
+  release workflow stop when the key is missing or does not match.
+- Never generate, replace or add a signing key, and never change the pinned fingerprint. Android
+  refuses an update signed with another key, so users would have to remove the app and lose their
+  saved computers.
+- If one copy is lost, restore it from the other. GitHub never shows a secret again, so the local
+  file is the only readable copy: keep a private backup. If the key leaks or both copies are gone,
+  stop and ask the owner.
+
+## 7. Verification
 
 Add or extend tests for auth gates, tenant scoping, validation, and money/state transitions
 whenever a route or handler changes. Security fixes are release-critical.

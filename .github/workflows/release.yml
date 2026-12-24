@@ -160,15 +160,14 @@ jobs:
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          mkdir -p android/app/keystore
-          if [[ -n "${ANDROID_KEYSTORE_B64}" ]]; then
-            printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 -d > android/app/keystore/release.keystore
-          else
-            keytool -genkeypair -v -keystore android/app/keystore/release.keystore \
-              -storepass ghostdesk -keypass ghostdesk -alias ghostdesk \
-              -keyalg RSA -keysize 2048 -validity 3650 \
-              -dname "CN=GhostDesk,O=GhostDesk,C=DZ"
+          # One permanent key (icm/_rules/05-security-and-secrets.md §6). Never generate one here:
+          # Android refuses an update signed with a different key.
+          if [[ -z "${ANDROID_KEYSTORE_B64}" ]]; then
+            echo "::error::Secret ANDROID_KEYSTORE_B64 is missing; restore the permanent signing key." >&2
+            exit 1
           fi
+          mkdir -p android/app/keystore
+          printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 -d > android/app/keystore/release.keystore
       - name: Build & test Android APK
         run: |
           VER="${{ steps.ver.outputs.version }}"
@@ -176,6 +175,16 @@ jobs:
           chmod +x android/gradlew
           (cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon)
           cp android/app/build/outputs/apk/release/app-release.apk "dist/GhostDesk-${VER}-android.apk"
+      - name: Check the APK is signed with the permanent key
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SIGNER="$("${SDK_ROOT}/build-tools/36.0.0/apksigner" verify --print-certs dist/*.apk \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          EXPECTED="$(tr -d '[:space:]' < android/signing-cert.sha256)"
+          if [[ -z "${SIGNER}" || "${SIGNER}" != "${EXPECTED}" ]]; then
+            echo "::error::APK signed by '${SIGNER}', expected '${EXPECTED}'." >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk

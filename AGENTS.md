@@ -36,7 +36,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Telegram crash-alert bot is explicitly **skipped** by owner request.
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
 - Keep AGPL-3.0-only compliance; document every feature and its purpose in `icm/docs/features.md` (`icm/_rules/12-feature-catalog.md`).
-- No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
+- Sign every Android APK with the one permanent key kept locally and in the GitHub secret; never generate or swap it (`icm/_rules/05-security-and-secrets.md` §6). No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
 - **Version, site, release watch & host sync:** Always increment the version in the same change as any runtime code update (`icm/_rules/08-git-and-release.md` §2). Any user-visible change updates `site/` in the same change (`icm/_rules/03-docs-and-context-sync.md` §2). On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update GhostDesk locally (OTA + icon sync + restart).
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 

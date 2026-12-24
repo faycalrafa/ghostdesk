@@ -1,3 +1,6 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -12,8 +15,8 @@ android {
         applicationId = "com.ghostdesk.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.1"
+        versionCode = 7
+        versionName = "1.5.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -112,3 +115,22 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// One permanent signing key (icm/_rules/05-security-and-secrets.md §6): refuse to sign with any other.
+val signingKey = android.signingConfigs.getByName("release")
+val verifySigningKey by tasks.registering {
+    val store = signingKey.storeFile!!
+    val password = signingKey.storePassword!!
+    val alias = signingKey.keyAlias!!
+    val pinned = rootProject.file("signing-cert.sha256")
+    doLast {
+        if (!store.isFile) throw GradleException("Signing key missing: $store. Restore the permanent key, never create one.")
+        val cert = KeyStore.getInstance(store, password.toCharArray()).getCertificate(alias)
+            ?: throw GradleException("Signing key $store has no alias '$alias'.")
+        val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+        if (actual != pinned.readText().trim()) {
+            throw GradleException("Signing key $store is not the permanent GhostDesk key ($actual).")
+        }
+    }
+}
+tasks.matching { it.name.startsWith("validateSigning") }.configureEach { dependsOn(verifySigningKey) }

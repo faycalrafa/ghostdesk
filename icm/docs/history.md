@@ -2,6 +2,7 @@
 
 Newest first.
 
+- **2026-12-24 — GhostDesk v1.5.2:** One permanent Android signing key, kept locally and in the `ANDROID_KEYSTORE_B64` secret, pinned in `android/signing-cert.sha256` and enforced by Gradle and the release workflow. Releases up to v1.5.1 each used a random key.
 - **2026-12-24 — GhostDesk v1.5.1:** Steady 30/60 fps pacing for the 720p presets, measured video and sound delay instead of the ping, single-column connection card on phones, visible tab for the collapsed dock, and site screenshots.
 
 - **2026-12-24 — Version 1.5.0 (not yet released) and version check:** Raised the version for the unreleased Control Center and gamepad work, which had stayed on 1.4.2. Version increments are now checked by `tests/version.test.mjs`, and the release workflow stops if the site is not ready.

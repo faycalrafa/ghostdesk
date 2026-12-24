@@ -14,6 +14,7 @@ native clipboard bridging.
 
 ## Invariants and gotchas
 
+- Signing: one permanent key; `verifySigningKey` in `app/build.gradle.kts` checks it against `signing-cert.sha256` (`icm/_rules/05-security-and-secrets.md` §6).
 - Unit tests: `ApkUpdaterTest`, `UrlParserTest`, `ViewerHapticsTest`.
 - `Context.VIBRATOR_SERVICE` is deprecated but kept because minSdk is 26.
 - The gamepad bridge has not been run on a real device.
