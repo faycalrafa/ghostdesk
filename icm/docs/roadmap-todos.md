@@ -39,3 +39,9 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 ### Challenges & Planned Approach
 - SDDM/GDM greeters run in a separate privileged/system compositor seat (`sddm` user) without access to user `xdg-desktop-portal` or PipeWire.
 - Planned approach: optional privileged root helper (`ghostdesk-greeter.service`) using DRM/KMS framebuffer capture + `uinput` input injection only while no user Wayland session is active, handing off seamlessly to the user's `ghostdesk-host.service` once login completes.
+
+---
+
+## TODO 3 — Nearby Devices & Direct Sharing
+
+**Status:** Overall direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md); step 1 has a queued [spec](nearby-sharing-spec.md) and [plan](nearby-sharing-plan.md). Its local-network pairing replaces the LAN part of TODO 1.

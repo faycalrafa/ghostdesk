@@ -33,6 +33,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Windows Host & Control Panel | `windows/` | Native Win32/Direct2D host, virtual display, UIA drop probing, and control panel matching Linear/Obsidian Dark styling. | Windows executable & installer | `active` |
 | Remote File Browser Drawer | `linux/`, `web/` | Browse and manage host directories (`$HOME`, `Desktop`, `Downloads`) directly inside the viewer. | Planned viewer drawer | `planned` |
 | KDE Dolphin D-Bus Drop Probe | `linux/` | Drop dragged files directly into the open Dolphin folder under the cursor on KDE Plasma Wayland. | `tr_drop_target_probe()` | `planned` |
+| Nearby Devices & Direct Sharing | `linux/`, `android/`, `windows/` | Find GhostDesk devices on the same network, pair from either side, and send files with an accept/refuse prompt. | Planned nearby list and Share menu | `planned` |
 
 ## Feature details
 
@@ -230,4 +231,12 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Purpose:** Resolve the open Dolphin folder path under the cursor on KDE Plasma Wayland so dragged files drop directly into that directory instead of falling back to `~/Downloads`.
 - **Entry points:** `tr_drop_target_probe()` (see [`file-transfer-feasibility.md`](file-transfer-feasibility.md)).
 - **Owning files:** TBD (`linux/src/tr_drop_target_*.c`).
+- **Status:** `planned`
+
+### Nearby Devices & Direct Sharing
+
+- **Area / Module:** `linux/`, `android/`, `windows/`
+- **Purpose:** Let devices on the same Wi-Fi or tailnet find each other, pair from either side, and send files directly, including to people who are not paired, once they accept.
+- **Entry points:** Planned nearby list, drop on a device, Android Share menu (see [`nearby-sharing-draft.md`](nearby-sharing-draft.md)).
+- **Owning files:** TBD (`linux/src/mdns/`, `linux/src/transfer/`, `android/.../data/`).
 - **Status:** `planned`
