@@ -71,6 +71,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 10 — Documentation and full verification
 - [x] Slice 11 — Gamepad defects from verification
 - [x] Slice 12 — Text, language, and repaint defects
+- [ ] Slice 13 — Spacing scale and small leftovers
 
 ## Slice 1 — Single quality setting
 
@@ -616,6 +617,45 @@ survives a repaint, and the password value does not.
 `overflow: 0` and no new small target; view the 412x915 and 1280x800 images of `display`, `control`,
 `connection`, and `menu`, plus the transfer queue and a toast from a temporary script outside the
 repository; view `menu` and `control` once in French and once in German at 320x640.
+**Rollback:** restore this slice's paths as described in Conventions.
+
+## Slice 13 — Spacing scale and small leftovers
+
+Fixes N1–N6 and the rest of D3 in the second `icm/specs/04-verify/output/verify.md`.
+
+| Path | Action | Symbols |
+|---|---|---|
+| `web/tokens.css`, `web/style.css`, `web/theme.css`, `web/controls.css`, `web/surfaces.css`, `web/dock.css`, `web/gamepad.css` | edit | `padding`, `margin`, `gap` declarations; `.gdAttributionLine a` |
+| `web/panel-stream.js`, `web/session-controls.js` | edit | `formatNetworkPath`, `renderConnectionControls` |
+| `web/i18n.js`, `web/i18n/*.json` | edit | `read.direct`, `ai.copied`, `panel.relayFixAction`, `panel.relayFixCopied`, Japanese session mode labels |
+| `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerActivity.kt` | edit | `handleOnBackPressed` |
+| `tests/type-scale.test.mjs`, `tests/control-center.test.mjs` | edit | tests |
+
+1. **N1:** every `padding`, `margin`, and `gap` in `web/*.css` uses 0, `auto`, a percentage, a `--space-*`
+   token, or a `calc()` of those and other tokens. Map 1–5 px to `--space-1`, 6–9 px to `--space-2`,
+   10–13 px to `--space-3`, 14–19 px to `--space-4`, and 20 px and above to `--space-6`. Allowed literals:
+   1–2 px used for optical alignment or inside a control smaller than 24 px, and artwork positions of the
+   mouse controls, cursors, switches, and gamepad components. Each allowed literal carries a
+   `/* optical */` comment on its line. The key bar gap becomes `--space-1`; its keys stay 44 px high.
+   The narrow-phone dock rule in `gamepad.css` keeps its 2 px values with that comment.
+2. **N2:** the project link on the connection card has a 44 px high touch area on touch screens without
+   making the card visibly taller than 24 px more.
+3. **N3:** when the host reports the desktop unlocked, the unlock box is removed from the connection card
+   and Control Center even if the password field has focus or text, and the field is cleared first.
+4. **D3:** the Direct network path label uses `read.direct` (Direct). `DERP` stays as it is.
+5. **N4, N5:** `ai.copied`, `panel.relayFixAction`, and `panel.relayFixCopied` match their current English
+   meaning in all eight locales. Japanese session mode labels are short enough not to leave one
+   character alone on a line at 320 px.
+6. **N6:** if the page answers `true` after the 500 ms limit, `lastBackMs` returns to 0, so that press does
+   not count toward leaving.
+
+**Do not touch:** fonts, colours, component order, gesture code, host code.
+**Tests:** a test reads every `web/*.css` and fails on a `padding`, `margin`, or `gap` literal in px that is
+not 0 and has no `/* optical */` comment; an unlocked status removes the box and clears the field.
+**Verify:** node tests, web smoke, minify check, and the Android command pass; every web-shots state at all
+four sizes reports `overflow: 0` and no small target except key bar arrows at 320 px; view the 412x915,
+844x390, and 1280x800 images of every state, plus the transfer queue, a toast, the update dialog, and the
+unlock box from a temporary script, and `connection` and `control` in Japanese and French at 320x640.
 **Rollback:** restore this slice's paths as described in Conventions.
 
 ## Manual acceptance (owner, on the phone)

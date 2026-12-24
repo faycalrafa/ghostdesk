@@ -1,8 +1,6 @@
-fail: spec requirements 22 (text scale) and 13 (untranslated strings) are not met; see verify.md D1, D2, D4
+fail: spec requirement 22 is not met, spacing values outside the 4/8/12/16/24 px scale remain on Control Center, mouse controls, transfer queue and update dialog (N1)
 
-# Check — control-center-gamepad
-
-- Checked by: independent reviewing agent
-- Check act: the plan's test, build, package, screenshot and workspace commands, and a review of `aaaca89..HEAD`
-- Evidence: `verify.md` in this folder; all tests and builds pass, the failure is from review findings
-- Notes: run not archived; return to implement
+- Checked by: model (second independent 04-verify run, `aaaca89..ecec879`)
+- Check act: plan verification commands, headless computed-style probes, package inspection
+- Evidence: `verify.md`
+- Notes: all commands pass; first-run D1-D10 are fixed except small remainders of D3 and D8. Run not archived.
