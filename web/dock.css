@@ -1,0 +1,430 @@
+/* GhostDesk — top dock, overflow menu, stats HUD and reveal handle */
+#toolbar {
+  position: absolute;
+  z-index: 2;
+  top: var(--dock-top);
+  left: 50%;
+  transform-origin: center top;
+  transform: translateX(-50%) translateY(0) scaleX(1) scaleY(1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  box-sizing: border-box;
+  max-width: calc(100vw - var(--space-4));
+  white-space: nowrap;
+  overflow: visible;
+  color: var(--text-primary);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  transition:
+    opacity 0.18s ease,
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#toolbar > * {
+  flex: 0 0 auto;
+  transition: opacity 0.16s ease 0.09s;
+}
+#toolbar.collapsed {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-6px) scaleX(0.16) scaleY(0.18);
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease 0.1s,
+    transform 0.28s cubic-bezier(0.32, 0, 0.2, 1);
+}
+#toolbar.collapsed > * {
+  opacity: 0;
+  transition: opacity 0.09s ease;
+}
+#viewer.booting #toolbar {
+  visibility: hidden;
+}
+#toolbar button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+}
+#toolbar button.iconOnly,
+#toolbar button.disp-more {
+  width: var(--control-h);
+  padding: 0;
+}
+#toolbar button:hover:not(:disabled),
+#toolbar button:focus-visible {
+  background: var(--bg-hover);
+  border-color: transparent;
+}
+#toolbar button[aria-expanded='true'],
+#toolbar button[aria-pressed='true'],
+#toolbar button.disp-item.active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+#toolbar button[aria-pressed='true']::after,
+#toolbar button.disp-item.active::after {
+  content: '';
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: var(--space-1);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+}
+#toolbar button .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#toolbar .divider {
+  width: 1px;
+  height: var(--space-4);
+  margin: 0 var(--space-1);
+  background: var(--border-strong);
+}
+#toolbar #dockMoreButton {
+  display: none;
+}
+#toolbar #pinBarButton .pinIcon {
+  transform: rotate(35deg);
+  transition: transform 0.18s ease;
+}
+#toolbar #pinBarButton[aria-pressed='true'] .pinIcon {
+  transform: rotate(0deg);
+}
+#toolbar #sound[aria-pressed='false'] {
+  color: var(--status-err);
+}
+#displaySwitcher,
+#displaySwitcherItems {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+#toolbar.has-quick-displays #displayButton {
+  display: none;
+}
+#toolbar .disp-item {
+  font-variant-numeric: tabular-nums;
+}
+#toolbar .badgeDot,
+.dockMoreLeft .badgeDot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--status-warn);
+}
+#toolbar .toolbarStats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#toolbar #updateButton {
+  color: var(--status-ok);
+}
+#toolbar #updateButton[data-state='downloading'],
+#toolbar #updateButton[data-state='verifying'],
+#toolbar #updateButton[data-state='installing'] {
+  color: var(--text-primary);
+}
+#toolbar #updateButton[data-state='error'] {
+  color: var(--status-err);
+}
+#toolbar #updateButton .update-progress {
+  display: none;
+  transform: rotate(-90deg);
+}
+#toolbar #updateButton .ring-fill {
+  stroke: currentColor;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--update-progress, 0));
+  transition: stroke-dashoffset 0.22s ease;
+}
+#toolbar #updateButton[data-state='downloading'] .update-idle,
+#toolbar #updateButton[data-state='verifying'] .update-idle,
+#toolbar #updateButton[data-state='installing'] .update-idle {
+  display: none;
+}
+#toolbar #updateButton[data-state='downloading'] .update-progress,
+#toolbar #updateButton[data-state='verifying'] .update-progress,
+#toolbar #updateButton[data-state='installing'] .update-progress {
+  display: block;
+}
+#toolbar #updateButton[data-state='verifying'] .update-progress,
+#toolbar #updateButton[data-state='installing'] .update-progress {
+  animation: spin 1s linear infinite;
+}
+body.touch-mode #full,
+body.touch-mode #toolbar .divider {
+  display: none;
+}
+body.touch-mode #toolbar .touch-only:not([hidden]) {
+  display: inline-flex;
+}
+
+/* Stats HUD */
+#statsHud {
+  position: absolute;
+  z-index: 2;
+  top: var(--dock-top);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100vw - var(--space-6));
+  height: var(--hud-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#statsHudText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hudDot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.hudDot.ok {
+  background: var(--status-ok);
+}
+.hudDot.warn {
+  background: var(--status-warn);
+}
+.hudDot.err {
+  background: var(--status-err);
+}
+
+/* Reveal handle (collapsed dock) */
+#revealBar {
+  position: absolute;
+  z-index: 2;
+  top: var(--dock-top);
+  left: 50%;
+  transform-origin: center top;
+  transform: translateX(-50%) translateY(6px) scale(0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 96px;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition:
+    opacity 0.16s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
+}
+#revealBar::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-3)) calc(-1 * var(--space-1));
+}
+#revealBar .revealStats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#revealBar[data-net='warn'] {
+  border-color: var(--status-warn);
+}
+#revealBar[data-net='err'] {
+  border-color: var(--status-err);
+}
+#revealBar[data-relay='true'] {
+  border-style: dashed;
+  border-color: var(--status-warn);
+}
+#revealBar.visible {
+  opacity: 0.82;
+  transform: translateX(-50%) translateY(0) scale(1);
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  #revealBar.visible:hover,
+  #revealBar.visible:focus-visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(1px) scale(1.08);
+  }
+}
+#revealBar.visible:active {
+  transform: translateX(-50%) translateY(1px) scale(1.04);
+}
+
+/* Overflow menu */
+.dockMoreMenu {
+  position: fixed;
+  z-index: 35;
+  top: calc(var(--dock-top) + var(--control-h) + var(--space-4) + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(280px, calc(100% - var(--space-6)));
+  max-height: calc(100% - var(--dock-top) - var(--control-h) - var(--space-4) - var(--space-4));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+}
+.dockMoreItem {
+  flex: none;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-align: left;
+}
+.dockMoreItem:hover:not(:disabled),
+.dockMoreItem:focus-visible {
+  background: var(--bg-active);
+}
+.dockMoreItem:focus-visible {
+  outline-offset: -2px;
+}
+.dockMoreDivider {
+  flex: none;
+  height: 1px;
+  margin: var(--space-1) var(--space-3);
+  background: var(--border-strong);
+}
+.dockMoreLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.dockMoreLeft svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dockMoreLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dockMoreMeta {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Panels hang below the dock */
+dialog#panel,
+dialog#gdIssueDialog {
+  top: calc(var(--dock-top) + var(--control-h) + var(--space-4) + 2px);
+  max-height: calc(100% - var(--dock-top) - var(--control-h) - var(--space-4) - var(--space-4));
+}
+
+/* HUD on: it takes the top slot and everything else moves below it */
+#viewer.hud-on .toolbarStats,
+#viewer.hud-on .revealStats {
+  display: none !important;
+}
+#viewer.hud-on #toolbar,
+#viewer.hud-on #revealBar {
+  top: calc(var(--dock-top) + var(--hud-h) + var(--space-2));
+}
+#viewer.hud-on .dockMoreMenu,
+#viewer.hud-on dialog#panel,
+#viewer.hud-on dialog#gdIssueDialog {
+  top: calc(var(--dock-top) + var(--hud-h) + var(--control-h) + var(--space-6) + 2px);
+  max-height: calc(100% - var(--dock-top) - var(--hud-h) - var(--control-h) - var(--space-6) - var(--space-4));
+}
+
+/* Compact and touch: Pin, stats, Mouse and More only */
+@media (any-pointer: coarse), (max-width: 720px) {
+  #toolbar button {
+    width: var(--control-h);
+    padding: 0;
+  }
+  #toolbar button .btnLabel {
+    display: none;
+  }
+  #toolbar #displayButton,
+  #toolbar #displaySwitcher,
+  #toolbar #sound,
+  #toolbar #clipboardButton,
+  #toolbar #sendFileButton,
+  #toolbar #updateButton,
+  #toolbar #controlCenterButton,
+  #toolbar #full,
+  #toolbar .divider {
+    display: none !important;
+  }
+  #toolbar #dockMoreButton {
+    display: inline-flex;
+  }
+  #revealBar {
+    min-width: 108px;
+  }
+}

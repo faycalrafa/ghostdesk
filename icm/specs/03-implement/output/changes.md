@@ -37,3 +37,16 @@
 
 - Orchestrator follow-up (small fix): `web/app.js` now imports `ghostdesk-ui.js` and `web/index.html` no longer loads it
   separately, so the esbuild bundle in `scripts/minify-web.py` includes it.
+
+## Slice 3 — Dock, menu, and HUD
+
+- Files changed: `web/dock.css` (new), `web/tokens.css`, `web/style.css`, `web/theme.css`,
+  `web/dock-menu.js`, `web/overlay.js`, `web/index.html`, `web/i18n.js`, `web/i18n/*.json`.
+- Tests added: `tests/hud.test.mjs`.
+- Deviations: step 6 asks to remove the `cursor-near` JavaScript, which lives in
+  `web/input-touch.js` (`updateHudAvoidance`, `clearHudAvoidance`, `hudRect`) and is called from
+  `web/input.js`. Neither file is listed, so both are untouched. The CSS rule is gone, so the code has
+  no visible effect. The slice stays unchecked until that removal is approved.
+
+- Orchestrator follow-up: the plan omitted `web/input-touch.js` and `web/input.js` from Slice 3. Both were added to its
+  table and the HUD avoidance code was removed as step 6 requires.

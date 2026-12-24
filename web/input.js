@@ -370,7 +370,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
-    updateHudAvoidance(event.clientX, event.clientY);
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
     const p = pointAt(event.clientX, event.clientY, Boolean(state.buttons));
@@ -378,7 +377,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     state.pos = p;
     pointer('move', 0, modifiers(event));
   });
-  document.addEventListener('mouseleave', () => clearHudAvoidance());
   window.addEventListener('mouseup', (event) => {
     const bit = buttonBits[event.button];
     if (!bit || !(state.buttons & bit)) {
@@ -623,8 +621,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   const {
     renderCursor,
-    updateHudAvoidance,
-    clearHudAvoidance,
     moveMouse,
     flushPendingTap,
     cancelGesture,

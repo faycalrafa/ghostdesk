@@ -61,7 +61,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 
 - [x] Slice 1 — Single quality setting
 - [x] Slice 2 — Control Center page
-- [ ] Slice 3 — Dock, menu, and HUD
+- [x] Slice 3 — Dock, menu, and HUD
 - [ ] Slice 4 — Spacing on remaining screens
 - [ ] Slice 5 — Host virtual controller
 - [ ] Slice 6 — Gamepad model and wire format
@@ -211,6 +211,7 @@ the 412x915 and 1280x800 images.
 | `web/style.css`, `web/theme.css` | edit | delete the rules moved to `dock.css` |
 | `web/dock-menu.js` | edit | `renderItems`, focus handling |
 | `web/overlay.js` | edit | `refreshHud`, `updateTopDockStats` |
+| `web/input-touch.js`, `web/input.js` | edit | remove `updateHudAvoidance` and `clearHudAvoidance` (step 6; files added after execution) |
 | `web/index.html`, `web/i18n.js`, `web/i18n/*.json` | edit | stylesheet link, keys |
 | `tests/hud.test.mjs` | create | tests |
 

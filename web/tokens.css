@@ -38,6 +38,22 @@
   --status-ok-muted: #5CB874;
   --status-err: #F87171;
   --status-err-muted: #E06C75;
+  --status-warn: #E2AA60;
+
+  /* Spacing and control sizes */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --control-h: 32px;
+  --dock-top: max(12px, env(safe-area-inset-top));
+  --hud-h: 28px;
+
+  /* Type scale */
+  --text-sm: 12px;
+  --text-md: 14px;
+  --text-lg: 16px;
 
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -57,4 +73,10 @@
   font: 14px/1.45 var(--font-sans);
   color: var(--text-primary);
   background: var(--bg-canvas);
+}
+
+@media (any-pointer: coarse) {
+  :root {
+    --control-h: 44px;
+  }
 }

@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'f8322b7aab1d';
+export const I18N_VERSION = '5ae79ee0be52';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -73,6 +73,9 @@ const EN_DICT = {
   "conn.sessionLocked": "Windows is locked. Unlock it on the host or enable Remote Unlock.",
   "conn.reverseControl": "{name} is controlling this device. Switching will disconnect its remote desktop sessions with this device.",
   "conn.kept": "Existing connection kept.",
+  "dock.more": "More controls",
+  "dock.muted": "Muted",
+  "dock.updateHost": "Update host",
   "toolbar.aria": "Desktop controls",
   "toolbar.pin": "Pin toolbar",
   "toolbar.pinTitle": "Pin toolbar (keep visible)",

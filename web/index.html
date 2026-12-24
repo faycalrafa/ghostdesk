@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/dock.css" />
     <link rel="stylesheet" href="/controls.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
@@ -273,7 +274,7 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
         </button>
-        <button id="dockMoreButton" type="button" class="iconOnly dockMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="dockMoreMenu" aria-label="More controls" title="More controls">
+        <button id="dockMoreButton" type="button" class="iconOnly dockMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="dockMoreMenu" aria-label="More controls" data-i18n-aria="dock.more" title="More controls" data-i18n-title="dock.more">
           <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <circle cx="3.25" cy="8" r="1.25" />
             <circle cx="8" cy="8" r="1.25" />
@@ -281,7 +282,7 @@
           </svg>
         </button>
       </nav>
-      <div id="dockMoreMenu" class="dockMoreMenu" role="menu" aria-label="More controls" hidden></div>
+      <div id="dockMoreMenu" class="dockMoreMenu" role="menu" aria-label="More controls" data-i18n-aria="dock.more" hidden></div>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls">
         <span class="revealStats" aria-hidden="true">
           <span class="hudDot" id="revealStatsDot"></span>

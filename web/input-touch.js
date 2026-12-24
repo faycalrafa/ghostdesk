@@ -39,38 +39,12 @@ export function installTouchInput({
 }) {
   const { latched } = state;
   const mouseDock = document.getElementById('mouseDock');
-  const statsHud = document.getElementById('statsHud');
   let dockRect = null;
-  let hudRect = null;
   const invalidateDockRect = () => { dockRect = null; };
-  const invalidateHudRect = () => { hudRect = null; };
   if (touchViewer && mouseDock) {
     window.addEventListener('resize', invalidateDockRect, { passive: true });
     window.visualViewport?.addEventListener('resize', invalidateDockRect, { passive: true });
     new MutationObserver(invalidateDockRect).observe(mouseDock, { attributes: true, attributeFilter: ['hidden', 'aria-hidden'] });
-  }
-  if (statsHud) {
-    window.addEventListener('resize', invalidateHudRect, { passive: true });
-    window.visualViewport?.addEventListener('resize', invalidateHudRect, { passive: true });
-    new MutationObserver(invalidateHudRect).observe(statsHud, {
-      attributes: true,
-      attributeFilter: ['hidden'],
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
-  }
-
-  function updateHudAvoidance(cx, cy) {
-    if (!statsHud || statsHud.hidden) return;
-    if (!hudRect) hudRect = statsHud.getBoundingClientRect();
-    const pad = 12;
-    const near =
-      cx >= hudRect.left - pad &&
-      cx <= hudRect.right + pad &&
-      cy >= hudRect.top - pad &&
-      cy <= hudRect.bottom + pad;
-    statsHud.classList.toggle('cursor-near', near);
   }
 
   let clickPulseTimer = null;
@@ -93,7 +67,6 @@ export function installTouchInput({
     touchCursor.hidden = !visible;
     if (!visible) {
       if (mouseDock?.classList.contains('cursor-under')) mouseDock.classList.remove('cursor-under');
-      if (statsHud?.classList.contains('cursor-near')) statsHud.classList.remove('cursor-near');
       return;
     }
     const x = frame.left - viewport.left + state.pos.x * frame.width;
@@ -131,7 +104,6 @@ export function installTouchInput({
     } else {
       mouseDock?.classList.remove('cursor-under');
     }
-    updateHudAvoidance(viewport.left + x, viewport.top + y);
     if (state.buttons !== 0) {
       touchCursor.classList.add('pressed');
     } else if (!clickPulseTimer) {
@@ -740,8 +712,6 @@ export function installTouchInput({
 
   return {
     renderCursor,
-    updateHudAvoidance,
-    clearHudAvoidance: () => statsHud?.classList.remove('cursor-near'),
     moveMouse,
     flushPendingTap,
     cancelGesture() {

@@ -170,6 +170,10 @@ export function resetRemoteCursor() {
   setTouchCursorShape('default');
 }
 
+export function hudState(hudOn) {
+  return { showHud: hudOn, showPill: !hudOn };
+}
+
 export function initOverlay({
   getHost,
   getPrefs,
@@ -355,8 +359,11 @@ export function initOverlay({
     clearInterval(hudTimer);
     hudPrev = null;
     const hud = $('statsHud');
-    const showHud = Boolean(getPrefs()?.hud);
+    const { showHud, showPill } = hudState(Boolean(getPrefs()?.hud));
+    $('viewer').classList.toggle('hud-on', showHud);
     hud.hidden = !showHud;
+    $('toolbarStats').hidden = !showPill;
+    document.querySelector('.revealStats').hidden = !showPill;
     if (showHud) {
       $('statsHudText').textContent = t('hud.connecting');
       $('statsHudDot').className = 'hudDot';
