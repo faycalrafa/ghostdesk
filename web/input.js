@@ -761,6 +761,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       renderCursor();
     },
     flushPendingTap,
+    keyHold(code) {
+      emitKey('down', code);
+    },
+    keyRelease(code) {
+      emitKey('up', code);
+    },
     mouseButtonDown(button) {
       if (!zoom.frame || !buttonBits[button]) return;
       moveMouse(0, 0);

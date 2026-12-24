@@ -64,7 +64,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 3 — Dock, menu, and HUD
 - [x] Slice 4 — Spacing on remaining screens
 - [x] Slice 5 — Host virtual controller
-- [ ] Slice 6 — Gamepad model and wire format
+- [x] Slice 6 — Gamepad model and wire format
 - [ ] Slice 7 — Gamepad play mode
 - [ ] Slice 8 — Gamepad editing and mapping
 - [ ] Slice 9 — Android app bridge
@@ -375,8 +375,8 @@ unknown type, and disconnect.
    Space, Enter, Escape, Tab, Backspace, Shift, Control, Alt, `Mouse0`, `Mouse1`, `Mouse2`, and `''`).
    `stickDirections(x, y, threshold = 0.35)` returns the held directions in eight sectors.
 5. `gamepad-wire.js` encodes exactly the slice 5 format. `createGamepadSender({ channel, mouseChannel,
-   now })` has `connect(type)`, `update(state)`, `disconnect()`, and `neutral()`. Sequence starts at 1
-   per connect. Send on `channel` when buttons or triggers change, or when a stick returns to centre.
+   now })` has `connect(type)`, `update(state)`, `disconnect()`, and `neutral()`. The sequence starts
+   at 1 per sender and continues across connects; use one sender per session. Send on `channel` when buttons or triggers change, or when a stick returns to centre.
    Send other stick changes on `mouseChannel` when open, otherwise on `channel`, at most every 8 ms with
    the newest value kept. While the state is not neutral, resend every 100 ms. Closed channels are
    ignored without throwing.
@@ -423,7 +423,7 @@ default components do not overlap each other or the dock area (300×56 px at top
    second tap within 300 ms holds L3 or R3 until release. The D-pad supports diagonals. A finger sliding
    between face buttons changes the pressed button. Triggers send 255 while held.
    `bridge.vibrate?.(8)` runs on each new press.
-5. Xbox and PlayStation use `createGamepadSender`. Generic calls `input.keyHold`/`keyRelease` for keys and
+5. Xbox and PlayStation use one `createGamepadSender` per session, kept across preset changes. Generic calls `input.keyHold`/`keyRelease` for keys and
    `input.mouseButtonDown`/`mouseButtonUp` for `Mouse0…2`; two controls mapped to one code release it
    only when both are up. Call one `releaseEverything()` on `visibilitychange`, `blur`, `pagehide`,
    orientation change, preset change, panel or menu opening, soft keyboard opening, and turning off. On a

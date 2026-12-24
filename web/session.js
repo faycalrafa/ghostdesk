@@ -329,6 +329,7 @@ export function initSession({
         id: null,
         offerMaxSize: null,
       };
+      session.gamepadChannels = { channel, mouseChannel };
       current = session;
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);

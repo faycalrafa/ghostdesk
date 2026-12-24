@@ -78,3 +78,16 @@
 
 - Orchestrator checks: `test_gamepad` clean under address and undefined-behaviour sanitizers; 12 real create, update and
   destroy cycles clean under the thread sanitizer; no controller left behind.
+
+## Slice 6 — Gamepad model and wire format
+
+- Files changed: `web/gamepad-model.js`, `web/gamepad-wire.js` (new), `web/input.js` (`keyHold`,
+  `keyRelease`), `web/session.js` (`gamepadChannels`), `web/index.html` (preloads).
+- Tests added: `tests/gamepad.test.mjs`.
+- Choices the plan left open: D-pad and right-stick mapping ids are `dpadUp`/`Down`/`Left`/`Right` and
+  `rightUp`/`Down`/`Left`/`Right`; sender state uses wire units (int16 sticks, 0-255 triggers); the 100 ms
+  resend uses the reliable channel; `createGamepadSender` also takes optional `setTimer`/`clearTimer`.
+- Deviations: none.
+
+- Orchestrator follow-up: the sequence now continues across connects. Restarting at 1 let a late message from the previous
+  controller make the host drop the next controller's updates. Encoder output was also decoded by the real host C code.
