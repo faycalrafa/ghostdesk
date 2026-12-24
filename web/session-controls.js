@@ -15,6 +15,7 @@ let signature = '';
 let tokenRevealed = false;
 let sessionFailed = false;
 let hostFailed = false;
+let unlockFailed = false;
 let checking = false;
 let checked = false;
 const listeners = new Set();
@@ -76,16 +77,20 @@ export async function fetchStatus() {
     const res = await fetch('/api/status', { cache: 'no-store' });
     if (res.ok) {
       lastStatus = await res.json();
+      if (!lastStatus.screenLocked) unlockFailed = false;
       if (JSON.stringify(lastStatus) !== signature) notify();
     }
   } catch {}
   return lastStatus;
 }
 
+// Migration writes storage, so it runs only until a choice is stored.
 // Migration needs the shown display's saved prefs, or a legacy Data Saver choice would be lost.
 function savedQuality() {
   let savedPrefs = null;
   try {
+    const stored = localStorage.getItem('ghostdesk.quality');
+    if (QUALITY_IDS.includes(stored)) return stored;
     const [, route, routeId] = location.pathname.split('/');
     const id = route === 'display' && routeId
       ? decodeURIComponent(routeId)
@@ -149,7 +154,7 @@ function modeSegmented() {
 }
 
 export function buildUnlockBox(onUnlocked) {
-  const errEl = h('div', { class: 'gdError', role: 'alert', hidden: true });
+  const errEl = h('div', { class: 'gdError', role: 'alert', hidden: !unlockFailed }, unlockFailed ? t('cc.unlockFailed') : null);
   const input = h('input', {
     class: 'gdInput',
     type: 'password',
@@ -168,6 +173,7 @@ export function buildUnlockBox(onUnlocked) {
         input.value = '';
         if (!pw) return;
         btn.disabled = true;
+        unlockFailed = false;
         errEl.hidden = true;
         try {
           await api('/api/session/unlock', 'POST', { password: pw });
@@ -176,8 +182,11 @@ export function buildUnlockBox(onUnlocked) {
           notify();
           onUnlocked?.();
         } catch {
+          unlockFailed = true;
           errEl.textContent = t('cc.unlockFailed');
           errEl.hidden = false;
+          // This box may have been replaced during the request, and the other surface has its own.
+          notify();
         } finally {
           btn.disabled = false;
         }
@@ -379,10 +388,20 @@ export function buildHostSection({ showToast } = {}) {
   ].filter(Boolean);
 }
 
+// A repaint skipped to keep the password field runs once the empty field is left.
+function repaintAfterTyping(slot, input) {
+  input.onblur = () => {
+    if (!input.value) setTimeout(() => renderConnectionControls(slot), 0);
+  };
+}
+
 export function renderConnectionControls(slot = document.getElementById('gdConnControls')) {
-  if (!slot) return;
+  if (!slot || slot.closest('#connection')?.hidden) return;
   const active = document.activeElement;
-  if (active?.tagName === 'INPUT' && slot.contains(active)) return;
+  if (active?.tagName === 'INPUT' && slot.contains(active)) {
+    repaintAfterTyping(slot, active);
+    return;
+  }
   const focusKey = slot.contains(active) ? active.dataset.cc : null;
   const quality = segmented(
     QUALITY_IDS.map((id) => ({ id, label: t('quality.' + id) })),

@@ -1,4 +1,4 @@
-export const I18N_VERSION = '651ac9489f25';
+export const I18N_VERSION = 'e665828c5721';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -14,7 +14,7 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://github.com/faycalrafa/ghostdesk/i18n';
+const DEFAULT_BASE = '/i18n'; // served by the host with the viewer
 const DEFAULT_FETCH_TIMEOUT_MS = 4000;
 const STORAGE_PREFIX = 'ghostdesk.i18n.';
 
@@ -53,7 +53,6 @@ const EN_DICT = {
   "conn.cancel": "Cancel",
   "conn.reconnect": "Reconnect",
   "conn.failed": "Couldn’t connect to the remote desktop.",
-  "ai.copy": "Issue Info",
   "ai.copied": "Copied",
   "issue.info": "Issue Info",
   "conn.enableDataSaver": "Enable Data Saver",
@@ -82,8 +81,6 @@ const EN_DICT = {
   "toolbar.unpinTitle": "Unpin toolbar (auto-hide)",
   "toolbar.display": "Display",
   "toolbar.displayTitle": "Display & resolution",
-  "toolbar.stream": "Stream",
-  "toolbar.streamTitle": "Stream & connection",
   "toolbar.sound": "Sound",
   "toolbar.mute": "Mute remote sound",
   "toolbar.unmute": "Unmute remote sound",
@@ -107,17 +104,12 @@ const EN_DICT = {
   "panel.addVirtualRow": "+ Add virtual display",
   "panel.addingVirtualDriver": "Setting up virtual display… approve any Windows driver prompt if shown",
   "panel.addVirtualTitle": "Create a virtual display matched 1:1 to this screen",
-  "panel.streamMode": "Mode",
-  "panel.auto": "Maxxing",
   "panel.dataSaver": "Data Saver",
   "quality.native": "Native",
   "quality.game_720p60": "720p · 60 fps",
   "quality.game_720p30": "720p · 30 fps",
   "quality.saver": "Data Saver",
-  "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
-  "panel.virtualMouse": "Virtual mouse",
-  "panel.off": "Off",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
   "sas.requiresUnlock": "Enable Remote Unlock in the Windows GhostDesk app to send Ctrl+Alt+Del.",
@@ -129,6 +121,13 @@ const EN_DICT = {
   "panel.automaticCodec": "Automatic ({codec})",
   "panel.relayFixAction": "Copy diagnostics",
   "panel.relayFixCopied": "Copied",
+  "read.encoder": "Host encoder",
+  "read.decoder": "Browser decoder",
+  "read.connection": "Connection",
+  "read.waitMedia": "Waiting for media…",
+  "read.waitEncoder": "Waiting for encoder…",
+  "read.waitNetwork": "Waiting for network…",
+  "read.dropped": "dropped {n}",
   "wol.section": "Offline devices on this LAN",
   "wol.offline": "Offline",
   "wol.wake": "Wake",
@@ -349,7 +348,7 @@ function resolveBaseUrl() {
   if (typeof custom === 'string' && custom.trim()) {
     return custom.trim().replace(/\/+$/, '');
   }
-  return DEFAULT_CDN_BASE;
+  return DEFAULT_BASE;
 }
 
 function resolveTimeoutMs() {

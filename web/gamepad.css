@@ -256,7 +256,7 @@ body.gp-editing .gpComponent.gp-off {
   border-radius: var(--space-1);
   background: var(--bg-chrome);
   color: var(--text-primary);
-  font-size: 10px;
+  font-size: var(--text-sm);
   line-height: 14px;
   white-space: nowrap;
   pointer-events: none;

@@ -25,7 +25,7 @@ dialog#panel[data-kind='control'] {
 }
 .ccHeader h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 dialog .ccHeader .ccClose {
@@ -33,7 +33,7 @@ dialog .ccHeader .ccClose {
   height: 44px;
   flex: none;
   padding: 0;
-  font-size: 20px;
+  font-size: var(--text-lg);
   line-height: 1;
 }
 .ccSection {
@@ -49,7 +49,7 @@ dialog .ccHeader .ccClose {
 }
 .ccSection h3 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -68,19 +68,19 @@ dialog .ccHeader .ccClose {
   min-width: 0;
 }
 .ccLabel {
-  font-size: 14px;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .ccDesc,
 #panelContent .ccSection .ccDesc {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
 .ccValue {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-family: var(--font-mono);
   color: var(--text-muted);
   text-align: right;
@@ -109,7 +109,7 @@ dialog .ccBtn {
   min-width: 44px;
   min-height: 44px;
   padding: 0 14px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .ccSection .ccWide {
   width: 100%;
@@ -136,7 +136,7 @@ dialog .ccBtn {
   min-width: 0;
   min-height: 44px;
   padding: 4px 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.25;
   border: 1px solid transparent;
   background: transparent;
@@ -200,9 +200,16 @@ dialog .ccBtn {
   margin: 0;
   gap: 8px;
 }
+.gdUnlockRow {
+  flex-wrap: wrap;
+}
 .gdUnlockRow input {
+  flex: 1 1 200px;
   min-width: 0;
   min-height: 44px;
+}
+.gdUnlockRow button {
+  flex: 1 0 auto;
 }
 .ccLink {
   display: flex;
@@ -210,7 +217,7 @@ dialog .ccBtn {
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
@@ -233,7 +240,7 @@ dialog .ccBtn {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
   color: var(--text-primary);
   cursor: pointer;
@@ -252,12 +259,12 @@ dialog .ccBtn {
 }
 .ccSection .readings dt {
   margin-top: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 400;
 }
 .ccSection .readings dd {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .ccSection .relay-fix-btn {
   min-height: 44px;

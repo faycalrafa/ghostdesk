@@ -56,11 +56,11 @@ button:hover:not(:disabled), select:hover {
 
 .authError, .gdError {
   color: var(--status-err);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 
 .gdSectionLabel {
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;

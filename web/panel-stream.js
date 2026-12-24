@@ -110,13 +110,13 @@ export function renderStreamSection({
   );
   const readings = el('dl', null, 'readings');
   function reading(label) {
-    const value = el('dd', 'Waiting for media…');
+    const value = el('dd', t('read.waitMedia'));
     readings.append(el('dt', label), value);
     return value;
   }
-  const sender = reading('Host Encoder');
-  const receiver = reading('Browser Decoder');
-  const network = reading('Connection');
+  const sender = reading(t('read.encoder'));
+  const receiver = reading(t('read.decoder'));
+  const network = reading(t('read.connection'));
   const relayFixRow = el('dd', null, 'relay-fix-row');
   relayFixRow.hidden = true;
   const relayFixBtn = el('button', t('panel.relayFixAction'), 'relay-fix-btn');
@@ -148,7 +148,7 @@ export function renderStreamSection({
 
   const join = (...values) => values.filter(Boolean).join(' · ');
   const renderNetwork = () => {
-    network.textContent = join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || 'Waiting for network…';
+    network.textContent = join(formatNetworkPath(lastNetworkPath), lastRttText, lastMbpsText) || t('read.waitNetwork');
     relayFixRow.hidden = !lastNetworkPath.startsWith('relay:');
   };
   const isVisible = (session) =>
@@ -183,7 +183,7 @@ export function renderStreamSection({
           'totalEncodeTime',
           'framesEncoded',
           previousSender,
-        ) || 'Waiting for encoder…';
+        ) || t('read.waitEncoder');
       lastNetworkPath = record.networkPath || '';
       renderNetwork();
       previousSender = record;
@@ -216,7 +216,7 @@ export function renderStreamSection({
         'framesDecoded',
         previousReceiver,
       ),
-      Number.isFinite(inbound.framesDropped) && `dropped ${inbound.framesDropped}`,
+      Number.isFinite(inbound.framesDropped) && t('read.dropped', { n: inbound.framesDropped }),
     );
     lastRttText = Number.isFinite(pair?.currentRoundTripTime)
       ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`

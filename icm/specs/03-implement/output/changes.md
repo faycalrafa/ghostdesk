@@ -156,3 +156,17 @@
 
 - Orchestrator follow-up (Slice 11): Android Back falls back to press-twice-to-leave when the page does not answer within
   500 ms, so a frozen page cannot disable it.
+
+## Slice 12 — Text, language, and repaint defects
+
+- Files changed: `web/style.css`, `web/theme.css`, `web/controls.css`, `web/gamepad.css`, `web/dock.css`,
+  `web/panel-stream.js`, `web/session-controls.js`, `web/ghostdesk-ui.js`, `web/i18n.js`, `web/i18n/*.json`.
+- Tests added: locale key parity in both directions; `tests/type-scale.test.mjs`; an unlock error survives a
+  repaint until success and the password is not kept.
+- Visual fixes found in screenshots: the unlock row wraps so the password placeholder is not clipped at
+  320 px; German `quality.saver` shortened to "Datensparen" to fit its button.
+- Deviations: none. Both visual fixes are inside listed files.
+
+- Orchestrator follow-up (Slice 12, small fix): translations never loaded. `web/i18n.js` fetched them from a GitHub address
+  that returns 404, and `scripts/minify-web.py` removed `i18n/` from packages. Packs now ship with the viewer and load from
+  `/i18n/` on the host, with a test. Served correctly by the real Linux static file code; the Windows package was not checked.

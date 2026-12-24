@@ -70,7 +70,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 9 — Android app bridge
 - [x] Slice 10 — Documentation and full verification
 - [x] Slice 11 — Gamepad defects from verification
-- [ ] Slice 12 — Text, language, and repaint defects
+- [x] Slice 12 — Text, language, and repaint defects
 
 ## Slice 1 — Single quality setting
 

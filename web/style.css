@@ -11,7 +11,7 @@
   --accent-soft: rgba(59, 130, 246, 0.16);
   --accent-ink: #93c5fd;
   font:
-    15px/1.45 -apple-system,
+    var(--text-lg)/1.45 -apple-system,
     BlinkMacSystemFont,
     'SF Pro Text',
     Inter,
@@ -105,7 +105,7 @@ p {
   margin: 0;
 }
 .sub {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--faint);
 }
 body.view-mode {
@@ -215,12 +215,12 @@ body.view-mode {
   gap: 10px;
 }
 .updateTitle {
-  font-size: 13.5px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: #f4f4f5;
 }
 .updateVersion {
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   font-weight: 550;
   font-variant-numeric: tabular-nums;
   color: #93c5fd;
@@ -231,7 +231,7 @@ body.view-mode {
 }
 .updateNotes {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 1.5;
   color: rgba(244, 244, 245, 0.72);
   white-space: pre-line;
@@ -270,13 +270,13 @@ body.view-mode {
 }
 .updateStatus {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: rgba(244, 244, 245, 0.72);
 }
 .updateError {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.45;
   color: #fca5a5;
 }
@@ -338,7 +338,7 @@ body.view-mode {
   flex: none;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   background: rgba(255, 255, 255, 0.1);
   color: rgba(244, 244, 245, 0.88);
@@ -358,7 +358,7 @@ body.view-mode {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 550;
 }
 .tqCancel:hover {
@@ -392,7 +392,7 @@ body.view-mode {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: rgba(244, 244, 245, 0.66);
 }
 .tqRow.status-done .tqMeta {
@@ -406,11 +406,11 @@ body.view-mode {
   white-space: nowrap;
 }
 .dropZone strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .dropDefaultTag {
-  font-size: 10.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
@@ -538,7 +538,7 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #dropDoc
   color: #c4b5fd;
 }
 .dropCursorLabel {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 560;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -899,14 +899,14 @@ dialog[open] {
   gap: 1px;
 }
 .rowTitle {
-  font-size: 13.5px;
+  font-size: var(--text-md);
   font-weight: 560;
   color: #f4f4f5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rowMeta { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowMeta { font-size: var(--text-sm); color: var(--faint); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .displayRowActions {
   display: flex;
   align-items: center;
@@ -961,7 +961,7 @@ dialog[open] {
   padding: 7px 0;
   gap: 12px;
 }
-.field > span { font-size: 13.5px; font-weight: 500; color: rgba(244, 244, 245, 0.9); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field > span { font-size: var(--text-md); font-weight: 500; color: rgba(244, 244, 245, 0.9); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .controlsSection, .displayMode { display: flex; flex-direction: column; gap: var(--space-2); }
 .controlsSection .field { padding: 0 0 0 var(--space-3); min-height: var(--control-h); }
 .controlsSection .segmented button { min-width: 52px; text-align: center; }
@@ -985,7 +985,7 @@ dialog[open] {
   border-top: 1px solid var(--line);
 }
 #panelContent details summary {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--faint);
 }
@@ -1005,7 +1005,7 @@ dialog[open] {
   color: var(--faint);
 }
 .readings {
-  font-size: 13px;
+  font-size: var(--text-sm);
   margin: 8px 0;
 }
 .readings dt {
@@ -1029,7 +1029,7 @@ dialog[open] {
   border: 1px solid var(--line);
   background: var(--surface-2, rgba(128, 128, 128, 0.12));
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
 }

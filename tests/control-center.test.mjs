@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pointerModeFrom, pointerStateFor } from '../web/control-center.js';
+import { buildUnlockBox } from '../web/session-controls.js';
 import { SUPPORTED_LOCALES, t } from '../web/i18n.js';
 import { QUALITY_IDS } from '../web/quality.js';
 
@@ -26,4 +27,57 @@ test('pointer mode mapping round-trips', () => {
     }
   }
   assert.deepEqual(pointerStateFor('direct', true), { touch: 'direct', hidden: true });
+});
+
+function fakeElement(tag) {
+  const attrs = {};
+  const children = [];
+  return {
+    tag,
+    attrs,
+    children,
+    value: '',
+    setAttribute: (name, value) => { attrs[name] = value; },
+    append: (...nodes) => children.push(...nodes),
+    blur() {},
+    get hidden() { return 'hidden' in attrs; },
+    set hidden(on) { if (on) attrs.hidden = ''; else delete attrs.hidden; },
+  };
+}
+
+const find = (node, test) => (test(node) ? node : node.children?.map((c) => find(c, test)).find(Boolean));
+
+test('an unlock error survives a repaint until a successful unlock, and the password is not kept', async () => {
+  const password = 'unlock-test-value';
+  let ok = false;
+  const sent = [];
+  globalThis.document = { createElement: fakeElement, createTextNode: (text) => ({ text }) };
+  globalThis.fetch = async (url, init) => {
+    sent.push(init.body);
+    return { ok, status: ok ? 200 : 401, text: async () => '{}' };
+  };
+  const error = (box) => find(box, (n) => n.attrs?.role === 'alert');
+  const submit = async (box) => {
+    const input = find(box, (n) => n.tag === 'input');
+    input.value = password;
+    const done = find(box, (n) => n.tag === 'form').onsubmit({ preventDefault() {} });
+    assert.equal(input.value, '', 'cleared before the request');
+    await done;
+  };
+  try {
+    const first = buildUnlockBox();
+    assert.equal(error(first).hidden, true);
+    await submit(first);
+    assert.ok(sent[0].includes(password));
+    const repainted = buildUnlockBox();
+    assert.equal(error(repainted).hidden, false);
+    assert.equal(error(repainted).children[0].text, t('cc.unlockFailed'));
+    assert.ok(!JSON.stringify([first, repainted]).includes(password));
+    ok = true;
+    await submit(repainted);
+    assert.equal(error(buildUnlockBox()).hidden, true);
+  } finally {
+    delete globalThis.document;
+    delete globalThis.fetch;
+  }
 });
