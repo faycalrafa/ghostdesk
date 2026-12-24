@@ -144,3 +144,15 @@
 - Known: `test_mdns` fails while GhostDesk runs on the same machine and passes in an isolated network
   namespace; `scripts/build-local-deb.sh` stops at that test for the same reason (not run in this slice).
   The web smoke presentation watchdog check is intermittent and predates this work (passed on this run).
+
+## Slice 11 — Gamepad defects from verification
+
+- Files changed: `web/gamepad.js`, `web/gamepad.css`, `web/gamepad-view.js`, `web/gamepad-model.js`,
+  `web/gamepad-mapping.js`, `web/i18n.js`, `web/i18n/*.json`, `ViewerActivity.kt`, `linux/src/host/tr_host_media.c`.
+- Tests added: unmapped `l3`/`r3` with old stored mapping; Generic L3 press and release; `Edit layout`
+  disabled while connecting and `__ghostdeskBack`; localized mouse names.
+- Deviations: none. `tests/gamepad-edit.test.mjs` needed no change.
+- Not tested: Android Back and the app on a device; the new host log line with a failing pad creation.
+
+- Orchestrator follow-up (Slice 11): Android Back falls back to press-twice-to-leave when the page does not answer within
+  500 ms, so a frozen page cannot disable it.

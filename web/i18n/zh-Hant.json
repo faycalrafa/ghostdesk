@@ -251,5 +251,8 @@
   "gp.select": "中央左按鈕",
   "gp.start": "中央右按鈕",
   "gp.bumper": "肩鍵",
-  "gp.trigger": "扳機"
+  "gp.trigger": "扳機",
+  "gp.press": "按下",
+  "gp.connectFirst": "連線到桌面後才能編輯版面配置。",
+  "gp.copyFailed": "無法複製。請選取上方的指令。"
 }

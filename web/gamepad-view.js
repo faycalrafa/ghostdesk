@@ -30,13 +30,14 @@ const PAD_LABELS = {
   },
 };
 
+/* The first entry of a mouse glyph is its string key, translated at render time. */
 const mouseGlyph = (name, filled) => [name, svg(
   `<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/>${filled}`,
 )];
 const KEY_LABELS = {
-  Mouse0: mouseGlyph('Mouse 1', '<path class="fill" d="M12 3a6 6 0 0 0-6 6v1h6z"/>'),
-  Mouse1: mouseGlyph('Mouse 3', '<rect class="fill" x="10.5" y="4.5" width="3" height="5" rx="1.5"/>'),
-  Mouse2: mouseGlyph('Mouse 2', '<path class="fill" d="M12 3a6 6 0 0 1 6 6v1h-6z"/>'),
+  Mouse0: mouseGlyph('gp.mouseLeft', '<path class="fill" d="M12 3a6 6 0 0 0-6 6v1h6z"/>'),
+  Mouse1: mouseGlyph('gp.mouseMiddle', '<rect class="fill" x="10.5" y="4.5" width="3" height="5" rx="1.5"/>'),
+  Mouse2: mouseGlyph('gp.mouseRight', '<path class="fill" d="M12 3a6 6 0 0 1 6 6v1h-6z"/>'),
   Space: 'Space', Enter: 'Enter', Escape: 'Esc', Tab: 'Tab', Backspace: 'Bksp',
   ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
   AltLeft: 'Alt', AltRight: 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
@@ -50,7 +51,8 @@ export function controlLabel(preset, id, mapping) {
   }
   const code = mapping[id] || '';
   const label = KEY_LABELS[code] ?? code.replace(/^(Key|Digit)/, '');
-  return Array.isArray(label) ? label : [label, label];
+  if (!Array.isArray(label)) return [label, label];
+  return code.startsWith('Mouse') ? [t(label[0]), label[1]] : label;
 }
 
 function node(tag, className, parent) {
@@ -143,7 +145,7 @@ export function createGamepadView({ layer, onInput, onPress }) {
     return { x, y };
   }
 
-  function buildStick(box, side) {
+  function buildStick(box, side, preset, mapping) {
     const base = node('div', 'gpControl gpStick', box);
     const knob = node('span', 'gpKnob', base);
     const click = side === 'left' ? 'l3' : 'r3';
@@ -160,7 +162,8 @@ export function createGamepadView({ layer, onInput, onPress }) {
         const double = now - lastDown <= DOUBLE_TAP_MS;
         lastDown = double ? -Infinity : now;
         sticks[side] = offset(base, event);
-        if (double) {
+        // A Generic press with no key mapped does nothing, so it gives no feedback.
+        if (double && (preset !== 'generic' || mapping[click])) {
           base.classList.add('clicked');
           setHeld(click, [click]);
         }
@@ -254,8 +257,8 @@ export function createGamepadView({ layer, onInput, onPress }) {
   }
 
   const BUILDERS = {
-    leftStick: (box) => buildStick(box, 'left'),
-    rightStick: (box) => buildStick(box, 'right'),
+    leftStick: (box, p, m) => buildStick(box, 'left', p, m),
+    rightStick: (box, p, m) => buildStick(box, 'right', p, m),
     dpad: (box) => buildDpad(box),
     face: (box, preset, mapping) => buildFace(box, preset, mapping),
     centre: (box, p, m) => buildButtons(box, ['select', 'start'], p, m, 'gpCentreButton'),

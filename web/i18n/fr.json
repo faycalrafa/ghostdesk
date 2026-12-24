@@ -251,5 +251,8 @@
   "gp.select": "Bouton central gauche",
   "gp.start": "Bouton central droit",
   "gp.bumper": "Bouton de tranche",
-  "gp.trigger": "Gâchette"
+  "gp.trigger": "Gâchette",
+  "gp.press": "Appui",
+  "gp.connectFirst": "Connectez-vous à un ordinateur pour modifier la disposition.",
+  "gp.copyFailed": "Copie impossible. Sélectionnez la commande ci-dessus."
 }

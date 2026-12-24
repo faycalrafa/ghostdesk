@@ -146,16 +146,24 @@ class ViewerActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastBackMs < 2000L) {
-                    finish()
-                } else {
-                    lastBackMs = now
-                    Toast.makeText(
-                        this@ViewerActivity,
-                        "Press back again to return to computers",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                val view = webView
+                if (view == null || loadError != null) {
+                    leaveOnSecondPress()
+                    return
+                }
+                // The page takes Back first, to close the controller editor or menu.
+                // A frozen page never answers, so Back must still work without it.
+                var answered = false
+                val noAnswer = Runnable {
+                    answered = true
+                    leaveOnSecondPress()
+                }
+                mainHandler.postDelayed(noAnswer, 500L)
+                view.evaluateJavascript("!!(window.__ghostdeskBack && window.__ghostdeskBack())") { handled ->
+                    if (!answered) {
+                        mainHandler.removeCallbacks(noAnswer)
+                        if (handled != "true") leaveOnSecondPress()
+                    }
                 }
             }
         })
@@ -195,6 +203,16 @@ class ViewerActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun leaveOnSecondPress() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackMs < 2000L) {
+            finish()
+        } else {
+            lastBackMs = now
+            Toast.makeText(this, "Press back again to return to computers", Toast.LENGTH_SHORT).show()
         }
     }
 

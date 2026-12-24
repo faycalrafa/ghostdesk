@@ -1,4 +1,4 @@
-export const I18N_VERSION = '0ac124d576d2';
+export const I18N_VERSION = '651ac9489f25';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -281,6 +281,9 @@ const EN_DICT = {
   'gp.start': 'Right centre button',
   'gp.bumper': 'Bumper',
   'gp.trigger': 'Trigger',
+  'gp.press': 'Press',
+  'gp.connectFirst': 'Connect to a desktop to edit the layout.',
+  'gp.copyFailed': 'Could not copy. Select the command above.',
 };
 
 const packs = Object.create(null);

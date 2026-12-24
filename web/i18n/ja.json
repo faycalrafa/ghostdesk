@@ -251,5 +251,8 @@
   "gp.select": "中央左ボタン",
   "gp.start": "中央右ボタン",
   "gp.bumper": "バンパー",
-  "gp.trigger": "トリガー"
+  "gp.trigger": "トリガー",
+  "gp.press": "押し込み",
+  "gp.connectFirst": "レイアウトを編集するにはデスクトップに接続してください。",
+  "gp.copyFailed": "コピーできませんでした。上のコマンドを選択してください。"
 }

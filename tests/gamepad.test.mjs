@@ -232,3 +232,13 @@ test('sticks resolve to eight directions past the threshold', () => {
   assert.deepEqual(stickDirections(0.3, 0), []);
   assert.deepEqual(stickDirections(0.3, 0, 0.2), ['right']);
 });
+
+test('stick presses start unmapped, also for a mapping stored before they existed', () => {
+  const stored = { ...DEFAULT_MAPPING, up: 'KeyI' };
+  delete stored.l3;
+  delete stored.r3;
+  fakeStorage({ 'ghostdesk.gamepad.mapping.v1': JSON.stringify(stored) });
+  assert.deepEqual([DEFAULT_MAPPING.l3, DEFAULT_MAPPING.r3], ['', '']);
+  assert.deepEqual(loadMapping(), { ...DEFAULT_MAPPING, up: 'KeyI' });
+  delete globalThis.localStorage;
+});

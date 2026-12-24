@@ -4,13 +4,13 @@ import { t } from './i18n.js';
 
 const DIRECTIONS = ['gp.up', 'gp.down', 'gp.left', 'gp.right'];
 const GROUPS = [
-  ['gp.leftStick', ['up', 'down', 'left', 'right'], DIRECTIONS],
+  ['gp.leftStick', ['up', 'down', 'left', 'right', 'l3'], [...DIRECTIONS, 'gp.press']],
   ['gp.face', ['south', 'east', 'west', 'north'], ['gp.bottomButton', 'gp.rightButton', 'gp.leftButton', 'gp.topButton']],
   ['gp.centre', ['select', 'start'], ['gp.select', 'gp.start']],
   ['gp.leftShoulder', ['l1', 'l2'], ['gp.bumper', 'gp.trigger']],
   ['gp.rightShoulder', ['r1', 'r2'], ['gp.bumper', 'gp.trigger']],
   ['gp.dpad', ['dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight'], DIRECTIONS],
-  ['gp.rightStick', ['rightUp', 'rightDown', 'rightLeft', 'rightRight'], DIRECTIONS],
+  ['gp.rightStick', ['rightUp', 'rightDown', 'rightLeft', 'rightRight', 'r3'], [...DIRECTIONS, 'gp.press']],
 ];
 const MOUSE_KEYS = { '': 'gp.none', Mouse0: 'gp.mouseLeft', Mouse1: 'gp.mouseMiddle', Mouse2: 'gp.mouseRight' };
 /* Keycap names. */

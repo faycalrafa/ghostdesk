@@ -198,6 +198,11 @@ static void on_gamepad_message(tr_session_t *s, const uint8_t *data, size_t len)
         s->gamepad_seq = 0;
         if (!atomic_load(&s->tearing_down)) {
             s->gamepad = gd_gamepad_create((gd_gamepad_type_t)data[1]);
+            if (!s->gamepad) {
+                const char *reason = gd_gamepad_unavailable_reason();
+                fprintf(stderr, "[gamepad] could not create controller type %d: %s\n",
+                        (int)data[1], reason ? reason : "limit or device error");
+            }
         }
     } else if (gd_gamepad_decode(data, len, &seq, &state)) {
         if (s->gamepad && gd_gamepad_seq_newer(seq, s->gamepad_seq)) {

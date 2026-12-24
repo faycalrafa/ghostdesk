@@ -123,6 +123,7 @@ export const DEFAULT_MAPPING = Object.freeze({
   l1: 'KeyQ', l2: 'ShiftLeft', r1: 'KeyE', r2: 'ControlLeft',
   dpadUp: 'ArrowUp', dpadDown: 'ArrowDown', dpadLeft: 'ArrowLeft', dpadRight: 'ArrowRight',
   rightUp: '', rightDown: '', rightLeft: '', rightRight: '',
+  l3: '', r3: '',
 });
 
 function mergeMapping(source) {

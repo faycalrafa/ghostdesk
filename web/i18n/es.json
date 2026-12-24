@@ -251,5 +251,8 @@
   "gp.select": "Botón central izquierdo",
   "gp.start": "Botón central derecho",
   "gp.bumper": "Botón superior frontal",
-  "gp.trigger": "Gatillo"
+  "gp.trigger": "Gatillo",
+  "gp.press": "Pulsar",
+  "gp.connectFirst": "Conéctate a un escritorio para editar la disposición.",
+  "gp.copyFailed": "No se pudo copiar. Selecciona el comando de arriba."
 }

@@ -251,5 +251,8 @@
   "gp.select": "중앙 왼쪽 버튼",
   "gp.start": "중앙 오른쪽 버튼",
   "gp.bumper": "범퍼",
-  "gp.trigger": "트리거"
+  "gp.trigger": "트리거",
+  "gp.press": "누르기",
+  "gp.connectFirst": "레이아웃을 편집하려면 데스크톱에 연결하세요.",
+  "gp.copyFailed": "복사할 수 없습니다. 위의 명령을 선택하세요."
 }

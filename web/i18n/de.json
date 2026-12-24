@@ -251,5 +251,8 @@
   "gp.select": "Linke mittlere Taste",
   "gp.start": "Rechte mittlere Taste",
   "gp.bumper": "Schultertaste",
-  "gp.trigger": "Trigger"
+  "gp.trigger": "Trigger",
+  "gp.press": "Drücken",
+  "gp.connectFirst": "Verbinde dich mit einem Desktop, um das Layout zu bearbeiten.",
+  "gp.copyFailed": "Kopieren fehlgeschlagen. Markiere den Befehl oben."
 }

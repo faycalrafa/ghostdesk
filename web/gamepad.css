@@ -181,6 +181,31 @@ body.touch-mode.gamepad-on #viewer #transferStack#transferStack {
   white-space: normal;
 }
 
+.gpCommand {
+  flex: none;
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* The copy failure message needs more than one line */
+#gamepadMenu [data-action='copy'] {
+  height: auto;
+  min-height: 44px;
+  padding-block: var(--space-2);
+}
+#gamepadMenu [data-action='copy'] .dockMoreLabel {
+  white-space: normal;
+}
+
 /* Narrow phones: keep five dock items at 44px by tightening the space around them */
 @media (max-width: 359px) {
   #toolbar:has(#gamepadButton:not([hidden])) {

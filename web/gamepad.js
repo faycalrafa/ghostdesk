@@ -171,7 +171,7 @@ export function installGamepad({
 
   /* Layout editing: the controller is disconnected until Save or Cancel. */
   function startEditing(target) {
-    if (editing) return;
+    if (editing || connecting()) return;
     releaseEverything();
     input.releaseAll?.();
     dropPad();
@@ -228,6 +228,16 @@ export function installGamepad({
     return element;
   }
 
+  const connecting = () => document.getElementById('connection')?.hidden === false;
+
+  /* The connection card covers the pad, so there is nothing to lay out yet. */
+  function syncEdit() {
+    const edit = menu.querySelector('[data-action="edit"]');
+    const note = menu.querySelector('.gpEditNote');
+    if (edit) edit.disabled = connecting();
+    if (note) note.hidden = !connecting();
+  }
+
   async function copyCommand(label) {
     try {
       await navigator.clipboard.writeText(UDEV_COMMAND);
@@ -238,7 +248,10 @@ export function installGamepad({
       field.select();
       const copied = document.execCommand?.('copy');
       field.remove();
-      if (!copied) return;
+      if (!copied) {
+        label.textContent = t('gp.copyFailed');
+        return;
+      }
     }
     label.textContent = t('cc.copied');
   }
@@ -260,7 +273,10 @@ export function installGamepad({
       const note = document.createElement('p');
       note.className = 'gpNotice';
       note.textContent = t('gp.permission');
-      items.push(divider(), note, item(t('gp.copyCommand'), {
+      const command = document.createElement('pre');
+      command.className = 'gpCommand';
+      command.textContent = UDEV_COMMAND;
+      items.push(divider(), note, command, item(t('gp.copyCommand'), {
         attrs: { 'data-action': 'copy' },
         onSelect: (_, label) => copyCommand(label),
       }));
@@ -273,12 +289,16 @@ export function installGamepad({
         startEditing(target);
       },
     });
-    const actions = [edit];
+    const editNote = document.createElement('p');
+    editNote.className = 'gpNotice gpEditNote';
+    editNote.textContent = t('gp.connectFirst');
+    const actions = [edit, editNote];
     if (preset) {
       actions.push(item(t('gp.off'), { attrs: { 'data-action': 'off' }, onSelect: () => choose(null) }));
     }
     items.push(divider());
     menu.replaceChildren(...items, ...actions);
+    syncEdit();
   }
 
   const menuItems = () => [...menu.querySelectorAll('button:not([disabled]):not([hidden])')];
@@ -353,6 +373,7 @@ export function installGamepad({
   const observer = new MutationObserver((records) => {
     const opened = records.some(({ target }) => (target.id === 'panel' ? target.open : !target.hidden));
     if (opened && preset) releaseEverything();
+    if (isMenuOpen()) syncEdit();
     // A panel or the connection screen takes over; checked late so a flicker is ignored.
     if (opened && editor) {
       setTimeout(() => {
@@ -371,6 +392,14 @@ export function installGamepad({
     mapping = event.detail || loadMapping();
     if (preset === 'generic' && !editing) view.render(preset, layout, mapping);
   });
+
+  // Android's Back button asks this first; false lets the app handle it.
+  window.__ghostdeskBack = () => {
+    if (editor) editor.cancel();
+    else if (isMenuOpen()) closeMenu();
+    else return false;
+    return true;
+  };
 
   return {
     isMenuOpen,
