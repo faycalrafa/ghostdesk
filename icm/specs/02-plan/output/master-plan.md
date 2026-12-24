@@ -66,7 +66,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 5 — Host virtual controller
 - [x] Slice 6 — Gamepad model and wire format
 - [x] Slice 7 — Gamepad play mode
-- [ ] Slice 8 — Gamepad editing and mapping
+- [x] Slice 8 — Gamepad editing and mapping
 - [ ] Slice 9 — Android app bridge
 - [ ] Slice 10 — Documentation and full verification
 
@@ -455,7 +455,7 @@ key release; every `gp.` key in every locale.
 | `web/gamepad-edit.js` | create | `openGamepadEditor` |
 | `web/gamepad-mapping.js` | create | `renderMappingSection` |
 | `web/gamepad.js`, `web/gamepad.css`, `web/control-center.js` | edit | entry points, styles |
-| `web/i18n.js`, `web/i18n/*.json`, `tests/gamepad-edit.test.mjs` | edit / create | keys, tests |
+| `web/i18n.js`, `web/i18n/*.json`, `tests/gamepad-edit.test.mjs`, `tests/gamepad-ui.test.mjs` | edit / create | keys, tests, `gp.` key count (last file added after execution) |
 
 1. Edit mode calls `releaseEverything()`, sends the controller disconnect, and stops all game input. It
    copies the current layout and adds a dashed outline and name to every component, with hidden ones at

@@ -1,5 +1,6 @@
 /* On-screen controller: availability, the dock menu, play mode and what each touch sends. */
 import { PRESETS, loadLayout, loadMapping, stickDirections } from './gamepad-model.js';
+import { openGamepadEditor } from './gamepad-edit.js';
 import { createGamepadSender } from './gamepad-wire.js';
 import { createGamepadView } from './gamepad-view.js';
 import { t } from './i18n.js';
@@ -75,7 +76,8 @@ export function installGamepad({
   let layout = null;
   let orientation = '';
   let sender = null;
-  let openEditor = null;
+  let editor = null;
+  let editing = null; // the preset being edited
   const keys = createKeyHolder(input);
   const view = createGamepadView({
     layer,
@@ -107,7 +109,7 @@ export function installGamepad({
   function connectPad() {
     const session = getSession();
     const channels = session?.gamepadChannels;
-    if (!PAD_TYPES[preset] || !channels) return;
+    if (editing || !PAD_TYPES[preset] || !channels) return;
     if (channels.channel.readyState !== 'open') {
       channels.channel.addEventListener('open', () => {
         if (session === getSession()) connectPad();
@@ -151,6 +153,43 @@ export function installGamepad({
       try { localStorage.setItem(PRESET_KEY, preset); } catch {}
     }
     onChange?.();
+  }
+
+  function stopEditing() {
+    editing = null;
+    editor = null;
+    document.body.classList.remove('gp-editing');
+    layer.hidden = !preset;
+    if (preset) {
+      draw();
+      connectPad();
+    } else {
+      view.clear();
+    }
+    button.focus({ preventScroll: true });
+  }
+
+  /* Layout editing: the controller is disconnected until Save or Cancel. */
+  function startEditing(target) {
+    if (editing) return;
+    releaseEverything();
+    input.releaseAll?.();
+    dropPad();
+    if (document.getElementById('keyBar')?.hidden === false) document.getElementById('dockKeyboard')?.click();
+    editing = target;
+    mapping = loadMapping();
+    document.body.classList.add('gp-editing');
+    layer.hidden = false;
+    editor = openGamepadEditor({
+      layer,
+      preset: target,
+      getOrientation: currentOrientation,
+      render(layout) {
+        const all = Object.entries(layout).map(([id, value]) => [id, { ...value, visible: true }]);
+        view.render(target, Object.fromEntries(all), mapping);
+      },
+      onClose: stopEditing,
+    });
   }
 
   const isMenuOpen = () => !menu.hidden;
@@ -230,16 +269,15 @@ export function installGamepad({
       attrs: { 'data-action': 'edit' },
       onSelect: () => {
         const target = preset || (allowed(lastPreset()) ? lastPreset() : 'generic');
-        choose(target);
-        openEditor?.(target);
+        closeMenu();
+        startEditing(target);
       },
     });
-    edit.hidden = !openEditor;
     const actions = [edit];
     if (preset) {
       actions.push(item(t('gp.off'), { attrs: { 'data-action': 'off' }, onSelect: () => choose(null) }));
     }
-    if (actions.some((element) => !element.hidden)) items.push(divider());
+    items.push(divider());
     menu.replaceChildren(...items, ...actions);
   }
 
@@ -297,6 +335,10 @@ export function installGamepad({
   window.addEventListener('orientationchange', releaseEverything);
   window.addEventListener('resize', () => {
     closeMenu();
+    if (editor) {
+      editor.resize();
+      return;
+    }
     if (!preset) return;
     if (currentOrientation() !== orientation) {
       releaseEverything();
@@ -311,9 +353,24 @@ export function installGamepad({
   const observer = new MutationObserver((records) => {
     const opened = records.some(({ target }) => (target.id === 'panel' ? target.open : !target.hidden));
     if (opened && preset) releaseEverything();
+    // A panel or the connection screen takes over; checked late so a flicker is ignored.
+    if (opened && editor) {
+      setTimeout(() => {
+        const taken = document.getElementById('panel')?.open ||
+          document.getElementById('connection')?.hidden === false;
+        if (taken) editor?.cancel();
+      });
+    }
   });
   for (const element of covers) observer.observe(element, { attributeFilter: ['open', 'hidden'] });
   document.getElementById('softKeyboard')?.addEventListener('focus', releaseEverything);
+
+  // Control Center changed the Generic keys: let go of the old ones before relabelling.
+  window.addEventListener('ghostdesk:gamepad-mapping', (event) => {
+    releaseEverything();
+    mapping = event.detail || loadMapping();
+    if (preset === 'generic' && !editing) view.render(preset, layout, mapping);
+  });
 
   return {
     isMenuOpen,
@@ -323,6 +380,7 @@ export function installGamepad({
     refresh() {
       availability = gamepadAvailability({ bridge, host: getHost() });
       button.hidden = !availability.button;
+      if (editing && (!availability.button || !allowed(editing))) editor?.cancel();
       if (preset && (!availability.button || !allowed(preset))) setActive(null);
       if (isMenuOpen()) {
         if (availability.button) renderMenu();
@@ -337,11 +395,8 @@ export function installGamepad({
     },
     relocalize() {
       closeMenu();
+      editor?.cancel();
       if (preset) draw();
-    },
-    /* Layout editing hook: the Edit layout item shows once an editor is supplied. */
-    setLayoutEditor(open) {
-      openEditor = open;
     },
   };
 }

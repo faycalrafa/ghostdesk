@@ -105,3 +105,19 @@
 
 - Orchestrator follow-up: `.blocks/web-shots.py` now keeps the connection card hidden. Its mock host never connects, so the
   card reappeared mid-shot and hid the controls. It also gained `gamepad-playstation` and `gamepad-generic` states.
+
+## Slice 8 — Gamepad editing and mapping
+
+- Files changed: `web/gamepad-edit.js` (new), `web/gamepad-mapping.js` (new), `web/gamepad.js`,
+  `web/gamepad.css`, `web/control-center.js`, `web/i18n.js`, `web/i18n/*.json`, `web/index.html`
+  (two modulepreload links only). `web/app.js` and `web/panels.js` were not needed.
+- Tests added: `tests/gamepad-edit.test.mjs`.
+- Choices the plan left open: `gamepad.js` opens the editor itself, so the unused `setLayoutEditor` hook is
+  gone; Control Center computes availability from `gamepadAvailability` and tells the pad about new keys
+  with a `ghostdesk:gamepad-mapping` event; a component dropped or loaded under the edit bar is moved just
+  below it (saved only on Save); a panel, the connection screen or a language change cancels editing.
+- Deviation (open): `tests/gamepad-ui.test.mjs` asserts exactly 15 `gp.` keys. The 25 keys this slice
+  requires make it 40, and that file is not in the slice's table, so it was not edited.
+
+- Orchestrator follow-up: `tests/gamepad-ui.test.mjs` hard-coded 15 `gp.` keys. It now requires at least 40 and still checks
+  each one in every locale. The file was added to the slice table.

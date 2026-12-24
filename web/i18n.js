@@ -1,4 +1,4 @@
-export const I18N_VERSION = '95567eefd17a';
+export const I18N_VERSION = '0ac124d576d2';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -256,6 +256,31 @@ const EN_DICT = {
   'gp.centre': 'Centre buttons',
   'gp.leftShoulder': 'Left shoulder',
   'gp.rightShoulder': 'Right shoulder',
+  'gp.smaller': 'Smaller',
+  'gp.larger': 'Larger',
+  'gp.show': 'Show',
+  'gp.hide': 'Hide',
+  'gp.reset': 'Reset',
+  'gp.cancel': 'Cancel',
+  'gp.save': 'Save',
+  'gp.mapping': 'Generic controller keys',
+  'gp.mappingReset': 'Restore default keys',
+  'gp.none': 'None',
+  'gp.mouseLeft': 'Left click',
+  'gp.mouseMiddle': 'Middle click',
+  'gp.mouseRight': 'Right click',
+  'gp.up': 'Up',
+  'gp.down': 'Down',
+  'gp.left': 'Left',
+  'gp.right': 'Right',
+  'gp.bottomButton': 'Bottom button',
+  'gp.rightButton': 'Right button',
+  'gp.leftButton': 'Left button',
+  'gp.topButton': 'Top button',
+  'gp.select': 'Left centre button',
+  'gp.start': 'Right centre button',
+  'gp.bumper': 'Bumper',
+  'gp.trigger': 'Trigger',
 };
 
 const packs = Object.create(null);

@@ -14,7 +14,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 #viewer:has(#keyBar:not([hidden])) #gamepadLayer,
-#viewer:has(#connection:not([hidden])) #gamepadLayer {
+#viewer:has(#connection:not([hidden])) :is(#gamepadLayer, .gpScrim, .gpEditBar) {
   visibility: hidden;
 }
 .gpComponent {
@@ -191,4 +191,160 @@ body.touch-mode.gamepad-on #viewer #transferStack#transferStack {
     gap: var(--space-1);
     padding: 0 var(--space-1);
   }
+}
+
+/* Layout editing: components are dragged whole, their controls are inert */
+body.gp-editing #viewer :is(#toolbar, #revealBar, #mouseDock, #dockKeyboard) {
+  visibility: hidden;
+}
+.gpScrim {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  touch-action: none;
+}
+body.gp-editing .gpControl {
+  pointer-events: none;
+}
+body.gp-editing .gpComponent {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+  outline: 1px dashed rgba(255, 255, 255, 0.4);
+  outline-offset: var(--space-1);
+  border-radius: var(--radius-card);
+}
+body.gp-editing .gpComponent.gp-selected {
+  z-index: 1;
+  outline: 2px solid var(--cta-bg);
+}
+body.gp-editing .gpComponent.gp-off {
+  opacity: 0.3;
+}
+.gpEditTag {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0 var(--space-1);
+  border-radius: var(--space-1);
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Near a side the name grows inwards, so it is never cut off */
+.gp-atLeft > .gpEditTag {
+  left: 0;
+  transform: translateY(-50%);
+}
+.gp-atRight > .gpEditTag {
+  right: 0;
+  left: auto;
+  transform: translateY(-50%);
+}
+.gp-selected > .gpEditTag {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+}
+.gpEditBar {
+  position: absolute;
+  z-index: 3;
+  top: var(--dock-top);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - var(--space-4));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#viewer.hud-on .gpEditBar {
+  top: calc(var(--dock-top) + var(--hud-h) + var(--space-2));
+}
+.gpEditGroup {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--space-1);
+}
+.gpEditName {
+  flex: 1 1 0;
+  align-self: center;
+  width: 104px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.gpEditButton {
+  min-width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.2;
+}
+[data-edit='smaller'],
+[data-edit='larger'] {
+  font-size: var(--text-lg);
+}
+[data-edit='visibility'] {
+  width: 92px;
+}
+.gpEditActions > .gpEditButton {
+  flex: 1 1 0;
+  min-width: 80px;
+}
+.gpEditButton.gpEditSave {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-fg);
+}
+.gpEditButton:disabled {
+  opacity: 0.45;
+}
+
+/* Generic controller keys, in Control Center */
+.gpMapGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.gpMapGroup h4 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+#panelContent .ccSection .gpMapGroup select {
+  flex: none;
+  width: 136px;
+}
+.gpMapping > .ccWide {
+  margin-top: var(--space-3);
+}
+#panelContent .ccSection .gpMapGroup select {
+  padding-right: var(--space-6);
+  background: var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right var(--space-2) center / 12px;
 }

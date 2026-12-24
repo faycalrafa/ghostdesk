@@ -54,7 +54,7 @@ test('two controls mapped to one code release it only when both are up', () => {
 test('every gp. string exists in every locale', () => {
   const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
   const keys = [...read('../web/i18n.js').matchAll(/^\s*'(gp\.[A-Za-z]+)':/gm)].map((match) => match[1]);
-  assert.equal(keys.length, 15);
+  assert.ok(keys.length >= 40, `only ${keys.length} gp. keys were found`);
   for (const lang of SUPPORTED_LOCALES.filter((name) => name !== 'en')) {
     const pack = JSON.parse(read(`../web/i18n/${lang}.json`));
     for (const key of keys) assert.ok(pack[key]?.trim(), `${lang} is missing ${key}`);

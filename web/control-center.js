@@ -1,4 +1,6 @@
 /* GhostDesk — Control Center: session, stream, input and host controls on one page */
+import { renderMappingSection } from './gamepad-mapping.js';
+import { gamepadAvailability } from './gamepad.js';
 import { t } from './i18n.js';
 import { renderStreamSection } from './panel-stream.js';
 import { buildHostSection, buildSessionSection, h, onStatusChange, switchRow } from './session-controls.js';
@@ -46,6 +48,7 @@ function renderInput(node, { touchViewer, input, getHost, canSwapCtrlCmd, getSwa
       },
     }, t('panel.sendCad')));
   }
+  if (gamepadAvailability({ bridge: globalThis.GhostDeskAndroid, host: getHost() }).button) renderMappingSection(node);
   node.hidden = node.children.length < 2;
 }
 
