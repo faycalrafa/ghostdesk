@@ -1,6 +1,8 @@
 /* cap-exception: core module exceeding 500 lines */
+import './ghostdesk-ui.js';
 import { api } from './api.js';
 import { setAudioOffer } from './codec.js';
+import { pointerModeFrom, pointerStateFor } from './control-center.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { installDockMenu } from './dock-menu.js';
@@ -108,6 +110,15 @@ function startViewer() {
     } catch {}
     refreshTouchMode();
   };
+  const getPointerMode = () => pointerModeFrom(prefs?.touch, hideVirtualMouse);
+  const setPointerMode = (mode) => {
+    if (!prefs) return;
+    const next = pointerStateFor(mode, hideVirtualMouse);
+    input?.flushPendingTap?.();
+    prefs.touch = next.touch;
+    save();
+    setHideVirtualMouse(next.hidden);
+  };
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
   const getSelectionGeneration = () => selectionGeneration;
@@ -171,8 +182,6 @@ function startViewer() {
     const curH = isWin ? (display.pixelHeight || display.height) : display.height;
     const mismatch = !phoneViewer && (curW !== target.width || curH !== target.height);
     $('displayMismatchDot').hidden = !mismatch;
-    setLabel('qualityButton', t('quality.' + prefs.quality));
-    $('qualityButton').title = t('toolbar.streamTitle');
   }
 
   function restoreStageFocus(expectedEl) {
@@ -638,8 +647,8 @@ function startViewer() {
     getPrefs,
     getSwapCtrlCmd,
     setSwapCtrlCmd,
-    getHideVirtualMouse,
-    setHideVirtualMouse,
+    getPointerMode,
+    setPointerMode,
     getCurrent,
     save,
     streamMode,

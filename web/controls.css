@@ -1,0 +1,272 @@
+/* GhostDesk — Control Center and shared session controls */
+dialog#panel[data-kind='control'] {
+  width: min(440px, calc(100vw - 24px));
+  padding: 0 16px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-gutter: stable both-edges;
+}
+#panelContent:focus,
+#panelContent [tabindex='-1']:focus {
+  outline: none;
+}
+.ccHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  background: var(--bg-elevated);
+}
+.ccHeader h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+dialog .ccHeader .ccClose {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+.ccSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ccSection[hidden] {
+  display: none;
+}
+.ccSection + .ccSection {
+  margin-top: 24px;
+}
+.ccSection h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.ccRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.ccText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ccLabel {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ccDesc,
+#panelContent .ccSection .ccDesc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.ccValue {
+  min-width: 0;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ccText .ccValue {
+  text-align: left;
+}
+.ccStack {
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0;
+}
+.ccStack .ccValue {
+  text-align: left;
+}
+.ccActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.ccBtn,
+dialog .ccBtn {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.ccSection .ccWide {
+  width: 100%;
+}
+.ccSeg,
+.gdQuickPanel .gdSegmented,
+.ccSection .gdSegmented {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-divider);
+  border-radius: var(--radius-card);
+  background: var(--bg-chrome);
+}
+.ccSeg2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ccSeg3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ccSeg button,
+.gdQuickPanel .gdSegmented button,
+.ccSection .gdSegmented button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 1.25;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: var(--radius-btn);
+}
+.ccSeg button[aria-pressed='true'],
+.gdQuickPanel .gdSegmented button[aria-pressed='true'],
+.ccSection .gdSegmented button[aria-pressed='true'] {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.ccSection .ccSwitch,
+.ccSection .ccSwitch:hover:not(:disabled),
+.ccCheck {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ccSwitch::before,
+.ccCheck::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: 0;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+.ccSwitch::after,
+.ccCheck::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  right: 23px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+.ccSwitch[aria-checked='true']::before,
+.ccCheck:checked::before {
+  background: var(--cta-bg);
+}
+.ccSwitch[aria-checked='true']::after,
+.ccCheck:checked::after {
+  right: 3px;
+  background: var(--cta-fg);
+}
+.ccSection .gdUnlockBox {
+  margin: 0;
+  gap: 8px;
+}
+.gdUnlockRow input {
+  min-width: 0;
+  min-height: 44px;
+}
+.ccLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ccLink span:first-child {
+  min-width: 0;
+}
+#panelContent .ccSection select {
+  min-width: 0;
+  max-width: 60%;
+  min-height: 44px;
+  padding: 0 8px;
+}
+#panelContent .ccSection details {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-divider);
+}
+#panelContent .ccSection details summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.ccSection summary::after {
+  content: '▾';
+  margin-left: auto;
+  color: var(--text-muted);
+}
+.ccSection details[open] summary::after {
+  content: '▴';
+}
+.ccSection .readings {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ccSection .readings dt {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.ccSection .readings dd {
+  margin: 0;
+  font-size: 12px;
+}
+.ccSection .relay-fix-btn {
+  min-height: 44px;
+}
+.ccSection details > summary ~ * {
+  margin-top: 8px;
+}
+@media (max-width: 359px) {
+  .ccSeg3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

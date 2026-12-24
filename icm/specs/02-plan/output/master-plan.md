@@ -60,7 +60,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 ## Slice checklist
 
 - [x] Slice 1 — Single quality setting
-- [ ] Slice 2 — Control Center page
+- [x] Slice 2 — Control Center page
 - [ ] Slice 3 — Dock, menu, and HUD
 - [ ] Slice 4 — Spacing on remaining screens
 - [ ] Slice 5 — Host virtual controller

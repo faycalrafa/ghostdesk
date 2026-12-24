@@ -1,9 +1,12 @@
 /* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
+import { renderControlCenter } from './control-center.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
-import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { canSwapCtrlCmd } from './input.js';
+import { el, formatNetworkPath, segmentedField } from './panel-stream.js';
 import { QUALITY_IDS, qualityMaxSize, saveQuality } from './quality.js';
+import { fetchStatus } from './session-controls.js';
 
 export { formatNetworkPath };
 
@@ -45,8 +48,8 @@ export function installPanels({
   getPrefs,
   getSwapCtrlCmd,
   setSwapCtrlCmd,
-  getHideVirtualMouse,
-  setHideVirtualMouse,
+  getPointerMode,
+  setPointerMode,
   getCurrent,
   save,
   streamMode,
@@ -143,8 +146,17 @@ export function installPanels({
     panel.close();
   }
 
-  function openPanel(title, trigger, kind = '') {
-    if (!getPrefs() || !getDisplay()) return false;
+  // Focus the panel's heading (or its content) so showModal does not ring the first control.
+  function focusHeading() {
+    if (!panel.open) return;
+    const target = content.querySelector('h1, h2, h3') || content;
+    target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+    panel.scrollTop = 0;
+  }
+
+  function openPanel(title, trigger, kind = '', { requireDisplay = true } = {}) {
+    if (requireDisplay && (!getPrefs() || !getDisplay())) return false;
     if (panel.open && activeTrigger === trigger) {
       closePanel();
       return false;
@@ -167,6 +179,7 @@ export function installPanels({
       else panel.show();
     }
     clearHideTimer();
+    queueMicrotask(focusHeading);
     return true;
   }
 
@@ -506,36 +519,41 @@ export function installPanels({
     });
   }
 
-  $('qualityButton').onclick = () => {
-    if (!openPanel(t('toolbar.stream'), $('qualityButton'))) return;
-    const streamPanel = renderStreamPanel({
-      panel,
+  function openControlCenter(trigger = $('controlCenterButton')) {
+    if (!openPanel(t('cc.title'), trigger, 'control', { requireDisplay: false })) return;
+    const view = renderControlCenter({
       content,
-      touchViewer,
-      input,
-      getHost,
-      getDisplay,
-      getPrefs,
-      getSwapCtrlCmd,
-      setSwapCtrlCmd,
-      getHideVirtualMouse,
-      setHideVirtualMouse,
-      getCurrent,
-      save,
-      codecName,
-      preference,
-      setQuality,
-      refreshHud,
-      subscribeRtcStats,
-      getLatestRtcStats,
-      closePanel,
-      showToast,
+      deps: {
+        panel,
+        touchViewer,
+        input,
+        getHost,
+        getDisplay,
+        getPrefs,
+        canSwapCtrlCmd: canSwapCtrlCmd(getHost()?.platform, touchViewer),
+        getSwapCtrlCmd,
+        setSwapCtrlCmd,
+        getPointerMode,
+        setPointerMode,
+        getCurrent,
+        save,
+        codecName,
+        preference,
+        setQuality,
+        refreshHud,
+        subscribeRtcStats,
+        getLatestRtcStats,
+        closePanel,
+        showToast,
+      },
     });
-    syncQualityUi = streamPanel.syncQualityUi;
-    disposeStream = streamPanel.dispose;
-  };
+    syncQualityUi = view.syncQualityUi;
+    disposeStream = view.dispose;
+    fetchStatus();
+  }
+  $('controlCenterButton').onclick = () => openControlCenter();
 
   window.addEventListener('ghostdesk:quality', (event) => setQuality(event.detail));
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setQuality };
+  return { closePanel, openDisplayPanel, openControlCenter, refreshUpdate, setQuality };
 }

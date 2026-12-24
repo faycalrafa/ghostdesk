@@ -1,8 +1,8 @@
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
-import { QUALITY_IDS } from './quality.js';
-import { canSwapCtrlCmd } from './input.js';
+import { QUALITY_IDS, qualityParams } from './quality.js';
+import { h, switchRow } from './session-controls.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
@@ -43,29 +43,21 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
-function selectField(parent, label, choices, selected, onChange) {
-  const row = el('label', null, 'field');
-  const select = el('select');
-  for (const [value, title] of choices) select.add(new Option(title, value));
-  select.value = selected;
-  select.onchange = () => onChange(select.value);
-  row.append(el('span', label), select);
-  parent.append(row);
-  return row;
+function describeQuality(id) {
+  const { fps, maxBitrateMbps, maxLong, maxShort } = qualityParams(id);
+  return maxLong === null ? t('cc.nativeDesc') : `${maxLong} × ${maxShort} · ${fps} fps · ${maxBitrateMbps} Mbps`;
 }
 
-export function renderStreamPanel({
+function stackRow(label, value) {
+  return h('div', { class: 'ccRow ccStack' }, h('span', { class: 'ccLabel' }, label), h('span', { class: 'ccValue' }, value));
+}
+
+export function renderStreamSection({
   panel,
   content,
-  touchViewer,
-  input,
   getHost,
   getDisplay,
   getPrefs,
-  getSwapCtrlCmd,
-  setSwapCtrlCmd,
-  getHideVirtualMouse,
-  setHideVirtualMouse,
   getCurrent,
   save,
   codecName,
@@ -74,59 +66,25 @@ export function renderStreamPanel({
   refreshHud,
   subscribeRtcStats,
   getLatestRtcStats,
-  closePanel,
-  showToast,
 }) {
   const prefs = getPrefs();
-  const modeRow = segmentedField(
-    content,
-    t('panel.streamMode'),
-    QUALITY_IDS.map((id) => [id, t('quality.' + id)]),
-    prefs.quality,
-    (value) => setQuality(value),
-  );
-  const modeButtons = [...modeRow.querySelectorAll('.segmented button')];
+  const group = h('div', { class: 'ccSeg ccSeg2', role: 'group', 'aria-label': t('cc.quality') });
+  const description = h('span', { class: 'ccDesc' });
   const syncQualityUi = (quality) => {
-    modeButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(QUALITY_IDS[i] === quality)));
+    [...group.children].forEach((button, i) => button.setAttribute('aria-pressed', String(QUALITY_IDS[i] === quality)));
+    description.textContent = describeQuality(quality);
   };
-  content.append(el('p', t('panel.streamModeDesc'), 'sub'));
-  segmentedField(
-    content,
-    t('panel.statsHud'),
-    [
-      ['off', t('panel.off')],
-      ['on', t('panel.on')],
-    ],
-    prefs.hud ? 'on' : 'off',
-    (v) => {
-      const currentPrefs = getPrefs();
-      if (!currentPrefs) return;
-      currentPrefs.hud = v === 'on';
-      save();
-      refreshHud();
-    },
-  );
-  if (touchViewer) {
-    segmentedField(
-      content,
-      t('panel.virtualMouse'),
-      [
-        ['on', t('panel.on')],
-        ['off', t('panel.off')],
-      ],
-      getHideVirtualMouse?.() ? 'off' : 'on',
-      (v) => setHideVirtualMouse?.(v === 'off'),
-    );
+  for (const id of QUALITY_IDS) {
+    group.append(h('button', { type: 'button', onclick: () => setQuality(id) }, t('quality.' + id)));
   }
-  if (getHost()?.platform === 'windows') {
-    const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
-    cadBtn.type = 'button';
-    cadBtn.onclick = () => {
-      input?.sendSas?.();
-      closePanel();
-    };
-    content.append(cadBtn);
-  }
+  syncQualityUi(prefs.quality);
+  content.append(group, description, switchRow(t('panel.statsHud'), prefs.hud, (on) => {
+    const currentPrefs = getPrefs();
+    if (!currentPrefs) return;
+    currentPrefs.hud = on;
+    save();
+    refreshHud();
+  }));
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));
   details.append(summary);
@@ -134,22 +92,22 @@ export function renderStreamPanel({
   const supported = (getHost().codecs || []).filter(
     (c) => !browserCodecs || browserCodecs.some((b) => codecName(b.mimeType) === codecName(c)),
   );
-  const codecRow = selectField(
-    details,
-    t('panel.codec'),
-    [['auto', t('panel.automatic')], ...supported.map((c) => [c, c])],
-    prefs.codec,
-    (v) => preference('codec', v),
-  );
-  const codecSelect = codecRow.querySelector('select');
+  const codecSelect = h('select', { 'aria-label': t('panel.codec') });
+  for (const [value, title] of [['auto', t('panel.automatic')], ...supported.map((c) => [c, c])]) {
+    codecSelect.add(new Option(title, value));
+  }
+  codecSelect.value = prefs.codec;
+  codecSelect.onchange = () => preference('codec', codecSelect.value);
+  details.append(h('label', { class: 'ccRow' }, h('span', { class: 'ccLabel' }, t('panel.codec')), codecSelect));
   if (getDisplay()?.hdr === true) {
-    segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
+    details.append(switchRow(t('panel.hdr'), prefs.hdr, (on) => preference('hdr', on)));
   }
-  if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
-    segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
-  }
+  const hostInfo = getHost();
+  details.append(
+    stackRow(t('cc.encoder'), hostInfo.encoderBackend || t('panel.automatic')),
+    ...(hostInfo.encoderVendor ? [stackRow(t('cc.gpu'), hostInfo.encoderVendor)] : []),
+    stackRow(t('cc.codecs'), (hostInfo.codecs || ['H264']).join(' · ')),
+  );
   const readings = el('dl', null, 'readings');
   function reading(label) {
     const value = el('dd', 'Waiting for media…');
@@ -187,53 +145,6 @@ export function renderStreamPanel({
   readings.append(relayFixRow);
   details.append(readings);
   content.append(details);
-
-  const wakeablePeers = getHost()?.wakeablePeers;
-  if (Array.isArray(wakeablePeers) && wakeablePeers.length > 0) {
-    const wolSection = el('div', null, 'wolSection');
-    wolSection.append(el('div', t('wol.section'), 'wolTitle'));
-    const wolList = el('div', null, 'wolList');
-    const formatLastSeen = (raw) => {
-      if (!raw || typeof raw !== 'string') return '';
-      const ts = Date.parse(raw);
-      if (!Number.isFinite(ts) || new Date(ts).getUTCFullYear() < 2000) return '';
-      const elapsed = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-      if (elapsed < 60) return t('time.justNow');
-      if (elapsed < 3600) return t('time.minAgo', { n: Math.floor(elapsed / 60) });
-      if (elapsed < 86400) return t('time.hourAgo', { n: Math.floor(elapsed / 3600) });
-      return t('time.dayAgo', { n: Math.floor(elapsed / 86400) });
-    };
-    for (const peer of wakeablePeers) {
-      if (!peer?.mac) continue;
-      const row = el('div', null, 'wolRow');
-      const info = el('div', null, 'wolInfo');
-      const rel = formatLastSeen(peer.lastSeen);
-      const meta = rel ? `${t('wol.offline')} · ${rel}` : t('wol.offline');
-      info.append(el('span', peer.name || peer.mac, 'wolName'), el('span', meta, 'wolMeta'));
-      const btn = el('button', t('wol.wake'), 'wolBtn');
-      btn.type = 'button';
-      btn.onclick = async () => {
-        btn.disabled = true;
-        try {
-          const payload = { mac: peer.mac };
-          if (peer.broadcast) payload.broadcast = peer.broadcast;
-          const res = await api('/api/wake', 'POST', payload);
-          const via = res?.via || getHost()?.name || '';
-          if (showToast) showToast(t('wol.sentVia', { host: via }), 4000);
-        } catch (error) {
-          if (showToast) showToast(error?.message || t('wol.failed'), 5000);
-        } finally {
-          btn.disabled = false;
-        }
-      };
-      row.append(info, btn);
-      wolList.append(row);
-    }
-    if (wolList.childElementCount > 0) {
-      wolSection.append(wolList);
-      content.append(wolSection);
-    }
-  }
 
   const join = (...values) => values.filter(Boolean).join(' · ');
   const renderNetwork = () => {

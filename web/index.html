@@ -13,12 +13,15 @@
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/controls.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
+    <link rel="modulepreload" href="/control-center.js" />
     <link rel="modulepreload" href="/dock-menu.js" />
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
+    <link rel="modulepreload" href="/ghostdesk-ui.js" />
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-sender.js" />
@@ -31,6 +34,7 @@
     <link rel="modulepreload" href="/presentation-watchdog.js" />
     <link rel="modulepreload" href="/quality.js" />
     <link rel="modulepreload" href="/session.js" />
+    <link rel="modulepreload" href="/session-controls.js" />
     <link rel="modulepreload" href="/transfer.js" />
     <link rel="modulepreload" href="/transfer-clipboard.js" />
     <link rel="modulepreload" href="/transfer-queue.js" />
@@ -47,7 +51,6 @@
       }
     </script>
     <script type="module" src="/app.js"></script>
-    <script type="module" src="/ghostdesk-ui.js"></script>
   </head>
   <body class="view-mode">
     <main id="viewer" class="booting">
@@ -208,14 +211,6 @@
           </button>
           <span class="divider" aria-hidden="true"></span>
         </div>
-        <button id="qualityButton" aria-haspopup="dialog" aria-expanded="false">
-          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2.5 4.5h7m2.5 0h1.5M2.5 11.5h1.5m2.5 0h7" />
-            <circle cx="10.75" cy="4.5" r="1.5" />
-            <circle cx="5.25" cy="11.5" r="1.5" />
-          </svg>
-          <span class="btnLabel" data-i18n="toolbar.stream">Stream</span>
-        </button>
         <button id="sound" aria-pressed="true">
           <svg class="icon icon-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 3.25 4.75 6H2.5v4h2.25L8 12.75V3.25Z" />
@@ -260,18 +255,13 @@
             <circle class="ring-fill" cx="8" cy="8" r="6" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" pathLength="100" />
           </svg>
         </button>
-        <button id="gdScreenBtn" type="button" aria-pressed="false" aria-label="Toggle physical monitor power" title="Turn physical screen off or wake">
+        <button id="controlCenterButton" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Control Center" data-i18n-aria="cc.title" title="Control Center" data-i18n-title="cc.title">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 2.25v4.5M4.6 4.2a5 5 0 1 0 6.8 0" />
+            <path d="M2.5 4.5h7m2.5 0h1.5M2.5 11.5h1.5m2.5 0h7" />
+            <circle cx="10.75" cy="4.5" r="1.5" />
+            <circle cx="5.25" cy="11.5" r="1.5" />
           </svg>
-          <span class="btnLabel">Screen Off</span>
-        </button>
-        <button id="gdSettingsBtn" type="button" aria-haspopup="dialog" aria-label="GhostDesk settings and about" title="Session, presets, settings & about">
-          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="8" cy="8" r="2.2" />
-            <path d="M8 1.9v1.5M8 12.6v1.5M1.9 8h1.5M12.6 8h1.5M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
-          </svg>
-          <span class="btnLabel">Settings</span>
+          <span class="btnLabel" data-i18n="cc.title">Control Center</span>
         </button>
         <span class="divider" aria-hidden="true"></span>
         <button id="full" aria-label="Toggle full screen" data-i18n-aria="toolbar.fullscreenAria">
@@ -329,17 +319,6 @@
             <button type="button" data-virtual hidden data-i18n="mode.useVirtual">Use a virtual display</button>
           </fieldset>
         </template>
-      </dialog>
-      <dialog id="gdDialog" aria-label="GhostDesk settings">
-        <div class="gdDlgHeader">
-          <div id="gdDlgTabs" class="gdDlgTabs" role="tablist">
-            <button type="button" role="tab" data-tab="session" aria-selected="true">Session</button>
-            <button type="button" role="tab" data-tab="stream" aria-selected="false">Stream</button>
-            <button type="button" role="tab" data-tab="settings" aria-selected="false">About</button>
-          </div>
-          <button id="gdDlgClose" type="button" class="gdDlgClose" aria-label="Close">×</button>
-        </div>
-        <div id="gdDlgBody" class="gdDlgBody"></div>
       </dialog>
       <dialog id="gdIssueDialog" aria-label="Connection issue details">
         <div class="gdDlgHeader">

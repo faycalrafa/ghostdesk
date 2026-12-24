@@ -16,3 +16,24 @@
     smoke test does not check it).
   - The web smoke presentation watchdog check is flaky before and after this slice: on identical
     exports, HEAD failed 2 of 14 runs and this slice 3 of 14.
+
+## Slice 2 — Control Center page
+
+- Files changed: `web/session-controls.js`, `web/control-center.js`, `web/controls.css` (new),
+  `web/ghostdesk-ui.js`, `web/panel-stream.js`, `web/panels.js`, `web/app.js`, `web/index.html`,
+  `web/i18n.js`, `web/i18n/*.json` (8), `tests/web_smoke.py`, `tests/e2e/smoke/web_harness.py`.
+- Tests added: `tests/control-center.test.mjs` (locale keys, pointer mode round-trip).
+- Deviations:
+  - `web/i18n.js` passed 500 lines with the new keys, so it now declares a `cap-exception`.
+  - Extra exports: `switchRow` (`session-controls.js`) and `pointerStateFor` (`control-center.js`).
+  - The Input section is hidden when it has no rows (desktop viewer on a Linux host).
+- Notes:
+  - `dock-menu.js` still looks up the removed buttons and skips those rows until slice 3.
+  - The diagnostics reading labels and "Waiting for media…" were untranslated before and still are.
+  - For slice 4: the connection card sits off centre at 412 px wide (unchanged by this slice).
+  - To check: `scripts/minify-web.py` deletes every non-`app.js` script when esbuild is present, while
+    `index.html` still loads `ghostdesk-ui.js`. Not reproduced here (no esbuild). Control Center fetches
+    status when opened, so it does not depend on that script.
+
+- Orchestrator follow-up (small fix): `web/app.js` now imports `ghostdesk-ui.js` and `web/index.html` no longer loads it
+  separately, so the esbuild bundle in `scripts/minify-web.py` includes it.

@@ -428,30 +428,22 @@ def run_swap_ctrl_cmd_check(
                 stage.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft', key: 'Meta', metaKey: false, cancelable: true, bubbles: true }));
                 return window.__swapKeyFrames.slice();
               };
-              const findSwapButtons = () => {
-                document.getElementById('qualityButton').click();
-                const details = document.querySelector('#panel details');
-                if (details) details.open = true;
-                for (const field of document.querySelectorAll('#panel .field')) {
-                  if (field.textContent.includes('Swap Ctrl / Cmd')) {
-                    const btns = [...field.querySelectorAll('button')];
-                    return { off: btns[0] || null, on: btns[1] || null };
-                  }
-                }
-                return { off: null, on: null };
+              const findSwapSwitch = () => {
+                document.getElementById('controlCenterButton').click();
+                return document.querySelector('#panel .ccSwitch[aria-label="Swap Ctrl / Cmd"]');
               };
               const before = firePair();
-              const { off, on } = findSwapButtons();
-              if (!off || !on) return { error: 'Swap Ctrl / Cmd segmented control not found' };
-              const initialOff = off.getAttribute('aria-pressed');
-              on.click();
-              const onPressed = on.getAttribute('aria-pressed');
+              const toggle = findSwapSwitch();
+              if (!toggle) return { error: 'Swap Ctrl / Cmd switch not found' };
+              const initialOff = String(toggle.getAttribute('aria-checked') === 'false');
+              toggle.click();
+              const onPressed = toggle.getAttribute('aria-checked');
               const storedOn = localStorage.getItem('ghostdesk.swapCtrlCmd');
               document.getElementById('panel').close();
               const swapped = firePair();
-              const again = findSwapButtons();
-              again.off.click();
-              const offPressed = again.off.getAttribute('aria-pressed');
+              const again = findSwapSwitch();
+              again.click();
+              const offPressed = String(again.getAttribute('aria-checked') === 'false');
               const storedOff = localStorage.getItem('ghostdesk.swapCtrlCmd');
               document.getElementById('panel').close();
               return { before, swapped, initialOff, onPressed, storedOn, offPressed, storedOff };

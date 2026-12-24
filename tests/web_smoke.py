@@ -251,7 +251,7 @@ def main() -> int:
             panel_ok = cdp.evaluate(
                 """(() => {
                   const panel = document.getElementById('panel');
-                  document.getElementById('qualityButton').click();
+                  document.getElementById('controlCenterButton').click();
                   const qualOpen = panel.open;
                   document.getElementById('updateButton').click();
                   const updOpen = panel.open;
@@ -287,10 +287,12 @@ def main() -> int:
                   const closedOnReload = !panel.open;
                   document.getElementById('displayButton').click();
                   const dispBlocked = !panel.open;
-                  document.getElementById('qualityButton').click();
-                  const qualBlocked = !panel.open;
+                  document.getElementById('controlCenterButton').click();
+                  const controlOpen = panel.open;
+                  const controlSections = panel.querySelectorAll('.ccSection').length === 2;
+                  panel.close();
                   document.getElementById('sound').click();
-                  return { closedOnReload, dispBlocked, qualBlocked };
+                  return { closedOnReload, dispBlocked, controlOpen, controlSections };
                 })()""",
                 session_id,
             )
