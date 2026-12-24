@@ -13,8 +13,15 @@ on a stale base.
 
 ## 2. Version bump
 
-Whenever runtime code changes (source, build config, container, deployment config):
+Whenever runtime code changes (source, build config, container, deployment config), always
+increment the version in the same change, without being asked:
 
+- Never reuse a version: every update that is installed, handed over, pushed or released is higher
+  than the one before it. Android `versionCode` also goes up by at least one.
+- `tests/version.test.mjs` fails when version files disagree or runtime code changed since the last
+  release tag without an increment. It cannot see builds handed over between releases; check those.
+- This is a local file change, not a release. Tagging and publishing stay gated
+  (`icm/_rules/09-deployment.md` §4), and the site keeps showing the last published version.
 - Bump the project's canonical version source. If more than one file carries the version, bump
   all of them in the same commit and name the canonical one in `icm/_rules/11-stack-adapters.md`.
 - Use SemVer over `origin/main`: PATCH for fixes, MINOR for features, MAJOR for breaking changes.

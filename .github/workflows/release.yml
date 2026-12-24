@@ -37,6 +37,10 @@ jobs:
             V="$(tr -d '[:space:]' < VERSION)"
           fi
           echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+      - name: Check the version and site are ready for this release
+        env:
+          GHOSTDESK_RELEASE_VERSION: ${{ steps.ver.outputs.version }}
+        run: node --test tests/site.test.mjs
       - name: Install build dependencies
         run: |
           sudo apt-get update
