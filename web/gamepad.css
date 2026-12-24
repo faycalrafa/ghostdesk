@@ -373,3 +373,8 @@ body.gp-editing .gpComponent.gp-off {
   padding-right: var(--space-6);
   background: var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right var(--space-2) center / 12px;
 }
+
+/* Messages and the paste box would cover Save and Cancel; transfers carry on underneath. */
+body.gp-editing #transferStack {
+  display: none;
+}
