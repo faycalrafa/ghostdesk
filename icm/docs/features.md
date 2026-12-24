@@ -15,7 +15,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
 | Quality Setting | `linux/`, `windows/`, `web/` | One saved choice of `Native`, `720p60`, `720p30` or `Data Saver`, shared by the connection card, Control Center and the offer, applied live where the host allows it. The 720p choices hold a steady 30 or 60 fps; the others vary up to their maximum. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
 | Control Center | `web/` | One page for session, stream, input and host controls. | `#controlCenterButton`, `⋯` menu | `active` |
-| Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen Xbox, PlayStation and keyboard-mapped controllers in the Android app. | `#gamepadButton`, `#gamepadLayer` | `active` |
+| Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen or Bluetooth controller in the Android app, seen by the host as Xbox, PlayStation or keyboard. | `#gamepadButton`, `#gamepadLayer` | `active` |
 | Remote Screen Lock & PAM Unlock | `linux/`, `web/` | Power down/wake the physical monitor and unlock a locked KDE/Linux session safely from the viewer. | `ghostdesk screen`, `POST /api/power/screen`, `POST /api/session/unlock` | `active` |
 | Native Hub UI & SNI System Tray | `linux/` | Provide a local Linear/Obsidian Dark control window (single-instance), IP selector, connected devices list, and tray menu. | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
 | Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `qr` | `active` |
@@ -89,12 +89,13 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `web/`, `android/`, `linux/`
 - **Purpose:** Play games from a phone or tablet. Xbox and PlayStation presets appear to the host as real controllers (virtual `uinput` devices); the Generic preset sends keyboard keys and mouse buttons, remappable in Control Center. Components (sticks, D-pad, face, centre, shoulders) can be moved, resized or hidden per preset and orientation, saved on the device. A double tap on a stick presses it (L3/R3).
+- **Physical controller:** One paired with the phone takes over at its first button press, with the last chosen type, and hides the on-screen controls. Triggers keep their full range. Turning it off lasts until a type is chosen or the controller reconnects. If it disconnects, held controls are released and the on-screen ones return. Buttons map by position.
 - **Availability:** Android app only (the button needs the app bridge). Xbox and PlayStation presets need a Linux host with access to `/dev/uinput`; a Windows host offers Generic only. When access is missing, the controller menu offers a command to copy.
 - **Host access:** The `.deb` installs `60-ghostdesk-uinput.rules`, which grants the user of the active local session access to `/dev/uinput`. Any program that user runs can then create virtual input devices. An OTA update cannot install the rule.
 - **Limits:** No rumble (the phone only vibrates on presses), gyro or touchpad, and no relative mouse look. Games that read PlayStation pads through `hidraw` will not see it. The host allows four pads and releases held controls after 1 s without updates.
 - **Tested:** Linux lists both pad types as joysticks on KDE neon. Not tested with Steam or real games, on a real phone, or on any other Linux distribution.
 - **Entry points:** `#gamepadButton`, `#gamepadMenu`, `#gamepadLayer`; data channel messages `0x20` connect, `0x21` state, `0x22` disconnect; `gamepad` in `GET /api/status`.
-- **Owning files:** `web/gamepad*.js`, `web/gamepad.css`, `linux/src/input/tr_gamepad.c`, `linux/src/host/tr_host_media.c`, `linux/packaging/60-ghostdesk-uinput.rules`, `android/.../ui/viewer/ViewerClipboardBridge.kt`, `ViewerHaptics.kt`.
+- **Owning files:** `web/gamepad*.js`, `web/gamepad.css`, `linux/src/input/tr_gamepad.c`, `linux/src/host/tr_host_media.c`, `linux/packaging/60-ghostdesk-uinput.rules`, `android/.../ui/viewer/ViewerClipboardBridge.kt`, `ViewerController.kt`, `ControllerState.kt`, `ViewerHaptics.kt`.
 - **Status:** `active`
 
 ### Remote Screen Lock & PAM Unlock

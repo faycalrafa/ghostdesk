@@ -9,13 +9,14 @@ native clipboard bridging.
 - `MainActivity` — host Hub, settings sheet, QR navigation, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver.
 - `QrScannerScreen` — CameraX + offline ZXing QR scanner parsing `/T/<code>`, `/t/<code>`, `?token=`, and bare host URLs.
 - `ViewerActivity` + `ViewerClipboardBridge` — fullscreen WebView with `tr_auth` cookie pre-seeding, `onShowFileChooser`, `DownloadManager`, and `window.GhostDeskAndroid` (`readClipboard`, `writeClipboardText`, `openHosts`, `gamepadSupported`, `vibrate`).
+- `ViewerController` + `ControllerState` — read one physical controller and pass its state to `window.__ghostdeskController`; its keys never act as Back.
 - `ViewerHaptics` — one-shot vibration clamped to 1-50 ms; needs the `VIBRATE` permission.
 - `HostApiClient` — `POST /api/auth`, `GET /api/status`, `POST /api/files/upload`, `POST /api/clipboard` (sends matching `Origin` header).
 
 ## Invariants and gotchas
 
 - Signing: one permanent key; `verifySigningKey` in `app/build.gradle.kts` checks it against `signing-cert.sha256` (`icm/_rules/05-security-and-secrets.md` §6).
-- Unit tests: `ApkUpdaterTest`, `UrlParserTest`, `ViewerHapticsTest`.
+- Unit tests: `ApkUpdaterTest`, `ControllerStateTest`, `UrlParserTest`, `ViewerHapticsTest`.
 - `Context.VIBRATOR_SERVICE` is deprecated but kept because minSdk is 26.
 - The gamepad bridge has not been run on a real device.
 - Matte monochrome Material 3 theme (`#111113`/`#171719`/`#1B1B1E`/`#F4F4F5` dark default + light mode) matching the desktop UI.

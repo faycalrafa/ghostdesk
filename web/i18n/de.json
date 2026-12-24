@@ -265,5 +265,8 @@
   "gp.trigger": "Trigger",
   "gp.press": "Drücken",
   "gp.connectFirst": "Verbinde dich mit einem Desktop, um das Layout zu bearbeiten.",
-  "gp.copyFailed": "Kopieren fehlgeschlagen. Markiere den Befehl oben."
+  "gp.copyFailed": "Kopieren fehlgeschlagen. Markiere den Befehl oben.",
+  "gp.physicalInUse": "Dein verbundener Controller wird verwendet",
+  "gp.physicalLost": "Controller getrennt. Der Bildschirm-Controller ist wieder da.",
+  "gp.physicalChoose": "Controller gefunden. Öffne das Controller-Menü, um seine Funktion zu wählen."
 }

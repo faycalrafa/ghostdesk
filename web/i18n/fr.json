@@ -265,5 +265,8 @@
   "gp.trigger": "Gâchette",
   "gp.press": "Appui",
   "gp.connectFirst": "Connectez-vous à un ordinateur pour modifier la disposition.",
-  "gp.copyFailed": "Copie impossible. Sélectionnez la commande ci-dessus."
+  "gp.copyFailed": "Copie impossible. Sélectionnez la commande ci-dessus.",
+  "gp.physicalInUse": "Votre manette connectée est utilisée",
+  "gp.physicalLost": "Manette déconnectée. La manette à l’écran est de retour.",
+  "gp.physicalChoose": "Manette détectée. Ouvrez le menu de la manette pour choisir son fonctionnement."
 }

@@ -28,6 +28,7 @@ document.getElementById('gamepadMenu').hidden = true; document.getElementById('c
 document.getElementById('viewer').classList.remove('hud-on'); document.getElementById('statsHud').hidden = true;
 document.getElementById('toolbar').classList.remove('collapsed');"""
 CLICK = "document.getElementById('%s')?.click();"
+PAD = "window.__ghostdeskController({connected:%s});"
 STATES = {
     "connection": (True, ""), "dock": (False, ""), "menu": (False, CLICK % "dockMoreButton"),
     "display": (False, CLICK % "displayButton"),
@@ -39,6 +40,9 @@ STATES = {
     "gamepad": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=xbox]')?.click();"),
     "gamepad-playstation": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=playstation]')?.click();"),
     "gamepad-generic": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=generic]')?.click();"),
+    "gamepad-physical": (False, PAD % "false" + PAD % "true,buttons:1"),
+    "gamepad-physical-menu": (False, PAD % "false" + PAD % "true,buttons:1" + CLICK % "gamepadButton"),
+    "gamepad-physical-lost": (False, PAD % "false" + PAD % "true,buttons:1" + PAD % "false"),
     "gamepad-edit": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-action=edit]')?.click();"),
 }
 AUDIT = """(() => { const small=[], over=[]; const vis=e=>e.checkVisibility?.({opacityProperty:true,visibilityProperty:true});

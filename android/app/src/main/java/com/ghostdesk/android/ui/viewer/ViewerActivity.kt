@@ -11,6 +11,8 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
@@ -97,6 +99,7 @@ class ViewerActivity : ComponentActivity() {
     private var machineName = ""
     private val mainHandler = Handler(Looper.getMainLooper())
     private var loadError by mutableStateOf<String?>(null)
+    private var controller: ViewerController? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -144,6 +147,10 @@ class ViewerActivity : ComponentActivity() {
             return
         }
         AppLog.i("Viewer", "Opening $machineName ($baseUrl)")
+
+        controller = ViewerController(this) { script, done ->
+            webView?.evaluateJavascript(script) { done() } ?: done()
+        }.also { it.start() }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -210,6 +217,13 @@ class ViewerActivity : ComponentActivity() {
         }
     }
 
+    // The error screen has native buttons, so there a controller moves the focus as usual.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        (loadError == null && controller?.onKey(event) == true) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        (loadError == null && controller?.onMotion(event) == true) || super.dispatchGenericMotionEvent(event)
+
     private fun leaveOnSecondPress() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBackMs < 2000L) {
@@ -261,6 +275,7 @@ class ViewerActivity : ComponentActivity() {
                         val desc = error?.description?.toString() ?: "Could not reach $baseUrl"
                         AppLog.e("Viewer", "Main frame error on $machineName: $desc")
                         loadError = desc
+                        controller?.release()
                     }
                 }
             }
@@ -389,11 +404,14 @@ class ViewerActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        controller?.release()
         webView?.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        controller?.stop()
+        controller = null
         mainHandler.removeCallbacksAndMessages(null)
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null

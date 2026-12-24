@@ -1,6 +1,7 @@
 /* On-screen controller: availability, the dock menu, play mode and what each touch sends. */
-import { PRESETS, loadLayout, loadMapping, stickDirections } from './gamepad-model.js';
+import { BUTTON_BITS, PRESETS, loadLayout, loadMapping, stickDirections } from './gamepad-model.js';
 import { openGamepadEditor } from './gamepad-edit.js';
+import { createPhysicalPad, showGamepadNotice } from './gamepad-physical.js';
 import { createGamepadSender } from './gamepad-wire.js';
 import { createGamepadView } from './gamepad-view.js';
 import { t } from './i18n.js';
@@ -8,10 +9,6 @@ import { t } from './i18n.js';
 const PRESET_KEY = 'ghostdesk.gamepad.preset';
 const PAD_TYPES = { xbox: 1, playstation: 2 };
 const UDEV_COMMAND = 'echo \'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"\' | sudo tee /etc/udev/rules.d/60-ghostdesk-uinput.rules && sudo modprobe uinput && sudo udevadm control --reload && sudo udevadm trigger --sysname-match=uinput';
-const BUTTON_BITS = [
-  'south', 'east', 'west', 'north', 'l1', 'r1', 'select', 'start', 'guide', 'l3', 'r3',
-  'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight',
-];
 const RIGHT_IDS = { up: 'rightUp', down: 'rightDown', left: 'rightLeft', right: 'rightRight' };
 
 export function gamepadAvailability({ bridge, host }) {
@@ -21,12 +18,12 @@ export function gamepadAvailability({ bridge, host }) {
 }
 
 /* A view snapshot as a controller state in wire units. */
-export function padState({ held, left, right }) {
+export function padState({ held, left, right, lt = held.has('l2') ? 1 : 0, rt = held.has('r2') ? 1 : 0 }) {
   const axis = (value) => Math.round(value * 32767);
   return {
     buttons: BUTTON_BITS.reduce((mask, id, bit) => (held.has(id) ? mask | (1 << bit) : mask), 0),
     lx: axis(left.x), ly: axis(left.y), rx: axis(right.x), ry: axis(right.y),
-    lt: held.has('l2') ? 255 : 0, rt: held.has('r2') ? 255 : 0,
+    lt: Math.round(lt * 255), rt: Math.round(rt * 255),
   };
 }
 
@@ -78,18 +75,51 @@ export function installGamepad({
   let sender = null;
   let editor = null;
   let editing = null; // the preset being edited
+  let usingPhysical = false; // a physical controller replaces the on-screen one
+  let turnedOff = false; // the user chose "Turn off" while a physical controller was in use
+  let toldUnavailable = false;
   const keys = createKeyHolder(input);
+  const sendSnapshot = (snapshot) => {
+    if (preset === 'generic') keys.set(genericCodes(snapshot, mapping));
+    else sender?.update(padState(snapshot));
+  };
   const view = createGamepadView({
     layer,
     onPress: () => bridge?.vibrate?.(8),
-    onInput(snapshot) {
-      if (preset === 'generic') keys.set(genericCodes(snapshot, mapping));
-      else sender?.update(padState(snapshot));
+    onInput: sendSnapshot,
+  });
+  const physical = createPhysicalPad({
+    isActive: () => usingPhysical,
+    isPaused: () => Boolean(editing) || !menu.hidden || covers.some(isOpen),
+    onFirstPress: startPhysical,
+    onInput: sendSnapshot,
+    onLost() {
+      turnedOff = false;
+      toldUnavailable = false;
+      if (!usingPhysical) return;
+      usingPhysical = false;
+      if (!editing) setActive(preset); // an open editor owns the layer; it does this when it closes
+      if (isMenuOpen()) renderMenu();
+      showGamepadNotice(t('gp.physicalLost'));
     },
   });
+  window.__ghostdeskController = (message) => physical.receive(message);
+
+  function startPhysical() {
+    if (turnedOff || !availability.button) return;
+    if (!preset && (!availability.controllers || getHost()?.platform === 'windows')) {
+      if (!toldUnavailable) showGamepadNotice(t('gp.physicalChoose'));
+      toldUnavailable = true;
+      return;
+    }
+    showGamepadNotice('');
+    usingPhysical = true;
+    setActive(preset || lastPreset());
+  }
 
   function releaseEverything() {
     view.releaseAll();
+    physical.interrupt();
     keys.release();
     sender?.neutral();
   }
@@ -141,14 +171,15 @@ export function installGamepad({
     if (next !== preset) dropPad();
     const changed = next !== preset;
     preset = next;
-    document.body.classList.toggle('gamepad-on', Boolean(preset));
+    if (!preset) usingPhysical = false;
+    const onScreen = Boolean(preset) && !usingPhysical;
+    document.body.classList.toggle('gamepad-on', onScreen);
     button.setAttribute('aria-pressed', String(Boolean(preset)));
-    layer.hidden = !preset;
-    if (!preset) {
-      view.clear();
-    } else {
+    layer.hidden = !onScreen;
+    if (!onScreen) view.clear();
+    if (preset) {
       mapping = loadMapping();
-      draw();
+      if (onScreen) draw();
       if (changed) connectPad();
       try { localStorage.setItem(PRESET_KEY, preset); } catch {}
     }
@@ -159,13 +190,8 @@ export function installGamepad({
     editing = null;
     editor = null;
     document.body.classList.remove('gp-editing');
-    layer.hidden = !preset;
-    if (preset) {
-      draw();
-      connectPad();
-    } else {
-      view.clear();
-    }
+    setActive(preset);
+    connectPad();
     button.focus({ preventScroll: true });
   }
 
@@ -218,6 +244,8 @@ export function installGamepad({
   function choose(next) {
     closeMenu();
     button.focus({ preventScroll: true });
+    turnedOff = !next && physical.isConnected();
+    if (next && physical.isConnected()) usingPhysical = true;
     setActive(next);
   }
 
@@ -296,6 +324,12 @@ export function installGamepad({
     if (preset) {
       actions.push(item(t('gp.off'), { attrs: { 'data-action': 'off' }, onSelect: () => choose(null) }));
     }
+    if (usingPhysical) {
+      const note = document.createElement('p');
+      note.className = 'gpNotice gpPhysicalNote';
+      note.textContent = t('gp.physicalInUse');
+      items.unshift(note);
+    }
     items.push(divider());
     menu.replaceChildren(...items, ...actions);
     syncEdit();
@@ -359,7 +393,7 @@ export function installGamepad({
       editor.resize();
       return;
     }
-    if (!preset) return;
+    if (!preset || usingPhysical) return;
     if (currentOrientation() !== orientation) {
       releaseEverything();
       draw();
@@ -370,8 +404,9 @@ export function installGamepad({
   // Panels, menus, the soft keyboard and the connection screen all cover the pad.
   const covers = ['panel', 'dockMoreMenu', 'keyBar', 'connection']
     .map((id) => document.getElementById(id)).filter(Boolean);
+  const isOpen = (element) => (element.id === 'panel' ? element.open : !element.hidden);
   const observer = new MutationObserver((records) => {
-    const opened = records.some(({ target }) => (target.id === 'panel' ? target.open : !target.hidden));
+    const opened = records.some(({ target }) => isOpen(target));
     if (opened && preset) releaseEverything();
     if (isMenuOpen()) syncEdit();
     // A panel or the connection screen takes over; checked late so a flicker is ignored.
@@ -390,7 +425,7 @@ export function installGamepad({
   window.addEventListener('ghostdesk:gamepad-mapping', (event) => {
     releaseEverything();
     mapping = event.detail || loadMapping();
-    if (preset === 'generic' && !editing) view.render(preset, layout, mapping);
+    if (preset === 'generic' && !editing && !usingPhysical) view.render(preset, layout, mapping);
   });
 
   // Android's Back button asks this first; false lets the app handle it.
@@ -425,7 +460,7 @@ export function installGamepad({
     relocalize() {
       closeMenu();
       editor?.cancel();
-      if (preset) draw();
+      if (preset && !usingPhysical) draw();
     },
   };
 }

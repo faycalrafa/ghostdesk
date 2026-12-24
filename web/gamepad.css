@@ -154,6 +154,28 @@ body.touch-mode.gamepad-on #viewer #transferStack#transferStack {
   align-items: center;
 }
 
+/* Messages about a physical controller; empty most of the time */
+#gamepadNotice {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--dock-top) + var(--control-h) + var(--space-6));
+  left: 50%;
+  width: max-content;
+  max-width: min(440px, calc(100% - 24px));
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  pointer-events: none;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  text-align: center;
+}
+#gamepadNotice:not(:empty) {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface);
+}
+
 /* Controller menu */
 #gamepadMenu .dockMoreItem:disabled {
   opacity: 0.45;

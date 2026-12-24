@@ -1,5 +1,11 @@
 export const PRESETS = ['xbox', 'playstation', 'generic'];
 
+/* Bit order of the buttons in a 0x21 message. */
+export const BUTTON_BITS = [
+  'south', 'east', 'west', 'north', 'l1', 'r1', 'select', 'start', 'guide', 'l3', 'r3',
+  'dpadUp', 'dpadDown', 'dpadLeft', 'dpadRight',
+];
+
 export const COMPONENTS = [
   { id: 'leftStick', width: 132, height: 132 },
   { id: 'rightStick', width: 132, height: 132 },

@@ -2,6 +2,7 @@
 
 Newest first.
 
+- **2026-12-24 — GhostDesk v1.6.0:** A controller paired with the phone now drives the virtual Xbox, PlayStation or Generic controller (`ViewerController.kt`, `web/gamepad-physical.js`). No host or protocol change.
 - **2026-12-24 — GhostDesk v1.5.2:** One permanent Android signing key, kept locally and in the `ANDROID_KEYSTORE_B64` secret, pinned in `android/signing-cert.sha256` and enforced by Gradle and the release workflow. Releases up to v1.5.1 each used a random key.
 - **2026-12-24 — GhostDesk v1.5.1:** Steady 30/60 fps pacing for the 720p presets, measured video and sound delay instead of the ping, single-column connection card on phones, visible tab for the collapsed dock, and site screenshots.
 

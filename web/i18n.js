@@ -286,6 +286,9 @@ const EN_DICT = {
   'gp.press': 'Press',
   'gp.connectFirst': 'Connect to a desktop to edit the layout.',
   'gp.copyFailed': 'Could not copy. Select the command above.',
+  'gp.physicalInUse': 'Using your connected controller',
+  'gp.physicalLost': 'Controller disconnected. The on-screen one is back.',
+  'gp.physicalChoose': 'Controller found. Open the controller menu to choose how it works.',
 };
 
 const packs = Object.create(null);

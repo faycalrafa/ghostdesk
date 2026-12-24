@@ -265,5 +265,8 @@
   "gp.trigger": "Gatillo",
   "gp.press": "Pulsar",
   "gp.connectFirst": "Conéctate a un escritorio para editar la disposición.",
-  "gp.copyFailed": "No se pudo copiar. Selecciona el comando de arriba."
+  "gp.copyFailed": "No se pudo copiar. Selecciona el comando de arriba.",
+  "gp.physicalInUse": "Se está usando tu mando conectado",
+  "gp.physicalLost": "Mando desconectado. Vuelve el mando en pantalla.",
+  "gp.physicalChoose": "Mando detectado. Abre el menú del mando para elegir cómo funciona."
 }

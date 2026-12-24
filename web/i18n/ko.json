@@ -265,5 +265,8 @@
   "gp.trigger": "트리거",
   "gp.press": "누르기",
   "gp.connectFirst": "레이아웃을 편집하려면 데스크톱에 연결하세요.",
-  "gp.copyFailed": "복사할 수 없습니다. 위의 명령을 선택하세요."
+  "gp.copyFailed": "복사할 수 없습니다. 위의 명령을 선택하세요.",
+  "gp.physicalInUse": "연결된 컨트롤러를 사용 중입니다",
+  "gp.physicalLost": "컨트롤러 연결이 끊어졌습니다. 화면 컨트롤러로 돌아왔습니다.",
+  "gp.physicalChoose": "컨트롤러를 찾았습니다. 컨트롤러 메뉴에서 작동 방식을 선택하세요."
 }

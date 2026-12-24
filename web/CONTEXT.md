@@ -9,10 +9,10 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 - Start-up and session: `app.js`, `session.js`, `api.js`, `codec.js`, `display-mode.js`, `presentation-watchdog.js`, `ghostdesk-ui.js` (status polling, connection card controls).
 - Panels and chrome: `panels.js`, `control-center.js`, `session-controls.js` (status, session and host controls), `panel-stream.js`, `dock-menu.js`, `display-switcher.js`, `overlay.js` (HUD, diagnostics), `mobile-ui.js`, `quality.js`.
 - Input: `input.js` (includes `keyHold`/`keyRelease`), `input-sender.js`, `input-touch.js`, `input-soft-keyboard.js`, `zoom.js`.
-- Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
+- Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-physical.js` (controller paired with the phone), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
 - Transfer: `transfer.js`, `transfer-clipboard.js`, `transfer-queue.js`, `clipboard-data.js`.
 - `i18n.js` (English dictionary) and `i18n/*.json` (8 locales, packaged with the viewer and loaded from `/i18n/` on the host).
-- App bridge `window.GhostDeskAndroid`: clipboard, `openHosts`, `gamepadSupported`, `vibrate`.
+- App bridge `window.GhostDeskAndroid`: clipboard, `openHosts`, `gamepadSupported`, `vibrate`. The app calls `window.__ghostdeskBack()` and `window.__ghostdeskController(state)`.
 
 ## Data and state
 

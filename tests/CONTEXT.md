@@ -4,8 +4,8 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 
 ## Public interfaces
 
-- `*.test.mjs` — run via `node --experimental-default-type=module --test tests/*.test.mjs`. Includes `quality`, `control-center`, `hud`, `gamepad`, `gamepad-ui` and `gamepad-edit`.
-- `web_smoke.py` — headless smoke check for static viewer assets; passes when the last line starts `web_smoke.py: PASS`.
+- `*.test.mjs` — run via `node --experimental-default-type=module --test tests/*.test.mjs`. Includes `quality`, `control-center`, `hud`, `gamepad`, `gamepad-ui`, `gamepad-edit` and `gamepad-physical`.
+- `web_smoke.py` — headless smoke check for static viewer assets; passes when the last line starts `web_smoke.py: PASS`. Includes the physical controller flow (`e2e/smoke/gamepad_checks.py`).
 - `.blocks/web-shots.py` — screenshots with overflow and touch-target audit (mock host, not a real one).
 - `linux/`, `windows/`, `e2e/` — host HTTP contract and smoke suites.
 

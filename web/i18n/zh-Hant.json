@@ -265,5 +265,8 @@
   "gp.trigger": "扳機",
   "gp.press": "按下",
   "gp.connectFirst": "連線到桌面後才能編輯版面配置。",
-  "gp.copyFailed": "無法複製。請選取上方的指令。"
+  "gp.copyFailed": "無法複製。請選取上方的指令。",
+  "gp.physicalInUse": "正在使用已連線的控制器",
+  "gp.physicalLost": "控制器已中斷連線，已恢復螢幕控制器。",
+  "gp.physicalChoose": "已找到控制器。開啟控制器選單以選擇使用方式。"
 }

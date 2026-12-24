@@ -265,5 +265,8 @@
   "gp.trigger": "Gatilho",
   "gp.press": "Pressionar",
   "gp.connectFirst": "Conecte-se a um computador para editar o layout.",
-  "gp.copyFailed": "Não foi possível copiar. Selecione o comando acima."
+  "gp.copyFailed": "Não foi possível copiar. Selecione o comando acima.",
+  "gp.physicalInUse": "A usar o seu comando ligado",
+  "gp.physicalLost": "Comando desligado. O comando no ecrã está de volta.",
+  "gp.physicalChoose": "Comando encontrado. Abra o menu do comando para escolher como funciona."
 }

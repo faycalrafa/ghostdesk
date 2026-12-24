@@ -15,8 +15,8 @@ android {
         applicationId = "com.ghostdesk.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.2"
+        versionCode = 8
+        versionName = "1.6.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")

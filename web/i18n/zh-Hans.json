@@ -265,5 +265,8 @@
   "gp.trigger": "扳机",
   "gp.press": "按下",
   "gp.connectFirst": "连接到桌面后才能编辑布局。",
-  "gp.copyFailed": "无法复制。请选中上方的命令。"
+  "gp.copyFailed": "无法复制。请选中上方的命令。",
+  "gp.physicalInUse": "正在使用已连接的手柄",
+  "gp.physicalLost": "手柄已断开，已恢复屏幕手柄。",
+  "gp.physicalChoose": "已发现手柄。打开手柄菜单选择使用方式。"
 }
