@@ -26,7 +26,8 @@ Canonical source for releasing a verified build. Run only when deployment is exp
 3. Deploy the exact tag; never deploy “latest” without noting the resolved digest/tag.
 4. Verify health, version, and the changed route/shape live.
 5. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version.
-6. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
+6. Monitor GitHub Actions workflows (`CI`, `Release`, `Deploy GitHub Pages`) to completion after every push to `main` or `v*` tag (`gh run list` / `gh run watch`).
+7. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
 
 ## 4. Irreversible actions
 
@@ -34,7 +35,8 @@ Production deploy, publish, destructive migration, force-push, and release taggi
 they require fresh explicit confirmation, even inside an approved plan. Docs-only changes do not
 need a deployment.
 
-## 5. Failure
+## 5. Build & Release Monitoring / Failure
 
-If a check or deploy target is unreachable, stop and report the exact blocker. Do not mask exit
-codes, retry destructively, or leave the environment in a partially updated state.
+- After pushing to `main` or pushing any `v*` tag, always watch the resulting GitHub Actions runs (`gh run list --repo faycalrafa/ghostdesk -L 5`, `gh run watch <id> --exit-status`) until every job finishes.
+- If any CI or Release job fails (Linux `.deb`, Windows `x64`, Android `.apk`, GitHub Pages, or `publish-release`): inspect the failed job logs (`gh run view <id> --log-failed`), fix the root cause, re-verify locally, commit, push to `main` (and re-tag / bump patch version as needed), and watch the workflow again until all jobs are green.
+- If a check or deploy target is genuinely unreachable (missing secret, auth scope, outage), stop and report the exact blocker. Do not mask exit codes, retry destructively, or leave the environment in a partially updated state.

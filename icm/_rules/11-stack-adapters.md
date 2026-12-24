@@ -94,4 +94,5 @@ Canonical source for every project-specific fact.
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
 | CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, Windows `.zip`, `SHA256SUMS.txt` on `v*` tag; deploys `site/` to GitHub Pages) |
+| Release watch | `gh run list --repo faycalrafa/ghostdesk -L 5` & `gh run watch <id> --repo faycalrafa/ghostdesk --exit-status` (on failure: `gh run view <id> --log-failed`, fix, re-verify, push again) |
 | Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |

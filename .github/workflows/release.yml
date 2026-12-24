@@ -138,11 +138,20 @@ jobs:
             V="$(tr -d '[:space:]' < VERSION)"
           fi
           echo "version=${V#v}" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_MGR="$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)"
+          if [[ -z "${SDK_MGR}" ]]; then
+            echo "sdkmanager not found under ${SDK_ROOT}" >&2
+            exit 1
+          fi
+          yes | "${SDK_MGR}" --licenses >/dev/null 2>&1 || true
+          "${SDK_MGR}" "platforms;android-36" "build-tools;36.0.0"
       - name: Prepare signing keystore
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
