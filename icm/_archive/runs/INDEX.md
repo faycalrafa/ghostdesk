@@ -7,3 +7,4 @@ access); then open only the matching run's `03-implement/changes.md` and `04-ver
 
 | Date | Run Slug | Summary | Modules / Key Files Touched | Path |
 |---|---|---|---|---|
+| 2026-12-24 | control-center-gamepad | One Control Center and quality setting, even dock and spacing, Android virtual Xbox, PlayStation and Generic controllers; third verification passed, one minor overlap open | web/ (gamepad*.js, control-center.js, *.css, i18n/), linux/src/input/tr_gamepad.c, linux/src/host/, linux/packaging/, android/ viewer | `icm/_archive/runs/2026-12-24-control-center-gamepad/` |
