@@ -19,6 +19,7 @@ class ViewerClipboardBridge(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val maxImageBytes = 12 * 1024 * 1024
+    private val haptics = ViewerHaptics(context)
 
     @JavascriptInterface
     fun readClipboard(): String {
@@ -90,6 +91,14 @@ class ViewerClipboardBridge(
     @JavascriptInterface
     fun openHosts() {
         mainHandler.post { onOpenHosts() }
+    }
+
+    @JavascriptInterface
+    fun gamepadSupported(): Boolean = true
+
+    @JavascriptInterface
+    fun vibrate(ms: Int) {
+        haptics.vibrate(ms)
     }
 
     private fun readPrimaryClip(cm: ClipboardManager): ClipData? {

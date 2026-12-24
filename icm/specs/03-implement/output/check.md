@@ -8,3 +8,4 @@ pass
 - Slice 6: pass — node tests 56/56; web smoke PASS; check_caps pass
 - Slice 7: pass — node tests 60/60; web smoke PASS; minify --check web and check_caps pass; gamepad-menu,gamepad at 320x640, 412x915, 844x390 overflow 0, small 0; no overlap between controls; headless multi-touch and release checks pass (mouse codes covered by node test only; no real device or host)
 - Slice 8: pass — gamepad-ui key count test updated by the orchestrator after the plan file list was corrected; node tests, web smoke, minify and caps pass; gamepad-edit,control overflow 0, small 0
+- Slice 9: pass — Android testDebugUnitTest and assembleDebug BUILD SUCCESSFUL (11/11 tests); debug APK has both bridge methods and VIBRATE; not run on a device

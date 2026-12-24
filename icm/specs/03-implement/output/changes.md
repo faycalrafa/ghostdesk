@@ -121,3 +121,11 @@
 
 - Orchestrator follow-up: `tests/gamepad-ui.test.mjs` hard-coded 15 `gp.` keys. It now requires at least 40 and still checks
   each one in every locale. The file was added to the slice table.
+
+## Slice 9 — Android app bridge
+
+- Files changed: `android/.../ui/viewer/ViewerHaptics.kt` (new), `ViewerClipboardBridge.kt`
+  (`gamepadSupported`, `vibrate`), `AndroidManifest.xml` (`VIBRATE`).
+- Tests added: `android/app/src/test/java/com/ghostdesk/android/ViewerHapticsTest.kt`.
+- Note: `Context.VIBRATOR_SERVICE` raises a deprecation warning; it is used because minSdk is 26.
+- Deviations: none. Not installed on a device.
