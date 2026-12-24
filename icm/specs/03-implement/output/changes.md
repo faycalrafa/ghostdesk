@@ -129,3 +129,18 @@
 - Tests added: `android/app/src/test/java/com/ghostdesk/android/ViewerHapticsTest.kt`.
 - Note: `Context.VIBRATOR_SERVICE` raises a deprecation warning; it is used because minSdk is 26.
 - Deviations: none. Not installed on a device.
+
+## Slice 10 — Documentation and full verification
+
+- Files changed: `icm/docs/features.md`, `icm/docs/history.md`, `web/CONTEXT.md`, `linux/CONTEXT.md`,
+  `android/CONTEXT.md`, `tests/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`, `.blocks/INDEX.md`,
+  `.blocks/web-shots.py`.
+- Tests added: none.
+- Deviations: `.blocks/web-shots.py` is not in the slice's table; its four states for removed screens
+  (`stream`, `settings`, `settings-session`, `settings-stream`) and the example that named one were
+  removed, as approved by the orchestrator. In `features.md`, stale `web/ghostdesk-ui.js` owners of the
+  session, unlock and Issue Info entries were also corrected.
+- Not tested: Steam and real games, a real phone, any Linux distribution other than KDE neon.
+- Known: `test_mdns` fails while GhostDesk runs on the same machine and passes in an isolated network
+  namespace; `scripts/build-local-deb.sh` stops at that test for the same reason (not run in this slice).
+  The web smoke presentation watchdog check is intermittent and predates this work (passed on this run).

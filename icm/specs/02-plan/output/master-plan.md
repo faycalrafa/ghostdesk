@@ -68,7 +68,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 7 — Gamepad play mode
 - [x] Slice 8 — Gamepad editing and mapping
 - [x] Slice 9 — Android app bridge
-- [ ] Slice 10 — Documentation and full verification
+- [x] Slice 10 — Documentation and full verification
 
 ## Slice 1 — Single quality setting
 

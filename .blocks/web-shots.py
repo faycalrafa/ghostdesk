@@ -4,7 +4,7 @@ name: web-shots
 summary: Render viewer screens in headless Chrome with mock data; save PNGs and report overflow and small touch targets.
 params: --out DIR (required), --sizes WxH,... (default 320x640,412x915,844x390,1280x800), --states name,... (default all)
 effects: read, exec, writes PNGs to --out only
-example: python3 .blocks/web-shots.py --out /tmp/shots --sizes 412x915 --states menu,stream
+example: python3 .blocks/web-shots.py --out /tmp/shots --sizes 412x915 --states menu,control
 """
 import argparse, base64, functools, http.server, json, sys, tempfile, threading, time
 from pathlib import Path
@@ -30,10 +30,7 @@ document.getElementById('toolbar').classList.remove('collapsed');"""
 CLICK = "document.getElementById('%s')?.click();"
 STATES = {
     "connection": (True, ""), "dock": (False, ""), "menu": (False, CLICK % "dockMoreButton"),
-    "display": (False, CLICK % "displayButton"), "stream": (False, CLICK % "qualityButton"),
-    "settings": (False, CLICK % "gdSettingsBtn"),
-    "settings-session": (False, CLICK % "gdSettingsBtn" + "document.querySelector('[data-tab=session]')?.click();"),
-    "settings-stream": (False, CLICK % "gdSettingsBtn" + "document.querySelector('[data-tab=stream]')?.click();"),
+    "display": (False, CLICK % "displayButton"),
     "control": (False, CLICK % "controlCenterButton"), "clipboard": (False, CLICK % "clipboardButton"),
     "hud": (False, "document.getElementById('viewer').classList.add('hud-on');document.getElementById('statsHud').hidden=false;document.getElementById('statsHudText').textContent='60 fps · 12 ms · 6.8 Mbps · 0% loss';"),
     "keybar": (False, CLICK % "dockKeyboard"),

@@ -13,14 +13,16 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked pairing code and QR code (automatically printed in the terminal on `status` and `up`). | Hub UI, `ghostdesk up`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` | `active` |
 | Single Combined Portal Authorization | `linux/` | Authorize physical + virtual Wayland capture and input in a single persistent consent flow without repeated popups. | `ghostdesk authorize`, pooled portal session | `active` |
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
-| Game Presets & Live Data Saver | `linux/`, `windows/`, `web/` | Balance sharpness, frame rate, and bandwidth (`720p60`, `720p30`, `native`, `saver`), resizing live on Linux without reconnecting. | Web viewer panel, `POST /api/sessions/<id>/stream` | `active` |
+| Quality Setting | `linux/`, `windows/`, `web/` | One saved choice of `Native`, `720p60`, `720p30` or `Data Saver`, shared by the connection card, Control Center and the offer, applied live where the host allows it. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
+| Control Center | `web/` | One page for session, stream, input and host controls. | `#controlCenterButton`, `⋯` menu | `active` |
+| Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen Xbox, PlayStation and keyboard-mapped controllers in the Android app. | `#gamepadButton`, `#gamepadLayer` | `active` |
 | Remote Screen Lock & PAM Unlock | `linux/`, `web/` | Power down/wake the physical monitor and unlock a locked KDE/Linux session safely from the viewer. | `ghostdesk screen`, `POST /api/power/screen`, `POST /api/session/unlock` | `active` |
 | Native Hub UI & SNI System Tray | `linux/` | Provide a local Linear/Obsidian Dark control window (single-instance), IP selector, connected devices list, and tray menu. | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
 | Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `qr` | `active` |
 | SHA-256 Verified OTA Updates | `linux/`, `scripts/`, `.github/` | Deliver one-click, signature/checksum-verified in-app updates and icon sync without terminal prompts or root. | Hub UI Update button, `ghostdesk update`, `/api/update/*` | `active` |
-| Always-Visible FPS / RTT Top Dock & Compact Menu | `web/` | Keep live connection health (`fps` and `ms` latency) visible in both expanded and collapsed viewer toolbars. On mobile/small screens, show a non-scrollable dock prioritizing Pin, FPS/ms, Mouse, and a `⋯` dropdown menu holding all remaining controls; panels open in the browser Top Layer above the video stream. | `#toolbarStats`, `.revealStats`, `#dockMoreButton`, `#dockMoreMenu` | `active` |
+| Top Dock, Overflow Menu & Stats HUD | `web/` | Keep `fps` and `ms` visible, in the dock or in the HUD above it, with a compact dock and `⋯` menu on small or touch screens. | `#toolbar`, `#dockMoreButton`, `#statsHud`, `#revealBar` | `active` |
 | Rich Touch Keyboard (`Fn` / `F*`) | `web/` | Give mobile/tablet users fast access to `F1`–`F12`, navigation keys (`Home`/`End`/`PgUp`/`PgDn`), and OS-aware shortcuts. | Keybar `Fn` and `F*` toggles | `active` |
-| Hide Virtual Mouse Setting | `web/` | Let touch users hide the floating virtual mouse dock when using direct touch or a hardware mouse. | Stream panel `Virtual mouse` toggle | `active` |
+| Touch Pointer Mode (virtual mouse) | `web/` | Choose mouse buttons, trackpad without buttons, or direct touch. | Control Center `Input`, dock `Mouse` button | `active` |
 | Bidirectional Clipboard & Image Paste | `linux/`, `web/`, `android/` | Sync clipboard text between host and client (skipping password-manager items) and paste images directly to host. | `#clipboardButton`, `POST/GET /api/clipboard`, `/api/clipboard/image`, `0x12`/`0x15` frames | `active` |
 | File Send, Drag-and-Drop & Host Download | `linux/`, `web/`, `android/` | Send files via drag-and-drop, picker, or Android Share Sheet, and download files copied on the Linux host. | `#sendFileButton`, `POST /api/files/upload`, `GET /api/files/download`, `0x13` frame | `active` |
 | Wake-on-LAN & mDNS Discovery | `linux/`, `windows/` | Discover nearby hosts on LAN and wake sleeping cached peers directly or via an online relay peer. | `POST /api/wake`, mDNS `_ghostdesk._tcp.local` | `active` |
@@ -62,16 +64,36 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `linux/`, `web/`
 - **Purpose:** Let users control the live desktop (`open_physical`), work privately on a virtual display with the physical monitor powered off (`open_virtual_privacy`), or launch an isolated headless Wayland session (`new_isolated`).
-- **Entry points:** Web/Hub session mode selector, `ghostdesk session <open|virtual|new|stop-isolated|status>`, `POST /api/session/mode`.
-- **Owning files:** `linux/src/host/tr_host_session_ctrl.c`, `linux/src/session/tr_isolated_session.c`, `web/ghostdesk-ui.js`.
+- **Entry points:** Control Center `Session`, connection card, Hub session mode selector, `ghostdesk session <open|virtual|new|stop-isolated|status>`, `POST /api/session/mode`.
+- **Owning files:** `linux/src/host/tr_host_session_ctrl.c`, `linux/src/session/tr_isolated_session.c`, `web/session-controls.js`.
 - **Status:** `active`
 
-### Game Presets & Live Data Saver
+### Quality Setting
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
-- **Purpose:** Tune encoding bitrate, FPS, and resolution (`game_720p60`, `game_720p30`, `native`, `saver`) for gaming or metered networks; toggling Data Saver on Linux updates `maxWidth`/`maxHeight` live without tearing down the WebRTC or portal session.
-- **Entry points:** Stream settings panel, `web/ghostdesk-ui.js`, `POST /api/sessions/<id>/stream`.
-- **Owning files:** `linux/src/host/tr_host_sessions.c`, `linux/src/session/tr_game_presets.c`, `web/panels.js`, `web/panel-stream.js`.
+- **Purpose:** Tune resolution, frame rate and bitrate with one saved choice (`native`, `game_720p60` 7 Mbps, `game_720p30` 4 Mbps, `saver` 30 fps 2.5 Mbps). Older preset and Data Saver choices are migrated; with none, `native` is used. A Linux host changes size, frame rate and bitrate live; on other hosts a size change reconnects.
+- **Entry points:** Connection card, Control Center `Stream`, `POST /api/sessions/<id>/stream`.
+- **Owning files:** `web/quality.js`, `web/panels.js`, `web/panel-stream.js`, `web/session-controls.js`, `linux/src/host/tr_host_sessions.c`, `linux/src/session/tr_game_presets.c`.
+- **Status:** `active`
+
+### Control Center
+
+- **Area / Module:** `web/`
+- **Purpose:** Hold in one page what the stream panel and settings dialog held. `Session`: session mode, physical screen on/off, unlock when locked, end isolated session. `Stream`: quality, stats HUD, and advanced codec, HDR and readings. `Input`: touch pointer mode, Ctrl/Cmd swap, Ctrl+Alt+Del (Windows host) and Generic controller mapping, each shown only where it applies. `Host`: access code, updates, Wake-on-LAN peers, version and licence.
+- **Entry points:** `#controlCenterButton`; on small or touch screens the `⋯` menu.
+- **Owning files:** `web/control-center.js`, `web/session-controls.js`, `web/panel-stream.js`, `web/panels.js`, `web/controls.css`.
+- **Status:** `active`
+
+### Virtual Gamepad
+
+- **Area / Module:** `web/`, `android/`, `linux/`
+- **Purpose:** Play games from a phone or tablet. Xbox and PlayStation presets appear to the host as real controllers (virtual `uinput` devices); the Generic preset sends keyboard keys and mouse buttons, remappable in Control Center. Components (sticks, D-pad, face, centre, shoulders) can be moved, resized or hidden per preset and orientation, saved on the device. A double tap on a stick presses it (L3/R3).
+- **Availability:** Android app only (the button needs the app bridge). Xbox and PlayStation presets need a Linux host with access to `/dev/uinput`; a Windows host offers Generic only. When access is missing, the controller menu offers a command to copy.
+- **Host access:** The `.deb` installs `60-ghostdesk-uinput.rules`, which grants the user of the active local session access to `/dev/uinput`. Any program that user runs can then create virtual input devices. An OTA update cannot install the rule.
+- **Limits:** No rumble (the phone only vibrates on presses), gyro or touchpad, and no relative mouse look. Games that read PlayStation pads through `hidraw` will not see it. The host allows four pads and releases held controls after 1 s without updates.
+- **Tested:** Linux lists both pad types as joysticks on KDE neon. Not tested with Steam or real games, on a real phone, or on any other Linux distribution.
+- **Entry points:** `#gamepadButton`, `#gamepadMenu`, `#gamepadLayer`; data channel messages `0x20` connect, `0x21` state, `0x22` disconnect; `gamepad` in `GET /api/status`.
+- **Owning files:** `web/gamepad*.js`, `web/gamepad.css`, `linux/src/input/tr_gamepad.c`, `linux/src/host/tr_host_media.c`, `linux/packaging/60-ghostdesk-uinput.rules`, `android/.../ui/viewer/ViewerClipboardBridge.kt`, `ViewerHaptics.kt`.
 - **Status:** `active`
 
 ### Remote Screen Lock & PAM Unlock
@@ -79,7 +101,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `linux/`, `web/`
 - **Purpose:** Turn the physical monitor off/on via DPMS and unlock a locked Linux desktop remotely with auth-gated, rate-limited PAM verification that zeroes password buffers via `explicit_bzero()`.
 - **Entry points:** `ghostdesk screen <on|off|status>`, `POST /api/power/screen`, `POST /api/session/unlock`.
-- **Owning files:** `linux/src/session/tr_kde_power.c`, `linux/src/session/tr_session_lock.c`, `web/ghostdesk-ui.js`.
+- **Owning files:** `linux/src/session/tr_kde_power.c`, `linux/src/session/tr_session_lock.c`, `web/session-controls.js`.
 - **Status:** `active`
 
 ### Native Hub UI & SNI System Tray
@@ -106,12 +128,12 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Owning files:** `linux/src/host/tr_ota.c`, `linux/src/host/tr_update.c`, `.github/workflows/release.yml`.
 - **Status:** `active`
 
-### Always-Visible FPS / RTT Top Dock
+### Top Dock, Overflow Menu & Stats HUD
 
 - **Area / Module:** `web/`
-- **Purpose:** Give immediate feedback on stream smoothness and network latency even when the floating stats HUD overlay is hidden or the top bar is collapsed. On mobile/small screens (`<= 720px` or coarse pointer), the dock is non-scrollable and prioritizes Pin, FPS/ms, Mouse, and a `⋯` dropdown menu (`#dockMoreMenu`) for Display, Stream & quality, Sound, Clipboard, Send file, Physical screen, Session & settings, and Host updates. All viewer panels (`dialog#panel`, `dialog#gdDialog`) open as Top Layer modals with viewport-percentage `max-height` so they never collapse or hide under the video stream in Android WebView.
-- **Entry points:** `#toolbarStats` (expanded dock), `.revealStats` (collapsed pill), `#dockMoreButton`, `#dockMoreMenu`.
-- **Owning files:** `web/index.html`, `web/dock-menu.js`, `web/panels.js`, `web/overlay.js`, `web/style.css`, `web/theme.css`.
+- **Purpose:** Give immediate feedback on smoothness and latency. With the stats HUD off, `fps`/`ms` sit in the dock, and in the reveal handle when the dock is collapsed. With it on, the HUD takes the top slot above the dock, the dock moves below it and the duplicate dock readout is hidden. On small or touch screens (`<= 720px` or coarse pointer) the dock keeps Pin, `fps`/`ms`, Mouse, Controller (Android app) and `⋯`; the menu holds Keyboard (while the controller is on), Display, Sound, Clipboard, Send file, Control Center, Host updates and, without touch, Full screen. Panels open in the browser Top Layer above the stream.
+- **Entry points:** `#toolbar`, `#toolbarStats`, `.revealStats`, `#statsHud`, `#dockMoreButton`, `#dockMoreMenu`.
+- **Owning files:** `web/index.html`, `web/dock-menu.js`, `web/overlay.js`, `web/panels.js`, `web/dock.css`.
 - **Status:** `active`
 
 ### Rich Touch Keyboard (`Fn` / `F*`)
@@ -122,12 +144,12 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Owning files:** `web/mobile-ui.js`, `web/i18n.js`, `web/style.css`.
 - **Status:** `active`
 
-### Hide Virtual Mouse Setting
+### Touch Pointer Mode (virtual mouse)
 
 - **Area / Module:** `web/`
-- **Purpose:** Free screen space on phones/tablets by allowing users to hide the floating virtual mouse dock and persist that choice locally.
-- **Entry points:** Stream settings panel `Virtual mouse` (`On`/`Off`).
-- **Owning files:** `web/app.js`, `web/panel-stream.js`, `web/panels.js`, `web/mobile-ui.js`.
+- **Purpose:** Let touch users pick `Buttons` (trackpad with the floating mouse buttons), `Trackpad` (buttons hidden, to free screen space) or `Direct` touch. The choice persists locally.
+- **Entry points:** Control Center `Input`, dock `Mouse` button.
+- **Owning files:** `web/app.js`, `web/control-center.js`, `web/mobile-ui.js`.
 - **Status:** `active`
 
 ### Bidirectional Clipboard & Image Paste
@@ -183,7 +205,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `linux/`, `web/`
 - **Purpose:** Display a concise redacted diagnostic snapshot in a popup modal so users can copy and report issues cleanly without leaking credentials.
 - **Entry points:** Web/Hub `Issue Info` button.
-- **Owning files:** `web/ghostdesk-ui.js`, `linux/src/util/tr_diag.c`.
+- **Owning files:** `web/overlay.js`, `linux/src/util/tr_diag.c`.
 - **Status:** `active`
 
 ### Windows Host & Control Panel

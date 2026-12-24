@@ -28,15 +28,17 @@ Canonical source for every project-specific fact.
 | Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+ |
 | Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web) |
 | Linux layers | `tailrtc`/`shared` → `util`/`settings`/`json` → `capture`/`encoder`/`input`/`session`/`wol`/`mdns` → `host`/`tailhttp` → `panel` (optional) / `main.c` |
-| Web layers | `tokens.css` → `base.css` → `viewer.css`/`panels.css`/`touch.css`; `api.js`/`i18n.js` → `codec.js`/`input*.js`/`transfer*.js` → `panel-*.js`/`panels.js`/`overlay.js` → `session.js`/`app.js` |
+| Web layers | CSS load order `tokens.css` → `style.css` → `theme.css` → `surfaces.css` → `dock.css` → `controls.css` → `gamepad.css`; JS `api.js`/`i18n.js`/`quality.js`/`gamepad-model.js`/`gamepad-wire.js` → `codec.js`/`input*.js`/`transfer*.js` → `session-controls.js`/`panel-stream.js`/`gamepad-{view,edit,mapping}.js` → `control-center.js`/`gamepad.js`/`dock-menu.js` → `panels.js`/`overlay.js` → `session.js`/`app.js` |
 | Forbidden dependencies | `ghostdesk-cli` (`-DGHOSTDESK_ENABLE_HUB_UI=OFF`) must NOT link Cairo, Pango, GTK, Qt, or `src/panel/*.c`; no Apple/macOS code or legacy external update URLs |
 
 ## Commands
 
 | Check | Exact command |
 |---|---|
-| Test (Web JS) | `node --test tests/*.test.mjs` |
-| Test (Linux C) | `ctest --test-dir linux/build-full --output-on-failure` |
+| Test (Web JS) | `node --experimental-default-type=module --test tests/*.test.mjs` |
+| Smoke (Web) | `python3 tests/web_smoke.py` |
+| Test (Linux C) | `ctest --test-dir linux/build-full --output-on-failure -j4 -E '^test_mdns$'` |
+| Test (Linux mDNS, isolated) | `unshare -rn sh -c 'ip link set lo up; ip link set lo multicast on; ip route add 224.0.0.0/4 dev lo; ctest --test-dir linux/build-full -R "^test_mdns$" --output-on-failure'` |
 | Build (Linux Full) | `cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full` |
 | Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
 | Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
@@ -63,6 +65,8 @@ Canonical source for every project-specific fact.
 |---|---|
 | Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings` |
 | Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, preferences) |
+| Status `gamepad` field | `{ "available": bool, "reason": "" \| "missing" \| "permission" }` (Linux hosts) |
+| Gamepad data channel | `0x20` connect `[type 1=Xbox, 2=PlayStation]`, `0x21` state (17 bytes), `0x22` disconnect |
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver` |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 

@@ -7,3 +7,6 @@ BLOCKS. Scripts in this repo are reusable blocks in .blocks/. Rules:
 6. Safe to re-run: idempotent, no prompts, cleans up after itself.
 7. Header first: name, summary, params, effects, example. caveman-blocks lint checks it.
 8. Compose: call existing blocks with caveman-blocks run instead of copying their code.
+
+Index:
+- web-shots: screenshot viewer screens with mock data; report overflow and small touch targets. `python3 .blocks/web-shots.py --out <dir> --sizes 412x915 --states menu,control`

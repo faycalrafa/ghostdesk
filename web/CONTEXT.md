@@ -4,18 +4,27 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 
 ## Public interfaces
 
-- `index.html` — viewer stage, connection card, toolbar, session/stream/settings inspector dialog.
-- `tokens.css`, `base.css`, `viewer.css`, `panels.css`, `touch.css` — modular styles (each <= 500 lines).
-- `panel-session.js`, `panel-settings.js`, `panel-stream.js`, `panels.js`, `dock-menu.js` — session mode, power/unlock, presets, Top Layer modal panels, compact mobile dock overflow dropdown menu, and Faycal Rafa About UI.
+- `index.html` — stage, connection card, dock, menus, gamepad layer, `dialog#panel`, `dialog#gdIssueDialog`. New modules need a `modulepreload` link here.
+- Stylesheets, in load order: `tokens.css`, `style.css`, `theme.css`, `surfaces.css` (shared surfaces, rows, connection card), `dock.css` (dock, menus, HUD, reveal handle), `controls.css` (Control Center), `gamepad.css`.
+- Start-up and session: `app.js`, `session.js`, `api.js`, `codec.js`, `display-mode.js`, `presentation-watchdog.js`, `ghostdesk-ui.js` (status polling, connection card controls).
+- Panels and chrome: `panels.js`, `control-center.js`, `session-controls.js` (status, session and host controls), `panel-stream.js`, `dock-menu.js`, `display-switcher.js`, `overlay.js` (HUD, diagnostics), `mobile-ui.js`, `quality.js`.
+- Input: `input.js` (includes `keyHold`/`keyRelease`), `input-sender.js`, `input-touch.js`, `input-soft-keyboard.js`, `zoom.js`.
+- Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
+- Transfer: `transfer.js`, `transfer-clipboard.js`, `transfer-queue.js`, `clipboard-data.js`.
+- `i18n.js` (English dictionary) and `i18n/*.json` (8 locales).
+- App bridge `window.GhostDeskAndroid`: clipboard, `openHosts`, `gamepadSupported`, `vibrate`.
 
 ## Data and state
 
-- Viewer preferences stored in `localStorage`; live status polled/fetched from `/api/status`.
+- Viewer preferences stored in `localStorage` (`ghostdesk.quality`, `ghostdesk.hideVirtualMouse`, `ghostdesk.gamepad.preset`, `.layout.v1.<preset>.<orientation>`, `.mapping.v1`); live status from `/api/status`.
+- Window events: `ghostdesk:quality`, `ghostdesk:gamepad-mapping`.
 
 ## Invariants and gotchas
 
 - Strictly obey design tokens in `icm/_rules/11-stack-adapters.md` (no blue chrome, no neon gradients, no glow shadows).
 - No Apple App Store meta tags or legacy external links.
+- Every visible string and `aria-label` uses `t(key)`, with a real translation in all eight locales.
+- `.blocks/web-shots.py` renders the screens and reports overflow and small touch targets.
 - Keep all JS/CSS/HTML modules <= 500 lines (ported upstream >500 lines carry `cap-exception:`).
 
 ## Applies
