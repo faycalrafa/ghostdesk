@@ -19,3 +19,15 @@ test('pill and HUD are never both shown', () => {
   const css = fs.readFileSync(new URL('../web/dock.css', import.meta.url), 'utf8');
   assert.match(css, /#viewer\.hud-on \.toolbarStats,\s*#viewer\.hud-on \.revealStats \{\s*display: none/);
 });
+
+test('the collapsed dock keeps a visible grip while the HUD is on', () => {
+  const css = fs.readFileSync(new URL('../web/dock.css', import.meta.url), 'utf8');
+  assert.match(css, /#viewer\.hud-on #revealBar::before \{[^}]*width: \d+px;[^}]*background:/);
+});
+
+test('two-column landscape rules need real width, so a WebView with no height stays in one column', () => {
+  const css = fs.readFileSync(new URL('../web/surfaces.css', import.meta.url), 'utf8');
+  const rules = css.match(/@media \(orientation: landscape\)[^{]*/g);
+  assert.ok(rules.length > 0);
+  for (const rule of rules) assert.match(rule, /min-width: 560px/);
+});

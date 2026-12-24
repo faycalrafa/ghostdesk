@@ -131,9 +131,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Top Dock, Overflow Menu & Stats HUD
 
 - **Area / Module:** `web/`
-- **Purpose:** Give immediate feedback on smoothness and latency. With the stats HUD off, `fps`/`ms` sit in the dock, and in the reveal handle when the dock is collapsed. With it on, the HUD takes the top slot above the dock, the dock moves below it and the duplicate dock readout is hidden. On small or touch screens (`<= 720px` or coarse pointer) the dock keeps Pin, `fps`/`ms`, Mouse, Controller (Android app) and `⋯`; the menu holds Keyboard (while the controller is on), Display, Sound, Clipboard, Send file, Control Center, Host updates and, without touch, Full screen. Panels open in the browser Top Layer above the stream.
+- **Purpose:** Give immediate feedback on smoothness and latency. With the stats HUD off, `fps`/`ms` sit in the dock, and in the reveal handle when the dock is collapsed. With it on, the HUD takes the top slot above the dock, the dock moves below it and the duplicate dock readout is hidden; the collapsed dock then shows a plain tab with a grip. `ms` is the measured delay, not the ping: host encoding, half the round trip, buffering and decoding for video; packet time, half the round trip, buffering and the output device for sound. The HUD shows both, the dock the slower one. On small or touch screens (`<= 720px` or coarse pointer) the dock keeps Pin, `fps`/`ms`, Mouse, Controller (Android app) and `⋯`; the menu holds Keyboard (while the controller is on), Display, Sound, Clipboard, Send file, Control Center, Host updates and, without touch, Full screen. Panels open in the browser Top Layer above the stream.
 - **Entry points:** `#toolbar`, `#toolbarStats`, `.revealStats`, `#statsHud`, `#dockMoreButton`, `#dockMoreMenu`.
-- **Owning files:** `web/index.html`, `web/dock-menu.js`, `web/overlay.js`, `web/panels.js`, `web/dock.css`.
+- **Owning files:** `web/index.html`, `web/dock-menu.js`, `web/overlay.js`, `web/latency.js`, `web/panels.js`, `web/dock.css`.
 - **Status:** `active`
 
 ### Rich Touch Keyboard (`Fn` / `F*`)

@@ -3,6 +3,8 @@
   "hud.connecting": "Verbinden…",
   "hud.waiting": "Warten…",
   "hud.loss": "{pct}% Verlust",
+  "hud.video": "Bild {ms} ms",
+  "hud.audio": "Ton {ms} ms",
   "net.slowHint": "Langsame Verbindung",
   "net.slowHintCheckRelay": "Langsame Verbindung · Relay prüfen",
   "net.switchedH264": "Für stabilere Wiedergabe auf H.264 umgeschaltet.",

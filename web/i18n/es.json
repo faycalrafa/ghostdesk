@@ -3,6 +3,8 @@
   "hud.connecting": "Conectando…",
   "hud.waiting": "Esperando…",
   "hud.loss": "{pct}% pérdida",
+  "hud.video": "vídeo {ms} ms",
+  "hud.audio": "sonido {ms} ms",
   "net.slowHint": "Conexión lenta",
   "net.slowHintCheckRelay": "Conexión lenta · Revisa el relay en Emisión",
   "net.switchedH264": "Cambiado automáticamente a H.264 para una reproducción fluida.",

@@ -390,9 +390,23 @@ dialog#gdIssueDialog {
 #viewer.hud-on .revealStats {
   display: none !important;
 }
-#viewer.hud-on #toolbar,
-#viewer.hud-on #revealBar {
+#viewer.hud-on #toolbar {
   top: calc(var(--dock-top) + var(--hud-h) + var(--space-2));
+}
+/* The handle has no readout then: a tab with a grip, hanging from the HUD */
+#viewer.hud-on #revealBar {
+  top: calc(var(--dock-top) + var(--hud-h));
+  min-width: 72px;
+  height: 20px;
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+#viewer.hud-on #revealBar::before {
+  content: '';
+  width: 32px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
 }
 #viewer.hud-on .dockMoreMenu,
 #viewer.hud-on dialog#panel,

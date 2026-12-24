@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { getLanguage, localizeError, t } from './i18n.js';
+import { createLatencyMeter } from './latency.js';
 import { formatNetworkPath } from './panels.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -174,6 +175,11 @@ export function hudState(hudOn) {
   return { showHud: hudOn, showPill: !hudOn };
 }
 
+// The slower of picture and sound: the delay a person notices.
+export function delayShown({ videoMs, audioMs }) {
+  return videoMs === null && audioMs === null ? null : Math.max(videoMs ?? 0, audioMs ?? 0);
+}
+
 export function initOverlay({
   getHost,
   getPrefs,
@@ -337,8 +343,11 @@ export function initOverlay({
     }
   }
 
-  function updateTopDockStats(fps, rtt, state) {
-    const text = `${fps !== null ? fps + ' fps' : '-- fps'} · ${rtt !== null ? rtt + ' ms' : '-- ms'}`;
+  const latency = createLatencyMeter();
+  let latencySession = null;
+
+  function updateTopDockStats(fps, delay, state) {
+    const text = `${fps !== null ? fps + ' fps' : '-- fps'} · ${delay !== null ? delay + ' ms' : '-- ms'}`;
     const dotClass = state ? 'hudDot ' + state : 'hudDot';
     const tbText = $('toolbarStatsText');
     const tbDot = $('toolbarStatsDot');
@@ -384,6 +393,10 @@ export function initOverlay({
         }
         return;
       }
+      if (curSession !== latencySession) {
+        latency.reset();
+        latencySession = curSession;
+      }
       if (curSession !== weakNetSession) {
         weakNet.reset();
         weakNetSession = curSession;
@@ -416,6 +429,7 @@ export function initOverlay({
             .then((rec) => {
               if (getCurrent() !== curSession) return;
               hudPath = rec.networkPath || '';
+              latency.host(rec);
               setRevealRelayState(hudPath);
             })
             .catch(() => {});
@@ -486,22 +500,27 @@ export function initOverlay({
             }
           }
         }
+        const measured = latency.sample(report, rtt);
+        const { videoMs } = measured;
+        const audioMs = getPrefs()?.audio ? measured.audioMs : null;
+        const delay = delayShown({ videoMs, audioMs });
         const state =
-          (rtt !== null && rtt >= 100) || lossPct >= 3
+          (rtt !== null && rtt >= 100) || lossPct >= 3 || (delay !== null && delay >= 400)
             ? 'err'
-            : (rtt !== null && rtt >= 40) || lossPct >= 1
+            : (rtt !== null && rtt >= 40) || lossPct >= 1 || (delay !== null && delay >= 200)
               ? 'warn'
               : 'ok';
-        updateTopDockStats(fps, rtt, state);
+        updateTopDockStats(fps, delay, state);
         if (!getPrefs()?.hud) return;
         const relayLabel = hudPath.startsWith('relay:') ? formatNetworkPath(hudPath) : null;
         const parts = [
-          codec?.mimeType ? codec.mimeType.split('/')[1]?.toUpperCase() : null,
+          codec?.mimeType && !matchMedia('(max-width: 480px)').matches ? codec.mimeType.split('/')[1]?.toUpperCase() : null,
           fps !== null ? fps + ' fps' : null,
-          rtt !== null ? rtt + ' ms' : null,
+          videoMs !== null ? t('hud.video', { ms: videoMs }) : null,
+          audioMs !== null ? t('hud.audio', { ms: audioMs }) : null,
           relayLabel,
+          lossPct >= 0.1 ? t('hud.loss', { pct: lossPct.toFixed(1) }) : null,
           mbps !== null ? mbps.toFixed(1) + ' Mbps' : null,
-          lossPct >= 0.1 ? t('hud.loss', { pct: lossPct.toFixed(1) }) : t('hud.loss', { pct: '0' }),
         ].filter(Boolean);
         $('statsHudText').textContent = parts.join(' · ') || t('hud.waiting');
         $('statsHudDot').className = 'hudDot ' + state;

@@ -281,8 +281,9 @@ dialog,
   }
 }
 
-/* Short landscape: status on the left, session controls on the right */
-@media (orientation: landscape) and (max-height: 500px) {
+/* Short landscape: status on the left, session controls on the right.
+   The width check matters: an Android WebView can report no height, which reads as landscape. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .connectionCard {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -451,7 +452,7 @@ body.touch-mode #viewer:has(#keyBar:not([hidden])) #transferStack {
   }
 }
 /* Landscape touch: the space left of the mouse controls */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   body.touch-mode #viewer:has(#transferStack):has(#dockKeyboard:not([hidden])):not(:has(#keyBar:not([hidden]))) #transferStack {
     left: max(var(--space-3), env(safe-area-inset-left));
     right: auto;

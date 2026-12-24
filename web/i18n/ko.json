@@ -3,6 +3,8 @@
   "hud.connecting": "연결 중…",
   "hud.waiting": "대기 중…",
   "hud.loss": "{pct}% 손실",
+  "hud.video": "영상 {ms} ms",
+  "hud.audio": "소리 {ms} ms",
   "net.slowHint": "느린 연결",
   "net.slowHintCheckRelay": "느린 연결 · 스트림에서 릴레이 확인",
   "net.switchedH264": "원활한 재생을 위해 H.264로 자동 전환했습니다.",

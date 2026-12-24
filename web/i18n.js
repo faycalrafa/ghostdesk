@@ -23,6 +23,8 @@ const EN_DICT = {
   "hud.connecting": "Connecting…",
   "hud.waiting": "Waiting…",
   "hud.loss": "{pct}% loss",
+  "hud.video": "video {ms} ms",
+  "hud.audio": "sound {ms} ms",
   "net.slowHint": "Slow connection",
   "net.slowHintCheckRelay": "Slow connection · Check relay in Stream",
   "net.switchedH264": "Switched to H.264 for smoother playback.",

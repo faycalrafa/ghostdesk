@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
@@ -223,6 +224,11 @@ class ViewerActivity : ComponentActivity() {
     private fun buildWebView(context: Context): WebView {
         val bridge = ViewerClipboardBridge(context = this) { finish() }
         return WebView(context).apply {
+            // Without this Compose uses WRAP_CONTENT, and the page then sees a viewport 0 px high.
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             setBackgroundColor(android.graphics.Color.BLACK)
             settings.apply {
                 javaScriptEnabled = true

@@ -3,6 +3,8 @@
   "hud.connecting": "接続中…",
   "hud.waiting": "待機中…",
   "hud.loss": "ロス {pct}%",
+  "hud.video": "映像 {ms} ms",
+  "hud.audio": "音声 {ms} ms",
   "net.slowHint": "接続が不安定です",
   "net.slowHintCheckRelay": "接続が不安定です · 「画質」で中継状況を確認",
   "net.switchedH264": "再生を安定させるため H.264 に切り替えました。",
