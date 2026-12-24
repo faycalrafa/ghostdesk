@@ -354,8 +354,8 @@ export function installMobileUI({
         }, KB_DISMISS_DEBOUNCE_MS);
       }
     }
-    const barHeight = keyBar.offsetHeight || 82;
-    const rowHeight = keyBar.firstElementChild?.offsetHeight || 32;
+    const barHeight = keyBar.offsetHeight || 111;
+    const rowHeight = keyBar.firstElementChild?.offsetHeight || 44;
     const rowMargin = rowHeight + 4;
     const inset = keyBar.hidden ? 0 : kbOffset + barHeight;
     zoom?.setKeyboardInset?.(inset, input.getAnchorClientY?.(), rowMargin);

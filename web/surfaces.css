@@ -1,0 +1,464 @@
+/* GhostDesk — shared surfaces, rows and controls */
+
+/* One surface treatment */
+dialog,
+.connectionCard,
+#transferQueue,
+#transferToast,
+.dropZone {
+  box-sizing: border-box;
+  padding: var(--space-4);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+dialog,
+.connectionCard,
+#transferQueue {
+  width: min(440px, calc(100vw - 24px));
+}
+
+/* One control size; component rules override where they need to */
+:where(dialog, .connectionCard, #transferQueue, #transferToast) button,
+:where(dialog, .connectionCard, #transferQueue, #transferToast) select,
+:where(dialog, .connectionCard, #transferQueue, #transferToast) input:where(:not([type='checkbox'])) {
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+  line-height: 1.2;
+}
+:where(dialog, .connectionCard) select {
+  padding-right: var(--space-6);
+}
+
+/* Segmented controls */
+.segmented,
+.gdSegmented {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-divider);
+  border-radius: var(--radius-card);
+}
+.segmented {
+  display: inline-flex;
+  flex: none;
+}
+.gdSegmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gdSegmented.gdSeg4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.segmented button,
+.gdSegmented button {
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-muted);
+}
+.segmented button {
+  white-space: nowrap;
+}
+.gdSegmented button {
+  min-width: 0;
+  line-height: 1.25;
+}
+.segmented button:hover:not(:disabled),
+.gdSegmented button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+.segmented button[aria-pressed='true'],
+.gdSegmented button[aria-pressed='true'] {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Text fields */
+#authToken,
+.gdInput {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  color: var(--text-primary);
+  outline: none;
+}
+#authToken:focus,
+.gdInput:focus {
+  border-color: var(--border-strong);
+}
+
+/* Connection screen: scrolls when short, and stays clear of the dock */
+#connection {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: safe center;
+  justify-items: center;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  padding: calc(var(--dock-top) + var(--control-h) + var(--space-6)) var(--space-3) var(--space-3);
+  pointer-events: auto;
+  touch-action: pan-y;
+  animation: fadeIn 0.18s ease;
+}
+#viewer.hud-on #connection {
+  padding-top: calc(var(--dock-top) + var(--hud-h) + var(--control-h) + var(--space-6) + var(--space-2));
+}
+#viewer:has(#connection:not([hidden])) :is(#mouseDock, #dockKeyboard) {
+  visibility: hidden;
+}
+.connectionCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+}
+#connection.failed .connectionCard {
+  border-color: var(--status-err-muted);
+}
+.connectionBrand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.connectionBrand img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-btn);
+}
+.connectionBadge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--bg-active);
+  border: 1px solid var(--border-hairline);
+}
+#connection.failed .connectionBadge {
+  color: var(--status-err);
+  border-color: var(--status-err-muted);
+}
+.spinner {
+  border-color: var(--border-strong);
+  border-top-color: var(--text-primary);
+}
+#connectionTitle {
+  max-width: 100%;
+  font-size: var(--text-lg);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.connectionSub {
+  margin-top: calc(-1 * var(--space-2));
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.authForm {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+}
+#authToken {
+  text-align: center;
+}
+.authError,
+.gdError {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--status-err);
+}
+.connectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+.connectionActions:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.connectionActions button {
+  flex: 1 1 auto;
+}
+#connection #copyForAI.copied {
+  color: var(--status-ok);
+  border-color: var(--status-ok-muted);
+}
+.gdQuickPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-divider);
+  text-align: left;
+}
+.gdQuickPanel:empty {
+  display: none;
+}
+.gdQuickPanel > .gdSectionLabel:not(:first-child) {
+  margin-top: var(--space-2);
+}
+.gdSectionLabel {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.gdUnlockBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  text-align: left;
+}
+.gdUnlockRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.gdUnlockRow input {
+  flex: 1;
+}
+.gdAttributionLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-divider);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.gdAttributionLine a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--chip-fg);
+  font-family: var(--font-mono);
+  text-decoration: none;
+}
+.gdAttributionLine a:hover {
+  text-decoration: underline;
+}
+
+/* Short landscape: status on the left, session controls on the right */
+@media (orientation: landscape) and (max-height: 500px) {
+  .connectionCard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 1fr repeat(6, auto) 1fr auto;
+    justify-items: center;
+    gap: 0 var(--space-4);
+    max-width: 720px;
+  }
+  .connectionCard > :not(.gdQuickPanel, .gdAttributionLine) {
+    grid-column: 1;
+    margin: var(--space-1) 0;
+  }
+  .connectionBrand { grid-row: 2; }
+  .connectionBadge { grid-row: 3; }
+  #connectionTitle { grid-row: 4; }
+  .connectionSub { grid-row: 5; }
+  .authForm { grid-row: 6; }
+  .connectionActions { grid-row: 7; }
+  .gdQuickPanel {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    align-self: center;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .gdAttributionLine {
+    grid-column: 1 / -1;
+    grid-row: 9;
+    margin-top: var(--space-3);
+  }
+}
+
+/* Transfer queue and toast */
+#transferStack {
+  position: absolute;
+  z-index: 4;
+  right: max(var(--space-3), env(safe-area-inset-right));
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+body.touch-mode #viewer:has(#dockKeyboard:not([hidden]):not(.dock-hidden)) #transferStack {
+  left: 0;
+  right: 0;
+  align-items: center;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 72px);
+}
+body.touch-mode #viewer:has(#mouseDock:not([hidden]):not(.dock-hidden)) #transferStack {
+  bottom: calc(env(safe-area-inset-bottom) * 1.16 + 128px);
+}
+body.touch-mode #viewer:has(#keyBar:not([hidden])) #transferStack {
+  top: calc(var(--dock-top) + var(--control-h) + var(--space-6));
+  bottom: auto;
+}
+#transferQueue {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.tqHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+#transferQueueToggle {
+  flex: none;
+  width: var(--control-h);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.tqList {
+  display: flex;
+  flex-direction: column;
+  max-height: min(260px, 30vh);
+  margin-top: var(--space-2);
+  overflow-y: auto;
+}
+.tqRow {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border-divider);
+}
+.tqCancel {
+  flex: none;
+  width: var(--control-h);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+#transferToast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#transferToast.visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  pointer-events: auto;
+}
+#transferToastText {
+  flex: 1 1 100px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#transferToastAction,
+.toastExtraBtn {
+  flex: none;
+  font-weight: 600;
+}
+.toastExtraBtn {
+  order: 1;
+}
+#transferToastDismiss {
+  flex: none;
+  width: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.toastClipField {
+  order: 2;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: var(--text-sm)/1.35 var(--font-sans);
+  resize: none;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.toastClipField:focus {
+  border-color: var(--border-strong);
+}
+@media (max-width: 720px), (any-pointer: coarse) {
+  #transferToast {
+    width: min(440px, calc(100vw - 24px));
+  }
+}
+/* Landscape touch: the space left of the mouse controls */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-mode #viewer:has(#transferStack):has(#dockKeyboard:not([hidden])):not(:has(#keyBar:not([hidden]))) #transferStack {
+    left: max(var(--space-3), env(safe-area-inset-left));
+    right: auto;
+    align-items: stretch;
+    bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    width: calc(50% - 128px);
+  }
+  body.touch-mode #transferStack > :is(#transferQueue, #transferToast) {
+    width: 100%;
+  }
+  .tqList {
+    max-height: max(60px, calc(100vh - 300px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #transferToast {
+    transform: none;
+    transition: opacity 0.12s linear;
+  }
+}

@@ -50,3 +50,15 @@
 
 - Orchestrator follow-up: the plan omitted `web/input-touch.js` and `web/input.js` from Slice 3. Both were added to its
   table and the HUD avoidance code was removed as step 6 requires.
+
+## Slice 4 — Spacing on remaining screens
+
+- Files changed: `web/surfaces.css` (new), `web/style.css`, `web/theme.css`, `web/index.html`
+  (stylesheet link), `web/mobile-ui.js` (key bar height fallbacks; the inset already used the measured
+  height).
+- Connection card centred and scrollable below the dock, two columns in short landscape; mouse controls
+  hidden while it shows. Key bar wraps below 360px. Unused `gd*`, `wol*` and `panelActionBtn` rules
+  removed.
+- Tests added: none (CSS only).
+- Deviations: none. No inline `style` attributes existed in `index.html`, so none were moved. Screens
+  outside web-shots were checked with a temporary copy of the script outside the repository.

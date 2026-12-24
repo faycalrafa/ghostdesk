@@ -62,7 +62,7 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 1 — Single quality setting
 - [x] Slice 2 — Control Center page
 - [x] Slice 3 — Dock, menu, and HUD
-- [ ] Slice 4 — Spacing on remaining screens
+- [x] Slice 4 — Spacing on remaining screens
 - [ ] Slice 5 — Host virtual controller
 - [ ] Slice 6 — Gamepad model and wire format
 - [ ] Slice 7 — Gamepad play mode
