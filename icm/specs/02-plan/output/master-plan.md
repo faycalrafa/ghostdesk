@@ -69,6 +69,8 @@ that a Linux host exposes as a real Xbox or PlayStation controller.
 - [x] Slice 8 — Gamepad editing and mapping
 - [x] Slice 9 — Android app bridge
 - [x] Slice 10 — Documentation and full verification
+- [ ] Slice 11 — Gamepad defects from verification
+- [ ] Slice 12 — Text, language, and repaint defects
 
 ## Slice 1 — Single quality setting
 
@@ -530,6 +532,90 @@ functions `snap` and `moveItem`.
 **Verify, all must pass:** node tests; web smoke; both Linux builds and test commands; the Android command;
 all screenshot states at all four sizes with `overflow: 0`; `python3 -I icm/_tools/links.py`;
 `python3 -I icm/_tools/check_caps.py`; `python3 -I icm/_tools/check_icm.py`.
+**Rollback:** restore this slice's paths as described in Conventions.
+
+## Slice 11 — Gamepad defects from verification
+
+Fixes D3 (gamepad part), D4, D5, D6, D7, and D8 of `icm/specs/04-verify/output/verify.md`.
+
+| Path | Action | Symbols |
+|---|---|---|
+| `web/gamepad.js`, `web/gamepad.css` | edit | `renderMenu`, `copyCommand`, `startEditing`, `installGamepad` |
+| `web/gamepad-view.js`, `web/gamepad-model.js`, `web/gamepad-mapping.js` | edit | `KEY_LABELS`, `DEFAULT_MAPPING`, `GROUPS` |
+| `web/i18n.js`, `web/i18n/*.json` | edit | `gp.press`, `gp.connectFirst`, `gp.copyFailed` |
+| `tests/gamepad.test.mjs`, `tests/gamepad-ui.test.mjs`, `tests/gamepad-edit.test.mjs` | edit | tests |
+| `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerActivity.kt` | edit | `handleOnBackPressed` |
+| `linux/src/host/tr_host_media.c` | edit | `on_gamepad_message` |
+
+1. **D4:** while `#connection` is not hidden, `Edit layout` is disabled and shows the note
+   `gp.connectFirst`. `startEditing` returns without changes in that state. The existing observer still
+   cancels an open editor when the connection card appears, and the dock must be visible afterwards.
+2. **D5:** the permission notice shows the full command in a selectable, wrapping monospace block above
+   Copy command. The block is filled with `textContent`. When both copy methods fail, the button label
+   changes to `gp.copyFailed`.
+3. **D6:** add `l3` and `r3` to `DEFAULT_MAPPING` with `''`, and a Press row (`gp.press`) in the left and
+   right stick groups. Stored mappings without them load the default. In Generic, a double tap on a
+   stick whose press is unmapped gives no vibration and no pressed highlight.
+4. **D3:** Generic mouse controls take their accessible names from `gp.mouseLeft`, `gp.mouseMiddle`, and
+   `gp.mouseRight` at render time, not at import time.
+5. **D7:** `installGamepad` sets `window.__ghostdeskBack`, which returns `true` after cancelling an open
+   editor or closing the open controller menu, and `false` otherwise. `handleOnBackPressed` evaluates
+   `!!(window.__ghostdeskBack && window.__ghostdeskBack())` in the WebView. On the result `"true"` it does
+   nothing more; on any other result, or with no WebView or a page error showing, it runs today's
+   press-twice-to-leave behaviour.
+6. **D8:** when `gd_gamepad_create` returns `NULL`, print one line to `stderr` in the style of the
+   file's neighbouring host messages, with the controller type and `gd_gamepad_unavailable_reason()` or
+   `limit or device error`. Print no client data.
+
+New keys: `gp.press` Press, `gp.connectFirst` Connect to a desktop to edit the layout., `gp.copyFailed`
+Could not copy. Select the command above.
+
+**Do not touch:** message format, layouts, authentication, app version.
+**Tests:** `l3`/`r3` defaults and old stored mappings; Generic L3 sends its mapped key and releases it;
+`Edit layout` disabled while connecting; localized mouse names.
+**Verify:** node tests, web smoke, minify check, Android command, both Linux builds and test commands pass;
+`gamepad-menu,gamepad-generic,gamepad-edit,control` at 320x640, 412x915, and 844x390 report `overflow: 0`
+and `small: 0`; a headless run with `gamepad.available` false and reason `permission` shows the whole
+command without overflow at 320 px.
+**Rollback:** restore this slice's paths as described in Conventions.
+
+## Slice 12 — Text, language, and repaint defects
+
+Fixes D1, D2, D3 (readings part), D9, D10, and the pill background of requirement 1.
+
+| Path | Action | Symbols |
+|---|---|---|
+| `web/style.css`, `web/theme.css`, `web/controls.css`, `web/gamepad.css`, `web/dock.css` | edit | `font-size` declarations, `.toolbarStats` background |
+| `web/panel-stream.js` | edit | reading labels and waiting texts |
+| `web/session-controls.js`, `web/ghostdesk-ui.js` | edit | `renderConnectionControls`, `buildUnlockBox`, `savedQuality`, polling |
+| `web/i18n.js`, `web/i18n/*.json` | edit | missing, new, and unused keys |
+| `tests/i18n.test.mjs`, `tests/control-center.test.mjs`, `tests/type-scale.test.mjs` | edit / create | tests |
+
+1. **D1:** every `font-size` in `web/*.css` uses `--text-sm`, `--text-md`, or `--text-lg`: 13 px and
+   below become `--text-sm`, 13.5 px and 14 px become `--text-md`, 15 px and above become `--text-lg`.
+   Text inputs that are 16 px to stop mobile zoom stay at `--text-lg`. Fix any row that then clips or
+   wraps badly. The `.toolbarStats` pill gets a transparent background.
+2. **D2:** every key in `EN_DICT` exists in all eight locales with a real translation. Extend
+   `tests/i18n.test.mjs` to require it.
+3. **D3:** reading labels, waiting texts, and `dropped` use `t()` with new `read.*` keys: `read.encoder`
+   Host encoder, `read.decoder` Browser decoder, `read.connection` Connection, `read.waitMedia` Waiting
+   for media…, `read.waitEncoder` Waiting for encoder…, `read.waitNetwork` Waiting for network…,
+   `read.dropped` dropped {n}.
+4. **D9:** remove the unconditional repaint after each poll; repaint on status, language, and quality
+   changes only, and not while `#connection` is hidden, then once when it is shown. `savedQuality` must
+   not write storage on a repaint. A failed unlock keeps its message until the next attempt or a
+   successful unlock, across repaints in both the connection card and Control Center. The password is
+   still cleared before the request and never kept.
+5. **D10:** delete `EN_DICT` and locale keys that no file in `web/` uses, counting keys built from a
+   prefix (`quality.`, `update.`, `gp.`, `cc.`) as used only when that exact key can be produced.
+
+**Do not touch:** layout sizes other than text, status polling interval, host APIs.
+**Tests:** locale parity in both directions; no literal `font-size` outside `tokens.css`; an unlock error
+survives a repaint, and the password value does not.
+**Verify:** node tests, web smoke, and minify check pass; every web-shots state at all four sizes reports
+`overflow: 0` and no new small target; view the 412x915 and 1280x800 images of `display`, `control`,
+`connection`, and `menu`, plus the transfer queue and a toast from a temporary script outside the
+repository; view `menu` and `control` once in French and once in German at 320x640.
 **Rollback:** restore this slice's paths as described in Conventions.
 
 ## Manual acceptance (owner, on the phone)
