@@ -256,7 +256,7 @@ Update this file in the same change whenever a feature is added, changed, rename
   - A phone acting as a hotspot cannot receive from the devices connected to it.
   - While the phone's viewer is open, the phone is hidden unless `Receive in the background` is on.
   - Not available on a host started with `up --direct`.
-- **Tested:** Two Linux hosts, and the Android code against a Linux host, in an isolated network on one computer; the app on a Pixel 5 with stand-in devices, before the last security changes, and on an Android 14 emulator after them. Not tried yet: a real phone and computer on one Wi-Fi, a second person's device, and Android versions other than 14.
+- **Tested:** Two Linux hosts, and the Android code against a Linux host, in an isolated network on one computer. On 2026-12-24 v1.7.1 on a Pixel 5 (Android 14) and a KDE computer on one Wi-Fi found each other in 2 seconds and sent a 3 MB file each way, unchanged. Not tried: a drop from Dolphin, receiving with the app closed, a second person's device, other Android versions.
 - **Entry points:** Panel section and drop, app section `NEARBY`, Android Share menu, notifications, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
 - **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_nearby.c`, `linux/src/cli_nearby.c`, `linux/src/panel/tr_panel_nearby*.c`, `linux/src/panel/tr_panel_drop.c`, `android/app/src/main/java/com/ghostdesk/android/nearby/`, `ui/nearby/`, `ui/share/`.
 - **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](nearby-sharing-draft.md).
