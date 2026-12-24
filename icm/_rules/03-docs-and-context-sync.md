@@ -21,6 +21,7 @@ When a feature, API, schema, page, component, invariant, or route is added, chan
 
 - Update the affected `icm/docs/` pack and the owning source-root `CONTEXT.md` in the same change.
 - Update `icm/docs/features.md` (or `icm/docs/features/`) for every added, changed, renamed, or removed feature (`icm/_rules/12-feature-catalog.md`).
+- Update `site/index.html` on every release (and whenever major user-facing features or install flows change) to match the latest release data.
 - Update `AGENTS.md` only if the module or route map changes; keep it under 60 lines.
 - Update the single canonical `icm/_rules/` file if an invariant changes.
 - Add one line to `icm/docs/history.md`.

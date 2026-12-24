@@ -37,7 +37,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
 - Keep AGPL-3.0-only compliance; document every feature and its purpose in `icm/docs/features.md` (`icm/_rules/12-feature-catalog.md`).
 - No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
-- **Release watch & local host sync:** After pushing/tagging, always monitor GitHub Actions CI/Release runs until green (if failed, inspect logs, fix, re-push); once verified, update GhostDesk locally (OTA + icon sync + restart).
+- **Release watch, site & host sync:** On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update GhostDesk locally (OTA + icon sync + restart).
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 
 ## Route by task

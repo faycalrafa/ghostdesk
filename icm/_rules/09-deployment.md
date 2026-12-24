@@ -22,12 +22,13 @@ Canonical source for releasing a verified build. Run only when deployment is exp
 ## 3. Sequence
 
 1. Re-run the full verification suite from `icm/_rules/11-stack-adapters.md`.
-2. Build and publish the artifact with an immutable version tag.
-3. Deploy the exact tag; never deploy “latest” without noting the resolved digest/tag.
-4. Verify health, version, and the changed route/shape live.
-5. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version.
-6. Monitor GitHub Actions workflows (`CI`, `Release`, `Deploy GitHub Pages`) to completion after every push to `main` or `v*` tag (`gh run list` / `gh run watch`).
-7. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
+2. Update the landing site (`site/index.html`) to match the new release data (version fallback, What's New highlights, features, and asset links), verifying desktop & mobile layouts with zero horizontal overflow or visible native scrollbars.
+3. Build and publish the artifact with an immutable version tag.
+4. Deploy the exact tag; never deploy “latest” without noting the resolved digest/tag.
+5. Verify health, version, and the changed route/shape live.
+6. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version.
+7. Monitor GitHub Actions workflows (`CI`, `Release`, `Deploy GitHub Pages`) to completion after every push to `main` or `v*` tag (`gh run list` / `gh run watch`).
+8. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
 
 ## 4. Irreversible actions
 
