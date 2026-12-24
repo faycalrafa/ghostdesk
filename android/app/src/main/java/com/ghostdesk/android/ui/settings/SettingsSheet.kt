@@ -1,5 +1,8 @@
 package com.ghostdesk.android.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,32 +10,67 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.ghostdesk.android.data.ApkCheckResult
+import com.ghostdesk.android.data.ApkReleaseInfo
+import com.ghostdesk.android.data.ApkUpdater
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.ThemeMode
+import com.ghostdesk.android.data.TransferStateStore
+import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
+import com.ghostdesk.android.theme.hairlineBorder
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     settings: AppSettings,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onOpenLogs: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVer = remember { ApkUpdater.currentAppVersion(context) }
+
+    var checking by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<ApkReleaseInfo?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var dlProgress by remember { mutableStateOf<Float?>(null) }
+
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -44,21 +82,14 @@ fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Text("Settings", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("Appearance", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = settings.themeMode == ThemeMode.DARK,
@@ -93,6 +124,136 @@ fun SettingsSheet(
                 checked = settings.autoSyncClipboard,
                 onCheckedChange = { checked -> onUpdate { it.copy(autoSyncClipboard = checked) } }
             )
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("App updates", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("v$currentVer", style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val info = updateInfo
+                if (updateStatus != null) {
+                    Text(updateStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (downloading) {
+                    val p = dlProgress
+                    if (p != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !checking && !downloading,
+                        shape = MaterialTheme.shapes.small,
+                        border = hairlineBorder(),
+                        onClick = {
+                            checking = true
+                            updateStatus = "Checking GitHub Releases…"
+                            scope.launch {
+                                when (val res = ApkUpdater.checkLatestRelease(currentVer)) {
+                                    is ApkCheckResult.UpdateAvailable -> {
+                                        updateInfo = res.info
+                                        updateStatus = "Update v${res.info.version} available (${TransferStateStore.formatBytes(res.info.sizeBytes)})"
+                                    }
+                                    is ApkCheckResult.UpToDate -> {
+                                        updateInfo = null
+                                        updateStatus = "Up to date (latest: v${res.latestVersion})"
+                                    }
+                                    is ApkCheckResult.Error -> {
+                                        updateStatus = res.message
+                                    }
+                                }
+                                checking = false
+                            }
+                        }
+                    ) {
+                        Text(if (checking) "Checking…" else "Check for update")
+                    }
+                    if (info != null) {
+                        Button(
+                            enabled = !downloading,
+                            shape = MaterialTheme.shapes.small,
+                            onClick = {
+                                downloading = true
+                                dlProgress = 0f
+                                updateStatus = "Downloading ${info.assetName}…"
+                                scope.launch {
+                                    val result = ApkUpdater.downloadApk(context, info) { got, total ->
+                                        dlProgress = if (total > 0L) (got.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+                                        updateStatus = "Downloading ${TransferStateStore.formatBytes(got)} / ${TransferStateStore.formatBytes(total)}"
+                                    }
+                                    downloading = false
+                                    dlProgress = null
+                                    result.onSuccess { file ->
+                                        updateStatus = "Opening installer…"
+                                        ApkUpdater.launchApkInstaller(context, file)
+                                    }.onFailure { err ->
+                                        updateStatus = "Download failed: ${err.message}"
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Download & install")
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                border = hairlineBorder(),
+                onClick = {
+                    onDismiss()
+                    onOpenLogs()
+                }
+            ) {
+                Icon(Icons.Outlined.BugReport, contentDescription = null)
+                Spacer(Modifier.padding(start = 8.dp))
+                Text("App logs & monitoring")
+            }
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Credits", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/faycalrafa/ghostdesk"))
+                            context.startActivity(intent)
+                        },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = hairlineBorder()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Built by faycalrafa (Faycal Rafa)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("github.com/faycalrafa/ghostdesk · AGPL-3.0", style = CodeTextStyle, color = LocalAppTokens.current.codeText)
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.OpenInNew,
+                            contentDescription = "Open repository",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(4.dp))
         }
     }
@@ -111,21 +272,9 @@ private fun SettingSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = appSwitchColors()
-        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = appSwitchColors())
     }
 }

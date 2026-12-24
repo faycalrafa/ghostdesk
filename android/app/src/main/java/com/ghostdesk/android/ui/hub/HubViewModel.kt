@@ -184,4 +184,60 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     fun postMessage(text: String) {
         _message.value = text
     }
+
+    fun pasteLocalClipboardToMachine(machine: SavedMachine) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val cm = app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clip = if (cm?.hasPrimaryClip() == true) cm.primaryClip else null
+            if (clip == null || clip.itemCount <= 0) {
+                _message.value = "Phone clipboard is empty"
+                return@launch
+            }
+            val item = clip.getItemAt(0)
+            val uri = item.uri
+            if (uri != null) {
+                val mime = app.contentResolver.getType(uri)
+                if (mime != null && mime.startsWith("image/")) {
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            app.contentResolver.openInputStream(uri)?.use { input ->
+                                val out = java.io.ByteArrayOutputStream()
+                                val buf = ByteArray(16 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    total += n
+                                    if (total > 12 * 1024 * 1024) return@use null
+                                    out.write(buf, 0, n)
+                                }
+                                out.toByteArray()
+                            }
+                        }.getOrNull()
+                    }
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        when (val res = apiClient.postClipboardImage(machine.baseUrl, machine.token, mime, bytes)) {
+                            com.ghostdesk.android.data.AuthResult.Success ->
+                                _message.value = "Pasted image to ${machine.name}"
+                            is com.ghostdesk.android.data.AuthResult.Failure ->
+                                _message.value = "Image paste failed: ${res.message}"
+                        }
+                        return@launch
+                    }
+                }
+            }
+            val text = item.coerceToText(app)?.toString().orEmpty()
+            if (text.isEmpty()) {
+                _message.value = "Phone clipboard is empty"
+                return@launch
+            }
+            when (val res = apiClient.postClipboardText(machine.baseUrl, machine.token, text)) {
+                com.ghostdesk.android.data.AuthResult.Success ->
+                    _message.value = "Pasted clipboard to ${machine.name}"
+                is com.ghostdesk.android.data.AuthResult.Failure ->
+                    _message.value = "Clipboard paste failed: ${res.message}"
+            }
+        }
+    }
 }

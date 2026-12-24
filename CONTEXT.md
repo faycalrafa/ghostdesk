@@ -31,6 +31,7 @@ artifact. Empty `icm/specs/*/output/` folders mean there is no active run.
 | `web/` | `web/CONTEXT.md` | Zero-framework ESM browser viewer (Linear/Obsidian Dark UI) |
 | `android/` | `android/CONTEXT.md` | Native Kotlin/Compose companion app (QR pair, saved hosts, share, clipboard bridge) |
 | `scripts/` | `scripts/CONTEXT.md` | Asset minifier, local `.deb` builder, and release helpers |
+| `site/` | `site/CONTEXT.md` | Single-page GitHub Pages landing site (Tailwind + Font Awesome) |
 | `tests/` | `tests/CONTEXT.md` | JS unit tests, web smoke tests, and Linux/Windows integration tests |
 
 Add a `CONTEXT.md` to any new source root from `icm/_templates/module-CONTEXT.md`, and add one row

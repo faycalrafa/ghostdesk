@@ -19,13 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -55,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.SavedMachine
+import com.ghostdesk.android.data.TransferStateStore
+import com.ghostdesk.android.data.TransferUiState
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.flatFabElevation
@@ -67,10 +73,14 @@ import com.ghostdesk.android.theme.panelEdge
 fun HubScreen(
     machines: List<SavedMachine>,
     statuses: Map<String, MachineStatus>,
+    transferState: TransferUiState,
     isRefreshing: Boolean,
     message: String?,
     onClearMessage: () -> Unit,
     onConnect: (SavedMachine) -> Unit,
+    onShareFile: (SavedMachine) -> Unit,
+    onPasteClipboard: (SavedMachine) -> Unit,
+    onCancelTransfer: () -> Unit,
     onScanQr: () -> Unit,
     onAddManual: () -> Unit,
     onEdit: (SavedMachine) -> Unit,
@@ -98,10 +108,7 @@ fun HubScreen(
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "GhostDesk",
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        Text(text = "GhostDesk", style = MaterialTheme.typography.titleLarge)
                         if (machines.isNotEmpty()) {
                             Spacer(Modifier.width(8.dp))
                             Surface(
@@ -172,14 +179,17 @@ fun HubScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = 96.dp
-                ),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (transferState.active) {
+                    item(key = "transfer-card") {
+                        TransferProgressCard(
+                            state = transferState,
+                            onCancel = onCancelTransfer
+                        )
+                    }
+                }
                 item {
                     Text(
                         text = "SAVED COMPUTERS",
@@ -193,10 +203,72 @@ fun HubScreen(
                         machine = machine,
                         status = statuses[machine.id] ?: MachineStatus.Unknown,
                         onClick = { onConnect(machine) },
+                        onShareFile = { onShareFile(machine) },
+                        onPasteClipboard = { onPasteClipboard(machine) },
                         onEdit = { onEdit(machine) },
                         onDelete = { onDelete(machine) }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferProgressCard(
+    state: TransferUiState,
+    onCancel: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = hairlineBorder()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sending to ${state.machineName}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = state.statusText.ifBlank { state.currentFile },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Cancel upload",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            val frac = state.progressFraction
+            if (frac != null) {
+                LinearProgressIndicator(
+                    progress = { frac },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (state.totalBytes > 0L) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "${TransferStateStore.formatBytes(state.bytesSent)} / ${TransferStateStore.formatBytes(state.totalBytes)}",
+                    style = CodeTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -229,11 +301,7 @@ private fun EmptyHubState(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text(
-            text = "No computers yet",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Text("No computers yet", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Scan the QR code on your computer to pair it, or enter its address manually. Saved hosts reconnect in one tap.",
@@ -242,23 +310,12 @@ private fun EmptyHubState(
         )
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onScanQr,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.QrCodeScanner,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
+            Button(onClick = onScanQr, shape = MaterialTheme.shapes.small) {
+                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Scan QR")
             }
-            OutlinedButton(
-                onClick = onAddManual,
-                shape = MaterialTheme.shapes.small,
-                border = hairlineBorder()
-            ) {
+            OutlinedButton(onClick = onAddManual, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
                 Text("Add manually")
             }
         }
@@ -270,6 +327,8 @@ private fun MachineCard(
     machine: SavedMachine,
     status: MachineStatus,
     onClick: () -> Unit,
+    onShareFile: () -> Unit,
+    onPasteClipboard: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -305,39 +364,17 @@ private fun MachineCard(
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Computer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Icon(Icons.Outlined.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = machine.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(machine.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = machine.displayHost,
-                    style = CodeTextStyle.ltr(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(machine.displayHost, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = buildString {
@@ -356,11 +393,7 @@ private fun MachineCard(
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "Host options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "Host options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
@@ -368,26 +401,24 @@ private fun MachineCard(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Share file") },
+                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
+                        onClick = { menuExpanded = false; onShareFile() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Paste to clipboard") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
+                        onClick = { menuExpanded = false; onPasteClipboard() }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Edit") },
                         leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onEdit()
-                        }
+                        onClick = { menuExpanded = false; onEdit() }
                     )
                     DropdownMenuItem(
                         text = { Text("Remove", color = tokens.danger) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                tint = tokens.danger
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        }
+                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = tokens.danger) },
+                        onClick = { menuExpanded = false; onDelete() }
                     )
                 }
             }

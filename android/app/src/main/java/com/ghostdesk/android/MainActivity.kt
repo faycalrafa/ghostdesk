@@ -1,13 +1,16 @@
 package com.ghostdesk.android
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,9 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.AuthResult
+import com.ghostdesk.android.data.FileTransferService
 import com.ghostdesk.android.data.SavedMachine
-import com.ghostdesk.android.data.UploadResult
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
@@ -58,6 +62,11 @@ class MainActivity : ComponentActivity() {
     private val viewModel: HubViewModel by viewModels()
     private var pendingShare by mutableStateOf<PendingShare?>(null)
     private var autoConnectDone = false
+    private val notifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        AppLog.i("Perms", "POST_NOTIFICATIONS granted=$granted")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,70 +172,40 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun sendShareToMachine(share: PendingShare, machine: SavedMachine) {
-        lifecycleScope.launch {
-            if (share.uris.isNotEmpty()) {
-                var okCount = 0
-                var lastErr = ""
-                for (uri in share.uris) {
-                    val (name, size) = queryFileMeta(uri)
-                    val result = viewModel.apiClient.uploadFile(
-                        baseUrl = machine.baseUrl,
-                        token = machine.token,
-                        filename = name,
-                        contentLength = size,
-                        openStream = { contentResolver.openInputStream(uri) }
-                    )
-                    when (result) {
-                        is UploadResult.Success -> okCount++
-                        is UploadResult.Failure -> lastErr = result.message
-                    }
-                }
-                if (okCount == share.uris.size) {
-                    viewModel.postMessage(
-                        if (okCount == 1) "Sent file to ${machine.name}"
-                        else "Sent $okCount files to ${machine.name}"
-                    )
-                } else {
-                    viewModel.postMessage("Sent $okCount/${share.uris.size} files: $lastErr")
-                }
-            } else if (!share.text.isNullOrBlank()) {
+        if (share.uris.isNotEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            AppLog.i("Share", "Starting background upload of ${share.uris.size} file(s) to ${machine.name}")
+            FileTransferService.startUpload(this@MainActivity, machine, share.uris)
+            viewModel.postMessage(
+                if (share.uris.size == 1) "Uploading file to ${machine.name}…"
+                else "Uploading ${share.uris.size} files to ${machine.name}…"
+            )
+            return
+        }
+        val text = share.text
+        if (!text.isNullOrBlank()) {
+            lifecycleScope.launch {
                 when (val res = viewModel.apiClient.postClipboardText(
                     baseUrl = machine.baseUrl,
                     token = machine.token,
-                    text = share.text
+                    text = text
                 )) {
-                    AuthResult.Success -> viewModel.postMessage("Sent text to ${machine.name} clipboard")
-                    is AuthResult.Failure -> viewModel.postMessage("Clipboard send failed: ${res.message}")
-                }
-            }
-        }
-    }
-
-    private fun queryFileMeta(uri: Uri): Pair<String, Long> {
-        var name = uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { "shared-file" }
-        var size = -1L
-        try {
-            contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0) {
-                        cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { name = it }
+                    AuthResult.Success -> {
+                        AppLog.i("Share", "Sent shared text (${text.length} chars) to ${machine.name}")
+                        viewModel.postMessage("Sent text to ${machine.name} clipboard")
                     }
-                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-                        size = cursor.getLong(sizeIdx)
+                    is AuthResult.Failure -> {
+                        AppLog.w("Share", "Clipboard send failed to ${machine.name}: ${res.message}")
+                        viewModel.postMessage("Clipboard send failed: ${res.message}")
                     }
                 }
             }
-        } catch (_: Exception) {
         }
-        return name to size
     }
 }
 

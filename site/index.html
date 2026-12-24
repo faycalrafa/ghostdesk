@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GhostDesk — Lightweight Native P2P Remote Desktop</title>
+  <meta name="description" content="Zero-relay peer-to-peer remote desktop for Linux Wayland, Windows, Web, and Android. Built by faycalrafa.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#111113',
+            chrome: '#171719',
+            surface: '#1B1B1E',
+            elevated: '#1E1E21',
+            active: '#262629',
+            ink: '#E4E4E7',
+            muted: '#8E8E93',
+            accent: '#8FB2F2',
+            ok: '#4ADE80'
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { background: #111113; color: #E4E4E7; }
+    .hairline { border: 1px solid rgba(255, 255, 255, 0.08); }
+    .hairline-soft { border: 1px solid rgba(255, 255, 255, 0.06); }
+    .chip { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+  </style>
+</head>
+<body class="antialiased selection:bg-white/20 selection:text-white">
+  <header class="sticky top-0 z-30 bg-chrome/90 backdrop-blur border-b border-white/[0.08]">
+    <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-center gap-2.5 font-semibold tracking-tight text-ink">
+        <svg viewBox="0 0 64 64" class="w-6 h-6 shrink-0" aria-hidden="true">
+          <defs>
+            <linearGradient id="gdA" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#93C5FD"/>
+              <stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient>
+          </defs>
+          <path d="M12 28C12 16 21 8 32 8s20 8 20 20v24l-7-5-7 5-6-5-6 5-7-5-7 5V28z" fill="url(#gdA)"/>
+          <circle cx="24" cy="27" r="4" fill="#111113"/>
+          <circle cx="40" cy="27" r="4" fill="#111113"/>
+        </svg>
+        <span>GhostDesk</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">latest</span>
+      </a>
+      <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted">
+        <a href="#features" class="hover:text-ink transition-colors hidden sm:inline">Features</a>
+        <a href="#downloads" class="hover:text-ink transition-colors">Downloads</a>
+        <a href="https://github.com/faycalrafa/ghostdesk" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface hover:bg-active text-ink hairline transition-colors">
+          <i class="fa-brands fa-github"></i>
+          <span>GitHub</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="max-w-5xl mx-auto px-5">
+    <section class="pt-16 pb-12 sm:pt-24 sm:pb-16 text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs text-muted chip mb-6">
+        <span class="w-1.5 h-1.5 rounded-full bg-ok"></span>
+        <span>Open source · AGPL-3.0 · Zero relay servers</span>
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-ink max-w-3xl mx-auto leading-tight">
+        Native P2P remote desktop built for speed and privacy
+      </h1>
+      <p class="mt-4 text-base sm:text-lg text-muted max-w-2xl mx-auto leading-relaxed">
+        Stream your Linux Wayland or Windows desktop directly to any browser or Android device over Tailscale or LAN — with screen-off privacy, 720p60 game presets, clipboard &amp; file sharing, and one-command install.
+      </p>
+
+      <div class="mt-8 max-w-2xl mx-auto bg-surface rounded-2xl p-4 sm:p-5 hairline text-left">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2 text-xs text-muted">
+            <i class="fa-solid fa-terminal text-accent"></i>
+            <span class="font-medium text-ink">Quick install (Linux .deb)</span>
+          </div>
+          <div class="inline-flex rounded-lg bg-canvas p-0.5 hairline-soft text-xs" role="tablist" aria-label="Install variant">
+            <button id="tabFull" type="button" role="tab" aria-selected="true"
+                    class="px-2.5 py-1 rounded-md bg-active text-ink font-medium transition-colors">Full + Hub UI</button>
+            <button id="tabHeadless" type="button" role="tab" aria-selected="false"
+                    class="px-2.5 py-1 rounded-md text-muted hover:text-ink font-medium transition-colors">Headless CLI</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 bg-canvas rounded-xl px-3.5 py-3 hairline-soft">
+          <code id="installCmd" class="flex-1 text-xs sm:text-sm font-mono text-accent overflow-x-auto whitespace-nowrap">curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash</code>
+          <button id="copyBtn" type="button"
+                  class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F4F5] text-[#111113] hover:bg-white text-xs font-semibold transition-colors">
+            <i id="copyIcon" class="fa-regular fa-copy"></i>
+            <span id="copyLabel">Copy</span>
+          </button>
+        </div>
+        <p class="mt-2.5 text-xs text-muted">
+          Stops &amp; removes older versions, verifies SHA-256 checksums, starts the systemd user service, and runs one-time portal authorization automatically.
+        </p>
+      </div>
+
+      <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <a href="#downloads"
+           class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4F4F5] text-[#111113] hover:bg-white text-sm font-semibold transition-colors">
+          <i class="fa-solid fa-download"></i>
+          <span>Download Latest</span>
+        </a>
+        <a href="https://github.com/faycalrafa/ghostdesk/releases/latest" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
+          <i class="fa-solid fa-tag"></i>
+          <span id="releaseBtnLabel">View Release Notes</span>
+        </a>
+      </div>
+    </section>
+
+    <section id="downloads" class="py-12 border-t border-white/[0.06]">
+      <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
+          <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
+        </div>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Checking latest release…</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/latest"
+           class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
+              <i class="fa-brands fa-linux text-lg"></i>
+            </div>
+            <h3 class="font-medium text-ink">Linux Full (.deb)</h3>
+            <p class="text-xs text-muted mt-1">Wayland host, Hub UI, SNI tray &amp; CLI (amd64)</p>
+          </div>
+          <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
+            <span id="dlLinuxFullLabel">amd64 .deb</span>
+            <i class="fa-solid fa-arrow-down-long group-hover:translate-y-0.5 transition-transform"></i>
+          </span>
+        </a>
+
+        <a id="dlLinuxHeadless" href="https://github.com/faycalrafa/ghostdesk/releases/latest"
+           class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
+              <i class="fa-solid fa-server text-lg"></i>
+            </div>
+            <h3 class="font-medium text-ink">Headless CLI (.deb)</h3>
+            <p class="text-xs text-muted mt-1">Server/SSH daemon with zero GUI toolkit deps</p>
+          </div>
+          <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
+            <span id="dlLinuxHeadlessLabel">headless .deb</span>
+            <i class="fa-solid fa-arrow-down-long group-hover:translate-y-0.5 transition-transform"></i>
+          </span>
+        </a>
+
+        <a id="dlAndroid" href="https://github.com/faycalrafa/ghostdesk/releases/latest"
+           class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
+              <i class="fa-brands fa-android text-lg"></i>
+            </div>
+            <h3 class="font-medium text-ink">Android App (.apk)</h3>
+            <p class="text-xs text-muted mt-1">QR pair, saved hosts, share &amp; in-app OTA updates</p>
+          </div>
+          <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
+            <span id="dlAndroidLabel">Download APK</span>
+            <i class="fa-solid fa-arrow-down-long group-hover:translate-y-0.5 transition-transform"></i>
+          </span>
+        </a>
+
+        <a id="dlWindows" href="https://github.com/faycalrafa/ghostdesk/releases/latest"
+           class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
+              <i class="fa-brands fa-windows text-lg"></i>
+            </div>
+            <h3 class="font-medium text-ink">Windows x64 (.zip)</h3>
+            <p class="text-xs text-muted mt-1">Native Win32/Direct2D host &amp; control panel</p>
+          </div>
+          <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
+            <span id="dlWindowsLabel">windows-x64 .zip</span>
+            <i class="fa-solid fa-arrow-down-long group-hover:translate-y-0.5 transition-transform"></i>
+          </span>
+        </a>
+      </div>
+
+      <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span>Need ARM64 Linux or checksums?</span>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/latest" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/latest" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
+      </p>
+    </section>
+
+    <section id="features" class="py-12 border-t border-white/[0.06]">
+      <div class="mb-8">
+        <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Built for daily use</h2>
+        <p class="text-sm text-muted mt-1">Everything you need for fast, private remote control across desktop and mobile.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">Direct P2P Encryption</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, relay server, or telemetry.</p>
+        </article>
+
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-display text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">Screen-Off Privacy &amp; Unlock</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">Work on virtual displays with your physical monitor off, and safely unlock KDE/Linux sessions remotely with rate-limited PAM auth.</p>
+        </article>
+
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-gamepad text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">720p60 Game Presets</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">Switch between Native, 720p60, 720p30, and live Data Saver without reconnecting or triggering extra Wayland consent popups.</p>
+        </article>
+
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-clipboard-check text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">Event-Driven Clipboard</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">Native <code class="font-mono text-xs text-ink">ext_data_control_v1</code> sync (zero polling) with password-manager exclusion and direct image pasting.</p>
+        </article>
+
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-file-arrow-up text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">Background File Sharing</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">Send files directly from the Android Hub menu or OS Share Sheet with live notification progress and cancellation.</p>
+        </article>
+
+        <article class="bg-surface rounded-2xl p-5 hairline">
+          <i class="fa-solid fa-rotate text-accent text-base mb-3"></i>
+          <h3 class="font-medium text-ink">Verified OTA Updates</h3>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">One-click SHA-256 verified updates inside both the Linux Hub UI and the Android companion app with built-in log monitoring.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="mt-12 border-t border-white/[0.06] bg-chrome/60">
+    <div class="max-w-5xl mx-auto px-5 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-muted">
+      <div>
+        <span class="text-ink font-medium">GhostDesk</span>
+        <span> · Built by </span>
+        <a href="https://github.com/faycalrafa" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">faycalrafa</a>
+        <span> (Faycal Rafa) · Licensed under AGPL-3.0-only</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="https://github.com/faycalrafa/ghostdesk" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">Source</a>
+        <a href="https://github.com/faycalrafa/ghostdesk/releases" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">Releases</a>
+        <a href="https://github.com/faycalrafa/ghostdesk/issues" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const BASE_CMD = 'curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash';
+      const HEADLESS_CMD = BASE_CMD + ' -s -- --headless';
+      const cmdEl = document.getElementById('installCmd');
+      const tabFull = document.getElementById('tabFull');
+      const tabHeadless = document.getElementById('tabHeadless');
+      const copyBtn = document.getElementById('copyBtn');
+      const copyIcon = document.getElementById('copyIcon');
+      const copyLabel = document.getElementById('copyLabel');
+
+      function setMode(headless) {
+        cmdEl.textContent = headless ? HEADLESS_CMD : BASE_CMD;
+        tabFull.setAttribute('aria-selected', String(!headless));
+        tabHeadless.setAttribute('aria-selected', String(headless));
+        tabFull.className = headless
+          ? 'px-2.5 py-1 rounded-md text-muted hover:text-ink font-medium transition-colors'
+          : 'px-2.5 py-1 rounded-md bg-active text-ink font-medium transition-colors';
+        tabHeadless.className = headless
+          ? 'px-2.5 py-1 rounded-md bg-active text-ink font-medium transition-colors'
+          : 'px-2.5 py-1 rounded-md text-muted hover:text-ink font-medium transition-colors';
+      }
+
+      tabFull.addEventListener('click', () => setMode(false));
+      tabHeadless.addEventListener('click', () => setMode(true));
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(cmdEl.textContent);
+          copyIcon.className = 'fa-solid fa-check';
+          copyLabel.textContent = 'Copied';
+          setTimeout(() => {
+            copyIcon.className = 'fa-regular fa-copy';
+            copyLabel.textContent = 'Copy';
+          }, 1800);
+        } catch (_) {
+          copyLabel.textContent = 'Select & copy';
+        }
+      });
+
+      function fmtBytes(n) {
+        if (!n) return '';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+        return (n / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function bindAsset(id, labelId, asset, fallbackLabel) {
+        if (!asset) return;
+        const a = document.getElementById(id);
+        if (a) a.href = asset.browser_download_url;
+        if (labelId) {
+          const l = document.getElementById(labelId);
+          if (l) l.textContent = fallbackLabel + (asset.size ? ' · ' + fmtBytes(asset.size) : '');
+        }
+      }
+
+      fetch('https://api.github.com/repos/faycalrafa/ghostdesk/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' }
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((rel) => {
+          if (!rel || !rel.tag_name) {
+            document.getElementById('releaseMeta').textContent = 'See GitHub Releases';
+            return;
+          }
+          const ver = rel.tag_name;
+          const navV = document.getElementById('navVersion');
+          navV.textContent = ver;
+          navV.classList.remove('hidden');
+          document.getElementById('releaseBtnLabel').textContent = ver + ' Release Notes';
+          document.getElementById('releaseMeta').textContent = 'Latest: ' + ver;
+          const assets = Array.isArray(rel.assets) ? rel.assets : [];
+          bindAsset('dlLinuxFull', 'dlLinuxFullLabel', assets.find((x) => /^ghostdesk_.*_amd64\.deb$/.test(x.name)), 'amd64 .deb');
+          bindAsset('dlLinuxHeadless', 'dlLinuxHeadlessLabel', assets.find((x) => /^ghostdesk-headless_.*_amd64\.deb$/.test(x.name)), 'headless .deb');
+          bindAsset('dlAndroid', 'dlAndroidLabel', assets.find((x) => /\.apk$/i.test(x.name)), 'APK');
+          bindAsset('dlWindows', 'dlWindowsLabel', assets.find((x) => /windows-x64\.zip$/i.test(x.name)), 'win-x64 .zip');
+          bindAsset('dlArm64', null, assets.find((x) => /^ghostdesk_.*_arm64\.deb$/.test(x.name)), '');
+          bindAsset('dlSha', null, assets.find((x) => x.name === 'SHA256SUMS.txt'), '');
+          bindAsset('dlInstallScript', null, assets.find((x) => x.name === 'install.sh'), '');
+        })
+        .catch(() => {
+          document.getElementById('releaseMeta').textContent = 'See GitHub Releases';
+        });
+    })();
+  </script>
+</body>
+</html>

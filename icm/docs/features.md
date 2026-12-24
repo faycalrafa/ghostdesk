@@ -24,7 +24,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Bidirectional Clipboard & Image Paste | `linux/`, `web/`, `android/` | Sync clipboard text between host and client (skipping password-manager items) and paste images directly to host. | `#clipboardButton`, `POST/GET /api/clipboard`, `/api/clipboard/image`, `0x12`/`0x15` frames | `active` |
 | File Send, Drag-and-Drop & Host Download | `linux/`, `web/`, `android/` | Send files via drag-and-drop, picker, or Android Share Sheet, and download files copied on the Linux host. | `#sendFileButton`, `POST /api/files/upload`, `GET /api/files/download`, `0x13` frame | `active` |
 | Wake-on-LAN & mDNS Discovery | `linux/`, `windows/` | Discover nearby hosts on LAN and wake sleeping cached peers directly or via an online relay peer. | `POST /api/wake`, mDNS `_ghostdesk._tcp.local` | `active` |
-| Native Android Companion App | `android/` | Pair hosts via QR scan, save multiple computers for one-tap reconnect, share files/text, and bridge clipboard into the viewer. | `MainActivity`, `QrScannerScreen`, `ViewerActivity`, `ACTION_SEND` | `active` |
+| Native Android Companion App | `android/` | Pair hosts via QR scan, save multiple computers, share files/text with background progress notifications, paste clipboard directly from the Hub, monitor in-app logs, and install APK OTA updates. | `MainActivity`, `HubScreen`, `QrScannerScreen`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ApkUpdater` | `active` |
+| One-Line Linux Installer | `install.sh`, `.github/` | Stop/remove any existing GhostDesk install, download the latest verified `.deb`, install, start the user service, and run `ghostdesk authorize` in one command. | `install.sh` (GitHub Release asset) | `active` |
+| GitHub Pages Landing Site | `site/`, `.github/` | Present GhostDesk online with a copyable `install.sh` command and dynamic latest-release download cards using Tailwind CSS and Font Awesome. | `site/index.html`, `.github/workflows/pages.yml` | `active` |
 | Issue Info Diagnostics | `linux/`, `web/` | Surface a clean redacted diagnostics popup for troubleshooting without exposing secrets or raw passwords. | Web/Hub `Issue Info` button | `active` |
 | Windows Host & Control Panel | `windows/` | Native Win32/Direct2D host, virtual display, UIA drop probing, and control panel matching Linear/Obsidian Dark styling. | Windows executable & installer | `active` |
 | Remote File Browser Drawer | `linux/`, `web/` | Browse and manage host directories (`$HOME`, `Desktop`, `Downloads`) directly inside the viewer. | Planned viewer drawer | `planned` |
@@ -131,17 +133,17 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Bidirectional Clipboard & Image Paste
 
 - **Area / Module:** `linux/`, `web/`, `android/`
-- **Purpose:** Keep clipboard text synchronized between host and client while skipping password-manager secrets (`x-kde-passwordManagerHint`), suppress echo loops, and allow pasting images directly into the host clipboard (`image/png`, `image/jpeg`, `image/webp`).
-- **Entry points:** `#clipboardButton`, `#clipImageInput`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, binary frames `0x12`/`0x15`, `window.GhostDeskAndroid`.
-- **Owning files:** `linux/src/host/tr_host_clipboard.c`, `linux/src/transfer/tr_transfer_clipboard.c`, `linux/src/tr_clipboard_wayland.c`, `web/transfer-clipboard.js`, `web/transfer.js`, `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerClipboardBridge.kt`.
+- **Purpose:** Keep clipboard text synchronized between host and client via event-driven Wayland `ext_data_control_manager_v1` (avoiding `wl-paste` focus-stealing popups that close right-click menus), skip password-manager secrets (`x-kde-passwordManagerHint`), suppress echo loops, and allow pasting images directly into the host clipboard (`image/png`, `image/jpeg`, `image/webp`).
+- **Entry points:** `#clipboardButton`, `#clipImageInput`, Android Hub `Paste to clipboard`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, binary frames `0x12`/`0x15`, `window.GhostDeskAndroid`.
+- **Owning files:** `linux/src/host/tr_host_clipboard.c`, `linux/src/transfer/tr_transfer_clipboard.c`, `linux/src/tr_clipboard_wayland.c`, `linux/protocols/ext-data-control-v1.xml`, `web/transfer-clipboard.js`, `web/transfer.js`, `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerClipboardBridge.kt`.
 - **Status:** `active`
 
 ### File Send, Drag-and-Drop & Host Download
 
 - **Area / Module:** `linux/`, `web/`, `android/`
-- **Purpose:** Move files reliably across desktop and mobile: drag-and-drop or multi-file picker upload to host, Android Share Sheet upload, and one-click client downloads when files are copied (`Ctrl+C`) on the Linux host (restricted to regular files under `$HOME`, 32 ephemeral tokens).
-- **Entry points:** `#sendFileButton`, `#sendFileInput`, canvas drop zones, `POST /api/files/upload`, `GET /api/files/download?token=...`, binary frame `0x13`.
-- **Owning files:** `linux/src/host/tr_host_transfer.c`, `linux/src/transfer/tr_transfer_clipboard.c`, `web/transfer.js`, `web/transfer-queue.js`, `android/app/src/main/java/com/ghostdesk/android/MainActivity.kt`.
+- **Purpose:** Move files reliably across desktop and mobile: drag-and-drop or multi-file picker upload to host, Android Hub 3-dots `Share file` and Share Sheet upload via a background foreground service with in-app + notification progress bar and cancel button, and one-click client downloads when files are copied (`Ctrl+C`) on the Linux host (restricted to regular files under `$HOME`, 32 ephemeral tokens).
+- **Entry points:** `#sendFileButton`, `#sendFileInput`, canvas drop zones, Android Hub `Share file`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`, `POST /api/files/upload`, `GET /api/files/download?token=...`, binary frame `0x13`.
+- **Owning files:** `linux/src/host/tr_host_transfer.c`, `linux/src/transfer/tr_transfer_clipboard.c`, `web/transfer.js`, `web/transfer-queue.js`, `android/app/src/main/java/com/ghostdesk/android/data/FileTransferService.kt`, `android/app/src/main/java/com/ghostdesk/android/MainActivity.kt`.
 - **Status:** `active`
 
 ### Wake-on-LAN & mDNS Discovery
@@ -155,9 +157,25 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Native Android Companion App
 
 - **Area / Module:** `android/`
-- **Purpose:** Give Android users a matte monochrome Material 3 hub to scan pairing QR codes offline (CameraX + ZXing), save and reconnect to multiple computers in one tap, share files/text from the OS share sheet, and launch a fullscreen viewer with native clipboard bridging and authenticated downloads.
-- **Entry points:** App launcher (`MainActivity`), `QrScannerScreen`, `ViewerActivity`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
+- **Purpose:** Give Android users a matte monochrome Material 3 hub to scan pairing QR codes offline (CameraX + ZXing), save and reconnect to multiple computers in one tap, share files/text from the OS share sheet or Hub 3-dots menu (`Share file`, `Paste to clipboard`) with background `dataSync` notification progress and cancellation, inspect runtime logs (`LogsScreen`), check/download/install APK OTA updates from GitHub Releases (`ApkUpdater` + `FileProvider`), view credits (`faycalrafa`), and launch a fullscreen viewer with native clipboard bridging and authenticated downloads.
+- **Entry points:** App launcher (`MainActivity`), `HubScreen`, `QrScannerScreen`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
 - **Owning files:** `android/app/src/main/java/com/ghostdesk/android/`.
+- **Status:** `active`
+
+### One-Line Linux Installer
+
+- **Area / Module:** `install.sh`, `.github/`
+- **Purpose:** Let Linux users install or cleanly replace GhostDesk with one copied command (`--headless`, `--no-authorize`, `--version`): stops/purges existing packages and stale OTA cache, downloads the matching `.deb` + `SHA256SUMS.txt`, verifies SHA-256, installs, enables/starts the systemd user service, runs `ghostdesk authorize` when Wayland/TTY is available, and prints `status` and `code`.
+- **Entry points:** `curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash`.
+- **Owning files:** `install.sh`, `.github/workflows/release.yml`.
+- **Status:** `active`
+
+### GitHub Pages Landing Site
+
+- **Area / Module:** `site/`, `.github/`
+- **Purpose:** Lightweight single-page marketing and download portal styled in GhostDesk's Linear/Obsidian Dark palette using Tailwind CSS and Font Awesome CDNs, featuring copyable Full/Headless `install.sh` commands and dynamic GitHub Releases asset links.
+- **Entry points:** `site/index.html`, deployed by `.github/workflows/pages.yml`.
+- **Owning files:** `site/index.html`, `site/CONTEXT.md`, `.github/workflows/pages.yml`.
 - **Status:** `active`
 
 ### Issue Info Diagnostics

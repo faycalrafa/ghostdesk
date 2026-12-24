@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
@@ -52,6 +53,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.theme.GhostDeskTheme
@@ -136,9 +138,11 @@ class ViewerActivity : ComponentActivity() {
         }
 
         if (baseUrl.isEmpty()) {
+            AppLog.w("Viewer", "Missing baseUrl, closing viewer")
             finish()
             return
         }
+        AppLog.i("Viewer", "Opening $machineName ($baseUrl)")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -227,12 +231,25 @@ class ViewerActivity : ComponentActivity() {
                     error: WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
-                        loadError = error?.description?.toString() ?: "Could not reach $baseUrl"
+                        val desc = error?.description?.toString() ?: "Could not reach $baseUrl"
+                        AppLog.e("Viewer", "Main frame error on $machineName: $desc")
+                        loadError = desc
                     }
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    val cm = consoleMessage ?: return false
+                    val msg = "${cm.message()} (${cm.sourceId().substringAfterLast('/')}:${cm.lineNumber()})"
+                    when (cm.messageLevel()) {
+                        ConsoleMessage.MessageLevel.ERROR -> AppLog.e("WebView", msg)
+                        ConsoleMessage.MessageLevel.WARNING -> AppLog.w("WebView", msg)
+                        else -> Unit
+                    }
+                    return false
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     request ?: return
                     val allowed = request.resources.filter {
@@ -310,8 +327,10 @@ class ViewerActivity : ComponentActivity() {
             }
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
             dm.enqueue(req)
+            AppLog.i("Download", "Queued $fileName from $machineName")
             Toast.makeText(this, "Downloading $fileName", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
+            AppLog.e("Download", "Failed on $machineName: ${e.message}")
             Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }

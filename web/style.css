@@ -367,6 +367,12 @@ body.view-mode {
   padding: 5px;
   white-space: nowrap;
   max-width: calc(100% - 16px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  box-sizing: border-box;
   color: #f4f4f5;
   background: rgba(18, 18, 22, 0.62);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
@@ -380,7 +386,11 @@ body.view-mode {
     opacity 0.18s ease,
     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
+#toolbar::-webkit-scrollbar {
+  display: none;
+}
 #toolbar > * {
+  flex: 0 0 auto;
   transition: opacity 0.16s ease 0.09s;
 }
 #toolbar.collapsed {
@@ -1830,17 +1840,24 @@ body:not(.touch-mode) .touch-only {
   #toolbar {
     gap: 2px;
     padding: 4px;
-    max-width: calc(100% - 16px);
+    max-width: calc(100vw - 16px);
   }
   #toolbar button {
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    padding: 0 10px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    flex: 0 0 auto;
     justify-content: center;
   }
   #toolbar button .btnLabel {
     display: none;
+  }
+  #toolbar #qualityButton {
+    width: auto;
+    min-width: 0;
+    padding: 0 9px;
+    white-space: nowrap;
   }
   #toolbar #qualityButton .btnLabel {
     display: inline;
@@ -1849,12 +1866,27 @@ body:not(.touch-mode) .touch-only {
   #toolbar #qualityButton .icon {
     display: none;
   }
-  #toolbar .disp-item { padding: 0 10px; }
-  #toolbar .disp-more, #toolbar #pinBarButton, #toolbar #updateButton, #toolbar #clipboardButton, #toolbar #sendFileButton { width: 40px; min-width: 40px; padding: 0; }
+  #toolbar .disp-item { padding: 0 8px; }
+  #toolbar .disp-more,
+  #toolbar #pinBarButton,
+  #toolbar #displayButton,
+  #toolbar #sound,
+  #toolbar #mouseButton,
+  #toolbar #updateButton,
+  #toolbar #clipboardButton,
+  #toolbar #sendFileButton,
+  #toolbar #gdScreenBtn,
+  #toolbar #gdSettingsBtn,
+  #toolbar #full {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
   #toolbar .toolbarStats {
-    height: 30px;
-    padding: 0 8px;
+    height: 26px;
+    padding: 0 7px;
     font-size: 11px;
+    flex: 0 0 auto;
   }
   #revealBar {
     top: max(8px, env(safe-area-inset-top));
@@ -1882,7 +1914,7 @@ body:not(.touch-mode) .touch-only {
     border-color: rgba(246, 193, 119, 0.65);
   }
   dialog {
-    top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+    top: calc(max(12px, env(safe-area-inset-top)) + 48px);
     width: min(368px, calc(100% - 20px));
     padding: 16px;
   }

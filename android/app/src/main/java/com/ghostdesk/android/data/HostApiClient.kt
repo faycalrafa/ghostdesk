@@ -7,6 +7,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONObject
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -40,18 +41,22 @@ class HostApiClient {
                     setRequestProperty("Content-Type", "application/json")
                     setRequestProperty("Origin", baseUrl.trimEnd('/'))
                 }
-                val escaped = token.replace("\\", "\\\\").replace("\"", "\\\"")
-                val payload = """{"token":"$escaped"}""".toByteArray(StandardCharsets.UTF_8)
+                val payload = JSONObject().put("token", token).toString()
+                    .toByteArray(StandardCharsets.UTF_8)
                 conn.outputStream.use { it.write(payload) }
                 val code = conn.responseCode
                 if (code in 200..299) {
+                    AppLog.i("API", "Auth ok for $baseUrl")
                     AuthResult.Success
                 } else {
-                    val errText = readErrorBody(conn)
-                    AuthResult.Failure(errText.ifBlank { "HTTP $code" })
+                    val errText = readErrorBody(conn).ifBlank { "HTTP $code" }
+                    AppLog.w("API", "Auth failed for $baseUrl: $errText")
+                    AuthResult.Failure(errText)
                 }
             } catch (e: Exception) {
-                AuthResult.Failure(e.message ?: "Connection failed")
+                val msg = e.message ?: "Connection failed"
+                AppLog.e("API", "Auth error for $baseUrl: $msg")
+                AuthResult.Failure(msg)
             } finally {
                 conn?.disconnect()
             }
@@ -84,16 +89,16 @@ class HostApiClient {
                         val conns = obj["connections"]?.jsonPrimitive?.intOrNull
                             ?: obj["sessions"]?.jsonArray?.size
                             ?: 0
-                        MachineStatus.Online(
-                            name = name,
-                            platform = platform,
-                            deviceType = deviceType,
-                            connections = conns,
-                            rttMs = rtt
-                        )
+                        MachineStatus.Online(name, platform, deviceType, conns, rtt)
                     }
-                    401 -> MachineStatus.AuthRequired(rttMs = rtt)
-                    else -> MachineStatus.Offline("HTTP $code")
+                    401 -> {
+                        AppLog.w("API", "Token required for $baseUrl")
+                        MachineStatus.AuthRequired(rttMs = rtt)
+                    }
+                    else -> {
+                        AppLog.w("API", "Probe $baseUrl returned HTTP $code")
+                        MachineStatus.Offline("HTTP $code")
+                    }
                 }
             } catch (e: Exception) {
                 MachineStatus.Offline(e.javaClass.simpleName)
@@ -107,7 +112,9 @@ class HostApiClient {
         token: String,
         filename: String,
         contentLength: Long,
-        openStream: () -> InputStream?
+        openStream: () -> InputStream?,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): UploadResult = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
@@ -138,13 +145,16 @@ class HostApiClient {
                 conn.outputStream.use { dst ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        if (isCancelled()) return@withContext UploadResult.Failure("Cancelled")
                         val n = src.read(buf)
                         if (n <= 0) break
                         dst.write(buf, 0, n)
                         total += n
+                        onProgress(total, contentLength)
                     }
                 }
             }
+            onProgress(total, if (contentLength > 0L) contentLength else total)
             val code = conn.responseCode
             if (code in 200..299) {
                 UploadResult.Success(filename, total)
@@ -152,7 +162,8 @@ class HostApiClient {
                 UploadResult.Failure(readErrorBody(conn).ifBlank { "HTTP $code" })
             }
         } catch (e: Exception) {
-            UploadResult.Failure(e.message ?: "Upload failed")
+            if (isCancelled()) UploadResult.Failure("Cancelled")
+            else UploadResult.Failure(e.message ?: "Upload failed")
         } finally {
             conn?.disconnect()
         }
@@ -177,17 +188,62 @@ class HostApiClient {
                     setRequestProperty("Cookie", "tr_auth=$token")
                 }
             }
-            val payload = org.json.JSONObject().put("text", text).toString()
+            val payload = JSONObject().put("text", text).toString()
                 .toByteArray(StandardCharsets.UTF_8)
             conn.outputStream.use { it.write(payload) }
             val code = conn.responseCode
             if (code in 200..299) {
+                AppLog.i("Clipboard", "Pushed text (${text.length} chars) to $baseUrl")
                 AuthResult.Success
             } else {
-                AuthResult.Failure(readErrorBody(conn).ifBlank { "HTTP $code" })
+                val err = readErrorBody(conn).ifBlank { "HTTP $code" }
+                AppLog.w("Clipboard", "Text push failed to $baseUrl: $err")
+                AuthResult.Failure(err)
             }
         } catch (e: Exception) {
-            AuthResult.Failure(e.message ?: "Clipboard sync failed")
+            val msg = e.message ?: "Clipboard sync failed"
+            AppLog.e("Clipboard", "Text push error to $baseUrl: $msg")
+            AuthResult.Failure(msg)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun postClipboardImage(
+        baseUrl: String,
+        token: String,
+        mime: String,
+        bytes: ByteArray
+    ): AuthResult = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL("${baseUrl.trimEnd('/')}/api/clipboard/image")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 15000
+                doOutput = true
+                setFixedLengthStreamingMode(bytes.size)
+                setRequestProperty("Origin", baseUrl.trimEnd('/'))
+                setRequestProperty("Content-Type", mime)
+                if (token.isNotBlank()) {
+                    setRequestProperty("Cookie", "tr_auth=$token")
+                }
+            }
+            conn.outputStream.use { it.write(bytes) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                AppLog.i("Clipboard", "Pushed image ($mime, ${bytes.size} bytes) to $baseUrl")
+                AuthResult.Success
+            } else {
+                val err = readErrorBody(conn).ifBlank { "HTTP $code" }
+                AppLog.w("Clipboard", "Image push failed to $baseUrl: $err")
+                AuthResult.Failure(err)
+            }
+        } catch (e: Exception) {
+            val msg = e.message ?: "Image paste failed"
+            AppLog.e("Clipboard", "Image push error to $baseUrl: $msg")
+            AuthResult.Failure(msg)
         } finally {
             conn?.disconnect()
         }

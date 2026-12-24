@@ -76,6 +76,9 @@ jobs:
           cp -f web/icon-512.png "${OTA_STAGE}/icons/ghostdesk-512.png"
           tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons
           rm -rf "${OTA_STAGE}"
+          if [[ "${ARCH}" == "amd64" ]]; then
+            install -m755 install.sh dist/install.sh
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -120,8 +123,53 @@ jobs:
           name: windows-x64
           path: dist/*
 
+  android-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ -n "${{ github.event.inputs.version }}" ]]; then
+            V="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            V="${GITHUB_REF#refs/tags/v}"
+          else
+            V="$(tr -d '[:space:]' < VERSION)"
+          fi
+          echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Prepare signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          mkdir -p android/app/keystore
+          if [[ -n "${ANDROID_KEYSTORE_B64}" ]]; then
+            printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 -d > android/app/keystore/release.keystore
+          else
+            keytool -genkeypair -v -keystore android/app/keystore/release.keystore \
+              -storepass ghostdesk -keypass ghostdesk -alias ghostdesk \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=GhostDesk,O=GhostDesk,C=DZ"
+          fi
+      - name: Build & test Android APK
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          mkdir -p dist
+          chmod +x android/gradlew
+          (cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon)
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/GhostDesk-${VER}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/*
+
   publish-release:
-    needs: [linux-deb, windows-x64]
+    needs: [linux-deb, windows-x64, android-apk]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

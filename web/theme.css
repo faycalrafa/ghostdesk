@@ -251,7 +251,8 @@ button:hover:not(:disabled), select:hover {
   border-radius: var(--radius-btn);
   color: var(--text-primary);
   font-size: 12.5px;
-  padding: 6px 9px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
 }
 
 #toolbar button:hover:not(:disabled),

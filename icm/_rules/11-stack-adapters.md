@@ -24,7 +24,7 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `scripts/`, `tests/` |
+| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `scripts/`, `site/`, `tests/` |
 | Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+ |
 | Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web) |
 | Linux layers | `tailrtc`/`shared` → `util`/`settings`/`json` → `capture`/`encoder`/`input`/`session`/`wol`/`mdns` → `host`/`tailhttp` → `panel` (optional) / `main.c` |
@@ -90,8 +90,8 @@ Canonical source for every project-specific fact.
 | Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
 | Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442` |
 | Default branch | `main` |
-| Version source | `VERSION` file at repo root (`1.3.1`) |
+| Version source | `VERSION` file at repo root (`1.4.0`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
-| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml` (publishes `.deb`, Windows `.exe`/`.zip`, `SHA256SUMS.txt` on `v*` tag) |
+| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, Windows `.zip`, `SHA256SUMS.txt` on `v*` tag; deploys `site/` to GitHub Pages) |
 | Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |

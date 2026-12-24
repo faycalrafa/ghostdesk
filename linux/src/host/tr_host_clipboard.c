@@ -1,15 +1,39 @@
 #include "tr_host_internal.h"
 
+#include "ext-data-control-v1-client-protocol.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <time.h>
+#include <unistd.h>
+#include <wayland-client.h>
 
-#define TR_CLIP_POLL_MS          600
-#define TR_CLIP_ECHO_WINDOW_MS   2000ULL
+#define TR_CLIP_OFFER_MAX_MIMES  64
+#define TR_CLIP_MIME_CAP         128
+#define TR_CLIP_RECV_TIMEOUT_MS  1500
+#define TR_CLIP_MAX_BYTES        (16u * 1024u * 1024u)
 #define TR_CLIP_INLINE_MAX_BYTES 61440u /* 60 KiB */
 #define TR_CLIP_MAX_SYNC_FILES   32
+
+typedef struct {
+    struct ext_data_control_offer_v1 *offer;
+    char mimes[TR_CLIP_OFFER_MAX_MIMES][TR_CLIP_MIME_CAP];
+    size_t mime_count;
+} clip_offer_t;
+
+typedef struct {
+    tr_host_t *host;
+    struct wl_display *dpy;
+    struct wl_registry *registry;
+    struct wl_seat *seat;
+    struct ext_data_control_manager_v1 *mgr;
+    struct ext_data_control_device_v1 *dev;
+    clip_offer_t *active_offer;
+    bool finished;
+} clip_mon_t;
 
 static uint64_t fnv1a_hash(const uint8_t *data, size_t len) {
     uint64_t h = 14695981039346656037ULL;
@@ -20,23 +44,18 @@ static uint64_t fnv1a_hash(const uint8_t *data, size_t len) {
     return h;
 }
 
-static bool mime_list_has(const char *list, const char *target) {
-    if (!list || !target) return false;
-    size_t tlen = strlen(target);
-    const char *p = list;
-    while (*p) {
-        const char *nl = strchr(p, '\n');
-        size_t line_len = nl ? (size_t)(nl - p) : strlen(p);
-        while (line_len > 0 && (p[line_len - 1] == '\r' || p[line_len - 1] == ' ')) {
-            line_len--;
-        }
-        if (line_len == tlen && strncmp(p, target, tlen) == 0) {
-            return true;
-        }
-        if (!nl) break;
-        p = nl + 1;
+static bool offer_has_mime(const clip_offer_t *o, const char *target) {
+    if (!o || !target) return false;
+    for (size_t i = 0; i < o->mime_count; ++i) {
+        if (strcmp(o->mimes[i], target) == 0) return true;
     }
     return false;
+}
+
+static void offer_destroy(clip_offer_t *o) {
+    if (!o) return;
+    if (o->offer) ext_data_control_offer_v1_destroy(o->offer);
+    free(o);
 }
 
 static void append_le16(uint8_t *dst, uint16_t v) {
@@ -99,7 +118,7 @@ static bool is_recent_echo(tr_host_t *host, uint64_t hash, size_t len, uint64_t 
     pthread_mutex_lock(&host->clip_mu);
     bool echo = (host->clip_last_write_ms > 0 &&
                  now >= host->clip_last_write_ms &&
-                 (now - host->clip_last_write_ms) <= TR_CLIP_ECHO_WINDOW_MS &&
+                 (now - host->clip_last_write_ms) <= 2000ULL &&
                  host->clip_last_write_hash == hash &&
                  host->clip_last_write_len == len);
     pthread_mutex_unlock(&host->clip_mu);
@@ -120,20 +139,72 @@ static bool update_last_sent_if_changed(tr_host_t *host, int kind, uint64_t hash
     return !same;
 }
 
-static void handle_uri_list_update(tr_host_t *host, uint64_t now) {
-    char mime[128] = "text/uri-list";
-    uint8_t *data = NULL;
-    size_t len = 0;
-    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data || len == 0) {
-        free(data);
-        return;
+static bool read_offer_bytes(clip_mon_t *mon, clip_offer_t *o, const char *mime,
+                             uint8_t **data_out, size_t *len_out) {
+    *data_out = NULL;
+    *len_out = 0;
+    int pfd[2];
+    if (pipe2(pfd, O_CLOEXEC) != 0) return false;
+    ext_data_control_offer_v1_receive(o->offer, mime, pfd[1]);
+    (void)wl_display_flush(mon->dpy);
+    close(pfd[1]);
+
+    int fl = fcntl(pfd[0], F_GETFL, 0);
+    if (fl >= 0) (void)fcntl(pfd[0], F_SETFL, fl | O_NONBLOCK);
+
+    size_t cap = 4096, len = 0;
+    uint8_t *buf = (uint8_t *)malloc(cap);
+    if (!buf) {
+        close(pfd[0]);
+        return false;
     }
+    uint64_t deadline = tr_host_now_ms() + TR_CLIP_RECV_TIMEOUT_MS;
+    bool ok = false;
+    for (;;) {
+        uint64_t now = tr_host_now_ms();
+        if (now >= deadline || atomic_load(&mon->host->clip_stop)) break;
+        struct pollfd f = { .fd = pfd[0], .events = POLLIN, .revents = 0 };
+        int pr = poll(&f, 1, (int)(deadline - now));
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pr == 0) break;
+        if (len + 4096 >= cap) {
+            if (cap >= TR_CLIP_MAX_BYTES) break;
+            size_t ncap = cap * 2;
+            if (ncap > TR_CLIP_MAX_BYTES + 1) ncap = TR_CLIP_MAX_BYTES + 1;
+            uint8_t *nb = (uint8_t *)realloc(buf, ncap);
+            if (!nb) break;
+            buf = nb;
+            cap = ncap;
+        }
+        ssize_t n = read(pfd[0], buf + len, cap - 1 - len);
+        if (n > 0) {
+            len += (size_t)n;
+        } else if (n == 0) {
+            ok = true;
+            break;
+        } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            break;
+        }
+    }
+    close(pfd[0]);
+    if (!ok || len == 0) {
+        free(buf);
+        return false;
+    }
+    buf[len] = '\0';
+    *data_out = buf;
+    *len_out = len;
+    return true;
+}
+
+static void handle_uri_list_bytes(tr_host_t *host, uint8_t *data, size_t len, uint64_t now) {
     uint64_t hash = fnv1a_hash(data, len);
     if (is_recent_echo(host, hash, len, now) || !update_last_sent_if_changed(host, 3, hash, len)) {
-        free(data);
         return;
     }
-
     typedef struct {
         char token[36];
         char name[256];
@@ -142,7 +213,6 @@ static void handle_uri_list_update(tr_host_t *host, uint64_t now) {
 
     clip_file_entry_t entries[TR_CLIP_MAX_SYNC_FILES];
     size_t count = 0;
-
     char *p = (char *)data;
     while (*p && count < TR_CLIP_MAX_SYNC_FILES) {
         char *nl = strchr(p, '\n');
@@ -164,8 +234,6 @@ static void handle_uri_list_update(tr_host_t *host, uint64_t now) {
         if (!nl) break;
         p = nl + 1;
     }
-    free(data);
-
     if (count == 0) return;
 
     size_t frame_len = 3;
@@ -180,39 +248,21 @@ static void handle_uri_list_update(tr_host_t *host, uint64_t now) {
     for (size_t i = 0; i < count; ++i) {
         size_t tlen = strlen(entries[i].token);
         size_t nlen = strlen(entries[i].name);
-        append_le64(frame + off, entries[i].size);
-        off += 8;
-        append_le16(frame + off, (uint16_t)tlen);
-        off += 2;
-        memcpy(frame + off, entries[i].token, tlen);
-        off += tlen;
-        append_le16(frame + off, (uint16_t)nlen);
-        off += 2;
-        memcpy(frame + off, entries[i].name, nlen);
-        off += nlen;
+        append_le64(frame + off, entries[i].size); off += 8;
+        append_le16(frame + off, (uint16_t)tlen); off += 2;
+        memcpy(frame + off, entries[i].token, tlen); off += tlen;
+        append_le16(frame + off, (uint16_t)nlen); off += 2;
+        memcpy(frame + off, entries[i].name, nlen); off += nlen;
     }
     broadcast_binary(host, frame, off);
     free(frame);
 }
 
-static void handle_text_update(tr_host_t *host, const char *types, uint64_t now) {
-    char mime[128] = "text/plain;charset=utf-8";
-    if (!mime_list_has(types, "text/plain;charset=utf-8")) {
-        if (mime_list_has(types, "text/plain")) snprintf(mime, sizeof(mime), "%s", "text/plain");
-        else if (mime_list_has(types, "UTF8_STRING")) snprintf(mime, sizeof(mime), "%s", "UTF8_STRING");
-    }
-    uint8_t *data = NULL;
-    size_t len = 0;
-    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data || len == 0) {
-        free(data);
-        return;
-    }
+static void handle_text_bytes(tr_host_t *host, const uint8_t *data, size_t len, uint64_t now) {
     uint64_t hash = fnv1a_hash(data, len);
     if (is_recent_echo(host, hash, len, now) || !update_last_sent_if_changed(host, 1, hash, len)) {
-        free(data);
         return;
     }
-
     if (len <= TR_CLIP_INLINE_MAX_BYTES) {
         uint8_t *frame = (uint8_t *)malloc(6 + len);
         if (frame) {
@@ -227,47 +277,178 @@ static void handle_text_update(tr_host_t *host, const char *types, uint64_t now)
         uint8_t frame[6] = { 0x12u, 1u, 0u, 0u, 0u, 0u };
         broadcast_binary(host, frame, sizeof(frame));
     }
-    free(data);
 }
+
+static void process_selection_offer(clip_mon_t *mon, clip_offer_t *o) {
+    if (!o || o->mime_count == 0 || !has_connected_session(mon->host)) return;
+    if (offer_has_mime(o, "x-kde-passwordManagerHint")) return;
+
+    uint64_t now = tr_host_now_ms();
+    bool has_uri = offer_has_mime(o, "text/uri-list");
+    bool has_img = offer_has_mime(o, "image/png") ||
+                   offer_has_mime(o, "image/jpeg") ||
+                   offer_has_mime(o, "image/webp");
+    const char *text_mime = NULL;
+    if (offer_has_mime(o, "text/plain;charset=utf-8")) text_mime = "text/plain;charset=utf-8";
+    else if (offer_has_mime(o, "text/plain")) text_mime = "text/plain";
+    else if (offer_has_mime(o, "UTF8_STRING")) text_mime = "UTF8_STRING";
+
+    if (has_uri) {
+        uint8_t *data = NULL;
+        size_t len = 0;
+        if (read_offer_bytes(mon, o, "text/uri-list", &data, &len)) {
+            handle_uri_list_bytes(mon->host, data, len, now);
+            free(data);
+        }
+    } else if (has_img && !text_mime) {
+        uint64_t thash = fnv1a_hash((const uint8_t *)o->mimes[0], strlen(o->mimes[0]));
+        if (update_last_sent_if_changed(mon->host, 2, thash, o->mime_count)) {
+            const uint8_t rich[1] = { 0x15u }; /* BIN_CLIPBOARD_RICH */
+            broadcast_binary(mon->host, rich, sizeof(rich));
+        }
+    } else if (text_mime) {
+        uint8_t *data = NULL;
+        size_t len = 0;
+        if (read_offer_bytes(mon, o, text_mime, &data, &len)) {
+            handle_text_bytes(mon->host, data, len, now);
+            free(data);
+        }
+    }
+}
+
+static void on_offer_mime(void *data, struct ext_data_control_offer_v1 *offer, const char *mime) {
+    (void)offer;
+    clip_offer_t *co = (clip_offer_t *)data;
+    if (!co || !mime || !mime[0] || co->mime_count >= TR_CLIP_OFFER_MAX_MIMES) return;
+    snprintf(co->mimes[co->mime_count++], TR_CLIP_MIME_CAP, "%s", mime);
+}
+
+static const struct ext_data_control_offer_v1_listener g_offer_listener = {
+    .offer = on_offer_mime,
+};
+
+static void on_dev_data_offer(void *data, struct ext_data_control_device_v1 *dev,
+                              struct ext_data_control_offer_v1 *id) {
+    (void)data;
+    (void)dev;
+    if (!id) return;
+    clip_offer_t *co = (clip_offer_t *)calloc(1, sizeof(*co));
+    if (!co) return;
+    co->offer = id;
+    ext_data_control_offer_v1_add_listener(id, &g_offer_listener, co);
+}
+
+static void on_dev_selection(void *data, struct ext_data_control_device_v1 *dev,
+                             struct ext_data_control_offer_v1 *id) {
+    (void)dev;
+    clip_mon_t *mon = (clip_mon_t *)data;
+    if (mon->active_offer) {
+        offer_destroy(mon->active_offer);
+        mon->active_offer = NULL;
+    }
+    if (!id) return;
+    clip_offer_t *co = (clip_offer_t *)ext_data_control_offer_v1_get_user_data(id);
+    if (!co) {
+        ext_data_control_offer_v1_destroy(id);
+        return;
+    }
+    mon->active_offer = co;
+    process_selection_offer(mon, co);
+}
+
+static void on_dev_primary_selection(void *data, struct ext_data_control_device_v1 *dev,
+                                     struct ext_data_control_offer_v1 *id) {
+    (void)data;
+    (void)dev;
+    if (!id) return;
+    clip_offer_t *co = (clip_offer_t *)ext_data_control_offer_v1_get_user_data(id);
+    if (co) offer_destroy(co);
+    else ext_data_control_offer_v1_destroy(id);
+}
+
+static void on_dev_finished(void *data, struct ext_data_control_device_v1 *dev) {
+    (void)dev;
+    clip_mon_t *mon = (clip_mon_t *)data;
+    mon->finished = true;
+}
+
+static const struct ext_data_control_device_v1_listener g_dev_listener = {
+    .data_offer        = on_dev_data_offer,
+    .selection         = on_dev_selection,
+    .finished          = on_dev_finished,
+    .primary_selection = on_dev_primary_selection,
+};
+
+static void on_reg_global(void *data, struct wl_registry *reg, uint32_t name,
+                          const char *iface, uint32_t version) {
+    (void)version;
+    clip_mon_t *mon = (clip_mon_t *)data;
+    if (!mon->seat && strcmp(iface, wl_seat_interface.name) == 0) {
+        mon->seat = (struct wl_seat *)wl_registry_bind(reg, name, &wl_seat_interface, 1);
+    } else if (!mon->mgr && strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
+        mon->mgr = (struct ext_data_control_manager_v1 *)wl_registry_bind(
+            reg, name, &ext_data_control_manager_v1_interface, 1);
+    }
+}
+
+static void on_reg_global_remove(void *data, struct wl_registry *reg, uint32_t name) {
+    (void)data; (void)reg; (void)name;
+}
+
+static const struct wl_registry_listener g_reg_listener = {
+    .global        = on_reg_global,
+    .global_remove = on_reg_global_remove,
+};
 
 static void *clipboard_monitor_main(void *arg) {
     tr_host_t *host = (tr_host_t *)arg;
-    while (!atomic_load(&host->clip_stop)) {
-        struct timespec nap = { .tv_sec = 0, .tv_nsec = TR_CLIP_POLL_MS * 1000000L };
-        nanosleep(&nap, NULL);
-        if (atomic_load(&host->clip_stop) || !has_connected_session(host)) {
-            continue;
-        }
+    clip_mon_t mon;
+    memset(&mon, 0, sizeof(mon));
+    mon.host = host;
 
-        char types[4096];
-        if (tr_clipboard_list_types(types, sizeof(types)) != 0 || !types[0]) {
-            continue;
-        }
-        if (mime_list_has(types, "x-kde-passwordManagerHint")) {
-            continue;
-        }
+    mon.dpy = wl_display_connect(NULL);
+    if (!mon.dpy) return NULL;
+    mon.registry = wl_display_get_registry(mon.dpy);
+    wl_registry_add_listener(mon.registry, &g_reg_listener, &mon);
+    (void)wl_display_roundtrip(mon.dpy);
 
-        uint64_t now = tr_host_now_ms();
-        bool has_uri = mime_list_has(types, "text/uri-list");
-        bool has_img = mime_list_has(types, "image/png") ||
-                       mime_list_has(types, "image/jpeg") ||
-                       mime_list_has(types, "image/webp");
-        bool has_text = mime_list_has(types, "text/plain;charset=utf-8") ||
-                        mime_list_has(types, "text/plain") ||
-                        mime_list_has(types, "UTF8_STRING");
+    /* Never fall back to polling wl-paste (it creates popups and dismisses menus). */
+    if (!mon.seat || !mon.mgr) {
+        goto cleanup;
+    }
 
-        if (has_uri) {
-            handle_uri_list_update(host, now);
-        } else if (has_img && !has_text) {
-            uint64_t thash = fnv1a_hash((const uint8_t *)types, strlen(types));
-            if (update_last_sent_if_changed(host, 2, thash, strlen(types))) {
-                const uint8_t rich[1] = { 0x15u }; /* BIN_CLIPBOARD_RICH */
-                broadcast_binary(host, rich, sizeof(rich));
-            }
-        } else if (has_text) {
-            handle_text_update(host, types, now);
+    mon.dev = ext_data_control_manager_v1_get_data_device(mon.mgr, mon.seat);
+    if (!mon.dev) goto cleanup;
+    ext_data_control_device_v1_add_listener(mon.dev, &g_dev_listener, &mon);
+    (void)wl_display_roundtrip(mon.dpy);
+
+    int wl_fd = wl_display_get_fd(mon.dpy);
+    while (!atomic_load(&host->clip_stop) && !mon.finished) {
+        while (wl_display_prepare_read(mon.dpy) != 0) {
+            if (wl_display_dispatch_pending(mon.dpy) < 0) goto cleanup;
+        }
+        if (wl_display_flush(mon.dpy) < 0 && errno != EAGAIN) {
+            wl_display_cancel_read(mon.dpy);
+            break;
+        }
+        struct pollfd pfd = { .fd = wl_fd, .events = POLLIN, .revents = 0 };
+        int pr = poll(&pfd, 1, 200);
+        if (pr > 0 && (pfd.revents & POLLIN)) {
+            if (wl_display_read_events(mon.dpy) < 0) break;
+            if (wl_display_dispatch_pending(mon.dpy) < 0) break;
+        } else {
+            wl_display_cancel_read(mon.dpy);
+            if (pr < 0 && errno != EINTR) break;
         }
     }
+
+cleanup:
+    if (mon.active_offer) offer_destroy(mon.active_offer);
+    if (mon.dev) ext_data_control_device_v1_destroy(mon.dev);
+    if (mon.mgr) ext_data_control_manager_v1_destroy(mon.mgr);
+    if (mon.seat) wl_seat_destroy(mon.seat);
+    if (mon.registry) wl_registry_destroy(mon.registry);
+    if (mon.dpy) wl_display_disconnect(mon.dpy);
     return NULL;
 }
 
