@@ -153,6 +153,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_session_lock.c
   src/session/tr_isolated_session.c
   src/cli_commands.c
+  src/cli_qr.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
   src/capture/tr_capture_sway.c
@@ -224,7 +225,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "1.4.0")
+  set(GHOSTDESK_VERSION "1.4.1")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -641,6 +642,27 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_mdns PRIVATE pthread)
   add_test(NAME test_mdns COMMAND test_mdns)
+
+  add_executable(test_cli_qr
+    tests/test_cli_qr.c
+    src/cli_qr.c
+    src/tr_json.c
+    src/tr_tailscale.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    "${TR_SHARED_DIR}/MiniQr.c"
+  )
+  target_include_directories(test_cli_qr PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${TR_SHARED_DIR}"
+  )
+  target_compile_definitions(test_cli_qr PRIVATE _GNU_SOURCE)
+  target_compile_options(test_cli_qr PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_cli_qr COMMAND test_cli_qr)
 
   add_executable(test_host_media_wire
     tests/test_host_media_wire.c

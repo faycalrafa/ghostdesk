@@ -2,6 +2,7 @@
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "cli_commands.h"
+#include "cli_qr.h"
 #include "host/tr_host.h"
 #include "host/tr_ota.h"
 #include "tr_json.h"
@@ -80,10 +81,10 @@ static void print_help(void) {
         "https://github.com/faycalrafa/ghostdesk\n\n"
         "Usage:\n"
         "  ghostdesk                  Open Hub UI (or 'up' when headless)\n"
-        "  ghostdesk up [options]     Start host server in background (detached)\n"
+        "  ghostdesk up [options]     Start host server in background and show QR code\n"
         "  ghostdesk start [options]  Alias for 'up'\n"
         "  ghostdesk stop             Stop running GhostDesk daemon/service\n"
-        "  ghostdesk status           Show status, URL, token, display, and encoder info\n"
+        "  ghostdesk status [--no-qr] Show status, URL, token, diagnostics, and QR code\n"
         "  ghostdesk code [--raw]     Print current session code and URLs (SSH-friendly)\n"
         "  ghostdesk qr [--port N]    Print terminal QR code and session code\n"
         "  ghostdesk authorize        One-time Wayland portal permission setup\n"
@@ -104,6 +105,7 @@ static void print_help(void) {
         "  --direct                   Direct Network mode (0.0.0.0 + session token auth)\n"
         "  --token <TOKEN>            Custom token for --direct mode\n"
         "  --no-serve                 Do not run 'tailscale serve --bg'\n"
+        "  --no-qr                    Do not print the terminal QR code\n"
         "  --allow-local              Allow WebRTC offers from 127.0.0.1 (testing)\n",
         GHOSTDESK_VERSION);
 }
@@ -343,10 +345,13 @@ static const char *detect_platform_tag(const tr_jv_t *status_root) {
 
 static int cmd_status(int argc, char **argv) {
     uint16_t port = 7442;
+    bool show_qr = true;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             int v = atoi(argv[++i]);
             if (v > 0 && v <= 65535) port = (uint16_t)v;
+        } else if (strcmp(argv[i], "--no-qr") == 0) {
+            show_qr = false;
         }
     }
 
@@ -522,6 +527,10 @@ static int cmd_status(int argc, char **argv) {
         }
     }
 
+    if (show_qr) {
+        (void)gd_cli_print_qr_from_status(root);
+    }
+
     tr_json_free(root);
     return 0;
 }
@@ -566,6 +575,7 @@ static int cmd_up(int argc, char **argv) {
     cfg.port = 7442;
     cfg.https_port = TR_TS_DEFAULT_HTTPS_PORT;
     bool foreground = false;
+    bool show_qr = true;
 
     char default_web[PATH_MAX];
     resolve_default_web_dir(default_web, sizeof(default_web));
@@ -598,6 +608,8 @@ static int cmd_up(int argc, char **argv) {
             cfg.direct_token = argv[++i];
         } else if (strcmp(argv[i], "--no-serve") == 0) {
             cfg.no_serve = true;
+        } else if (strcmp(argv[i], "--no-qr") == 0) {
+            show_qr = false;
         } else if (strcmp(argv[i], "--allow-local") == 0) {
             cfg.allow_local_offer = true;
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -625,6 +637,7 @@ static int cmd_up(int argc, char **argv) {
                 printf("GhostDesk is already running on port %u\n", (unsigned)cfg.port);
                 if (url[0]) printf("  Viewer URL: %s\n", url);
                 if (tok[0]) printf("  Token:      %s\n", tok);
+                if (show_qr) (void)gd_cli_print_qr_from_status(existing);
                 tr_json_free(existing);
                 return 0;
             }
@@ -660,6 +673,7 @@ static int cmd_up(int argc, char **argv) {
                 const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(st, "direct"), "token"), "");
                 if (url[0]) printf("  Viewer URL: %s\n", url);
                 if (tok[0]) printf("  Token:      %s\n", tok);
+                if (show_qr) (void)gd_cli_print_qr_from_status(st);
                 tr_json_free(st);
             } else {
                 printf("  Local HTTP: http://%s:%u\n", cfg.direct_mode ? "0.0.0.0" : "127.0.0.1", (unsigned)cfg.port);
@@ -718,6 +732,14 @@ static int cmd_up(int argc, char **argv) {
     printf("  Viewer URL: %s\n", tr_host_url(host));
     if (cfg.direct_mode) {
         printf("  Token:      %s\n", tr_host_direct_token(host));
+    }
+    if (show_qr && isatty(STDOUT_FILENO)) {
+        status_query_err_t qerr = STATUS_Q_OK;
+        tr_jv_t *st = query_local_status(tr_host_http_port(host), &qerr);
+        if (st) {
+            (void)gd_cli_print_qr_from_status(st);
+            tr_json_free(st);
+        }
     }
     fflush(stdout);
 

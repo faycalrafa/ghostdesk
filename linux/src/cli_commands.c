@@ -1,5 +1,5 @@
 #include "cli_commands.h"
-#include "MiniQr.h"
+#include "cli_qr.h"
 #include "capture/tr_portal_session.h"
 #include "host/tr_ota.h"
 #include "session/tr_isolated_session.h"
@@ -131,29 +131,6 @@ static uint16_t parse_port_opt(int argc, char **argv, uint16_t def) {
     return def;
 }
 
-static void print_terminal_qr(const char *url) {
-    uint8_t qr[MINIQR_BUF_LEN];
-    if (!miniqr_encode((const uint8_t *)url, strlen(url), qr)) {
-        printf("URL (too long for terminal QR): %s\n", url);
-        return;
-    }
-    int n = miniqr_getSize(qr);
-    printf("\n");
-    for (int y = -2; y < n + 2; y += 2) {
-        printf("  ");
-        for (int x = -2; x < n + 2; ++x) {
-            bool top = (x >= 0 && y >= 0 && x < n && y < n) && miniqr_getModule(qr, x, y);
-            bool bot = (x >= 0 && y + 1 >= 0 && x < n && y + 1 < n) && miniqr_getModule(qr, x, y + 1);
-            if (top && bot) fputs("█", stdout);
-            else if (top) fputs("▀", stdout);
-            else if (bot) fputs("▄", stdout);
-            else fputs(" ", stdout);
-        }
-        printf("\n");
-    }
-    printf("\n  %s\n\n", url);
-}
-
 int gd_cmd_qr(int argc, char **argv) {
     uint16_t port = parse_port_opt(argc, argv, 7442);
     char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
@@ -163,20 +140,18 @@ int gd_cmd_qr(int argc, char **argv) {
     }
     tr_jv_t *root = tr_json_parse(body, strlen(body));
     free(body);
-    const char *url = tr_jv_str(tr_jv_get(root, "url"), "");
-    const tr_jv_t *direct = tr_jv_get(root, "direct");
-    const char *code = tr_jv_str(tr_jv_get(direct, "token"), "");
-    if (!url[0]) {
+    if (!root || !tr_jv_is_obj(root)) {
         tr_json_free(root);
         fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
         return 1;
     }
     printf("GhostDesk Viewer QR\n");
-    print_terminal_qr(url);
-    if (code[0]) {
-        printf("  Session Code: %s\n\n", code);
-    }
+    bool ok = gd_cli_print_qr_from_status(root);
     tr_json_free(root);
+    if (!ok) {
+        fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
+        return 1;
+    }
     return 0;
 }
 

@@ -10,7 +10,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Feature | Area / Module | Purpose | Entry points | Status |
 |---|---|---|---|---|
 | P2P Desktop & Audio Streaming | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/` | Low-latency encrypted peer-to-peer screen, input, and audio streaming without central relay servers. | Web viewer, `POST /api/offer` | `active` |
-| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked pairing code and QR code. | Hub UI, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` | `active` |
+| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked pairing code and QR code (automatically printed in the terminal on `status` and `up`). | Hub UI, `ghostdesk up`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` | `active` |
 | Single Combined Portal Authorization | `linux/` | Authorize physical + virtual Wayland capture and input in a single persistent consent flow without repeated popups. | `ghostdesk authorize`, pooled portal session | `active` |
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
 | Game Presets & Live Data Saver | `linux/`, `windows/`, `web/` | Balance sharpness, frame rate, and bandwidth (`720p60`, `720p30`, `native`, `saver`), resizing live on Linux without reconnecting. | Web viewer panel, `POST /api/sessions/<id>/stream` | `active` |
@@ -45,9 +45,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Direct Network & Tailscale Access
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
-- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token and QR code pairing.
-- **Entry points:** Hub UI Direct Network card, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` and `POST /api/auth`.
-- **Owning files:** `linux/src/host/tr_host_http.c`, `linux/src/cli_commands.c`, `linux/src/tr_tailscale.c`, `web/api.js`.
+- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token and QR code pairing. Running `ghostdesk up` or `ghostdesk status` (unless `--no-qr` is passed, or non-TTY foreground `up`) automatically prints a high-contrast black-on-white Unicode terminal QR code preferring the VPN-first Direct Network `/T/<code>` URL (`HTTP://...` compact alphanumeric encoding) over loopback.
+- **Entry points:** Hub UI Direct Network card, `ghostdesk up [--no-qr]`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` and `POST /api/auth`.
+- **Owning files:** `linux/src/host/tr_host_http.c`, `linux/src/cli_commands.c`, `linux/src/cli_qr.c`, `linux/src/tr_tailscale.c`, `web/api.js`.
 - **Status:** `active`
 
 ### Single Combined Portal Authorization
