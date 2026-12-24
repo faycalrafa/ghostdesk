@@ -103,6 +103,9 @@ fi
 install -Dm644 "${SOURCE_DIR}/linux/packaging/${SVC_NAME}" \
     "${STAGE_DIR}/usr/lib/systemd/user/${SVC_NAME}"
 
+install -Dm644 "${SOURCE_DIR}/linux/packaging/60-ghostdesk-uinput.rules" \
+    "${STAGE_DIR}/usr/lib/udev/rules.d/60-ghostdesk-uinput.rules"
+
 install -dm755 "${STAGE_DIR}/usr/share/ghostdesk/web"
 cp -a "${SOURCE_DIR}/web/." "${STAGE_DIR}/usr/share/ghostdesk/web/"
 rm -f "${STAGE_DIR}/usr/share/ghostdesk/web/CONTEXT.md"
@@ -197,6 +200,9 @@ set -e
 if [ "$1" = "configure" ]; then
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
     command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    command -v modprobe >/dev/null 2>&1 && modprobe uinput || true
+    command -v udevadm >/dev/null 2>&1 && udevadm control --reload || true
+    command -v udevadm >/dev/null 2>&1 && udevadm trigger --sysname-match=uinput || true
 fi
 EOF
 chmod 0755 "${STAGE_DIR}/DEBIAN/postinst"

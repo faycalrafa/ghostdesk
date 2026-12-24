@@ -174,6 +174,42 @@ static void on_rtc_connected(void *userdata) {
     tr_host_sync_sleep_inhibit(s->host);
 }
 
+static void destroy_gamepad_locked(tr_session_t *s) {
+    if (s->gamepad) {
+        gd_gamepad_destroy(s->gamepad);
+        s->gamepad = NULL;
+    }
+}
+
+static void destroy_gamepad(tr_session_t *s) {
+    pthread_mutex_lock(&s->gamepad_mu);
+    destroy_gamepad_locked(s);
+    pthread_mutex_unlock(&s->gamepad_mu);
+}
+
+/* 0x20 connect [type], 0x21 state, 0x22 disconnect. */
+static void on_gamepad_message(tr_session_t *s, const uint8_t *data, size_t len) {
+    uint32_t seq = 0;
+    gd_gamepad_state_t state;
+    pthread_mutex_lock(&s->gamepad_mu);
+    if (data[0] == 0x20 && len == 2 &&
+        (data[1] == GD_GAMEPAD_XBOX || data[1] == GD_GAMEPAD_PLAYSTATION)) {
+        destroy_gamepad_locked(s);
+        s->gamepad_seq = 0;
+        if (!atomic_load(&s->tearing_down)) {
+            s->gamepad = gd_gamepad_create((gd_gamepad_type_t)data[1]);
+        }
+    } else if (gd_gamepad_decode(data, len, &seq, &state)) {
+        if (s->gamepad && gd_gamepad_seq_newer(seq, s->gamepad_seq)) {
+            s->gamepad_seq = seq;
+            gd_gamepad_update(s->gamepad, &state);
+        }
+    } else if (data[0] == 0x22 && len == 1) {
+        destroy_gamepad_locked(s);
+    }
+    pthread_mutex_unlock(&s->gamepad_mu);
+}
+
 static void on_rtc_disconnected(void *userdata) {
     tr_session_t *s = (tr_session_t *)userdata;
     if (!s) return;
@@ -184,6 +220,7 @@ static void on_rtc_disconnected(void *userdata) {
         tailhttp_pacer_session_ended();
     }
     pthread_mutex_unlock(&s->media_mu);
+    destroy_gamepad(s);
     if (atomic_load(&s->tearing_down)) return;
     tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
     if (in) {
@@ -235,6 +272,10 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
     uint8_t op = data[0];
     tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
 
+    if (op >= 0x20 && op <= 0x22) {
+        on_gamepad_message(s, data, len);
+        return;
+    }
     if (op == 0x01 && len == 10 && in) {
         uint32_t seq = read_le32(data + 6);
         if (seq != 0 && s->last_pointer_seq != 0 && (int32_t)(seq - s->last_pointer_seq) <= 0) {
@@ -381,6 +422,7 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
         tailrtc_destroy(s->rtc);
         s->rtc = NULL;
     }
+    destroy_gamepad(s);
     if (s->input) {
         tr_input_destroy(s->input);
         s->input = NULL;
@@ -395,5 +437,6 @@ void tr_host_teardown_session_resources(tr_session_t *s) {
     }
     pthread_mutex_unlock(&s->media_mu);
     pthread_mutex_destroy(&s->media_mu);
+    pthread_mutex_destroy(&s->gamepad_mu);
     free(s);
 }

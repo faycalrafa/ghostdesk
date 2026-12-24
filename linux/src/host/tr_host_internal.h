@@ -10,6 +10,7 @@
 #include "tr_encoder.h"
 #include "tailhttp/tailhttp.h"
 #include "tr_input.h"
+#include "input/tr_gamepad.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "tr_tailscale.h"
@@ -87,6 +88,9 @@ typedef struct tr_session {
     int64_t first_video_pts_us;
     int64_t first_audio_pts_us;
     uint32_t last_pointer_seq;
+    gd_gamepad_t *gamepad;
+    uint32_t gamepad_seq;
+    pthread_mutex_t gamepad_mu;
 } tr_session_t;
 
 struct tr_host {

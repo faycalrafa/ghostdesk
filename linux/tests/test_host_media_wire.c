@@ -52,7 +52,36 @@ static struct {
     double magnify_amount;
 
     int settle_calls;
+
+    int pad_create_calls;
+    int pad_update_calls;
+    int pad_destroy_calls;
+    gd_gamepad_type_t pad_type;
+    gd_gamepad_state_t pad_state;
 } g_rec;
+
+static int g_dummy_pad;
+
+gd_gamepad_t *__wrap_gd_gamepad_create(gd_gamepad_type_t type);
+void __wrap_gd_gamepad_update(gd_gamepad_t *pad, const gd_gamepad_state_t *state);
+void __wrap_gd_gamepad_destroy(gd_gamepad_t *pad);
+
+gd_gamepad_t *__wrap_gd_gamepad_create(gd_gamepad_type_t type) {
+    g_rec.pad_create_calls++;
+    g_rec.pad_type = type;
+    return (gd_gamepad_t *)&g_dummy_pad;
+}
+
+void __wrap_gd_gamepad_update(gd_gamepad_t *pad, const gd_gamepad_state_t *state) {
+    (void)pad;
+    g_rec.pad_update_calls++;
+    g_rec.pad_state = *state;
+}
+
+void __wrap_gd_gamepad_destroy(gd_gamepad_t *pad) {
+    (void)pad;
+    g_rec.pad_destroy_calls++;
+}
 
 static void reset_rec(void) {
     memset(&g_rec, 0, sizeof(g_rec));
@@ -180,6 +209,7 @@ int main(void) {
     tr_session_t s;
     memset(&s, 0, sizeof(s));
     pthread_mutex_init(&s.media_mu, NULL);
+    pthread_mutex_init(&s.gamepad_mu, NULL);
     int dummy_rtc = 1;
     int dummy_input = 1;
     int dummy_cap = 1;
@@ -289,6 +319,53 @@ int main(void) {
     CHECK(atomic_load(&s.force_idr) == true);
     CHECK(g_rec.settle_calls == 1);
 
+    reset_rec();
+    const uint8_t pad_connect[2] = { 0x20u, 1u };
+    const uint8_t pad_disconnect[1] = { 0x22u };
+    uint8_t pad_state[17] = { 0x21u, 7u, 0u, 0u, 0u, 1u, 0u };
+
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state));
+    CHECK(g_rec.pad_update_calls == 0); /* no pad yet */
+
+    tr_host_media_on_datachannel_message(&s, pad_connect, sizeof(pad_connect));
+    CHECK(g_rec.pad_create_calls == 1 && g_rec.pad_type == GD_GAMEPAD_XBOX);
+    CHECK(s.gamepad != NULL);
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state));
+    CHECK(g_rec.pad_update_calls == 1 && g_rec.pad_state.buttons == 1u);
+    CHECK(s.gamepad_seq == 7u);
+
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state));
+    pad_state[1] = 6u;
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state));
+    pad_state[1] = 8u;
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state) - 1u);
+    CHECK(g_rec.pad_update_calls == 1); /* stale and short messages */
+
+    const uint8_t pad_reconnect[2] = { 0x20u, 2u };
+    tr_host_media_on_datachannel_message(&s, pad_reconnect, sizeof(pad_reconnect));
+    CHECK(g_rec.pad_destroy_calls == 1 && g_rec.pad_create_calls == 2);
+    CHECK(g_rec.pad_type == GD_GAMEPAD_PLAYSTATION && s.gamepad_seq == 0u);
+    pad_state[1] = 1u;
+    tr_host_media_on_datachannel_message(&s, pad_state, sizeof(pad_state));
+    CHECK(g_rec.pad_update_calls == 2);
+
+    const uint8_t pad_unknown_type[2] = { 0x20u, 3u };
+    const uint8_t pad_unknown_op[1] = { 0x23u };
+    tr_host_media_on_datachannel_message(&s, pad_unknown_type, sizeof(pad_unknown_type));
+    tr_host_media_on_datachannel_message(&s, pad_unknown_op, sizeof(pad_unknown_op));
+    tr_host_media_on_datachannel_message(&s, pad_connect, 1u);
+    CHECK(g_rec.pad_create_calls == 2 && g_rec.pad_destroy_calls == 1);
+
+    tr_host_media_on_datachannel_message(&s, pad_disconnect, sizeof(pad_disconnect));
+    CHECK(g_rec.pad_destroy_calls == 2 && s.gamepad == NULL);
+    tr_host_media_on_datachannel_message(&s, pad_disconnect, sizeof(pad_disconnect));
+    CHECK(g_rec.pad_destroy_calls == 2);
+    atomic_store(&s.tearing_down, true);
+    tr_host_media_on_datachannel_message(&s, pad_connect, sizeof(pad_connect));
+    CHECK(g_rec.pad_create_calls == 2 && s.gamepad == NULL);
+    CHECK(g_rec.key_calls == 0 && g_rec.mouse_move_calls == 0);
+
+    pthread_mutex_destroy(&s.gamepad_mu);
     pthread_mutex_destroy(&s.media_mu);
     puts("test_host_media_wire: all checks passed");
     return 0;

@@ -179,6 +179,7 @@ set(TR_LINUX_SOURCES
   src/tr_input_wayland.c
   src/tr_input_keyboard.c
   src/input/tr_input_outputs.c
+  src/input/tr_gamepad.c
   src/input/tr_input_portal.c
   src/input/tr_input_xkb.c
   src/input/tr_input_hypr.c
@@ -664,9 +665,28 @@ if(BUILD_TESTING)
   )
   add_test(NAME test_cli_qr COMMAND test_cli_qr)
 
+  add_executable(test_gamepad
+    tests/test_gamepad.c
+    src/input/tr_gamepad.c
+  )
+  target_include_directories(test_gamepad PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_gamepad PRIVATE _GNU_SOURCE)
+  target_compile_options(test_gamepad PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_gamepad PRIVATE pthread)
+  add_test(NAME test_gamepad COMMAND test_gamepad)
+
   add_executable(test_host_media_wire
     tests/test_host_media_wire.c
     src/host/tr_host_media.c
+    src/input/tr_gamepad.c
+  )
+  # The test stubs the pad's device calls; decode and ordering stay real.
+  target_link_options(test_host_media_wire PRIVATE
+    -Wl,--wrap=gd_gamepad_create
+    -Wl,--wrap=gd_gamepad_update
+    -Wl,--wrap=gd_gamepad_destroy
   )
   target_include_directories(test_host_media_wire PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"

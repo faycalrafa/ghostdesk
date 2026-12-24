@@ -124,6 +124,11 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_encoder_probe(&ep);
     tr_jb_kv_str(&jb, "encoderBackend", ep.backend ? ep.backend : "none");
     if (ep.vendor[0]) tr_jb_kv_str(&jb, "encoderVendor", ep.vendor);
+    const char *pad_reason = gd_gamepad_unavailable_reason();
+    tr_jb_kv_obj_begin(&jb, "gamepad");
+    tr_jb_kv_bool(&jb, "available", pad_reason == NULL);
+    tr_jb_kv_str(&jb, "reason", pad_reason ? pad_reason : "");
+    tr_jb_obj_end(&jb);
     tr_jb_kv_bool(&jb, "displayModes", cap_modes);
     tr_jb_kv_bool(&jb, "virtualDisplays", cap_vdisp);
     tr_jb_kv_bool(&jb, "virtualDisplayDriverInstalled", cap_vdisp);

@@ -62,3 +62,19 @@
 - Tests added: none (CSS only).
 - Deviations: none. No inline `style` attributes existed in `index.html`, so none were moved. Screens
   outside web-shots were checked with a temporary copy of the script outside the repository.
+
+## Slice 5 — Host virtual controller
+
+- Files changed: `linux/src/input/tr_gamepad.{h,c}` (new), `linux/src/host/tr_host_internal.h`,
+  `tr_host_offer.c`, `tr_host_media.c`, `tr_host_status.c`, `linux/CMakeLists.txt`,
+  `linux/packaging/60-ghostdesk-uinput.rules` (new), `linux/packaging/deb/build-deb.sh`.
+- Tests added: `linux/tests/test_gamepad.c`; gamepad cases in `test_host_media_wire.c` (create, update and
+  destroy stubbed with linker `--wrap`).
+- Manual check: both pad types on real `/dev/uinput` had `ID_INPUT_JOYSTICK=1` and the right IDs, reported
+  press, release and stick, released a held button after 1.00 s, and disappeared on destroy.
+- Deviations: none in source. Verification environment: see `check.md`.
+- Incident: a scratch heredoc closed early and ran the three new `postinst` commands as the normal user.
+  `udevadm control --reload` and `trigger` were refused; `modprobe uinput` had nothing to load.
+
+- Orchestrator checks: `test_gamepad` clean under address and undefined-behaviour sanitizers; 12 real create, update and
+  destroy cycles clean under the thread sanitizer; no controller left behind.
