@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
+import { QUALITY_IDS, qualityMaxSize, saveQuality } from './quality.js';
 
 export { formatNetworkPath };
 
@@ -72,7 +73,7 @@ export function installPanels({
   let disposeStream = null;
   let streamUpdates = Promise.resolve();
   let disposeModes = () => {};
-  let syncDataSaverUi = null;
+  let syncQualityUi = null;
   let syncOpenDisplayPanel = null;
   let creatingVirtualDisplay = false;
 
@@ -153,7 +154,7 @@ export function installPanels({
     disposeStream = null;
     input.releaseAll();
     disposeModes();
-    syncDataSaverUi = null;
+    syncQualityUi = null;
     syncOpenDisplayPanel = null;
     content.replaceChildren();
     if (kind) panel.dataset.kind = kind;
@@ -173,7 +174,7 @@ export function installPanels({
     if (panel.open) return;
     delete panel.dataset.kind;
     disposeModes();
-    syncDataSaverUi = null;
+    syncQualityUi = null;
     syncOpenDisplayPanel = null;
     disposeStream?.();
     disposeStream = null;
@@ -470,17 +471,19 @@ export function installPanels({
     connect();
   }
 
-  function setDataSaver(enabled) {
+  function setQuality(id) {
     const currentPrefs = getPrefs();
-    if (!currentPrefs) return;
-    currentPrefs.dataSaver = Boolean(enabled);
+    if (!currentPrefs || !QUALITY_IDS.includes(id)) return;
+    saveQuality(id);
+    currentPrefs.quality = id;
     const mode = streamMode(currentPrefs);
     currentPrefs.fps = mode.fps;
     save();
     refreshBadges();
-    syncDataSaverUi?.(currentPrefs.dataSaver);
+    syncQualityUi?.(id);
     const current = getCurrent();
-    const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
+    const display = getDisplay();
+    const nextMaxSize = qualityMaxSize(id, resolveOfferMaxSize(touchViewer, display, false), display);
     if (current && !sameOfferMaxSize(current.offerMaxSize, nextMaxSize)) {
       if (current.id && getHost()?.platform === 'linux') {
         current.offerMaxSize = nextMaxSize ? { maxWidth: nextMaxSize.maxWidth, maxHeight: nextMaxSize.maxHeight } : null;
@@ -521,16 +524,18 @@ export function installPanels({
       save,
       codecName,
       preference,
-      setDataSaver,
+      setQuality,
       refreshHud,
       subscribeRtcStats,
       getLatestRtcStats,
       closePanel,
       showToast,
     });
-    syncDataSaverUi = streamPanel.syncDataSaverUi;
+    syncQualityUi = streamPanel.syncQualityUi;
     disposeStream = streamPanel.dispose;
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  window.addEventListener('ghostdesk:quality', (event) => setQuality(event.detail));
+
+  return { closePanel, openDisplayPanel, refreshUpdate, setQuality };
 }

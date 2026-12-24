@@ -3,6 +3,7 @@ import { codecName, createHevcFallbackTracker, createJitterBufferController, has
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
+import { qualityMaxSize, qualityParams } from './quality.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
@@ -457,7 +458,7 @@ export function initSession({
                     decoded: diagAfter?.framesDecoded ?? 0,
                     codecMime: diagAfter?.codec || '',
                     codecPref: prefsNow.codec,
-                    dataSaver: prefsNow.dataSaver,
+                    dataSaver: prefsNow.quality === 'saver',
                     canH264: hostSupportsH264,
                   });
                   $('dataSaverButton').hidden = !actions.showDataSaver;
@@ -609,14 +610,10 @@ export function initSession({
         showCursor: false,
         clientId: getClientId(),
       };
-      if (prefs.dataSaver) request.maxBitrateMbps = 3;
-      try {
-        const gdPreset = localStorage.getItem('ghostdesk.preset');
-        if (gdPreset) {
-          request.preset = gdPreset;
-          if (gdPreset.startsWith('game_') || gdPreset === 'saver') request.fastStart = true;
-        }
-      } catch {}
+      const { maxBitrateMbps } = qualityParams(prefs.quality);
+      if (maxBitrateMbps !== null) request.maxBitrateMbps = maxBitrateMbps;
+      request.preset = prefs.quality;
+      if (prefs.quality !== 'native') request.fastStart = true;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (preferHdr) {
         request.hdr = true;
@@ -625,7 +622,8 @@ export function initSession({
       else if (hevcAutoFallback && prefs.codec === 'auto') request.preferredCodec = 'H264';
       if (offerMeta?.hevcLevel) request.hevcLevel = offerMeta.hevcLevel;
       if (switchDirection) request.switchDirection = true;
-      const maxSize = resolveOfferMaxSize(touchViewer, streamGeometry, Boolean(prefs.dataSaver));
+      const nativeSize = resolveOfferMaxSize(touchViewer, streamGeometry, false);
+      const maxSize = qualityMaxSize(prefs.quality, nativeSize, streamGeometry);
       if (maxSize) {
         request.maxWidth = maxSize.maxWidth;
         request.maxHeight = maxSize.maxHeight;

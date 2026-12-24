@@ -465,11 +465,11 @@ export function initOverlay({
             canTrigger: canShow,
           });
           if (check.trigger) {
-            if (!prefs.dataSaver) {
+            if (prefs.quality !== 'saver') {
               transfer.showToast(t('net.slowHint'), {
                 actionLabel: t('panel.dataSaver'),
                 onAction: () => {
-                  getPanels()?.setDataSaver?.(true);
+                  getPanels()?.setQuality?.('saver');
                   transfer.hideToast?.();
                 },
                 autoHideMs: 12000,
@@ -524,7 +524,7 @@ export function initOverlay({
       `Connection state: ${session?.pc?.connectionState || conn}`,
     ];
     if (prefs) {
-      lines.push(`Stream: codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.dataSaver ? 'dataSaver' : 'auto'}`);
+      lines.push(`Stream: codec=${prefs.codec}, fps=${prefs.fps}, mode=${prefs.quality}`);
     }
     if (host?.networkPath) lines.push(`Network path: ${host.networkPath}`);
     if (diag.hostErrorCode) lines.push(`Host cause: ${diag.hostErrorCode}`);
@@ -630,7 +630,7 @@ export function initOverlay({
             decoded,
             codecMime,
             codecPref: prefs.codec,
-            dataSaver: prefs.dataSaver,
+            dataSaver: prefs.quality === 'saver',
             canH264,
           })
         : { showDataSaver: false, showFallbackH264: false };

@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'c2aa336eff53';
+export const I18N_VERSION = '05c7383ce4e6';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -106,6 +106,10 @@ const EN_DICT = {
   "panel.streamMode": "Mode",
   "panel.auto": "Maxxing",
   "panel.dataSaver": "Data Saver",
+  "quality.native": "Native",
+  "quality.game_720p60": "720p · 60 fps",
+  "quality.game_720p30": "720p · 30 fps",
+  "quality.saver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
   "panel.virtualMouse": "Virtual mouse",

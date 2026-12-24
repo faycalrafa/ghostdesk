@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
+import { QUALITY_IDS } from './quality.js';
 import { canSwapCtrlCmd } from './input.js';
 
 export function formatNetworkPath(path) {
@@ -69,7 +70,7 @@ export function renderStreamPanel({
   save,
   codecName,
   preference,
-  setDataSaver,
+  setQuality,
   refreshHud,
   subscribeRtcStats,
   getLatestRtcStats,
@@ -80,17 +81,13 @@ export function renderStreamPanel({
   const modeRow = segmentedField(
     content,
     t('panel.streamMode'),
-    [
-      ['auto', t('panel.auto')],
-      ['saver', t('panel.dataSaver')],
-    ],
-    prefs.dataSaver ? 'saver' : 'auto',
-    (value) => setDataSaver(value === 'saver'),
+    QUALITY_IDS.map((id) => [id, t('quality.' + id)]),
+    prefs.quality,
+    (value) => setQuality(value),
   );
   const modeButtons = [...modeRow.querySelectorAll('.segmented button')];
-  const syncDataSaverUi = (isSaver) => {
-    if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
-    if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
+  const syncQualityUi = (quality) => {
+    modeButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(QUALITY_IDS[i] === quality)));
   };
   content.append(el('p', t('panel.streamModeDesc'), 'sub'));
   segmentedField(
@@ -355,7 +352,7 @@ export function renderStreamPanel({
   }
 
   return {
-    syncDataSaverUi,
+    syncQualityUi,
     dispose() {
       stopStats?.();
       stopStats = null;

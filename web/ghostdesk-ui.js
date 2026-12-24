@@ -1,7 +1,7 @@
 /* GhostDesk — Session Modes, Game Presets, Screen-Off Control, Win+L Unlock & Settings/About UI */
 import { api } from './api.js';
+import { loadQuality, saveQuality } from './quality.js';
 
-const PRESET_KEY = 'ghostdesk.preset';
 const REPO_URL = 'https://github.com/faycalrafa/ghostdesk';
 
 const PRESETS = [
@@ -21,18 +21,22 @@ let lastStatus = null;
 let activeTab = 'session';
 let tokenRevealed = false;
 
+// Migration needs the shown display's saved prefs, or a legacy Data Saver choice would be lost.
 function getSavedPreset() {
+  let savedPrefs = null;
   try {
-    const v = localStorage.getItem(PRESET_KEY);
-    if (PRESETS.some((p) => p.id === v)) return v;
+    const [, route, routeId] = location.pathname.split('/');
+    const id = route === 'display' && routeId
+      ? decodeURIComponent(routeId)
+      : localStorage.getItem('ghostdesk.lastDisplay');
+    savedPrefs = JSON.parse(localStorage.getItem('ghostdesk.display.' + id) || 'null');
   } catch {}
-  return 'game_720p60';
+  return loadQuality(savedPrefs);
 }
 
 function setSavedPreset(id) {
-  try {
-    localStorage.setItem(PRESET_KEY, id);
-  } catch {}
+  saveQuality(id);
+  window.dispatchEvent(new CustomEvent('ghostdesk:quality', { detail: id }));
 }
 
 function h(tag, attrs = {}, ...children) {
@@ -301,8 +305,6 @@ function renderDialogBody() {
           setSavedPreset(id);
           renderDialogBody();
           syncConnectionWidgets();
-          msg.className = 'gdMetaDesc gdStatusOk';
-          msg.textContent = 'Saved. Reconnect stream to apply new resolution/FPS preset.';
         }, 'gdSeg4'),
         h('div', { class: 'gdMetaDesc' }, pObj.desc),
       ),
@@ -320,7 +322,6 @@ function renderDialogBody() {
           h('span', { class: 'gdChip' }, (lastStatus?.codecs || ['H264']).join(' · ')),
         ),
       ),
-      msg,
     );
     return;
   }
