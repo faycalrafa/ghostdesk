@@ -112,7 +112,7 @@
           </div>
         </div>
         <div class="flex items-center gap-2 bg-canvas rounded-xl px-3.5 py-2.5 hairline-soft min-w-0">
-          <code id="installCmd" class="flex-1 min-w-0 text-xs sm:text-sm font-mono text-accent overflow-x-auto whitespace-nowrap no-scrollbar cmd-fade pr-3 py-0.5 select-all">curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash</code>
+          <code id="installCmd" data-feature="installer" class="flex-1 min-w-0 text-xs sm:text-sm font-mono text-accent overflow-x-auto whitespace-nowrap no-scrollbar cmd-fade pr-3 py-0.5 select-all">curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash</code>
           <button id="copyBtn" type="button"
                   class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F4F5] text-[#111113] hover:bg-white text-xs font-semibold transition-colors">
             <i id="copyIcon" class="fa-regular fa-copy"></i>
@@ -168,6 +168,34 @@
       </div>
     </section>
 
+    <!-- Unreleased work only. data-after is the last release; tests/site.test.mjs fails once the version moves on. -->
+    <section id="next" data-after="1.4.2" class="py-6">
+      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">Coming in the next release</h2>
+          <span class="text-xs font-mono text-muted">Not in the downloads yet</span>
+        </div>
+        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="gamepad" class="flex items-start gap-2.5">
+            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
+            <span><span class="text-ink font-medium">Virtual gamepad (Android app).</span> Xbox and PlayStation layouts that the Linux host sees as real controllers, plus a generic one mapped to keyboard and mouse. Move, resize and save the parts.</span>
+          </li>
+          <li data-feature="control-center" class="flex items-start gap-2.5">
+            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
+            <span><span class="text-ink font-medium">Control Center.</span> Stream quality, session settings and the physical screen switch on one page.</span>
+          </li>
+          <li data-feature="stats-hud" class="flex items-start gap-2.5">
+            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
+            <span><span class="text-ink font-medium">Cleaner dock and stats HUD.</span> The HUD sits above the dock and the duplicate FPS/ms readout hides while it is on.</span>
+          </li>
+          <li data-feature="fixes" class="flex items-start gap-2.5">
+            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
+            <span><span class="text-ink font-medium">Fixes.</span> Translations now load, and the Linux install script no longer fails on a corrupted package path.</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <section id="downloads" class="py-12 border-t border-white/[0.06] mt-6">
       <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
@@ -193,7 +221,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk-headless_1.4.2_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk-headless_1.4.2_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -208,7 +236,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/GhostDesk-1.4.2-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/GhostDesk-1.4.2-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -223,7 +251,7 @@
           </span>
         </a>
 
-        <a id="dlWindows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk_1.4.2_windows-x64.zip"
+        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk_1.4.2_windows-x64.zip"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -255,37 +283,37 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="p2p" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Direct P2P Encryption</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, relay server, or telemetry.</p>
         </article>
 
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="qr-pairing" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-qrcode text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Terminal QR Pairing</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">High-contrast QR codes print automatically on <code class="font-mono text-xs text-ink">ghostdesk up</code> and <code class="font-mono text-xs text-ink">status</code> for instant SSH-to-phone pairing.</p>
         </article>
 
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="screen-off" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-display text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Screen-Off Privacy &amp; Unlock</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">Work on virtual displays with your physical monitor off, and unlock KDE/Linux sessions remotely with rate-limited PAM auth.</p>
         </article>
 
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="mobile-dock" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-mobile-screen text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Compact Mobile Dock</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">Non-scrollable touch dock keeping Pin, FPS/ms, and Mouse at hand with a <code class="font-mono text-xs text-ink">⋯</code> dropdown menu and Top Layer panels.</p>
         </article>
 
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="clipboard" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-clipboard-check text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Event-Driven Clipboard</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">Native <code class="font-mono text-xs text-ink">ext_data_control_v1</code> sync (zero polling) with password-manager exclusion and direct image pasting.</p>
         </article>
 
-        <article class="bg-surface rounded-2xl p-5 hairline">
+        <article data-feature="share-ota" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-file-arrow-up text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Background Share &amp; OTA</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">Send files from Android with notification progress and cancel, inspect in-app logs, and apply SHA-256 verified OTA updates.</p>
@@ -389,6 +417,8 @@
           if (btn && rel.html_url) btn.href = rel.html_url;
           document.getElementById('releaseBtnLabel').textContent = ver + ' Release Notes';
           document.getElementById('releaseMeta').textContent = 'Latest: ' + ver;
+          const next = document.getElementById('next');
+          if (next && ver !== 'v' + next.dataset.after) next.remove();
           const wv = document.getElementById('whatsNewVer');
           if (wv) wv.textContent = ver;
           const wd = document.getElementById('whatsNewDate');

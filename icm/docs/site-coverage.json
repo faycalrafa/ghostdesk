@@ -1,0 +1,74 @@
+{
+  "P2P Desktop & Audio Streaming": {
+    "site": "p2p"
+  },
+  "Direct Network & Tailscale Access": {
+    "site": "p2p"
+  },
+  "Single Combined Portal Authorization": {
+    "hidden": "setup detail"
+  },
+  "Session Modes & Screen-Off Privacy": {
+    "site": "screen-off"
+  },
+  "Quality Setting": {
+    "site": "control-center"
+  },
+  "Control Center": {
+    "site": "control-center"
+  },
+  "Virtual Gamepad": {
+    "site": "gamepad"
+  },
+  "Remote Screen Lock & PAM Unlock": {
+    "site": "screen-off"
+  },
+  "Native Hub UI & SNI System Tray": {
+    "hidden": "named on the Linux download card"
+  },
+  "Headless CLI Daemon": {
+    "site": "headless"
+  },
+  "SHA-256 Verified OTA Updates": {
+    "site": "share-ota"
+  },
+  "Top Dock, Overflow Menu & Stats HUD": {
+    "site": "stats-hud"
+  },
+  "Rich Touch Keyboard (`Fn` / `F*`)": {
+    "hidden": "not highlighted on the landing page"
+  },
+  "Touch Pointer Mode (virtual mouse)": {
+    "site": "mobile-dock"
+  },
+  "Bidirectional Clipboard & Image Paste": {
+    "site": "clipboard"
+  },
+  "File Send, Drag-and-Drop & Host Download": {
+    "site": "share-ota"
+  },
+  "Wake-on-LAN & mDNS Discovery": {
+    "hidden": "not highlighted on the landing page"
+  },
+  "Native Android Companion App": {
+    "site": "android-app"
+  },
+  "One-Line Linux Installer": {
+    "site": "installer"
+  },
+  "GitHub Pages Landing Site": {
+    "hidden": "is the site itself"
+  },
+  "Issue Info Diagnostics": {
+    "hidden": "support tool"
+  },
+  "Windows Host & Control Panel": {
+    "site": "windows"
+  },
+  "Remote File Browser Drawer": {
+    "hidden": "planned"
+  },
+  "KDE Dolphin D-Bus Drop Probe": {
+    "hidden": "planned"
+  }
+}
