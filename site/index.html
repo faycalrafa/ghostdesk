@@ -71,7 +71,7 @@
           <circle cx="40" cy="27" r="4" fill="#111113"/>
         </svg>
         <span class="truncate">GhostDesk</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v1.4.2</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v1.5.1</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -130,10 +130,10 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v1.4.2" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v1.5.1" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v1.4.2 Release Notes</span>
+          <span id="releaseBtnLabel">v1.5.1 Release Notes</span>
         </a>
       </div>
     </section>
@@ -143,56 +143,51 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v1.4.2</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v1.5.1</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
-          <li class="flex items-start gap-2.5">
+          <li data-feature="gamepad" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span>Compact non-scrollable mobile viewer dock prioritizing Pin, FPS/ms, Mouse, and a <span class="font-mono text-xs text-ink">⋯</span> dropdown menu.</span>
+            <span><span class="text-ink font-medium">Virtual gamepad (Android app).</span> Xbox and PlayStation layouts the Linux host sees as real controllers, plus one mapped to keyboard and mouse.</span>
           </li>
-          <li class="flex items-start gap-2.5">
+          <li data-feature="control-center" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span>Top Layer modal panels &amp; fixed dialog heights so Settings/Display sheets never collapse under the video in Android WebView.</span>
+            <span><span class="text-ink font-medium">Control Center and steady frame rates.</span> Session, stream and input settings on one page. The 720p modes now hold an exact 30 or 60 fps on Linux hosts.</span>
           </li>
-          <li class="flex items-start gap-2.5">
+          <li data-feature="stats-hud" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span>Automatic scannable terminal QR codes on <span class="font-mono text-xs text-ink">ghostdesk status</span> and <span class="font-mono text-xs text-ink">ghostdesk up</span>.</span>
+            <span><span class="text-ink font-medium">Measured delay.</span> The stats show the real picture and sound delay instead of the network ping, in a cleaner dock.</span>
           </li>
-          <li class="flex items-start gap-2.5">
+          <li data-feature="fixes" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span>Event-driven Wayland clipboard (<span class="font-mono text-xs text-ink">ext_data_control_v1</span>) and Android APK OTA + background notification uploads.</span>
+            <span><span class="text-ink font-medium">Fixes.</span> The connection card is no longer squashed on phones, translations load, and the Linux install script no longer fails on a corrupted package path.</span>
           </li>
         </ul>
       </div>
     </section>
 
-    <!-- Unreleased work only. data-after is the last release; tests/site.test.mjs fails once the version moves on. -->
-    <section id="next" data-after="1.4.2" class="py-6">
-      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">Coming in the next release</h2>
-          <span class="text-xs font-mono text-muted">Not in the downloads yet</span>
-        </div>
-        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
-          <li data-feature="gamepad" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Virtual gamepad (Android app).</span> Xbox and PlayStation layouts that the Linux host sees as real controllers, plus a generic one mapped to keyboard and mouse. Move, resize and save the parts.</span>
-          </li>
-          <li data-feature="control-center" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Control Center.</span> Stream quality, session settings and the physical screen switch on one page.</span>
-          </li>
-          <li data-feature="stats-hud" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Cleaner dock and stats HUD.</span> The HUD sits above the dock and the duplicate FPS/ms readout hides while it is on. The ms figures now measure the picture and sound delay, not just the ping.</span>
-          </li>
-          <li data-feature="fixes" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-hourglass-half text-accent text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Fixes.</span> The connection card is no longer squashed on phones, translations now load, and the Linux install script no longer fails on a corrupted package path.</span>
-          </li>
-        </ul>
+    <section id="screenshots" class="py-6">
+      <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Screenshots</h2>
+      <p class="text-sm text-muted mt-1 mb-4">The viewer in a browser and in the Android app. The desktop and figures are samples.</p>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+        <figure class="col-span-2">
+          <img src="img/desktop-viewer.webp" width="1280" height="800" loading="lazy" alt="A Linux desktop streamed to a browser, with the stats bar and dock on top" class="w-full h-auto rounded-2xl hairline">
+          <figcaption class="mt-2 text-xs text-muted">Desktop in a browser, with frame rate and delay on top</figcaption>
+        </figure>
+        <figure class="lg:row-span-2">
+          <img src="img/phone-connect.webp" width="780" height="1688" loading="lazy" alt="Connection card on a phone with session mode and quality choices" class="w-full h-auto rounded-2xl hairline">
+          <figcaption class="mt-2 text-xs text-muted">Pick a session and quality while connecting</figcaption>
+        </figure>
+        <figure class="lg:row-span-2">
+          <img src="img/phone-control-center.webp" width="780" height="1688" loading="lazy" alt="Control Center open on a phone" class="w-full h-auto rounded-2xl hairline">
+          <figcaption class="mt-2 text-xs text-muted">Control Center on a phone</figcaption>
+        </figure>
+        <figure class="col-span-2">
+          <img src="img/phone-gamepad.webp" width="1688" height="780" loading="lazy" alt="On-screen Xbox controller over the streamed desktop" class="w-full h-auto rounded-2xl hairline">
+          <figcaption class="mt-2 text-xs text-muted">On-screen controller in the Android app</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -202,11 +197,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v1.4.2</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v1.5.1</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk_1.4.2_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/ghostdesk_1.5.1_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -221,7 +216,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk-headless_1.4.2_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/ghostdesk-headless_1.5.1_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -236,7 +231,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/GhostDesk-1.4.2-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/GhostDesk-1.5.1-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -251,7 +246,7 @@
           </span>
         </a>
 
-        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk_1.4.2_windows-x64.zip"
+        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/ghostdesk_1.5.1_windows-x64.zip"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -269,9 +264,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Need ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/ghostdesk_1.4.2_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlWinSetup" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/GhostDesk.Setup.exe" class="text-accent hover:underline font-mono">GhostDesk.Setup.exe</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.4.2/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/ghostdesk_1.5.1_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlWinSetup" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/GhostDesk.Setup.exe" class="text-accent hover:underline font-mono">GhostDesk.Setup.exe</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.5.1/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>

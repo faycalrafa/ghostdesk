@@ -85,6 +85,7 @@ typedef struct {
 struct tr_capture {
     char         display_id[64];
     atomic_int   target_fps;
+    atomic_bool  steady;
     tr_frame_cb  on_frame;
     void        *userdata;
 

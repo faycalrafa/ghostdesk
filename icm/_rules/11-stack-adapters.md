@@ -67,7 +67,7 @@ Canonical source for every project-specific fact.
 | Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, preferences) |
 | Status `gamepad` field | `{ "available": bool, "reason": "" \| "missing" \| "permission" }` (Linux hosts) |
 | Gamepad data channel | `0x20` connect `[type 1=Xbox, 2=PlayStation]`, `0x21` state (17 bytes), `0x22` disconnect |
-| Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver` |
+| Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field. |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 
 ## Security and tenancy

@@ -2,6 +2,8 @@
 
 Newest first.
 
+- **2026-12-24 — GhostDesk v1.5.1:** Steady 30/60 fps pacing for the 720p presets, measured video and sound delay instead of the ping, single-column connection card on phones, visible tab for the collapsed dock, and site screenshots.
+
 - **2026-12-24 — Version 1.5.0 (not yet released) and version check:** Raised the version for the unreleased Control Center and gamepad work, which had stayed on 1.4.2. Version increments are now checked by `tests/version.test.mjs`, and the release workflow stops if the site is not ready.
 
 - **2026-12-24 — Site kept in step with the code:** Added a "Coming in the next release" section to `site/index.html` for the unreleased Control Center, stats HUD and virtual gamepad work. Made same-change site updates a rule, with `icm/docs/site-coverage.json` and `tests/site.test.mjs` enforcing it in CI.

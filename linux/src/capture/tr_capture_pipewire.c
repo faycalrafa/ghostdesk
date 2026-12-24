@@ -312,12 +312,32 @@ static void emit_buffer(tr_capture_pw_t *pw, struct pw_buffer *b) {
 
 }
 
+/* Sends the last buffer when the pacer allows it, then arms the timer for the next slot.
+ * Runs on the loop thread only. */
+static void pace_step(tr_capture_pw_t *pw) {
+    struct pw_thread_loop *loop = pw->loop;
+    if (!loop || atomic_load(&pw->stopping) || !pw->last_buffer || !pw->pace_timer) {
+        return;
+    }
+    bool steady = atomic_load(&pw->steady);
+    if (gd_frame_pacer_take(&pw->pacer, mono_us(), atomic_load(&pw->target_fps), steady)) {
+        emit_buffer(pw, pw->last_buffer);
+    }
+    int64_t wake = gd_frame_pacer_wake_us(&pw->pacer, steady);
+    struct timespec at = { .tv_sec = wake / 1000000LL, .tv_nsec = (wake % 1000000LL) * 1000LL };
+    pw_loop_update_timer(pw_thread_loop_get_loop(loop), pw->pace_timer, &at, NULL, true);
+}
+
+static void on_pace_timer(void *userdata, uint64_t expirations) {
+    (void)expirations;
+    pace_step((tr_capture_pw_t *)userdata);
+}
+
 static void on_pw_settle_event(void *userdata, uint64_t count) {
     (void)count;
     tr_capture_pw_t *pw = userdata;
-    if (!atomic_load(&pw->stopping) && pw->last_buffer) {
-        emit_buffer(pw, pw->last_buffer);
-    }
+    pw->pacer.fresh = true;
+    pace_step(pw);
 }
 
 static void on_stream_process(void *userdata) {
@@ -348,7 +368,8 @@ static void on_stream_process(void *userdata) {
             pw_stream_queue_buffer(pw->stream, b);
         }
     }
-    if (pw->last_buffer) emit_buffer(pw, pw->last_buffer);
+    pw->pacer.fresh = true;
+    pace_step(pw);
 }
 
 static const struct pw_stream_events k_pw_stream_events = {
@@ -419,6 +440,7 @@ tr_capture_pw_t *tr_capture_pw_create_for_kind(tr_portal_session_t *portal,
     atomic_init(&pw->dmabuf_disabled, dmabuf_disabled);
     atomic_init(&pw->show_cursor, show_cursor);
     atomic_init(&pw->stopping, false);
+    atomic_init(&pw->steady, false);
     atomic_init(&pw->has_loop_tid, false);
     tr_pw_cursor_state_init(&pw->cursor, show_cursor);
 
@@ -476,6 +498,8 @@ tr_capture_pw_t *tr_capture_pw_create_for_kind(tr_portal_session_t *portal,
     pw->settle_event = pw_loop_add_event(pw_thread_loop_get_loop(pw->loop),
                                           on_pw_settle_event, pw);
     if (!pw->settle_event) goto fail_locked;
+    pw->pace_timer = pw_loop_add_timer(pw_thread_loop_get_loop(pw->loop), on_pace_timer, pw);
+    if (!pw->pace_timer) goto fail_locked;
     if (pw_thread_loop_start(pw->loop) < 0) {
         pw_stream_disconnect(pw->stream);
         goto fail_locked;
@@ -489,6 +513,10 @@ tr_capture_pw_t *tr_capture_pw_create_for_kind(tr_portal_session_t *portal,
     return pw;
 
 fail_locked:
+    if (pw->pace_timer) {
+        pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->pace_timer);
+        pw->pace_timer = NULL;
+    }
     if (pw->settle_event) {
         pw_loop_destroy_source(pw_thread_loop_get_loop(pw->loop), pw->settle_event);
         pw->settle_event = NULL;
@@ -657,6 +685,15 @@ void tr_capture_pw_set_fps(tr_capture_pw_t *pw, int fps) {
     }
 }
 
+void tr_capture_pw_set_steady(tr_capture_pw_t *pw, bool steady) {
+    if (!pw) {
+        return;
+    }
+    if (atomic_exchange(&pw->steady, steady) != steady) {
+        tr_capture_pw_request_settle(pw);
+    }
+}
+
 void tr_capture_pw_disable_dmabuf(tr_capture_pw_t *pw) {
     if (!pw) {
         return;
@@ -704,6 +741,10 @@ void tr_capture_pw_destroy(tr_capture_pw_t *pw) {
     pw->loop = NULL;
     if (loop) {
         pw_thread_loop_lock(loop);
+        if (pw->pace_timer) {
+            pw_loop_destroy_source(pw_thread_loop_get_loop(loop), pw->pace_timer);
+            pw->pace_timer = NULL;
+        }
         if (pw->settle_event) {
             pw_loop_destroy_source(pw_thread_loop_get_loop(loop), pw->settle_event);
             pw->settle_event = NULL;
@@ -770,6 +811,7 @@ void tr_capture_pw_get_size(tr_capture_pw_t *pw, uint32_t *w, uint32_t *h) {
 }
 void tr_capture_pw_set_show_cursor(tr_capture_pw_t *pw, bool show) { (void)pw; (void)show; }
 void tr_capture_pw_set_fps(tr_capture_pw_t *pw, int fps) { (void)pw; (void)fps; }
+void tr_capture_pw_set_steady(tr_capture_pw_t *pw, bool steady) { (void)pw; (void)steady; }
 void tr_capture_pw_disable_dmabuf(tr_capture_pw_t *pw) { (void)pw; }
 void tr_capture_pw_request_settle(tr_capture_pw_t *pw) { (void)pw; }
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   QUALITY_IDS,
   loadQuality,
@@ -59,4 +60,12 @@ test('max size: native passthrough, landscape, portrait, capped', () => {
   assert.deepEqual(qualityMaxSize('saver', native, landscape), { maxWidth: 1280, maxHeight: 720 });
   assert.deepEqual(qualityMaxSize('saver', null, { pixelWidth: 1440, pixelHeight: 2560 }), { maxWidth: 720, maxHeight: 1280 });
   assert.deepEqual(qualityMaxSize('game_720p60', { maxWidth: 800, maxHeight: 600 }, landscape), { maxWidth: 800, maxHeight: 600 });
+});
+
+test('a live quality change tells the host which preset paces it', () => {
+  const source = fs.readFileSync(new URL('../web/panels.js', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('function setQuality(id)'), source.indexOf('function openControlCenter'));
+  const calls = body.split('updateLiveStream({').length - 1;
+  assert.equal(calls, body.split('preset: id,').length - 1);
+  assert.equal(calls, 2);
 });

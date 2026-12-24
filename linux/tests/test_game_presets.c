@@ -39,6 +39,11 @@ int main(void) {
     CHECK(gd_sw_thread_count_for_cpus(32) == 6);
 
     CHECK(strcmp(gd_preset_key(GD_PRESET_GAME_720P60), "game_720p60") == 0);
+    CHECK(gd_preset_is_steady(GD_PRESET_GAME_720P60));
+    CHECK(gd_preset_is_steady(GD_PRESET_GAME_720P30));
+    CHECK(!gd_preset_is_steady(GD_PRESET_SAVER));
+    CHECK(!gd_preset_is_steady(GD_PRESET_NATIVE));
+    CHECK(!gd_preset_parse(NULL, &p));
     printf("test_game_presets: PASS\n");
     return 0;
 }

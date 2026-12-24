@@ -26,6 +26,7 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 
 - One pad per session, four at most; held controls are released after 1 s without updates and on disconnect.
 - `test_mdns` fails while GhostDesk runs on the same machine; run it in an isolated network namespace. `scripts/build-local-deb.sh` stops at that test for the same reason.
+- `src/capture/tr_frame_pacer.h` decides when a frame goes out in both capture paths: exact rate for 720p30/60 (last frame repeated), a maximum otherwise. Never call `on_frame` around it.
 
 ## Applies
 

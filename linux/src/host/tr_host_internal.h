@@ -50,6 +50,7 @@ typedef struct tr_session {
     char host_ip[64];
     bool direct;
     int fps;
+    bool steady_fps;
     uint32_t max_bitrate_bps;
     bool show_cursor;
     bool audio_enabled;

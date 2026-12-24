@@ -427,6 +427,15 @@ if(BUILD_TESTING)
   target_compile_options(test_game_presets PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_game_presets COMMAND test_game_presets)
 
+  add_executable(test_frame_pacer
+    tests/test_frame_pacer.c
+  )
+  target_include_directories(test_frame_pacer PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_options(test_frame_pacer PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_frame_pacer COMMAND test_frame_pacer)
+
   add_executable(test_session_control
     tests/test_session_control.c
     src/session/tr_kde_power.c

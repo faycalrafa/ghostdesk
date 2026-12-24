@@ -82,6 +82,8 @@ int tr_capture_start(tr_capture_t *cap);
 void tr_capture_stop(tr_capture_t *cap);
 void tr_capture_set_show_cursor(tr_capture_t *cap, bool show);
 void tr_capture_set_fps(tr_capture_t *cap, int fps);
+/* Steady: send exactly the target fps, repeating the last frame. Otherwise the target is a maximum. */
+void tr_capture_set_steady(tr_capture_t *cap, bool steady);
 void tr_capture_disable_dmabuf(tr_capture_t *cap);
 void tr_capture_request_settle(tr_capture_t *cap);
 int tr_capture_get_drm_render_idx(const tr_capture_t *cap);

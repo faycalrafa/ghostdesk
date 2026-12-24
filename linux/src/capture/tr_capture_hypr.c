@@ -4,6 +4,7 @@
 #endif
 
 #include "tr_capture_internal.h"
+#include "tr_frame_pacer.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 
 #include <errno.h>
@@ -123,6 +124,13 @@ static void stop_encode_worker(tr_capture_t *cap) {
     cap->worker_started = false;
 }
 
+static int64_t settle_due_us(int64_t last_emit_us, int settle_remaining) {
+    int idx = TR_SETTLE_STEPS - settle_remaining;
+    if (idx < 0) idx = 0;
+    if (idx >= TR_SETTLE_STEPS) idx = TR_SETTLE_STEPS - 1;
+    return last_emit_us + (int64_t)k_settle_intervals_ms[idx] * 1000LL;
+}
+
 static void *capture_thread_main(void *arg) {
     tr_capture_t *cap = (tr_capture_t *)arg;
 
@@ -160,6 +168,7 @@ static void *capture_thread_main(void *arg) {
     int64_t last_emit_us      = 0;
     int     settle_remaining  = 0;
     bool    has_any_frame     = false;
+    gd_frame_pacer_t pacer    = {0};
 
     cap->capture_idx     = 0;
     cap->use_damage_next = false;
@@ -169,6 +178,7 @@ static void *capture_thread_main(void *arg) {
     int wl_fd = wl_display_get_fd(cap->dpy);
 
     while (!atomic_load(&cap->stop_req)) {
+        bool steady = atomic_load(&cap->steady);
         int cur_fps = atomic_load(&cap->target_fps);
         if (cur_fps <= 0) cur_fps = 60;
         if (cur_fps != fps) {
@@ -198,13 +208,14 @@ static void *capture_thread_main(void *arg) {
         if (cap->target_output && !cap->active_frame && next_capture_us < next_wake_us) {
             next_wake_us = next_capture_us;
         }
-        if (settle_remaining > 0 && has_any_frame) {
-            int idx = TR_SETTLE_STEPS - settle_remaining;
-            if (idx < 0) idx = 0;
-            if (idx >= TR_SETTLE_STEPS) idx = TR_SETTLE_STEPS - 1;
-            int64_t settle_due = last_emit_us + (int64_t)k_settle_intervals_ms[idx] * 1000LL;
-            if (settle_due < next_wake_us) {
-                next_wake_us = settle_due;
+        if (has_any_frame) {
+            int64_t send_at = gd_frame_pacer_wake_us(&pacer, steady);
+            if (send_at == 0 && settle_remaining > 0) {
+                int64_t due = settle_due_us(last_emit_us, settle_remaining);
+                send_at = due > pacer.next_us ? due : pacer.next_us;
+            }
+            if (send_at > 0 && send_at < next_wake_us) {
+                next_wake_us = send_at;
             }
         }
 
@@ -300,7 +311,6 @@ static void *capture_thread_main(void *arg) {
             cap->mb_was_flipped = flipped;
             cap->mb_pts_us      = t_ready;
             cap->mb_has_frame   = true;
-            cap->mb_has_new     = true;
             cap->mb_is_settle   = false;
             int next_idx = done_idx;
             for (int i = 0; i < TR_BUF_SLOTS; i++) {
@@ -310,10 +320,10 @@ static void *capture_thread_main(void *arg) {
                 }
             }
             cap->capture_idx = next_idx;
-            pthread_cond_signal(&cap->mb_cv);
             pthread_mutex_unlock(&cap->mb_mu);
 
             has_any_frame        = true;
+            pacer.fresh          = true;
             cap->use_damage_next = (cap->screencopy_ver >= 2);
 
             bool need_pace = (cap->monitor_hz > 0 && fps < cap->monitor_hz);
@@ -345,6 +355,7 @@ static void *capture_thread_main(void *arg) {
                 }
                 pthread_mutex_unlock(&cap->mb_mu);
                 has_any_frame = false;
+                pacer.fresh = false;
                 tr_capture_release_dmabufs(cap);
                 next_capture_us = mono_us();
             } else {
@@ -358,21 +369,31 @@ static void *capture_thread_main(void *arg) {
             wl_display_flush(cap->dpy);
         }
 
-        if (settle_remaining > 0 && has_any_frame) {
-            int idx = TR_SETTLE_STEPS - settle_remaining;
-            if (idx < 0) idx = 0;
-            if (idx >= TR_SETTLE_STEPS) idx = TR_SETTLE_STEPS - 1;
-            if (t_now >= last_emit_us + (int64_t)k_settle_intervals_ms[idx] * 1000LL) {
+        if (has_any_frame) {
+            bool fresh = pacer.fresh;
+            bool settle = !fresh && settle_remaining > 0 &&
+                          t_now >= settle_due_us(last_emit_us, settle_remaining);
+            if (settle) {
+                pacer.fresh = true;
+            }
+            if (gd_frame_pacer_take(&pacer, t_now, fps, steady)) {
                 pthread_mutex_lock(&cap->mb_mu);
-                if (cap->mb_has_frame && !cap->mb_has_new && cap->worker_idx < 0) {
-                    cap->mb_is_settle = true;
-                    cap->mb_pts_us    = t_now;
-                    cap->mb_has_new   = true;
+                /* A new frame waits for a busy encoder; a repeat is skipped. */
+                if (cap->mb_has_frame && (fresh || (!cap->mb_has_new && cap->worker_idx < 0))) {
+                    if (!fresh) {
+                        cap->mb_is_settle = true;
+                        cap->mb_pts_us    = t_now;
+                    }
+                    cap->mb_has_new = true;
                     pthread_cond_signal(&cap->mb_cv);
                 }
                 pthread_mutex_unlock(&cap->mb_mu);
-                settle_remaining--;
-                last_emit_us = t_now;
+                if (settle) {
+                    settle_remaining--;
+                    last_emit_us = t_now;
+                }
+            } else if (settle) {
+                pacer.fresh = false;
             }
         }
     }
@@ -424,6 +445,7 @@ tr_capture_t *tr_capture_create(const char *display_id, int target_fps,
         snprintf(cap->display_id, sizeof(cap->display_id), "%s", display_id);
     }
     atomic_init(&cap->target_fps, target_fps > 0 ? target_fps : 60);
+    atomic_init(&cap->steady, false);
     cap->on_frame   = on_frame;
     cap->userdata   = userdata;
     atomic_init(&cap->active, false);
@@ -467,6 +489,7 @@ int tr_capture_start(tr_capture_t *cap) {
         }
         cap->portal_session = ps;
         cap->pw_cap = pw;
+        tr_capture_pw_set_steady(pw, atomic_load(&cap->steady));
         cap->use_portal = true;
         cap->portal_is_virtual = want_virtual;
         cap->started = true;
@@ -538,6 +561,22 @@ void tr_capture_set_fps(tr_capture_t *cap, int fps) {
         return;
     }
     if (prev == fps) {
+        return;
+    }
+    wake_capture_thread(cap);
+}
+
+void tr_capture_set_steady(tr_capture_t *cap, bool steady) {
+    if (!cap) {
+        return;
+    }
+    if (atomic_exchange(&cap->steady, steady) == steady) {
+        return;
+    }
+    if (cap->use_portal) {
+        if (cap->pw_cap) {
+            tr_capture_pw_set_steady(cap->pw_cap, steady);
+        }
         return;
     }
     wake_capture_thread(cap);

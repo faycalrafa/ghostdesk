@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tr_capture_pipewire.h"
+#include "tr_frame_pacer.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <pipewire/pipewire.h>
@@ -14,6 +15,7 @@ struct tr_capture_pw {
     atomic_bool dmabuf_disabled;
     atomic_bool show_cursor;
     atomic_bool stopping;
+    atomic_bool steady;
 
     pthread_mutex_t ctrl_mu;
     pthread_mutex_t size_mu;
@@ -33,6 +35,8 @@ struct tr_capture_pw {
     struct spa_hook stream_listener;
     struct spa_source *revoke_event;
     struct spa_source *settle_event;
+    struct spa_source *pace_timer;
+    gd_frame_pacer_t pacer;
     struct pw_buffer *last_buffer;
 
     uint32_t width;

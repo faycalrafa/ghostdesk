@@ -2,7 +2,7 @@
 """
 name: web-shots
 summary: Render viewer screens in headless Chrome with mock data; save PNGs and report overflow and small touch targets.
-params: --out DIR (required), --sizes WxH,... (default 320x640,412x915,844x390,1280x800), --states name,... (default all)
+params: --out DIR (required), --sizes WxH,... (default 320x640,412x915,844x390,1280x800), --states name,... (default all), --backdrop PNG (sample desktop shown as the stream)
 effects: read, exec, writes PNGs to --out only
 example: python3 .blocks/web-shots.py --out /tmp/shots --sizes 412x915 --states menu,control
 """
@@ -16,7 +16,7 @@ from e2e.smoke.web_harness import MOCK_STATUS, SmokeHTTPHandler, find_chrome, la
 
 DISPLAY = {"id": "d1", "name": "Built-in Screen", "width": 1920, "height": 1080, "pixelWidth": 1920,
            "pixelHeight": 1080, "refreshRate": 60, "scale": 1, "primary": True, "virtual": False}
-STATUS = {**MOCK_STATUS, "name": "neon-desk", "platform": "linux", "displays": [DISPLAY], "version": "1.4.2",
+STATUS = {**MOCK_STATUS, "name": "neon-desk", "platform": "linux", "displays": [DISPLAY], "version": (ROOT / "VERSION").read_text().strip(),
           "codecs": ["H265", "H264"], "encoderBackend": "vaapi", "sessionMode": "open_physical", "screenPower": "on",
           "encoderVendor": "Mesa Gallium driver 25.3.6-0+24.04+noble for AMD Radeon Graphics (radeonsi, renoir)",
           "direct": {"enabled": True, "port": 7442, "token": "ABC123"}, "gamepad": {"available": True, "reason": ""}}
@@ -32,7 +32,7 @@ STATES = {
     "connection": (True, ""), "dock": (False, ""), "menu": (False, CLICK % "dockMoreButton"),
     "display": (False, CLICK % "displayButton"),
     "control": (False, CLICK % "controlCenterButton"), "clipboard": (False, CLICK % "clipboardButton"),
-    "hud": (False, "document.getElementById('viewer').classList.add('hud-on');document.getElementById('statsHud').hidden=false;document.getElementById('statsHudText').textContent='30 fps · video 62 ms · sound 310 ms · 6.8 Mbps';"),
+    "hud": (False, "document.getElementById('viewer').classList.add('hud-on');document.getElementById('statsHud').hidden=false;document.getElementById('statsHudText').textContent='30 fps · video 62 ms · sound 118 ms · 6.8 Mbps';"),
     "hud-collapsed": (False, "document.getElementById('viewer').classList.add('hud-on');document.getElementById('statsHud').hidden=false;document.getElementById('toolbar').classList.add('collapsed');document.getElementById('revealBar').classList.add('visible');"),
     "keybar": (False, CLICK % "dockKeyboard"),
     "gamepad-menu": (False, CLICK % "gamepadButton"),
@@ -56,7 +56,12 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--sizes", default="320x640,412x915,844x390,1280x800")
     p.add_argument("--states", default=",".join(STATES))
+    p.add_argument("--backdrop")
     a = p.parse_args()
+    backdrop = ""
+    if a.backdrop:
+        uri = "data:image/png;base64," + base64.b64encode(Path(a.backdrop).read_bytes()).decode()
+        backdrop = "document.getElementById('viewer').style.background='#09090b center/contain no-repeat url(" + uri + ")';document.getElementById('stage').style.background='transparent';document.querySelector('#stage video,video').style.visibility='hidden';"
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     result, proc, server = {}, None, None
     with tempfile.TemporaryDirectory(prefix="web-shots-", ignore_cleanup_errors=True) as td:
@@ -76,7 +81,7 @@ def main():
                 time.sleep(1.5)
                 for state in a.states.split(","):
                     conn, js = STATES[state]
-                    cdp.evaluate("(()=>{" + BASE.replace("CONN", str(conn).lower()) + js + "return true})()", sid)
+                    cdp.evaluate("(()=>{" + BASE.replace("CONN", str(conn).lower()) + backdrop + js + "return true})()", sid)
                     time.sleep(0.45)
                     png = cdp.call("Page.captureScreenshot", {"format": "png"}, session_id=sid)["data"]
                     (out / f"{state}-{size}.png").write_bytes(base64.b64decode(png))

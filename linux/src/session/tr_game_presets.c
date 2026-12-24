@@ -82,6 +82,10 @@ const char *gd_preset_key(gd_stream_preset_t preset) {
     return gd_preset_params(preset).key;
 }
 
+bool gd_preset_is_steady(gd_stream_preset_t preset) {
+    return preset == GD_PRESET_GAME_720P60 || preset == GD_PRESET_GAME_720P30;
+}
+
 void gd_preset_apply_limits(gd_stream_preset_t preset,
                             uint32_t *io_max_w,
                             uint32_t *io_max_h,

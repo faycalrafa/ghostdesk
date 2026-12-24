@@ -501,6 +501,7 @@ export function installPanels({
       if (current.id && getHost()?.platform === 'linux') {
         current.offerMaxSize = nextMaxSize ? { maxWidth: nextMaxSize.maxWidth, maxHeight: nextMaxSize.maxHeight } : null;
         updateLiveStream({
+          preset: id,
           fps: mode.fps,
           updateBitrate: true,
           maxBitrateMbps: mode.maxBitrateMbps,
@@ -513,6 +514,7 @@ export function installPanels({
       return;
     }
     updateLiveStream({
+      preset: id,
       fps: mode.fps,
       updateBitrate: true,
       maxBitrateMbps: mode.maxBitrateMbps,

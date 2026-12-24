@@ -35,6 +35,9 @@ gd_preset_params_t gd_preset_params(gd_stream_preset_t preset);
 /* Return canonical key name for a preset. */
 const char *gd_preset_key(gd_stream_preset_t preset);
 
+/* True for the presets that promise an exact frame rate. */
+bool gd_preset_is_steady(gd_stream_preset_t preset);
+
 /*
  * Apply preset defaults to offer limits without overriding explicit tighter caller caps
  * unless preset forces a gaming cap.
