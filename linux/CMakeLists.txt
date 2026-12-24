@@ -164,6 +164,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_kde_power.c
   src/session/tr_session_lock.c
   src/session/tr_isolated_session.c
+  src/session/tr_session_env.c
   src/cli_commands.c
   src/cli_qr.c
   src/cli_nearby.c
@@ -242,7 +243,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "1.7.0")
+  set(GHOSTDESK_VERSION "1.7.1")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -469,6 +470,22 @@ if(BUILD_TESTING)
   target_compile_options(test_session_control PRIVATE -Wall -Wextra -Werror)
   target_link_libraries(test_session_control PRIVATE dl pthread)
   add_test(NAME test_session_control COMMAND test_session_control)
+
+  add_executable(test_session_env
+    tests/test_session_env.c
+    src/session/tr_session_env.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_session_env PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_session_env PRIVATE _GNU_SOURCE)
+  target_compile_options(test_session_env PRIVATE -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_session_env COMMAND test_session_env)
 
   add_executable(tailhttp_test_host
     tests/tailhttp_test_host.c

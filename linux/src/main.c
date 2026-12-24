@@ -5,6 +5,7 @@
 #include "cli_qr.h"
 #include "host/tr_host.h"
 #include "host/tr_ota.h"
+#include "session/tr_session_env.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #ifndef GHOSTDESK_HEADLESS_ONLY
@@ -38,10 +39,23 @@
 #endif
 
 static volatile sig_atomic_t g_stop = 0;
+static char **g_argv;
 
 static void on_signal(int sig) {
     (void)sig;
     g_stop = 1;
+}
+
+/* In the foreground this keeps the process id, so systemd notices nothing. Returns only on failure. */
+static void restart_in_place(void) {
+    char self[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n > 0) {
+        self[n] = '\0';
+        execv(self, g_argv);
+    }
+    execvp(g_argv[0], g_argv);
+    perror("Could not start GhostDesk again");
 }
 
 static bool dir_has_index(const char *dir) {
@@ -747,15 +761,26 @@ static int cmd_up(int argc, char **argv) {
     fflush(stdout);
 
     struct timespec ts = { .tv_sec = 0, .tv_nsec = 200000000L };
-    while (!g_stop) {
+    gd_session_env_t desktop;
+    bool found_desktop = false;
+    for (unsigned tick = 1; !g_stop && !found_desktop; ++tick) {
         nanosleep(&ts, NULL);
+        if (tick % 5 == 0 && !cfg.headless && gd_session_env_find(&desktop)) {
+            found_desktop = tr_host_is_idle(host);
+        }
     }
 
-    printf("\nShutting down GhostDesk...\n");
+    printf(found_desktop ? "\nThe desktop is up. Starting GhostDesk again to use it...\n"
+                         : "\nShutting down GhostDesk...\n");
+    fflush(stdout);
 #ifndef GHOSTDESK_HEADLESS_ONLY
     gd_tray_stop(tray);
 #endif
     tr_host_destroy(host);
+    if (found_desktop && !g_stop) {
+        gd_session_env_apply(&desktop);
+        restart_in_place();
+    }
     if (!foreground) {
         char pid_path[PATH_MAX];
         if (gd_pid_file_path(pid_path, sizeof(pid_path))) (void)unlink(pid_path);
@@ -836,6 +861,7 @@ static int cmd_panel(int argc, char **argv) {
 #endif
 
 int main(int argc, char **argv) {
+    g_argv = argv;
     gd_ota_maybe_reexec(argc, argv, GHOSTDESK_VERSION);
     if (argc < 2) {
 #ifndef GHOSTDESK_HEADLESS_ONLY

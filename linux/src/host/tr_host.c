@@ -774,6 +774,16 @@ void tr_host_destroy(tr_host_t *host) {
     free(host);
 }
 
+bool tr_host_is_idle(tr_host_t *host) {
+    gd_session_state_t session;
+    gd_session_get_state(&session);
+    pthread_mutex_lock(&host->mu);
+    bool idle = !session.isolated_running && !host_has_active_sessions_locked(host) &&
+                !host->ota_restart_requested;
+    pthread_mutex_unlock(&host->mu);
+    return idle && !tr_host_nearby_busy(host);
+}
+
 uint16_t tr_host_http_port(const tr_host_t *host) {
     return (host && host->http) ? tailhttp_port(host->http) : 0;
 }

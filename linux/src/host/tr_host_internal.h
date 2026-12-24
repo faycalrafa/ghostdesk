@@ -243,6 +243,8 @@ void tr_host_handle_download(tr_host_t *host, tailhttp_conn_t *conn, const tailh
 void tr_host_nearby_start(tr_host_t *host);
 /* No request may be running that was allowed to use nearby sharing. */
 void tr_host_nearby_stop(tr_host_t *host);
+/* True while a request waits or files move. */
+bool tr_host_nearby_busy(tr_host_t *host);
 void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                            bool allowed);
 

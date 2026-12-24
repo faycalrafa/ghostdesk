@@ -72,6 +72,19 @@ static void destroy(struct tr_host_nearby *h) {
     free(h);
 }
 
+bool tr_host_nearby_busy(tr_host_t *host) {
+    pthread_mutex_lock(&host->mu);
+    struct tr_host_nearby *h = host->nearby;
+    pthread_mutex_unlock(&host->mu);
+    if (!h) return false;
+    tr_nearby_transfer_t list[TR_NEARBY_TRANSFERS_MAX];
+    size_t count = tr_nearby_transfers(h->n, list, TR_NEARBY_TRANSFERS_MAX);
+    for (size_t i = 0; i < count; ++i) {
+        if (list[i].state == TR_NEARBY_WAITING || list[i].state == TR_NEARBY_ACTIVE) return true;
+    }
+    return false;
+}
+
 void tr_host_nearby_start(tr_host_t *host) {
     /* In direct mode nothing on this computer could list, answer or hide it. */
     if (host->cfg.direct_mode) return;

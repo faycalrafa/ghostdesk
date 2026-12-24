@@ -2,6 +2,7 @@
 
 Newest first.
 
+- **2026-12-24 — GhostDesk v1.7.1:** A Linux host started before the desktop, as at login, had no `WAYLAND_DISPLAY` and reported "No display connected" until restarted by hand. It now looks for the desktop every second and starts itself again in place once it is up and nobody is connected (`linux/src/session/tr_session_env.c`).
 - **2026-12-24 — GhostDesk v1.7.0:** Nearby sharing, step 1: Linux computers and Android phones on one local network find each other and send files that the receiver accepts or refuses, without pairing (`linux/src/nearby/`, `android/.../nearby/`, `ghostdesk nearby`, `ghostdesk send`, TCP port 7445). An independent review before release found forgeable device codes, a remote crash and other faults, now fixed with tests. Quality is now a resolution menu (360p to 1080p, or Native) and a refresh menu (30, 60, Auto) beside Data Saver, with an optional `steady` field in the host API. Not tried yet between a real phone and computer on one Wi-Fi.
 - **2026-12-24 — GhostDesk v1.6.0:** A controller paired with the phone now drives the virtual Xbox, PlayStation or Generic controller (`ViewerController.kt`, `web/gamepad-physical.js`). No host or protocol change.
 - **2026-12-24 — GhostDesk v1.5.2:** One permanent Android signing key, kept locally and in the `ANDROID_KEYSTORE_B64` secret, pinned in `android/signing-cert.sha256` and enforced by Gradle and the release workflow. Releases up to v1.5.1 each used a random key.

@@ -19,6 +19,7 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 - Runtime config & tokens under `~/.config/ghostdesk/`.
 - `~/.config/ghostdesk/nearby-key.pem` (0600) is this computer's private key for nearby sharing: a secret that never leaves the machine. Deleting it gives the computer a new device code. `nearby.json` holds the visibility switch.
 - `src/session/` manages KDE/Wayland DPMS, lid-switch inhibit, PAM lock detection/unlock, and isolated headless Wayland sessions.
+- `src/session/tr_session_env.c`: a host without a working `WAYLAND_DISPLAY` takes it from the systemd user session and re-executes itself when idle. Never `setenv` while threads run.
 - `src/encoder/` caches preferred GPU backend (VA-API/NVENC/SW) at startup.
 
 ## Invariants and gotchas

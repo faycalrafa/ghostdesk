@@ -27,6 +27,8 @@ void tr_host_stop(tr_host_t *host);
 void tr_host_destroy(tr_host_t *host);
 
 uint16_t tr_host_http_port(const tr_host_t *host);
+/* True when starting the host again would interrupt nobody. */
+bool tr_host_is_idle(tr_host_t *host);
 const char *tr_host_url(const tr_host_t *host);
 const char *tr_host_direct_token(const tr_host_t *host);
 
