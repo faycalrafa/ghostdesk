@@ -1,0 +1,205 @@
+package com.ghostdesk.android.nearby
+
+import java.io.EOFException
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.Socket
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+
+internal const val NEARBY_CHUNK = 64 * 1024
+
+/** On a slow link, more at once would take longer than [NearbyWaits.idle] although bytes keep moving. */
+private const val PIECE = 16 * 1024
+
+/** How long to wait, in milliseconds. Only tests use other values. */
+class NearbyWaits(
+    val handshake: Long = HANDSHAKE_MS, val offer: Long = 10_000, val answer: Long = 60_000, val reply: Long = 70_000,
+    /** In which at least 1 KiB must arrive. */
+    val idle: Long = 30_000
+)
+
+enum class NearbyState { ACTIVE, DONE, REFUSED, FAILED, CANCELLED }
+
+/** How a transfer ended. [reason] is one of [NearbyException], or empty. */
+data class NearbyResult(val state: NearbyState, val reason: String = "")
+
+/** Lets the user answer or cancel one transfer, from any thread. */
+class NearbyTicket {
+    internal enum class Answer { NONE, YES, NO, CLOSED }
+
+    private val answer = AtomicReference(Answer.NONE)
+    private var socket: Socket? = null
+    private var orderly = false
+
+    @Volatile
+    var cancelled = false
+        private set
+
+    /** False when the request has already ended or been answered. */
+    fun answer(accept: Boolean): Boolean =
+        !cancelled && answer.compareAndSet(Answer.NONE, if (accept) Answer.YES else Answer.NO)
+
+    @Synchronized
+    fun cancel() {
+        cancelled = true
+        socket?.let { if (orderly) NearbyWatchdog.closeSoon(it) else it.closeQuietly() }
+    }
+
+    /** The answer so far. With [last], none can be given any more. */
+    internal fun take(last: Boolean): Answer {
+        if (last) answer.compareAndSet(Answer.NONE, Answer.CLOSED)
+        return answer.get()
+    }
+
+    /** Cancelling closes this socket. If [orderly], as when receiving, there is a moment to say goodbye first. */
+    @Synchronized
+    internal fun attach(socket: Socket, orderly: Boolean) {
+        this.socket = socket
+        this.orderly = orderly
+        if (cancelled) socket.closeQuietly()
+    }
+}
+
+/** What happens during a transfer, called on its thread. */
+interface NearbyEvents {
+    /** Someone asks to send. Answer through [ticket], now or later. */
+    fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {}
+    fun onActive() {}
+    fun onProgress(bytes: Long) {}
+
+    /** Only after [onRequest] or when sending. The connection may stay open a moment longer. */
+    fun onEnd(result: NearbyResult) {}
+}
+
+/** A file to send. [open] is called when its turn comes. */
+class NearbySource(val name: String, val size: Long, val open: () -> InputStream?)
+
+/** A steady clock in milliseconds. */
+fun nearbyClock(): Long = System.nanoTime() / 1_000_000
+
+internal class Stopped(val result: NearbyResult) : Exception()
+
+internal fun failed(reason: String) = NearbyResult(NearbyState.FAILED, reason)
+internal val cancelled = NearbyResult(NearbyState.CANCELLED)
+
+/** Connects to [expectedId], asks, and sends [sources]. Blocks until the end. */
+fun sendFiles(
+    address: InetAddress, port: Int, expectedId: String, identity: NearbyIdentity,
+    name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
+): NearbyResult {
+    val result = try {
+        val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }).encode()
+        val link = nearbyConnect(address, port, expectedId, identity, clock, waits.handshake) { ticket.attach(it, orderly = false) }
+        Sending(link, ticket, waits, events).run(offer, sources)
+    } catch (e: NearbyException) {
+        failed(e.reason)
+    }
+    return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
+}
+
+/**
+ * The receiver may speak at any time, so a second thread reads. When the time is up, dropping the link also
+ * ends a blocked write, which has no timeout of its own.
+ */
+private class Sending(
+    private val link: NearbyLink, private val ticket: NearbyTicket,
+    private val waits: NearbyWaits, private val events: NearbyEvents
+) {
+    private val replies = LinkedBlockingQueue<Result<NearbyReply>>()
+
+    @Volatile
+    private var late = "connection"
+
+    private fun listen() {
+        link.onTick = { if (ticket.cancelled || link.late) throw Stopped(failed(late)) }
+        while (true) {
+            val reply = runCatching { NearbyReply.parse(readFrame(link.input)) }
+            if (reply.isSuccess) {
+                replies.add(reply)
+                continue
+            }
+            // Closed from here because the time was up: not the receiver's doing.
+            replies.add(if (link.late) Result.failure(Stopped(failed(late))) else reply)
+            return link.abort()
+        }
+    }
+
+    fun run(offer: String, sources: List<NearbySource>): NearbyResult {
+        link.allow(waits.offer)
+        thread(name = "nearby-replies", isDaemon = true) { listen() }
+        val result = try {
+            ask(offer) ?: stream(sources)
+        } catch (_: IOException) {
+            // Writing failed. What the receiver said last, or how reading ended, tells why.
+            link.allow(1_000)
+            conclude(null)
+        }
+        link.allow(1_000) // the goodbye must not block either
+        link.finish(0)
+        return result
+    }
+
+    /** Null when accepted. */
+    private fun ask(offer: String): NearbyResult? {
+        writeFrame(link.output, offer)
+        late = "timeout"
+        link.allow(waits.reply)
+        val reply = replies.take().getOrElse { return broken(it) }
+        late = "connection"
+        return when (reply.type) {
+            "accept" -> null
+            "refuse" -> NearbyResult(NearbyState.REFUSED, reply.reason.orEmpty())
+            else -> failed("invalid")
+        }
+    }
+
+    private fun stream(sources: List<NearbySource>): NearbyResult {
+        events.onActive()
+        val buffer = ByteArray(PIECE)
+        var done = 0L
+        for (source in sources) {
+            val input = attempt { source.open() } ?: return failed("storage")
+            input.use {
+                var left = source.size
+                while (left > 0) {
+                    val got = attempt { it.read(buffer, 0, minOf(left, PIECE.toLong()).toInt()) } ?: return failed("storage")
+                    if (got < 0) return failed("size")
+                    // The receiver speaks early only to report a problem.
+                    if (replies.isNotEmpty()) return conclude(null)
+                    link.allow(waits.idle)
+                    link.output.write(buffer, 0, got)
+                    left -= got
+                    done += got
+                    events.onProgress(done)
+                }
+            }
+        }
+        link.output.flush()
+        link.allow(waits.idle)
+        return conclude(sources.size)
+    }
+
+    /** Null for whatever a content provider throws, which must not end the app. */
+    private fun <T> attempt(block: () -> T): T? = runCatching(block).getOrNull()
+
+    /** The reply that ends the transfer; [sent] is null when not everything was sent. */
+    private fun conclude(sent: Int?): NearbyResult {
+        val reply = replies.take().getOrElse { return broken(it) }
+        return when {
+            reply.type == "error" -> failed(reply.reason.orEmpty())
+            reply.type == "done" && reply.saved == sent?.toLong() -> NearbyResult(NearbyState.DONE)
+            else -> failed("invalid")
+        }
+    }
+
+    private fun broken(e: Throwable) = when (e) {
+        is Stopped -> e.result
+        is NearbyException -> failed(e.reason)
+        is EOFException -> cancelled // the receiver leaves without a word only when its user cancels
+        else -> failed("connection")
+    }
+}

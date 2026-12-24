@@ -3,7 +3,7 @@ import { codecName, createHevcFallbackTracker, createJitterBufferController, has
 export { codecName, createHevcFallbackTracker, isHevcDecodeFailure };
 import { api, getClientId } from './api.js';
 import { resolveOfferMaxSize } from './display-mode.js';
-import { qualityMaxSize, qualityParams } from './quality.js';
+import { hostPacing, qualityMaxSize, qualityParams } from './quality.js';
 import { t } from './i18n.js';
 import { inputSender } from './input.js';
 import { decodeHostMessage } from './input-sender.js';
@@ -611,10 +611,10 @@ export function initSession({
         showCursor: false,
         clientId: getClientId(),
       };
-      const { maxBitrateMbps } = qualityParams(prefs.quality);
+      const { maxBitrateMbps } = qualityParams(prefs.quality, prefs.fps);
       if (maxBitrateMbps !== null) request.maxBitrateMbps = maxBitrateMbps;
-      request.preset = prefs.quality;
-      if (prefs.quality !== 'native') request.fastStart = true;
+      Object.assign(request, hostPacing(prefs.quality));
+      if (prefs.quality !== 'native-auto') request.fastStart = true;
       if (prefs.codec !== 'auto') request.codec = prefs.codec;
       if (preferHdr) {
         request.hdr = true;

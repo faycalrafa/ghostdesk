@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
-import { QUALITY_IDS, qualityParams } from './quality.js';
+import { renderQualityMenus } from './quality-menus.js';
 import { h, switchRow } from './session-controls.js';
 
 export function formatNetworkPath(path) {
@@ -43,11 +43,6 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
-function describeQuality(id) {
-  const { fps, maxBitrateMbps, maxLong, maxShort } = qualityParams(id);
-  return maxLong === null ? t('cc.nativeDesc') : `${maxLong} × ${maxShort} · ${fps} fps · ${maxBitrateMbps} Mbps`;
-}
-
 function stackRow(label, value) {
   return h('div', { class: 'ccRow ccStack' }, h('span', { class: 'ccLabel' }, label), h('span', { class: 'ccValue' }, value));
 }
@@ -68,17 +63,8 @@ export function renderStreamSection({
   getLatestRtcStats,
 }) {
   const prefs = getPrefs();
-  const group = h('div', { class: 'ccSeg ccSeg2', role: 'group', 'aria-label': t('cc.quality') });
-  const description = h('span', { class: 'ccDesc' });
-  const syncQualityUi = (quality) => {
-    [...group.children].forEach((button, i) => button.setAttribute('aria-pressed', String(QUALITY_IDS[i] === quality)));
-    description.textContent = describeQuality(quality);
-  };
-  for (const id of QUALITY_IDS) {
-    group.append(h('button', { type: 'button', onclick: () => setQuality(id) }, t('quality.' + id)));
-  }
-  syncQualityUi(prefs.quality);
-  content.append(group, description, switchRow(t('panel.statsHud'), prefs.hud, (on) => {
+  const quality = renderQualityMenus({ value: prefs.quality, onChange: setQuality, h, switchRow, getFps: () => getPrefs()?.fps });
+  content.append(...quality.nodes, switchRow(t('panel.statsHud'), prefs.hud, (on) => {
     const currentPrefs = getPrefs();
     if (!currentPrefs) return;
     currentPrefs.hud = on;
@@ -263,7 +249,7 @@ export function renderStreamSection({
   }
 
   return {
-    syncQualityUi,
+    syncQualityUi: quality.sync,
     dispose() {
       stopStats?.();
       stopStats = null;

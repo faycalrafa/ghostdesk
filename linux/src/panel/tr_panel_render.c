@@ -1,5 +1,5 @@
 /* cap-exception: core module exceeding 500 lines */
-#include "tr_panel_view.h"
+#include "tr_panel_nearby.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -317,14 +317,9 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
 
     /* 5. Connected Devices section header */
     {
-        char dev_hdr[64];
-        if (st->connected_session_count > 0) {
-            snprintf(dev_hdr, sizeof(dev_hdr), "Connected Devices (%zu)", st->connected_session_count);
-        } else {
-            snprintf(dev_hdr, sizeof(dev_hdr), "Connected Devices");
-        }
-        tr_panel_draw_text_box(g, cr, dev_hdr, l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
+        tr_panel_draw_text_box(g, cr, "Devices", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
                                240.0, 20.0, &f_section, pal->fg_secondary);
+        tr_panel_nearby_draw_switch(g, cr, l, pal, st, hovered);
     }
 
     /* 6. Connected Devices & Peers Card */
@@ -337,7 +332,8 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     g->clip(cr);
 
     size_t sess_n = st->connected_session_count;
-    size_t total_rows = sess_n + st->peer_count;
+    size_t above_peers = sess_n + st->nearby_count;
+    size_t total_rows = tr_panel_row_count(st);
     if (total_rows == 0) {
         tr_text_style_t f_empty = f_hint;
         f_empty.align = TR_PANGO_ALIGN_CENTER;
@@ -383,9 +379,14 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
             bool btn_prs = (pressed.kind == TR_HIT_SESSION_DISCONNECT && pressed.peer_index == (int)s);
             tr_panel_draw_secondary_btn(g, cr, btn, "Disconnect", false, btn_hot, btn_prs, &f_pbtn, pal);
         }
+        for (size_t i = 0; i < st->nearby_count; ++i) {
+            tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + i, scroll_y);
+            if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) continue;
+            tr_panel_nearby_draw_row(g, cr, pal, st, i, &row, sess_n + i > 0, hovered, pressed);
+        }
         for (size_t i = 0; i < st->peer_count; ++i) {
             const tr_panel_peer_t *peer = &st->peers[i];
-            tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + i, scroll_y);
+            tr_rect_t row = tr_panel_peer_row_rect(l, above_peers + i, scroll_y);
             if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) {
                 continue;
             }
@@ -400,7 +401,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                 g->fill(cr);
             }
 
-            if (sess_n + i > 0) {
+            if (above_peers + i > 0) {
                 tr_panel_draw_hline(g, cr, row.x + 60.0,
                                     row.x + row.w - ((double)TR_CARD_PAD - 1.0),
                                     row.y + 0.5, pal->divider);
@@ -601,17 +602,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
 
     /* 9. Subtle toast overlay if active */
     if (st->toast_text[0] && now_ms < st->toast_until_ms) {
-        double tw = 0.0, th = 0.0;
-        tr_panel_measure_text(g, cr, st->toast_text, &f_pill, 280.0, &tw, &th);
-        double box_w = tw + 24.0;
-        double box_h = 28.0;
-        double box_x = l->content_x + (l->content_w - box_w) * 0.5;
-        double box_y = l->footer.y - box_h - 10.0;
-        tr_panel_fill_stroke_rounded_rect(g, cr, box_x, box_y, box_w, box_h, 14.0,
-                                          pal->fg, tr_panel_rgba_make(0, 0, 0, 0), 0.0);
-        tr_text_style_t f_toast = f_pill;
-        f_toast.align = TR_PANGO_ALIGN_CENTER;
-        tr_panel_draw_text_box(g, cr, st->toast_text, box_x, box_y, box_w, box_h, &f_toast, pal->bg);
+        tr_panel_draw_toast(g, cr, l, pal, st->toast_text);
     }
 
     /* 10. In-panel modals */

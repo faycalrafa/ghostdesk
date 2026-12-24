@@ -91,6 +91,9 @@ static void print_help(void) {
         "  ghostdesk update [--check] Check & install GitHub OTA update\n"
         "  ghostdesk screen <cmd>     Physical monitor DPMS: on | off | status\n"
         "  ghostdesk session <cmd>    Mode: open | virtual | new | stop-isolated | status\n"
+        "  ghostdesk nearby [cmd]     Nearby devices: list | accept | refuse | on | off\n"
+        "  ghostdesk send --to <name or code> <file>...\n"
+        "                             Send files to a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
         "  ghostdesk panel [options]  Open the native Wayland Hub UI\n"
 #endif
@@ -880,6 +883,12 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "session") == 0) {
         return gd_cmd_session(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "nearby") == 0) {
+        return gd_cmd_nearby(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "send") == 0) {
+        return gd_cmd_send(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "panel") == 0) {
 #ifndef GHOSTDESK_HEADLESS_ONLY

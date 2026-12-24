@@ -63,11 +63,14 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings` |
-| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, preferences) |
+| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings`; local callers only: `GET /api/nearby`, `POST /api/nearby/{send,answer,cancel,visible}` |
+| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, nearby key, preferences) |
 | Status `gamepad` field | `{ "available": bool, "reason": "" \| "missing" \| "permission" }` (Linux hosts) |
 | Gamepad data channel | `0x20` connect `[type 1=Xbox, 2=PlayStation]`, `0x21` state (17 bytes), `0x22` disconnect |
-| Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field. |
+| Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field, and an optional boolean `steady` that overrides it. |
+| Viewer quality | `saver` (1280×720, up to 30 fps, 2.5 Mbps) or `<resolution>-<refresh>`: `360p`, `480p`, `720p`, `1080p`, `native` with `30`, `60`, `auto`. Mbps at 30/60: 1.5/2.5, 2.5/4, 4/7, 8/14, `native` none; `auto` above 60 fps gets 1.4× the 60 value. Sent as preset `saver` or `native`, with `steady` true for 30 and 60 |
+| Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`; TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
+| Nearby limits | 256 files, 64 KiB of file list; answer 60 s; 1 KiB per 30 s; 64 MiB spare space; 8 connections (3 per address), 3 waiting requests (1 per device and address), 64 listed devices (8 per address); 3 refusals or timeouts in 10 min block the address for 10 min |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 
 ## Security and tenancy
@@ -76,6 +79,7 @@ Canonical source for every project-specific fact.
 |---|---|
 | Auth mechanism | Tailscale peer identity OR Direct mode bearer/session token + loopback `X-Local-Key` for local CLI |
 | Remote unlock | `POST /api/session/unlock` requires authenticated session + Origin check + rate limit (5 attempts / 60s) + PAM verify (`libpam.so.0` dlopen) + `explicit_bzero()` |
+| Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; they can only ask to send files |
 | Public routes | Static `web/` viewer assets, `GET /api/status` (redacted when unauthenticated in direct mode) |
 | Irreversible actions | Release tagging/publishing, terminating isolated desktop sessions, package install |
 
@@ -92,7 +96,7 @@ Canonical source for every project-specific fact.
 | Item | Value |
 |---|---|
 | Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
-| Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442` |
+| Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442`; nearby sharing TCP `7445` (another free port when taken) and mDNS UDP `5353`, both to be allowed in a firewall |
 | Default branch | `main` |
 | Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |

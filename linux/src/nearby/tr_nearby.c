@@ -1,0 +1,293 @@
+#define TR_NEARBY_INTERNAL
+#include "tr_nearby.h"
+
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
+
+#include <openssl/rand.h>
+
+#define PROGRESS_MS 200
+#define WAITING_MAX 3
+
+_Static_assert(sizeof(((tr_nearby_device_t *)0)->id) == TR_NEARBY_ID_LEN + 1 &&
+                   sizeof(((tr_nearby_transfer_t *)0)->peer_id) == TR_NEARBY_ID_LEN + 1 &&
+                   sizeof(((tr_mdns_found_t *)0)->id) == TR_NEARBY_ID_LEN + 1,
+               "room for a device id");
+
+static void ring(int fd) {
+    uint64_t one = 1;
+    ssize_t ignored = write(fd, &one, sizeof(one));
+    (void)ignored;
+}
+
+/* ---- threads ---- */
+
+bool tr_nearby_spawn(tr_nearby_t *n, void *(*fn)(void *), void *arg) {
+    pthread_mutex_lock(&n->mu);
+    bool ok = !n->stopping;
+    if (ok) n->workers++;
+    pthread_mutex_unlock(&n->mu);
+    if (!ok) return false;
+
+    /* The host's signals belong to its main thread. Blocking SIGPIPE also makes
+     * writing to a closed connection an ordinary error. */
+    sigset_t block, old;
+    sigfillset(&block);
+    static const int own[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
+    for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); ++i) sigdelset(&block, own[i]);
+    pthread_sigmask(SIG_SETMASK, &block, &old);
+    pthread_t thread;
+    ok = pthread_create(&thread, NULL, fn, arg) == 0;
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (ok) {
+        pthread_detach(thread);
+    } else {
+        tr_nearby_worker_done(n);
+    }
+    return ok;
+}
+
+void tr_nearby_worker_done(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    if (--n->workers == 0) pthread_cond_broadcast(&n->idle);
+    pthread_mutex_unlock(&n->mu);
+}
+
+/* ---- transfer list ---- */
+
+static bool busy_locked(const tr_nearby_t *n, const char *peer_id, uint32_t addr) {
+    size_t waiting = 0;
+    for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
+        const tr_nearby_entry_t *e = &n->transfers[i];
+        if (!e->seq || !e->pub.incoming || e->pub.state != TR_NEARBY_WAITING) continue;
+        if (++waiting >= WAITING_MAX || e->addr == addr || strcmp(e->pub.peer_id, peer_id) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool tr_nearby_request_busy(tr_nearby_t *n, const char *peer_id, uint32_t addr) {
+    pthread_mutex_lock(&n->mu);
+    bool busy = busy_locked(n, peer_id, addr);
+    pthread_mutex_unlock(&n->mu);
+    return busy;
+}
+
+tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transfer_t *init,
+                                          uint32_t addr) {
+    unsigned char raw[8];
+    if (RAND_bytes(raw, sizeof(raw)) != 1) return NULL;
+    int stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    int answer_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+
+    pthread_mutex_lock(&n->mu);
+    tr_nearby_entry_t *e = NULL;
+    if (stop_fd >= 0 && answer_fd >= 0 && !(init->incoming && busy_locked(n, init->peer_id, addr))) {
+        for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
+            tr_nearby_entry_t *c = &n->transfers[i];
+            if (c->seq && !c->finished) continue;
+            if (!e || c->seq < e->seq) e = c; /* free ones have seq 0 */
+        }
+    }
+    if (e) {
+        memset(e, 0, sizeof(*e));
+        e->pub = *init;
+        e->pub.state = TR_NEARBY_WAITING;
+        for (size_t i = 0; i < sizeof(raw); ++i) {
+            snprintf(e->pub.id + i * 2, 3, "%02x", raw[i]);
+        }
+        e->seq = ++n->next_seq;
+        e->addr = addr;
+        e->stop_fd = stop_fd;
+        e->answer_fd = answer_fd;
+    }
+    pthread_mutex_unlock(&n->mu);
+    if (!e) {
+        if (stop_fd >= 0) close(stop_fd);
+        if (answer_fd >= 0) close(answer_fd);
+    }
+    return e;
+}
+
+/* Unlocks, then reports the entry's current content. */
+static void unlock_and_report(tr_nearby_t *n, tr_nearby_entry_t *e) {
+    tr_nearby_transfer_t copy = e->pub;
+    pthread_mutex_unlock(&n->mu);
+    if (n->on_change) n->on_change(n->user, &copy);
+}
+
+void tr_nearby_transfer_announce(tr_nearby_t *n, tr_nearby_entry_t *e) {
+    pthread_mutex_lock(&n->mu);
+    unlock_and_report(n, e);
+}
+
+void tr_nearby_transfer_activate(tr_nearby_t *n, tr_nearby_entry_t *e) {
+    e->last_change_ms = tr_nearby_now_ms();
+    pthread_mutex_lock(&n->mu);
+    e->pub.state = TR_NEARBY_ACTIVE;
+    unlock_and_report(n, e);
+}
+
+void tr_nearby_transfer_progress(tr_nearby_t *n, tr_nearby_entry_t *e, uint64_t done) {
+    int64_t now = tr_nearby_now_ms();
+    pthread_mutex_lock(&n->mu);
+    e->pub.done = done;
+    if (now - e->last_change_ms < PROGRESS_MS) {
+        pthread_mutex_unlock(&n->mu);
+        return;
+    }
+    e->last_change_ms = now;
+    unlock_and_report(n, e);
+}
+
+void tr_nearby_transfer_finish(tr_nearby_t *n, tr_nearby_entry_t *e, tr_nearby_tls_t *t,
+                               tr_nearby_state_t state, const char *reason) {
+    t->stop_fd[1] = -1; /* its number may be reused as soon as it closes */
+    pthread_mutex_lock(&n->mu);
+    close(e->stop_fd);
+    close(e->answer_fd);
+    e->stop_fd = e->answer_fd = -1;
+    e->pub.state = state;
+    snprintf(e->pub.reason, sizeof(e->pub.reason), "%s", reason ? reason : "");
+    e->finished = true;
+    unlock_and_report(n, e);
+}
+
+static tr_nearby_entry_t *find_unfinished(tr_nearby_t *n, const char *id) {
+    for (size_t i = 0; id && i < TR_NEARBY_TRANSFERS_MAX; ++i) {
+        tr_nearby_entry_t *e = &n->transfers[i];
+        if (e->seq && !e->finished && strcmp(e->pub.id, id) == 0) return e;
+    }
+    return NULL;
+}
+
+bool tr_nearby_answer(tr_nearby_t *n, const char *transfer_id, bool accept) {
+    pthread_mutex_lock(&n->mu);
+    tr_nearby_entry_t *e = find_unfinished(n, transfer_id);
+    bool ok = e && e->pub.incoming && e->pub.state == TR_NEARBY_WAITING &&
+              e->answer == TR_NEARBY_ANSWER_NONE;
+    if (ok) {
+        e->answer = accept ? TR_NEARBY_ANSWER_YES : TR_NEARBY_ANSWER_NO;
+        ring(e->answer_fd);
+    }
+    pthread_mutex_unlock(&n->mu);
+    return ok;
+}
+
+bool tr_nearby_cancel(tr_nearby_t *n, const char *transfer_id) {
+    pthread_mutex_lock(&n->mu);
+    tr_nearby_entry_t *e = find_unfinished(n, transfer_id);
+    if (e) ring(e->stop_fd);
+    pthread_mutex_unlock(&n->mu);
+    return e != NULL;
+}
+
+size_t tr_nearby_transfers(tr_nearby_t *n, tr_nearby_transfer_t *out, size_t cap) {
+    size_t count = 0;
+    uint64_t below = UINT64_MAX;
+    pthread_mutex_lock(&n->mu);
+    while (count < cap) {
+        const tr_nearby_entry_t *next = NULL;
+        for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
+            const tr_nearby_entry_t *e = &n->transfers[i];
+            if (e->seq && e->seq < below && (!next || e->seq > next->seq)) next = e;
+        }
+        if (!next) break;
+        out[count++] = next->pub;
+        below = next->seq;
+    }
+    pthread_mutex_unlock(&n->mu);
+    return count;
+}
+
+/* ---- life cycle ---- */
+
+void tr_nearby_set_visible(tr_nearby_t *n, bool visible) {
+    pthread_mutex_lock(&n->mu);
+    n->visible = visible;
+    pthread_mutex_unlock(&n->mu);
+    ring(n->listen_wake_fd);
+    ring(n->wake_fd);
+}
+
+bool tr_nearby_visible(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    bool visible = n->visible;
+    pthread_mutex_unlock(&n->mu);
+    return visible;
+}
+
+const char *tr_nearby_id(const tr_nearby_t *n) { return n->identity.id; }
+const char *tr_nearby_name(const tr_nearby_t *n) { return n->name; }
+
+uint16_t tr_nearby_port(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    uint16_t port = n->port;
+    pthread_mutex_unlock(&n->mu);
+    return port;
+}
+
+static void destroy(tr_nearby_t *n) {
+    if (n->listen_fd >= 0) close(n->listen_fd);
+    if (n->stop_fd >= 0) close(n->stop_fd);
+    if (n->wake_fd >= 0) close(n->wake_fd);
+    if (n->listen_wake_fd >= 0) close(n->listen_wake_fd);
+    SSL_CTX_free(n->ctx);
+    tr_nearby_identity_free(&n->identity);
+    pthread_cond_destroy(&n->idle);
+    pthread_mutex_destroy(&n->mu);
+    free(n);
+}
+
+tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
+    if (cfg && cfg->err && cfg->err_cap) cfg->err[0] = '\0';
+    tr_nearby_t *n = (cfg && cfg->transfer) ? calloc(1, sizeof(*n)) : NULL;
+    if (!n) return NULL;
+    pthread_mutex_init(&n->mu, NULL);
+    pthread_cond_init(&n->idle, NULL);
+    n->listen_fd = -1;
+    n->wanted_port = cfg->port;
+    n->transfer = cfg->transfer;
+    n->answer_timeout_ms = cfg->answer_timeout_ms > 0 ? cfg->answer_timeout_ms : 60000;
+    n->idle_ms = TR_NEARBY_IDLE_MS;
+    n->on_change = cfg->on_change;
+    n->user = cfg->user;
+    n->visible = !cfg->hidden;
+    tr_nearby_set_name(n, cfg->display_name);
+    n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    n->listen_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+
+    const char *why = NULL;
+    if (n->stop_fd < 0 || n->wake_fd < 0 || n->listen_wake_fd < 0) {
+        why = "out of file descriptors";
+    } else if (!tr_nearby_identity_load(cfg->identity_path, &n->identity)) {
+        why = "the device key cannot be read or created";
+    } else if (!(n->ctx = tr_nearby_tls_context(&n->identity))) {
+        why = "TLS cannot be set up";
+    } else if (n->visible && !tr_nearby_listen(n)) {
+        why = "no port can be opened";
+    } else if (!tr_nearby_spawn(n, tr_nearby_listen_main, n) ||
+               (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n))) {
+        why = "a thread cannot be started";
+    }
+    if (!why) return n;
+    if (cfg->err && cfg->err_cap) snprintf(cfg->err, cfg->err_cap, "%s", why);
+    tr_nearby_stop(n);
+    return NULL;
+}
+
+void tr_nearby_stop(tr_nearby_t *n) {
+    if (!n) return;
+    pthread_mutex_lock(&n->mu);
+    n->stopping = true;
+    if (n->stop_fd >= 0) ring(n->stop_fd);
+    while (n->workers > 0) pthread_cond_wait(&n->idle, &n->mu);
+    pthread_mutex_unlock(&n->mu);
+    destroy(n);
+}

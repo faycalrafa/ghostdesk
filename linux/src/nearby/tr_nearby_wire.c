@@ -1,0 +1,225 @@
+#include "tr_nearby_wire.h"
+
+#include "tr_json.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Length of the valid UTF-8 sequence at s, or 0. Rejects overlong forms,
+ * surrogates and code points above U+10FFFF. */
+static size_t utf8_seq(const unsigned char *s, size_t n) {
+    if (s[0] < 0x80) return 1;
+    size_t need;
+    unsigned char lo = 0x80, hi = 0xBF;
+    if (s[0] >= 0xC2 && s[0] <= 0xDF) {
+        need = 2;
+    } else if (s[0] >= 0xE0 && s[0] <= 0xEF) {
+        need = 3;
+        if (s[0] == 0xE0) lo = 0xA0;
+        if (s[0] == 0xED) hi = 0x9F;
+    } else if (s[0] >= 0xF0 && s[0] <= 0xF4) {
+        need = 4;
+        if (s[0] == 0xF0) lo = 0x90;
+        if (s[0] == 0xF4) hi = 0x8F;
+    } else {
+        return 0;
+    }
+    if (n < need || s[1] < lo || s[1] > hi) return 0;
+    for (size_t i = 2; i < need; ++i) {
+        if ((s[i] & 0xC0) != 0x80) return 0;
+    }
+    return need;
+}
+
+/* Copies 1 to cap-1 bytes of UTF-8, with each control character (C0, DEL, C1,
+ * and an escaped NUL) replaced by '_'. The result never grows. */
+static bool copy_text(const char *src, size_t len, char *dst, size_t cap) {
+    if (len == 0 || len >= cap) return false;
+    const unsigned char *s = (const unsigned char *)src;
+    size_t o = 0;
+    for (size_t i = 0; i < len;) {
+        size_t n = utf8_seq(s + i, len - i);
+        if (n == 0) return false;
+        bool control = (n == 1 && (s[i] < 0x20 || s[i] == 0x7F)) ||
+                       (n == 2 && s[i] == 0xC2 && s[i + 1] < 0xA0);
+        if (control) {
+            dst[o++] = '_';
+        } else {
+            memcpy(dst + o, s + i, n);
+            o += n;
+        }
+        i += n;
+    }
+    dst[o] = '\0';
+    return true;
+}
+
+static bool copy_text_jv(const tr_jv_t *v, char *dst, size_t cap) {
+    return tr_jv_is_str(v) && copy_text(v->u.str.s, v->u.str.len, dst, cap);
+}
+
+/* Compares the whole string, so an escaped NUL cannot hide a suffix. */
+static bool jv_equals(const tr_jv_t *v, const char *want) {
+    size_t n = strlen(want);
+    return tr_jv_is_str(v) && v->u.str.len == n && memcmp(v->u.str.s, want, n) == 0;
+}
+
+static bool add_size(uint64_t *total, uint64_t size) {
+    if (size > TR_NEARBY_SIZE_MAX || *total > TR_NEARBY_SIZE_MAX - size) return false;
+    *total += size;
+    return true;
+}
+
+static tr_jv_t *parse_frame(const char *json, size_t len) {
+    if (!json || len == 0 || len > TR_NEARBY_FRAME_MAX) return NULL;
+    tr_jv_t *root = tr_json_parse(json, len);
+    if (root && !tr_jv_is_obj(root)) {
+        tr_json_free(root);
+        root = NULL;
+    }
+    return root;
+}
+
+static bool parse_files(const tr_jv_t *files, tr_nearby_offer_t *out) {
+    if (!tr_jv_is_arr(files)) return false;
+    size_t count = files->u.arr.count;
+    if (count == 0 || count > TR_NEARBY_FILES_MAX) return false;
+    out->files = (tr_nearby_file_t *)calloc(count, sizeof(*out->files));
+    if (!out->files) return false;
+    out->count = count;
+    for (size_t i = 0; i < count; ++i) {
+        const tr_jv_t *item = files->u.arr.items[i];
+        if (!tr_jv_is_obj(item)) return false;
+        if (!copy_text_jv(tr_jv_get(item, "name"), out->files[i].name,
+                          sizeof(out->files[i].name))) {
+            return false;
+        }
+        const tr_jv_t *size = tr_jv_get(item, "size");
+        if (!tr_jv_is_int(size) || size->u.num.i < 0) return false;
+        out->files[i].size = (uint64_t)size->u.num.i;
+        if (!add_size(&out->total, out->files[i].size)) return false;
+    }
+    return true;
+}
+
+bool tr_nearby_offer_parse(const char *json, size_t len, tr_nearby_offer_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    tr_jv_t *root = parse_frame(json, len);
+    if (!root) return false;
+
+    const tr_jv_t *v = tr_jv_get(root, "v");
+    const tr_jv_t *device = tr_jv_get(root, "device");
+    bool ok = tr_jv_is_int(v) && v->u.num.i == 1 &&
+              jv_equals(tr_jv_get(root, "type"), "offer") &&
+              copy_text_jv(tr_jv_get(root, "name"), out->name, sizeof(out->name)) &&
+              tr_jv_is_str(device) &&
+              parse_files(tr_jv_get(root, "files"), out);
+    if (ok) {
+        snprintf(out->device, sizeof(out->device), "%s",
+                 jv_equals(device, "phone") ? "phone" : "desktop");
+    } else {
+        tr_nearby_offer_free(out);
+    }
+    tr_json_free(root);
+    return ok;
+}
+
+void tr_nearby_offer_free(tr_nearby_offer_t *offer) {
+    if (!offer) return;
+    free(offer->files);
+    memset(offer, 0, sizeof(*offer));
+}
+
+char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
+    if (!offer || !offer->files || offer->count == 0 || offer->count > TR_NEARBY_FILES_MAX) {
+        return NULL;
+    }
+    char text[256];
+    if (!copy_text(offer->name, strnlen(offer->name, sizeof(offer->name)), text,
+                   sizeof(offer->name))) {
+        return NULL;
+    }
+    tr_jb_t jb;
+    tr_jb_init(&jb, 1024);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_int(&jb, "v", 1);
+    tr_jb_kv_str(&jb, "type", "offer");
+    tr_jb_kv_str(&jb, "name", text);
+    tr_jb_kv_str(&jb, "device", strcmp(offer->device, "phone") == 0 ? "phone" : "desktop");
+    tr_jb_kv_arr_begin(&jb, "files");
+    uint64_t total = 0;
+    for (size_t i = 0; i < offer->count; ++i) {
+        const tr_nearby_file_t *f = &offer->files[i];
+        if (!add_size(&total, f->size) ||
+            !copy_text(f->name, strnlen(f->name, sizeof(f->name)), text, sizeof(text))) {
+            tr_jb_free(&jb);
+            return NULL;
+        }
+        tr_jb_obj_begin(&jb);
+        tr_jb_kv_str(&jb, "name", text);
+        tr_jb_kv_uint(&jb, "size", f->size);
+        tr_jb_obj_end(&jb);
+    }
+    tr_jb_arr_end(&jb);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *json = tr_jb_take(&jb, &len);
+    if (json && len > TR_NEARBY_FRAME_MAX) {
+        free(json);
+        json = NULL;
+    }
+    return json;
+}
+
+static const char *known_reason(const char *reason) {
+    static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
+                                          "hidden", "invalid", "size", "storage"};
+    for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
+        if (strcmp(reason, reasons[i]) == 0) return reasons[i];
+    }
+    return NULL;
+}
+
+bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    tr_jv_t *root = parse_frame(json, len);
+    if (!root) return false;
+
+    static const char *const types[] = {"accept", "refuse", "done", "error"};
+    const tr_jv_t *type = tr_jv_get(root, "type");
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); ++i) {
+        if (jv_equals(type, types[i])) snprintf(out->type, sizeof(out->type), "%s", types[i]);
+    }
+    bool ok = out->type[0] != '\0';
+    if (strcmp(out->type, "done") == 0) {
+        const tr_jv_t *saved = tr_jv_get(root, "saved");
+        ok = tr_jv_is_int(saved) && saved->u.num.i >= 0;
+        if (ok) out->saved = saved->u.num.i;
+    } else if (strcmp(out->type, "refuse") == 0 || strcmp(out->type, "error") == 0) {
+        const char *reason = known_reason(tr_jv_str(tr_jv_get(root, "reason"), NULL));
+        if (reason) snprintf(out->reason, sizeof(out->reason), "%s", reason);
+    }
+    if (!ok) memset(out, 0, sizeof(*out));
+    tr_json_free(root);
+    return ok;
+}
+
+char *tr_nearby_reply_build(const char *type, const char *reason, int64_t saved) {
+    if (!type) return NULL;
+    bool done = strcmp(type, "done") == 0;
+    bool negative = strcmp(type, "refuse") == 0 || strcmp(type, "error") == 0;
+    if (!done && !negative && strcmp(type, "accept") != 0) return NULL;
+    if ((done && saved < 0) || (negative && !known_reason(reason))) return NULL;
+
+    tr_jb_t jb;
+    tr_jb_init(&jb, 64);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "type", type);
+    if (negative) tr_jb_kv_str(&jb, "reason", reason);
+    if (done) tr_jb_kv_int(&jb, "saved", saved);
+    tr_jb_obj_end(&jb);
+    return tr_jb_take(&jb, NULL);
+}

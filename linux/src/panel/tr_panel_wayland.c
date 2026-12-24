@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
-#include "tr_panel_internal.h"
+#include "tr_panel_drop.h"
+#include "tr_panel_nearby.h"
 #include "tr_settings.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -339,8 +340,13 @@ void tr_panel_poll_refresh_result(tr_wl_panel_t *p) {
     if (snap) {
         if (p->refresh_start_gen == p->refresh_gen) {
             bool keep_autostart = p->state.launch_at_login;
+            int64_t moved_ms = p->state.nearby_moved_ms;
             tr_panel_merge_live_state(&p->state, snap);
             if (p->autostart_thread_active) p->state.launch_at_login = keep_autostart;
+            if (p->state.nearby_moved_ms != moved_ms) { /* other rows are under the pointer now */
+                p->pressed = (tr_hit_t){ TR_HIT_NONE, -1 };
+                p->hovered = (tr_hit_t){ TR_HIT_NONE, -1 };
+            }
             tr_panel_relayout(p);
         }
         free(snap);
@@ -387,6 +393,7 @@ bool tr_panel_wayland_connect(tr_wl_panel_t *p) {
     wl_registry_add_listener(p->registry, &tr_panel_registry_listener, p);
     wl_display_roundtrip(p->display);
     wl_display_roundtrip(p->display);
+    tr_panel_drop_attach(p);
 
     if (!p->compositor || !p->shm || !p->wm_base) {
         fprintf(stderr, "Wayland compositor missing required globals (compositor/shm/xdg_wm_base).\n");
@@ -681,6 +688,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         tr_panel_poll_wake_result(&p, now);
         tr_panel_poll_update_result(&p);
         tr_panel_poll_autostart_result(&p);
+        tr_panel_drop_poll(&p);
 
         /* Harvest async peer probe results & kick periodic discovery */
         tr_panel_poll_peer_probe_result(&p);
@@ -689,9 +697,10 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
             tr_panel_start_peer_probe_async(&p);
         }
 
-        /* Harvest async live-state refresh & kick periodic refresh every 4s */
+        /* Harvest async live-state refresh & kick periodic refresh: every 4 s, or
+         * every second while a nearby request or transfer is open */
         tr_panel_poll_refresh_result(&p);
-        if (now - p.last_refresh_ms >= 4000) {
+        if (now - p.last_refresh_ms >= (tr_panel_nearby_busy(&p.state) ? 1000 : 4000)) {
             if (p.cfg.fuzz_steps > 0) {
                 tr_panel_refresh_live_state(&p.state, p.cfg.host_port, true);
                 tr_panel_relayout(&p);
@@ -786,6 +795,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     }
 
 cleanup:
+    tr_panel_drop_detach(&p);
     tr_panel_cleanup_pending_clips(&p);
     tr_panel_cleanup_refresh(&p);
     tr_panel_cleanup_autostart(&p);

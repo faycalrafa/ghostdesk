@@ -1,27 +1,62 @@
 package com.ghostdesk.android.ui.hub
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.AuthResult
+import com.ghostdesk.android.data.FileTransferService
 import com.ghostdesk.android.data.HostApiClient
 import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.SavedMachine
-import com.ghostdesk.android.data.SettingsRepository
 import com.ghostdesk.android.data.UrlParser
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.NearbyIdentity
+import com.ghostdesk.android.nearby.NearbyTransfer
+import com.ghostdesk.android.nearby.nearbyCode
+import com.ghostdesk.android.ui.share.PendingShare
+import com.ghostdesk.android.ui.share.ShareTarget
+import java.net.InetAddress
+import java.net.URI
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private const val RESULTS_SHOWN = 3
+
+/** [devices] without those already listed as a saved computer. Only addresses are compared; no name is looked up. */
+internal fun unsavedDevices(devices: List<NearbyDevice>, machines: List<SavedMachine>): List<NearbyDevice> {
+    val hosts = machines.mapNotNull { runCatching { URI(it.baseUrl).host }.getOrNull() }
+    val addresses = hosts.map { host ->
+        if (host.startsWith("[")) {
+            runCatching { InetAddress.getByName(host.trim('[', ']').substringBefore('%')).hostAddress }.getOrNull()
+        } else host
+    }.toSet()
+    return devices.filterNot { it.address.hostAddress?.substringBefore('%') in addresses }
+}
+
+/** What the Hub shows: everything running, and the newest results. The user just gave a refusal, so it is left out. */
+internal fun shownTransfers(all: List<NearbyTransfer>): List<NearbyTransfer> {
+    val cards = all.filterNot { it.incoming && (it.state == null || it.reason == "declined") }
+    val results = cards.filter { it.finished }.take(RESULTS_SHOWN)
+    return cards.filter { !it.finished || it in results }
+}
+
 class HubViewModel(app: Application) : AndroidViewModel(app) {
     val machineRepo = MachineRepository(app)
-    val settingsRepo = SettingsRepository(app)
+    val settingsRepo = NearbyHub.settings(app)
     val apiClient = HostApiClient()
 
     val machines: StateFlow<List<SavedMachine>> = machineRepo.machines
@@ -36,8 +71,59 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    val nearbyDevices: StateFlow<List<NearbyDevice>> = combine(NearbyHub.devices, machines, ::unsavedDevices)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, unsavedDevices(NearbyHub.devices.value, machines.value))
+    val nearbyTransfers: StateFlow<List<NearbyTransfer>> = NearbyHub.transfers
+
+    private val _ownCode = MutableStateFlow("")
+    val ownCode: StateFlow<String> = _ownCode.asStateFlow()
+
+    /** What another app shared, until it is sent or dismissed. */
+    val share = MutableStateFlow<PendingShare?>(null)
+
+    /** Who gets the files being picked. Kept here because the screen may be made anew behind the picker. */
+    var pickTarget: ShareTarget? = null
+
     init {
         refreshAllStatuses()
+        viewModelScope.launch(Dispatchers.IO) {
+            // The hub logs why it failed.
+            _ownCode.value = runCatching { nearbyCode(NearbyIdentity.load().id) }.getOrNull().orEmpty()
+        }
+    }
+
+    fun sendFiles(target: ShareTarget, uris: List<Uri>) {
+        when (target) {
+            is ShareTarget.Nearby -> NearbyHub.send(getApplication(), target.device, uris)?.let(::postMessage)
+            is ShareTarget.Computer -> {
+                val name = target.machine.name
+                AppLog.i("Transfer", "Starting upload of ${uris.size} file(s) to $name")
+                FileTransferService.startUpload(getApplication(), target.machine, uris)
+                postMessage(if (uris.size == 1) "Uploading file to $name…" else "Uploading ${uris.size} files to $name…")
+            }
+        }
+    }
+
+    fun sendText(machine: SavedMachine, text: String) {
+        viewModelScope.launch {
+            when (val res = apiClient.postClipboardText(machine.baseUrl, machine.token, text)) {
+                AuthResult.Success -> {
+                    AppLog.i("Share", "Sent shared text (${text.length} chars) to ${machine.name}")
+                    postMessage("Sent text to ${machine.name} clipboard")
+                }
+                is AuthResult.Failure -> {
+                    AppLog.w("Share", "Clipboard send failed to ${machine.name}: ${res.message}")
+                    postMessage("Clipboard send failed: ${res.message}")
+                }
+            }
+        }
+    }
+
+    /** Also takes away older results, which would otherwise come up in its place. */
+    fun dismissTransfer(id: String) {
+        val all = NearbyHub.transfers.value
+        val shown = shownTransfers(all).toSet()
+        all.filter { it.id == id || it.finished && it !in shown }.forEach { NearbyHub.dismiss(it.id) }
     }
 
     fun clearMessage() {

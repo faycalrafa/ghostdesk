@@ -135,6 +135,17 @@ set(TR_LINUX_SOURCES
   src/transfer/tr_transfer_clipboard.c
   ${TR_WOL_SOURCES}
   src/mdns/tr_mdns.c
+  src/mdns/tr_mdns_browse.c
+  src/nearby/tr_nearby_wire.c
+  src/nearby/tr_nearby_identity.c
+  src/nearby/tr_nearby_tls.c
+  src/nearby/tr_nearby_guard.c
+  src/nearby/tr_nearby.c
+  src/nearby/tr_nearby_devices.c
+  src/nearby/tr_nearby_receive.c
+  src/nearby/tr_nearby_send.c
+  src/nearby/tr_nearby_text.c
+  src/nearby/tr_nearby_notify.c
   src/host/tr_host.c
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
@@ -146,6 +157,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_session_ctrl.c
   src/host/tr_host_transfer.c
   src/host/tr_host_clipboard.c
+  src/host/tr_host_nearby.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -154,6 +166,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_isolated_session.c
   src/cli_commands.c
   src/cli_qr.c
+  src/cli_nearby.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
   src/capture/tr_capture_sway.c
@@ -211,6 +224,9 @@ if(GHOSTDESK_ENABLE_HUB_UI)
     src/panel/tr_panel_actions.c
     src/panel/tr_panel_browser.c
     src/panel/tr_panel_peer_actions.c
+    src/panel/tr_panel_nearby.c
+    src/panel/tr_panel_nearby_view.c
+    src/panel/tr_panel_drop.c
     src/panel/tr_panel_events.c
     src/panel/tr_panel_wayland.c
   )
@@ -226,7 +242,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "1.6.0")
+  set(GHOSTDESK_VERSION "1.7.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -257,6 +273,7 @@ target_link_libraries(${GD_TARGET_NAME} PRIVATE
   tailrtc
   tailopus
   tailhttp
+  OpenSSL::SSL
   OpenSSL::Crypto
   PkgConfig::WAYLAND_CLIENT
   dl
@@ -653,6 +670,124 @@ if(BUILD_TESTING)
   target_link_libraries(test_mdns PRIVATE pthread)
   add_test(NAME test_mdns COMMAND test_mdns)
 
+  add_executable(test_mdns_browse
+    tests/test_mdns_browse.c
+    src/mdns/tr_mdns.c
+    src/mdns/tr_mdns_browse.c
+  )
+  target_include_directories(test_mdns_browse PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_mdns_browse PRIVATE _GNU_SOURCE)
+  target_compile_options(test_mdns_browse PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_mdns_browse PRIVATE pthread)
+  add_test(NAME test_mdns_browse COMMAND test_mdns_browse)
+
+  add_executable(test_nearby_wire
+    tests/test_nearby_wire.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_identity.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_nearby_wire PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby_wire PRIVATE
+    _GNU_SOURCE
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures"
+  )
+  target_compile_options(test_nearby_wire PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby_wire PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby_wire COMMAND test_nearby_wire)
+
+  add_executable(test_nearby
+    tests/test_nearby.c
+    tests/test_nearby_peer.c
+    tests/test_nearby_hostile.c
+    tests/test_nearby_util.c
+    src/nearby/tr_nearby.c
+    src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_send.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_tls.c
+    src/nearby/tr_nearby_guard.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_identity.c
+    src/mdns/tr_mdns.c
+    src/mdns/tr_mdns_browse.c
+    src/transfer/tr_transfer.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_nearby PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_nearby PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby COMMAND test_nearby)
+
+  add_executable(test_nearby_notify
+    tests/test_nearby_notify.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_identity.c
+    src/tr_settings.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_nearby_notify PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby_notify PRIVATE _GNU_SOURCE)
+  target_compile_options(test_nearby_notify PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby_notify PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby_notify COMMAND test_nearby_notify)
+
+  if(GHOSTDESK_ENABLE_HUB_UI)
+    add_executable(test_panel_nearby
+      tests/test_panel_nearby.c
+      src/panel/tr_panel_nearby.c
+      src/panel/tr_panel_nearby_view.c
+      src/panel/tr_panel_drop.c
+      src/panel/tr_panel_layout.c
+      src/panel/tr_panel_draw.c
+      src/nearby/tr_nearby_text.c
+      src/tr_json.c
+      "${TR_SHARED_DIR}/MiniQr.c"
+    )
+    target_include_directories(test_panel_nearby PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src"
+      "${TR_SHARED_DIR}"
+    )
+    target_compile_definitions(test_panel_nearby PRIVATE _GNU_SOURCE)
+    target_compile_options(test_panel_nearby PRIVATE
+      -Wall -Wextra -Werror
+      $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+    )
+    target_link_libraries(test_panel_nearby PRIVATE PkgConfig::WAYLAND_CLIENT pthread m)
+    add_test(NAME test_panel_nearby COMMAND test_panel_nearby)
+  endif()
+
   add_executable(test_cli_qr
     tests/test_cli_qr.c
     src/cli_qr.c
@@ -689,7 +824,11 @@ if(BUILD_TESTING)
   add_executable(test_host_media_wire
     tests/test_host_media_wire.c
     src/host/tr_host_media.c
+    src/host/tr_host_offer.c
+    src/host/tr_host_sessions.c
     src/input/tr_gamepad.c
+    src/session/tr_game_presets.c
+    src/tr_json.c
   )
   # The test stubs the pad's device calls; decode and ordering stay real.
   target_link_options(test_host_media_wire PRIVATE

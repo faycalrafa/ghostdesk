@@ -1,0 +1,139 @@
+package com.ghostdesk.android.nearby
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.data.lendFiles
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps [NearbyHub] running without the app: always while "Receive in the background" is on, otherwise
+ * until the running transfers end. Only the service stops itself. Android ends the whole app when a
+ * service is stopped between its start and its notification.
+ */
+class NearbyService : Service() {
+    private enum class Role { READY, TRANSFER, NONE }
+
+    private val scope = MainScope()
+    private var lastStart = 0
+    private var shown: Role? = null
+    private var watching = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        val settings = NearbyHub.settings(this).settings
+        val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value)
+        // Shown even when there is nothing left to do: Android demands it after every start.
+        if (!show(role)) return START_NOT_STICKY
+        if (role == Role.NONE) {
+            end()
+        } else if (!watching) {
+            watching = true
+            NearbyHub.serviceStarted(this)
+            scope.launch {
+                combine(settings, NearbyHub.transfers) { now, transfers -> role(now.receiveInBackground, transfers) }
+                    .distinctUntilChanged()
+                    .collect { if (it == Role.NONE) end() else if (it != shown) change(it) }
+            }
+        }
+        return if (role == Role.READY) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun role(background: Boolean, transfers: List<NearbyTransfer>) = when {
+        background -> Role.READY
+        transfers.any { it.running } -> Role.TRANSFER
+        else -> Role.NONE
+    }
+
+    private fun show(role: Role): Boolean = try {
+        ServiceCompat.startForeground(
+            this, NearbyNotifications.SERVICE_ID, NearbyNotifications(this).service(role == Role.READY),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        )
+        shown = role
+        true
+    } catch (e: Exception) {
+        NearbyHub.serviceRefused(this, e)
+        stopSelf()
+        false
+    }
+
+    /** Asking for the foreground again could be refused while the app is not on screen, so only the text changes. */
+    private fun change(role: Role) {
+        shown = role
+        NearbyNotifications(this).changeService(role == Role.READY)
+    }
+
+    /** Does nothing when another start is on its way; that one decides again. */
+    private fun end() {
+        if (stopSelfResult(lastStart)) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        NearbyHub.serviceStopped()
+        super.onDestroy()
+    }
+
+    companion object {
+        fun start(context: Context) {
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, NearbyService::class.java))
+            } catch (e: Exception) {
+                NearbyHub.serviceRefused(context, e)
+            }
+        }
+
+        /** Lets the app read [uris] while the service runs, even after the screen that received them closes. */
+        internal fun lend(context: Context, uris: List<Uri>) {
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, NearbyService::class.java).apply { lendFiles(uris) })
+            } catch (e: Exception) {
+                AppLog.w("Nearby", "The files can be read only while the app is open: $e")
+            }
+        }
+    }
+}
+
+/** After the phone starts, or the app is updated. */
+class NearbyBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (NearbyHub.settings(context).settings.value.receiveInBackground) NearbyService.start(context)
+    }
+}
+
+/** The buttons of the notifications. */
+class NearbyActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.data?.schemeSpecificPart.orEmpty()
+        when (intent.action) {
+            TURN_OFF -> NearbyHub.settings(context).update { it.copy(receiveInBackground = false) }
+            ACCEPT, REFUSE -> {
+                NearbyHub.answer(id, intent.action == ACCEPT)
+                NearbyNotifications(context).removeRequest(id) // also when its request is long gone
+            }
+            CANCEL -> NearbyHub.cancel(id)
+        }
+    }
+
+    internal companion object {
+        const val TURN_OFF = "com.ghostdesk.android.nearby.TURN_OFF"
+        const val ACCEPT = "com.ghostdesk.android.nearby.ACCEPT"
+        const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"
+        const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
+    }
+}

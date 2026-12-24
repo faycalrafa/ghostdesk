@@ -7,7 +7,7 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 - `index.html` — stage, connection card, dock, menus, gamepad layer, `dialog#panel`, `dialog#gdIssueDialog`. New modules need a `modulepreload` link here.
 - Stylesheets, in load order: `tokens.css`, `style.css`, `theme.css`, `surfaces.css` (shared surfaces, rows, connection card), `dock.css` (dock, menus, HUD, reveal handle), `controls.css` (Control Center), `gamepad.css`.
 - Start-up and session: `app.js`, `session.js`, `api.js`, `codec.js`, `display-mode.js`, `presentation-watchdog.js`, `ghostdesk-ui.js` (status polling, connection card controls).
-- Panels and chrome: `panels.js`, `control-center.js`, `session-controls.js` (status, session and host controls), `panel-stream.js`, `dock-menu.js`, `display-switcher.js`, `overlay.js` (HUD, diagnostics), `mobile-ui.js`, `quality.js`.
+- Panels and chrome: `panels.js`, `control-center.js`, `session-controls.js` (status, session and host controls), `panel-stream.js`, `dock-menu.js`, `display-switcher.js`, `overlay.js` (HUD, diagnostics), `mobile-ui.js`, `quality.js` (resolution, refresh rate, limits, migration), `quality-menus.js` (both menus and Data Saver, on the connection card and in the Control Center).
 - Input: `input.js` (includes `keyHold`/`keyRelease`), `input-sender.js`, `input-touch.js`, `input-soft-keyboard.js`, `zoom.js`.
 - Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-physical.js` (controller paired with the phone), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
 - Transfer: `transfer.js`, `transfer-clipboard.js`, `transfer-queue.js`, `clipboard-data.js`.
@@ -16,7 +16,7 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 
 ## Data and state
 
-- Viewer preferences stored in `localStorage` (`ghostdesk.quality`, `ghostdesk.hideVirtualMouse`, `ghostdesk.gamepad.preset`, `.layout.v1.<preset>.<orientation>`, `.mapping.v1`); live status from `/api/status`.
+- Viewer preferences stored in `localStorage` (`ghostdesk.quality`: `saver` or `<resolution>-<refresh>`; `ghostdesk.quality.last`: what turning Data Saver off returns to; `ghostdesk.hideVirtualMouse`, `ghostdesk.gamepad.preset`, `.layout.v1.<preset>.<orientation>`, `.mapping.v1`); live status from `/api/status`.
 - Window events: `ghostdesk:quality`, `ghostdesk:gamepad-mapping`.
 
 ## Invariants and gotchas

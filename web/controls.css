@@ -124,9 +124,6 @@ dialog .ccBtn {
   border-radius: var(--radius-card);
   background: var(--bg-chrome);
 }
-.ccSeg2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .ccSeg3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -152,6 +149,8 @@ dialog .ccBtn {
 }
 .ccSection .ccSwitch,
 .ccSection .ccSwitch:hover:not(:disabled),
+.gdQuickPanel .ccSwitch,
+.gdQuickPanel .ccSwitch:hover:not(:disabled),
 .ccCheck {
   appearance: none;
   position: relative;
@@ -229,6 +228,39 @@ dialog .ccBtn {
   max-width: 60%;
   min-height: 44px;
   padding: 0 var(--space-2);
+}
+.qualityMenus {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.qualityField {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+/* The surface colour of theme.css clears the arrow, so it is set again here */
+.gdQuickPanel .qualityField select,
+#panelContent .ccSection select {
+  padding-right: var(--space-6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
+}
+.gdQuickPanel .qualityField select,
+#panelContent .ccSection .qualityField select {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 44px;
+  padding: 0 var(--space-6) 0 var(--space-3);
+}
+.qualityField select:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 #panelContent .ccSection details {
   margin: 0;

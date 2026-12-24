@@ -31,7 +31,9 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val autoReconnectLast: Boolean = false,
     val keepScreenAwake: Boolean = true,
-    val autoSyncClipboard: Boolean = true
+    val autoSyncClipboard: Boolean = true,
+    val receiveInBackground: Boolean = false,
+    val nearbyVisible: Boolean = true
 )
 
 sealed interface MachineStatus {

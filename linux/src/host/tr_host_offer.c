@@ -179,6 +179,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     if (preset_raw && gd_preset_parse(preset_raw, &preset)) {
         gd_preset_apply_limits(preset, &max_capture_w, &max_capture_h, &fps, &max_bps, &fast_start);
     }
+    bool steady = tr_jv_bool(tr_jv_get(body, "steady"), gd_preset_is_steady(preset));
 
     char owner[64];
     tr_host_get_caller_ip(host, req, is_direct_req, owner, sizeof(owner));
@@ -331,7 +332,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     snprintf(s->host_ip, sizeof(s->host_ip), "%s", host_ips[0]);
     s->direct = is_direct_req;
     s->fps = fps;
-    s->steady_fps = gd_preset_is_steady(preset);
+    s->steady_fps = steady;
     s->max_bitrate_bps = max_bps;
     s->target_bitrate_bps = max_bps > 12000000u ? 12000000u : max_bps;
     s->show_cursor = show_cursor;

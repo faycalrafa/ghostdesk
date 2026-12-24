@@ -7,6 +7,9 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 - `*.test.mjs` — run via `node --experimental-default-type=module --test tests/*.test.mjs`. Includes `quality`, `control-center`, `hud`, `gamepad`, `gamepad-ui`, `gamepad-edit` and `gamepad-physical`.
 - `web_smoke.py` — headless smoke check for static viewer assets; passes when the last line starts `web_smoke.py: PASS`. Includes the physical controller flow (`e2e/smoke/gamepad_checks.py`).
 - `.blocks/web-shots.py` — screenshots with overflow and touch-target audit (mock host, not a real one).
+- `.blocks/nearby-e2e.py` — two real hosts find each other and exchange files in an isolated network; `--android` runs the Android code against one host.
+- `.blocks/live-fps.py` — measured frame rate per quality on a real host.
+- `fixtures/` — one recorded nearby request and test certificates (no private keys), read by the Linux and Android tests.
 - `linux/`, `windows/`, `e2e/` — host HTTP contract and smoke suites.
 
 ## Invariants and gotchas

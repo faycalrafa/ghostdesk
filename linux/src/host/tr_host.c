@@ -659,6 +659,7 @@ int tr_host_start(tr_host_t *host) {
     }
 
     tr_host_sync_direct_mdns(host);
+    tr_host_nearby_start(host);
 
     host->reaper_stop = false;
     atomic_store(&host->update_stop, false);
@@ -715,6 +716,7 @@ void tr_host_stop(tr_host_t *host) {
         tailhttp_destroy(host->http);
         host->http = NULL;
     }
+    tr_host_nearby_stop(host);
     if (host->local_key_written) {
         tr_settings_remove_local_key(host->local_key);
         host->local_key_written = false;

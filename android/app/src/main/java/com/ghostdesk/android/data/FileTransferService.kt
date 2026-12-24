@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -21,6 +23,22 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/** Lets the service this starts read [uris], even after the screen that received them closes. */
+internal fun Intent.lendFiles(uris: List<Uri>) {
+    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+}
+
+/**
+ * Whether a shared link leads to another app's content. This app would read a `file:` link, or one of its own
+ * provider, with its own rights, and so send its private files.
+ */
+internal fun isOthersContent(scheme: String?, authority: String?, ownPackage: String): Boolean {
+    // Android ignores what stands before the last "@".
+    val provider = authority.orEmpty().substringAfterLast('@')
+    return scheme == ContentResolver.SCHEME_CONTENT && provider.isNotEmpty() && !provider.startsWith(ownPackage)
+}
+
 class FileTransferService : Service() {
     companion object {
         const val ACTION_UPLOAD = "com.ghostdesk.android.action.UPLOAD"
@@ -36,16 +54,25 @@ class FileTransferService : Service() {
         private const val NOTIF_DONE_ID = 4102
 
         fun startUpload(context: Context, machine: SavedMachine, uris: List<Uri>) {
-            if (uris.isEmpty()) return
-            val intent = Intent(context, FileTransferService::class.java).apply {
+            if (uris.isEmpty() || !uris.all { isOthersContent(it.scheme, it.authority, context.packageName) }) return
+            try {
+                ContextCompat.startForegroundService(context, uploadIntent(context, machine, uris))
+            } catch (e: SecurityException) {
+                // This app may read them, but not pass that on.
+                AppLog.w("Transfer", "The files can be read only while the app is open: $e")
+                ContextCompat.startForegroundService(context, uploadIntent(context, machine, uris, lend = false))
+            }
+        }
+
+        internal fun uploadIntent(context: Context, machine: SavedMachine, uris: List<Uri>, lend: Boolean = true) =
+            Intent(context, FileTransferService::class.java).apply {
                 action = ACTION_UPLOAD
                 putExtra(EXTRA_BASE_URL, machine.baseUrl)
                 putExtra(EXTRA_TOKEN, machine.token)
                 putExtra(EXTRA_MACHINE_NAME, machine.name)
                 putStringArrayListExtra(EXTRA_URIS, ArrayList(uris.map { it.toString() }))
+                if (lend) lendFiles(uris)
             }
-            ContextCompat.startForegroundService(context, intent)
-        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

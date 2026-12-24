@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -49,6 +50,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,12 +63,16 @@ import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.data.TransferUiState
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.flatFabElevation
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.ltr
 import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.ui.nearby.NearbySection
+import com.ghostdesk.android.ui.nearby.NearbyTransferCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +92,14 @@ fun HubScreen(
     onEdit: (SavedMachine) -> Unit,
     onDelete: (SavedMachine) -> Unit,
     onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    nearbyDevices: List<NearbyDevice>,
+    nearbyTransfers: List<NearbyTransfer>,
+    ownCode: String,
+    onSendNearby: (NearbyDevice) -> Unit,
+    onCancelNearby: (String) -> Unit,
+    onDismissNearby: (String) -> Unit,
+    onOpenDownloads: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -94,6 +107,12 @@ fun HubScreen(
             snackbarHostState.showSnackbar(message)
             onClearMessage()
         }
+    }
+
+    val listState = rememberLazyListState()
+    val sending = nearbyTransfers.firstOrNull { !it.incoming && it.state == null }?.id
+    LaunchedEffect(sending) {
+        if (sending != null) listState.animateScrollToItem(0) // to its progress
     }
 
     Scaffold(
@@ -165,50 +184,64 @@ fun HubScreen(
             }
         }
     ) { padding ->
-        if (machines.isEmpty()) {
-            EmptyHubState(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 28.dp),
-                onScanQr = onScanQr,
-                onAddManual = onAddManual
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (transferState.active) {
-                    item(key = "transfer-card") {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // One item, or a new card would appear above the visible part of the list.
+            item(key = "top") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (transferState.active) {
                         TransferProgressCard(
                             state = transferState,
                             onCancel = onCancelTransfer
                         )
                     }
+                    for (transfer in nearbyTransfers) {
+                        key(transfer.id) {
+                            NearbyTransferCard(
+                                transfer = transfer,
+                                onCancel = { onCancelNearby(transfer.id) },
+                                onDismiss = { onDismissNearby(transfer.id) },
+                                onOpenDownloads = onOpenDownloads
+                            )
+                        }
+                    }
+                    if (machines.isEmpty()) {
+                        EmptyHubState(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 40.dp),
+                            onScanQr = onScanQr,
+                            onAddManual = onAddManual
+                        )
+                    } else {
+                        Text(
+                            text = "SAVED COMPUTERS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
                 }
-                item {
-                    Text(
-                        text = "SAVED COMPUTERS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
-                items(machines, key = { it.id }) { machine ->
-                    MachineCard(
-                        machine = machine,
-                        status = statuses[machine.id] ?: MachineStatus.Unknown,
-                        onClick = { onConnect(machine) },
-                        onShareFile = { onShareFile(machine) },
-                        onPasteClipboard = { onPasteClipboard(machine) },
-                        onEdit = { onEdit(machine) },
-                        onDelete = { onDelete(machine) }
-                    )
-                }
+            }
+            items(machines, key = { it.id }) { machine ->
+                MachineCard(
+                    machine = machine,
+                    status = statuses[machine.id] ?: MachineStatus.Unknown,
+                    onClick = { onConnect(machine) },
+                    onShareFile = { onShareFile(machine) },
+                    onPasteClipboard = { onPasteClipboard(machine) },
+                    onEdit = { onEdit(machine) },
+                    onDelete = { onDelete(machine) }
+                )
+            }
+            item(key = "nearby") {
+                NearbySection(devices = nearbyDevices, ownCode = ownCode, onSend = onSendNearby)
             }
         }
     }

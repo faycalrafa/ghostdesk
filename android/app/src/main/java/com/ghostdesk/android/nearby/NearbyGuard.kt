@@ -1,0 +1,116 @@
+package com.ghostdesk.android.nearby
+
+import java.io.Closeable
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.nio.ByteBuffer
+
+/** Private, link-local and loopback ranges only; the same list as on Linux. */
+fun isLocalAddress(address: InetAddress): Boolean {
+    if (address !is Inet4Address) return false
+    val (a, b) = address.address.map { it.toInt() and 0xFF }
+    return when (a) {
+        10, 127 -> true
+        172 -> b in 16..31
+        192 -> b == 168
+        169 -> b == 254
+        else -> false
+    }
+}
+
+/** A network this device is on: its own address there, and how many bits all addresses share. */
+class NearbySubnet(private val address: InetAddress, private val prefix: Int) {
+    internal operator fun contains(other: Inet4Address): Boolean {
+        // A single address, as VPNs have, is no network.
+        if (address !is Inet4Address || prefix !in 1..31) return false
+        return (address.bits() xor other.bits()) ushr (32 - prefix) == 0
+    }
+
+    private fun InetAddress.bits(): Int = ByteBuffer.wrap(address).int
+}
+
+/** May files be exchanged with [address]? True for loopback and for an allowed range inside one of [subnets]. */
+fun isNearbyAddress(address: InetAddress, subnets: List<NearbySubnet>): Boolean =
+    address is Inet4Address && (address.isLoopbackAddress || isLocalAddress(address) && subnets.any { address in it })
+
+/** Who may connect and ask, and how often. One per device; safe from any thread. */
+class NearbyGuard(private val subnets: () -> List<NearbySubnet> = { emptyList() }) {
+    private class History {
+        val strikes = ArrayDeque<Long>()
+        var last = 0L
+        var blockedUntil = Long.MIN_VALUE
+    }
+
+    private val histories = HashMap<InetAddress, History>()
+    private val visits = mutableSetOf<Visit>()
+
+    /** Null when [address] is elsewhere, or too many connections are open. Close the visit with the connection. */
+    fun enter(address: InetAddress): Visit? = if (isNearbyAddress(address, subnets())) admit(address) else null
+
+    @Synchronized
+    private fun admit(address: InetAddress): Visit? {
+        // Without the second limit one device could take every connection.
+        val full = visits.size >= VISITS_MAX || visits.count { it.address == address } >= VISITS_PER_ADDRESS
+        return if (full) null else Visit(address).also(visits::add)
+    }
+
+    @Synchronized
+    fun blocked(address: InetAddress, now: Long): Boolean = histories[address].let { it != null && it.blockedUntil > now }
+
+    /** Records a request nobody accepted. The third within ten minutes blocks [address] for ten minutes. */
+    @Synchronized
+    fun strike(address: InetAddress, now: Long) {
+        if (address !in histories && histories.size >= HISTORIES_MAX) forgetOne(now)
+        val history = histories.getOrPut(address) { History() }
+        history.last = now
+        history.strikes.removeAll { now - it >= WINDOW_MS }
+        history.strikes.add(now)
+        if (history.strikes.size >= STRIKES_MAX) {
+            history.strikes.clear()
+            history.blockedUntil = now + WINDOW_MS
+        }
+    }
+
+    /** The longest idle address that is not blocked, or else the one whose block ends first. */
+    private fun forgetOne(now: Long) {
+        val (blocked, free) = histories.entries.partition { it.value.blockedUntil > now }
+        val victim = free.minByOrNull { it.value.last } ?: blocked.minByOrNull { it.value.blockedUntil }
+        victim?.let { histories.remove(it.key) }
+    }
+
+    /** One open connection. */
+    inner class Visit internal constructor(internal val address: InetAddress) : Closeable {
+        private var waitingFor: String? = null
+
+        internal fun blocked(now: Long) = blocked(address, now)
+
+        /** Takes a place among the waiting requests, unless [peerId] or its address has one, or none is free. */
+        internal fun ask(peerId: String): Boolean = synchronized(this@NearbyGuard) {
+            val waiting = visits.filter { it.waitingFor != null }
+            if (waiting.size >= WAITING_MAX || waiting.any { it.waitingFor == peerId || it.address == address }) return false
+            waitingFor = peerId
+            true
+        }
+
+        /** Ends the wait. A withdrawn request counts too, or repeating it would never be stopped. */
+        internal fun answered(accepted: Boolean, now: Long) = synchronized(this@NearbyGuard) {
+            waitingFor = null
+            if (!accepted) strike(address, now)
+        }
+
+        internal fun withdraw() = synchronized(this@NearbyGuard) { waitingFor = null }
+
+        override fun close() {
+            synchronized(this@NearbyGuard) { visits.remove(this) }
+        }
+    }
+
+    private companion object {
+        const val VISITS_MAX = 8
+        const val VISITS_PER_ADDRESS = 3
+        const val WAITING_MAX = 3
+        const val HISTORIES_MAX = 64
+        const val STRIKES_MAX = 3
+        const val WINDOW_MS = 10 * 60 * 1000L
+    }
+}

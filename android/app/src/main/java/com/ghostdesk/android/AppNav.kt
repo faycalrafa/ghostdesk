@@ -1,8 +1,8 @@
 package com.ghostdesk.android
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
+import android.app.DownloadManager
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -10,19 +10,22 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
-import com.ghostdesk.android.data.AppLog
-import com.ghostdesk.android.data.FileTransferService
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.ui.hub.AddEditMachineDialog
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
+import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
+import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
 import com.ghostdesk.android.ui.qr.QrScannerScreen
 import com.ghostdesk.android.ui.settings.SettingsSheet
+import com.ghostdesk.android.ui.share.ShareFlow
+import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.viewer.ViewerActivity
 
 private enum class AppRoute {
@@ -34,7 +37,8 @@ private enum class AppRoute {
 @Composable
 fun AppNav(
     viewModel: HubViewModel,
-    onLaunchViewer: (SavedMachine) -> Unit
+    onLaunchViewer: (SavedMachine) -> Unit,
+    onSendFiles: (ShareTarget, List<Uri>) -> Unit
 ) {
     val context = LocalContext.current
     val machines by viewModel.machines.collectAsState()
@@ -43,38 +47,29 @@ fun AppNav(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val message by viewModel.message.collectAsState()
+    val nearbyDevices by viewModel.nearbyDevices.collectAsState()
+    val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
+    val ownCode by viewModel.ownCode.collectAsState()
+    val share by viewModel.share.collectAsState()
 
     var route by remember { mutableStateOf(AppRoute.HUB) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingMachine by remember { mutableStateOf<SavedMachine?>(null) }
-    var showSettings by remember { mutableStateOf(false) }
-    var pendingShareMachine by remember { mutableStateOf<SavedMachine?>(null) }
-
-    val notifPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        AppLog.i("Perms", "POST_NOTIFICATIONS granted=$granted")
-    }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        val target = pendingShareMachine
-        pendingShareMachine = null
-        if (target != null && uris.isNotEmpty()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            AppLog.i("Transfer", "Starting upload of ${uris.size} file(s) to ${target.name}")
-            FileTransferService.startUpload(context, target, uris)
-            viewModel.postMessage(
-                if (uris.size == 1) "Uploading file to ${target.name}…"
-                else "Uploading ${uris.size} files to ${target.name}…"
-            )
+        val target = viewModel.pickTarget
+        viewModel.pickTarget = null
+        if (uris.isNotEmpty()) {
+            if (target != null) onSendFiles(target, uris)
+            else viewModel.postMessage("Android closed the app meanwhile. Choose the device again.")
         }
+    }
+    fun pickFilesFor(target: ShareTarget) {
+        viewModel.pickTarget = target
+        filePickerLauncher.launch(arrayOf("*/*"))
     }
 
     when (route) {
@@ -88,8 +83,7 @@ fun AppNav(
                 onClearMessage = viewModel::clearMessage,
                 onConnect = onLaunchViewer,
                 onShareFile = { machine ->
-                    pendingShareMachine = machine
-                    filePickerLauncher.launch(arrayOf("*/*"))
+                    pickFilesFor(ShareTarget.Computer(machine))
                 },
                 onPasteClipboard = viewModel::pasteLocalClipboardToMachine,
                 onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
@@ -104,7 +98,17 @@ fun AppNav(
                 },
                 onDelete = { machine -> viewModel.deleteMachine(machine.id) },
                 onRefresh = viewModel::refreshAllStatuses,
-                onOpenSettings = { showSettings = true }
+                onOpenSettings = { showSettings = true },
+                nearbyDevices = nearbyDevices,
+                nearbyTransfers = shownTransfers(nearbyTransfers),
+                ownCode = ownCode,
+                onSendNearby = { device -> pickFilesFor(ShareTarget.Nearby(device)) },
+                onCancelNearby = NearbyHub::cancel,
+                onDismissNearby = viewModel::dismissTransfer,
+                onOpenDownloads = {
+                    runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                        .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
+                }
             )
         }
         AppRoute.QR_SCANNER -> {
@@ -163,6 +167,26 @@ fun AppNav(
             },
             onDismiss = { showSettings = false }
         )
+    }
+
+    share?.let { waiting ->
+        ShareFlow(
+            share = waiting,
+            machines = machines,
+            devices = nearbyDevices,
+            onSelect = { target ->
+                viewModel.share.value = null
+                if (waiting.uris.isNotEmpty()) onSendFiles(target, waiting.uris)
+                else if (target is ShareTarget.Computer) viewModel.sendText(target.machine, waiting.text.orEmpty())
+            },
+            onDismiss = { viewModel.share.value = null },
+            onMessage = viewModel::postMessage
+        )
+    }
+
+    // Last, so it lies above everything else. The oldest request comes first.
+    nearbyTransfers.lastOrNull { it.incoming && it.state == null }?.let { request ->
+        NearbyRequestDialog(request, onAnswer = { NearbyHub.answer(request.id, it) })
     }
 }
 

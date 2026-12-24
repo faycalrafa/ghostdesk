@@ -106,6 +106,10 @@ void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_
     (void)h; (void)r;
     tailhttp_send_error(c, 404, "stub", NULL, false);
 }
+void tr_host_handle_nearby(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool allowed) {
+    (void)h; (void)r;
+    tailhttp_send_error(c, allowed ? 200 : 403, "stub", NULL, false);
+}
 
 typedef struct {
     int status;
@@ -308,6 +312,23 @@ int main(void) {
              "Connection: close\r\n\r\n"
              "{\"enabled\":false}");
     assert(send_http(main_port, req).status == 403);
+
+    /* 7. Nearby sharing belongs to this computer's user, never to a remote viewer */
+    snprintf(req, sizeof(req),
+             "POST /api/nearby/send HTTP/1.1\r\n"
+             "Host: linux.ts.net:7443\r\n"
+             "X-Forwarded-For: 100.64.0.99\r\n"
+             "Origin: https://linux.ts.net:7443\r\n"
+             "Content-Length: 2\r\n"
+             "Connection: close\r\n\r\n{}");
+    assert(send_http(main_port, req).status == 403);
+    snprintf(req, sizeof(req),
+             "GET /api/nearby HTTP/1.1\r\n"
+             "Host: 127.0.0.1:%u\r\n"
+             "X-GhostDesk-Local: %s\r\n"
+             "Connection: close\r\n\r\n",
+             (unsigned)main_port, host->local_key);
+    assert(send_http(main_port, req).status == 200);
 
     tailhttp_stop(host->direct_http);
     tailhttp_destroy(host->direct_http);

@@ -29,6 +29,12 @@ int gd_cmd_screen(int argc, char **argv);
 /* Control session mode: open | virtual | new | stop-isolated | status. */
 int gd_cmd_session(int argc, char **argv);
 
+/* Devices on this network and waiting requests: list | accept | refuse | on | off. */
+int gd_cmd_nearby(int argc, char **argv);
+
+/* Send files to a nearby device and wait for the result. */
+int gd_cmd_send(int argc, char **argv);
+
 /* Shared helper to send a local authenticated HTTP request to GhostDesk. */
 char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body);
 

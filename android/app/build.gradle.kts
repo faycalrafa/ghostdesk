@@ -15,8 +15,9 @@ android {
         applicationId = "com.ghostdesk.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.6.0"
+        versionCode = 9
+        versionName = "1.7.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -48,6 +49,8 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
+            // A separate app: tests that install and remove it never touch the real one's data.
+            applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -67,6 +70,14 @@ android {
         aidl = false
         buildConfig = false
         shaders = false
+    }
+
+    sourceSets {
+        // Run on this computer and on a phone, whose TLS and Java libraries behave differently.
+        for (tests in listOf(getByName("test"), getByName("androidTest"))) {
+            tests.kotlin.srcDir("src/sharedTest/java")
+            tests.resources.srcDir("../../tests/fixtures") // shared with the Linux tests
+        }
     }
 
     testOptions {
@@ -114,6 +125,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }
 
 // One permanent signing key (icm/_rules/05-security-and-secrets.md §6): refuse to sign with any other.

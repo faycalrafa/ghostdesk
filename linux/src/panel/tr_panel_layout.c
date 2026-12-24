@@ -1,4 +1,4 @@
-#include "tr_panel_view.h"
+#include "tr_panel_nearby.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -164,9 +164,9 @@ int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, 
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
     int w = TR_PANEL_DEFAULT_W;
     int share_h = (st && st->direct_enabled) ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
-    int peers_y = 80 + share_h + 18 + 24;
+    int peers_y = 80 + share_h + 18 + 24 + (st && st->nearby_code[0] ? TR_NEARBY_CODE_H : 0);
     int peers_h = 72;
-    size_t total_rows = st ? (st->connected_session_count + st->peer_count) : 0;
+    size_t total_rows = st ? tr_panel_row_count(st) : 0;
     if (total_rows > 0) {
         if (total_rows > 16) total_rows = 16;
         peers_h = (int)total_rows * TR_PEER_ROW_H + 2 * TR_PEERS_PAD_Y;
@@ -266,7 +266,10 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
 
     /* 4. My Devices Section */
     l->peers_title_y = l->share_card.y + l->share_card.h + 18.0;
-    double peers_y = l->peers_title_y + 24.0;
+    if (st && st->nearby_available) {
+        l->nearby_visible = (tr_rect_t){ ox + m + cw - 190.0, l->peers_title_y, 188.0, 20.0 };
+    }
+    double peers_y = l->peers_title_y + 24.0 + (st && st->nearby_code[0] ? TR_NEARBY_CODE_H : 0);
     double peers_h = l->footer.y - 14.0 - peers_y;
     if (peers_h < 72.0) peers_h = 72.0;
     l->peers_card = (tr_rect_t){ ox + m, peers_y, cw, peers_h };
@@ -357,8 +360,8 @@ tr_rect_t tr_panel_peer_name_hit_rect(const tr_rect_t *row, const tr_rect_t *btn
     return r;
 }
 
-double tr_panel_max_peers_scroll(const tr_layout_t *l, size_t peer_count) {
-    double content_h = (double)peer_count * (double)TR_PEER_ROW_H + 2.0 * (double)TR_PEERS_PAD_Y;
+double tr_panel_max_peers_scroll(const tr_layout_t *l, size_t row_count) {
+    double content_h = (double)row_count * (double)TR_PEER_ROW_H + 2.0 * (double)TR_PEERS_PAD_Y;
     double avail_h = l->peers_card.h;
     return (content_h > avail_h) ? (content_h - avail_h) : 0.0;
 }
@@ -431,6 +434,10 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         return h;
     }
 
+    if (l->nearby_visible.w > 0.0 && rect_contains(l->nearby_visible, x, y)) {
+        h.kind = TR_HIT_NEARBY_VISIBLE;
+        return h;
+    }
     if (rect_contains(l->peers_card, x, y) &&
         y >= l->peers_card.y + (double)TR_PEERS_PAD_Y &&
         y <= l->peers_card.y + l->peers_card.h - (double)TR_PEERS_PAD_Y) {
@@ -446,8 +453,12 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                 return h;
             }
         }
-        for (size_t i = 0; i < st->peer_count; ++i) {
+        for (size_t i = 0; i < st->nearby_count; ++i) {
             tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + i, scroll_y);
+            if (rect_contains(row, x, y)) return tr_panel_nearby_hit(st, i, &row, x, y);
+        }
+        for (size_t i = 0; i < st->peer_count; ++i) {
+            tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + st->nearby_count + i, scroll_y);
             if (rect_contains(row, x, y)) {
                 bool has_action = st->peers[i].online || st->peers[i].can_wake;
                 tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);

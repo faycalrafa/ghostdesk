@@ -1,5 +1,8 @@
 #include "host/tr_host_internal.h"
+#include "capture/tr_capture_internal.h"
+#include "capture/tr_portal_session.h"
 #include "transfer_pacer.h"
+#include "util/tr_curl.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -58,6 +61,10 @@ static struct {
     int pad_destroy_calls;
     gd_gamepad_type_t pad_type;
     gd_gamepad_state_t pad_state;
+
+    int steady_calls;
+    bool steady;
+    int http_status;
 } g_rec;
 
 static int g_dummy_pad;
@@ -104,7 +111,7 @@ int tailrtc_send_datachannel(tailrtc_t *rtc, const char *utf8, size_t len) {
     return 0;
 }
 
-tailrtc_t *tailrtc_create(const tailrtc_config_t *config) { (void)config; return NULL; }
+tailrtc_t *tailrtc_create(const tailrtc_config_t *config) { (void)config; return (tailrtc_t *)&g_dummy_pad; }
 void tailrtc_destroy(tailrtc_t *rtc) { (void)rtc; }
 int tailrtc_send_video_frame_ex(tailrtc_t *rtc, const tailrtc_video_frame_t *frame) { (void)rtc; (void)frame; return 0; }
 int tailrtc_send_audio_packet(tailrtc_t *rtc, const uint8_t *opus_data, size_t len, uint32_t rtp_ts_48khz) { (void)rtc; (void)opus_data; (void)len; (void)rtp_ts_48khz; return 0; }
@@ -163,9 +170,9 @@ void tr_input_release_all(tr_input_t *in) { (void)in; }
 void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *portal) { (void)in; (void)portal; }
 void tr_input_destroy(tr_input_t *in) { (void)in; }
 
-tr_capture_t *tr_capture_create(const char *display_id, int fps, tr_frame_cb cb, void *userdata) { (void)display_id; (void)fps; (void)cb; (void)userdata; return NULL; }
+tr_capture_t *tr_capture_create(const char *display_id, int fps, tr_frame_cb cb, void *userdata) { (void)display_id; (void)fps; (void)cb; (void)userdata; return (tr_capture_t *)&g_dummy_pad; }
 void tr_capture_set_show_cursor(tr_capture_t *cap, bool show_cursor) { (void)cap; (void)show_cursor; }
-void tr_capture_set_steady(tr_capture_t *cap, bool steady) { (void)cap; (void)steady; }
+void tr_capture_set_steady(tr_capture_t *cap, bool steady) { (void)cap; g_rec.steady_calls++; g_rec.steady = steady; }
 void tr_capture_stop(tr_capture_t *cap) { (void)cap; }
 void tr_capture_destroy(tr_capture_t *cap) { (void)cap; }
 void tr_capture_disable_dmabuf(tr_capture_t *cap) { (void)cap; }
@@ -191,6 +198,103 @@ void tr_host_sync_sleep_inhibit(tr_host_t *host) { (void)host; }
 void tailhttp_pacer_session_started(void) {}
 void tailhttp_pacer_session_ended(void) {}
 void tailhttp_pacer_note_congestion(void) {}
+
+/* Used only by the offer and stream routes below. A capture never starts, so an offer ends right after it is set up. */
+int tailhttp_send_error(tailhttp_conn_t *conn, int status, const char *message, const char *code, bool auth_required) { (void)conn; (void)message; (void)code; (void)auth_required; g_rec.http_status = status; return 0; }
+int tailhttp_send_json(tailhttp_conn_t *conn, int status, const char *json, size_t len, const char *extra_headers) { (void)conn; (void)json; (void)len; (void)extra_headers; g_rec.http_status = status; return 0; }
+void tailrtc_get_stats(tailrtc_t *rtc, tailrtc_stats_t *out) { (void)rtc; memset(out, 0, sizeof(*out)); }
+int tailrtc_handle_offer(tailrtc_t *rtc, const char *offer_sdp, const char *const *host_ips, size_t host_ip_count, char *answer_buf, size_t answer_cap) { (void)rtc; (void)offer_sdp; (void)host_ips; (void)host_ip_count; if (answer_cap) answer_buf[0] = '\0'; return 0; }
+int tailrtc_renegotiate_offer(tailrtc_t *rtc, const char *offer_sdp, const char *const *host_ips, size_t host_ip_count, char *answer_buf, size_t answer_cap) { (void)rtc; (void)offer_sdp; (void)host_ips; (void)host_ip_count; (void)answer_buf; (void)answer_cap; return -1; }
+void tailrtc_set_bitrate_limits(tailrtc_t *rtc, uint32_t min_bps, uint32_t max_bps) { (void)rtc; (void)min_bps; (void)max_bps; }
+void tailrtc_set_preferred_codec(tailrtc_t *rtc, const char *codec) { (void)rtc; (void)codec; }
+tr_capture_backend_t tr_capture_detect_backend(void) { return (tr_capture_backend_t)0; }
+int tr_capture_ensure_headless(int width, int height, int fps, float scale, char *out_name, size_t out_cap, bool *out_created) { (void)width; (void)height; (void)fps; (void)scale; (void)out_name; (void)out_cap; (void)out_created; return -1; }
+struct tr_portal_session *tr_capture_get_portal_session(tr_capture_t *cap) { (void)cap; return NULL; }
+int tr_capture_list_displays(tr_display_t *out, int max_out) { (void)max_out; memset(out, 0, sizeof(*out)); snprintf(out->id, sizeof(out->id), "d1"); return 1; }
+int tr_capture_remove_headless(const char *name) { (void)name; return -1; }
+void tr_capture_set_fps(tr_capture_t *cap, int fps) { (void)cap; (void)fps; }
+int tr_capture_start(tr_capture_t *cap) { (void)cap; return -1; }
+const tr_curl_api_t *tr_curl_get(void) { return NULL; }
+size_t tr_curl_write_buf_cb(char *ptr, size_t size, size_t nmemb, void *userdata) { (void)ptr; (void)size; (void)nmemb; (void)userdata; return 0; }
+bool tr_encoder_supports_hevc(void) { return false; }
+bool tr_host_detach_session_locked(tr_host_t *host, tr_session_t *s) { (void)host; (void)s; return false; }
+bool tr_host_generate_random_hex(char *out, size_t nbytes) { memset(out, 'a', nbytes * 2u); out[nbytes * 2u] = '\0'; return true; }
+void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req, char *out, size_t cap) { (void)host; (void)req; (void)is_direct_req; snprintf(out, cap, "100.64.0.2"); }
+bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) { (void)host; (void)req; (void)is_direct_req; return false; }
+void tr_host_reap_stale_sessions(tr_host_t *host) { (void)host; }
+bool tr_host_update_idle_state_locked(tr_host_t *host) { (void)host; return false; }
+void tr_host_wake_reaper(tr_host_t *host) { (void)host; }
+void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d) { (void)jb; (void)d; }
+tr_input_t *tr_input_create_for_display(const char *display_id) { (void)display_id; return NULL; }
+void tr_input_set_output(tr_input_t *in, const char *display_id) { (void)in; (void)display_id; }
+tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void) { return (tr_portal_vdisp_caps_t){0}; }
+size_t tr_tailscale_local_ipv4s(char out[][64], size_t max_out) { (void)out; (void)max_out; return 0; }
+bool tr_tailscale_peer_network_path(const tr_ts_status_t *st, const char *peer_ip, char *out, size_t out_cap) { (void)st; (void)peer_ip; (void)out; (void)out_cap; return false; }
+
+typedef struct {
+    const char *fields; /* appended to the JSON body */
+    bool offer_steady;
+    int stream_calls;    /* 0 when /stream must leave the pacing alone */
+    bool stream_steady;
+} steady_case_t;
+
+static void set_post(tailhttp_req_t *req, const char *path, char *body) {
+    memset(req, 0, sizeof(*req));
+    snprintf(req->method, sizeof(req->method), "POST");
+    snprintf(req->path, sizeof(req->path), "%s", path);
+    req->body = body;
+    req->body_len = strlen(body);
+}
+
+static int test_steady_routes(void) {
+    static const steady_case_t cases[] = {
+        { "", false, 0, false },
+        { ",\"steady\":true", true, 1, true },
+        { ",\"steady\":false", false, 1, false },
+        { ",\"steady\":1", false, 0, false },
+        { ",\"steady\":\"true\"", false, 0, false },
+        { ",\"steady\":null,\"preset\":\"game_720p30\"", true, 1, true },
+        { ",\"preset\":\"game_720p60\"", true, 1, true },
+        { ",\"preset\":\"saver\"", false, 1, false },
+        { ",\"preset\":\"native\",\"steady\":true", true, 1, true },
+        { ",\"preset\":\"game_720p60\",\"steady\":false", false, 1, false },
+    };
+    static tr_host_t host;
+    pthread_mutex_init(&host.mu, NULL);
+    pthread_mutex_init(&host.vdisp_mu, NULL);
+    host.cfg.allow_local_offer = true;
+    tr_session_t *s = calloc(1, sizeof(*s));
+    CHECK(s != NULL);
+    pthread_mutex_init(&s->media_mu, NULL);
+    snprintf(s->id, sizeof(s->id), "abc");
+    snprintf(s->owner, sizeof(s->owner), "100.64.0.2");
+    s->cap = (tr_capture_t *)&g_dummy_pad;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        const steady_case_t *c = &cases[i];
+        char body[256];
+        tailhttp_req_t req;
+        snprintf(body, sizeof(body), "{\"sdp\":\"v=0\",\"displayID\":\"d1\"%s}", c->fields);
+        set_post(&req, "/api/offer", body);
+        reset_rec();
+        host.sessions[0] = NULL;
+        tr_host_handle_offer(&host, NULL, &req, false, 0);
+        CHECK(g_rec.http_status == 500 && g_rec.steady_calls == 1);
+        CHECK(g_rec.steady == c->offer_steady);
+
+        snprintf(body, sizeof(body), "{\"x\":0%s}", c->fields);
+        set_post(&req, "/api/sessions/abc/stream", body);
+        reset_rec();
+        host.sessions[0] = s;
+        s->steady_fps = !c->stream_steady;
+        tr_host_handle_session_routes(&host, NULL, &req, false);
+        CHECK(g_rec.http_status == 200 && g_rec.steady_calls == c->stream_calls);
+        CHECK(s->steady_fps == (c->stream_calls ? c->stream_steady : !c->stream_steady));
+        CHECK(!c->stream_calls || g_rec.steady == c->stream_steady);
+    }
+    pthread_mutex_destroy(&s->media_mu);
+    free(s);
+    return 0;
+}
 
 static void write_le16(uint8_t *p, uint16_t v) {
     p[0] = (uint8_t)(v & 0xffu);
@@ -368,6 +472,7 @@ int main(void) {
 
     pthread_mutex_destroy(&s.gamepad_mu);
     pthread_mutex_destroy(&s.media_mu);
+    if (test_steady_routes() != 0) return 1;
     puts("test_host_media_wire: all checks passed");
     return 0;
 }

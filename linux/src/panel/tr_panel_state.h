@@ -58,6 +58,35 @@ typedef struct {
     bool direct;
 } tr_panel_session_t;
 
+typedef enum {
+    TR_PANEL_NEARBY_REQUEST,
+    TR_PANEL_NEARBY_TRANSFER,
+    TR_PANEL_NEARBY_DEVICE,
+    TR_PANEL_NEARBY_NONE, /* says that no device was found */
+} tr_panel_nearby_kind_t;
+
+/* Names from other devices are cleaned for display; they prove nothing. */
+typedef struct {
+    tr_panel_nearby_kind_t kind;
+    bool is_phone;
+    char id[33]; /* of the device */
+    char transfer[17];
+    char name[64];
+    char file[256]; /* first file */
+    char more[32];  /* " and 3 more", or empty */
+    char detail[96];
+    char heading[64]; /* of a request: what is asked, without any name */
+    char size[24];    /* of a request */
+    int percent; /* of a transfer that is moving, otherwise -1 */
+} tr_panel_nearby_row_t;
+
+#define TR_PANEL_NEARBY_ENDED_MAX 16
+typedef struct {
+    char transfer[17];
+    bool ok;
+    char text[192]; /* "Pixel 5: The other device refused." */
+} tr_panel_nearby_ended_t;
+
 typedef struct {
     char hostname[128];
     char url[300];
@@ -106,6 +135,18 @@ typedef struct {
     char incoming_ips[16][64];
     size_t incoming_ip_count;
 
+    /* Nearby sharing: requests first, then transfers, then devices */
+    bool nearby_available;
+    bool nearby_visible;
+    char nearby_code[20]; /* this computer's own, to compare with the other screen */
+    tr_panel_nearby_row_t nearby[24];
+    size_t nearby_count;
+    tr_panel_nearby_ended_t nearby_ended[TR_PANEL_NEARBY_ENDED_MAX];
+    size_t nearby_ended_count;
+    char nearby_followed[TR_PANEL_NEARBY_ENDED_MAX][17]; /* transfers whose end is still to be shown */
+    int64_t nearby_moved_ms;                             /* when rows last changed place */
+    char nearby_drop_id[33];                             /* device under dragged files */
+
     uint8_t qr_buf[MINIQR_BUF_LEN];
     bool qr_valid;
     char qr_url[300];
@@ -122,7 +163,7 @@ typedef struct {
     char update_error[192];
 
     int64_t copied_until_ms;
-    char toast_text[128];
+    char toast_text[320];
     int64_t toast_until_ms;
 } tr_panel_state_t;
 

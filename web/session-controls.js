@@ -1,7 +1,8 @@
 /* GhostDesk — host status, session and host controls shared by Control Center and the connection card */
 import { api } from './api.js';
-import { localizeError, t } from './i18n.js';
-import { QUALITY_IDS, loadQuality, saveQuality } from './quality.js';
+import { localizeError, onLanguageChange, t } from './i18n.js';
+import { renderQualityMenus } from './quality-menus.js';
+import { isQuality, loadQuality, saveQuality } from './quality.js';
 
 const REPO_URL = 'https://github.com/faycalrafa/ghostdesk';
 const MODES = [
@@ -19,6 +20,8 @@ let unlockFailed = false;
 let checking = false;
 let checked = false;
 const listeners = new Set();
+let qualityMenus = null;
+onLanguageChange(() => { qualityMenus = null; });
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -90,7 +93,7 @@ function savedQuality() {
   let savedPrefs = null;
   try {
     const stored = localStorage.getItem('ghostdesk.quality');
-    if (QUALITY_IDS.includes(stored)) return stored;
+    if (isQuality(stored)) return stored;
     const [, route, routeId] = location.pathname.split('/');
     const id = route === 'display' && routeId
       ? decodeURIComponent(routeId)
@@ -126,8 +129,8 @@ async function setScreenPower(on) {
   notify();
 }
 
-function segmented(items, selected, onSelect, extraClass = '') {
-  const wrap = h('div', { class: `gdSegmented ${extraClass}`.trim(), role: 'group' });
+function segmented(items, selected, onSelect) {
+  const wrap = h('div', { class: 'gdSegmented', role: 'group' });
   for (const item of items) {
     wrap.append(h(
       'button',
@@ -417,26 +420,27 @@ export function renderConnectionControls(slot = document.getElementById('gdConnC
     return;
   }
   const focusKey = slot.contains(active) ? active.dataset.cc : null;
-  const quality = segmented(
-    QUALITY_IDS.map((id) => ({ id, label: t('quality.' + id) })),
-    savedQuality(),
-    (id) => {
-      saveQuality(id);
-      window.dispatchEvent(new CustomEvent('ghostdesk:quality', { detail: id }));
-      renderConnectionControls(slot);
-    },
-    'gdSeg4',
+  if (qualityMenus) qualityMenus.sync(savedQuality());
+  else {
+    qualityMenus = renderQualityMenus({
+      value: savedQuality(),
+      onChange: (id) => {
+        saveQuality(id);
+        window.dispatchEvent(new CustomEvent('ghostdesk:quality', { detail: id }));
+      },
+      h,
+      switchRow,
+    });
+    slot.replaceChildren(...qualityMenus.nodes);
+  }
+  // The menus stay in the page: taking them out would close one the user has open.
+  const kept = qualityMenus.nodes;
+  for (const node of [...slot.children]) if (!kept.includes(node)) node.remove();
+  kept[0].before(
+    h('p', { class: 'gdSectionLabel' }, t('cc.mode')),
+    modeSegmented(),
+    h('p', { class: 'gdSectionLabel' }, t('cc.quality')),
   );
-  quality.setAttribute('aria-label', t('cc.quality'));
-  slot.replaceChildren(
-    ...[
-      h('p', { class: 'gdSectionLabel' }, t('cc.mode')),
-      modeSegmented(),
-      h('p', { class: 'gdSectionLabel' }, t('cc.quality')),
-      quality,
-      lastStatus?.screenLocked ? buildUnlockBox() : null,
-      failure(sessionFailed),
-    ].filter(Boolean),
-  );
+  kept.at(-1).after(...[lastStatus?.screenLocked ? buildUnlockBox() : null, failure(sessionFailed)].filter(Boolean));
   if (focusKey) slot.querySelector(`[data-cc="${focusKey}"]`)?.focus({ preventScroll: true });
 }

@@ -1,8 +1,7 @@
 # Draft requirements — nearby devices and direct sharing
 
-Status: direction approved by the owner on 2026-12-24. Step 1 has its own
-[spec](nearby-sharing-spec.md) and [master plan](nearby-sharing-plan.md), queued behind the Bluetooth
-controller run because only one run may be active.
+Status: direction approved by the owner on 2026-12-24. Step 1 was built
+in v1.7.0; see "Step 1 as built" for where it differs. The rest of this page describes the whole goal.
 
 ## Goal
 
@@ -68,6 +67,19 @@ receiver accepts when not. Example: send a file to a relative's computer without
 4. Windows host and panel.
 
 Each step is its own spec, plan and release.
+
+## Step 1 as built
+
+[`features.md`](features.md) describes what it does and its limits. It differs from the requirements above:
+
+- Only devices on the same Wi-Fi or wired network are accepted. Tailscale addresses are refused until step 3.
+- Nobody is trusted yet, so requirements 3, 4 and 7 wait for step 2 and every request asks. Only sending from
+  the phone to a computer saved in the app starts at once, as before.
+- Visibility is on or off, without "trusted devices only".
+- There is no "Block" choice. Three refusals or timeouts in ten minutes block an address for ten minutes.
+- Devices are told apart by a device code of 16 digits, made from the device's key. A device that reuses a
+  name with another key shows another code, without a warning.
+- Step 2 must decide what pairing compares: the device codes, or one short code shown on both screens.
 
 ## Out of scope
 

@@ -6,7 +6,7 @@
 
 **Ultra-lightweight native P2P remote desktop host for Linux & Windows.**
 
-*Linear / Obsidian Dark aesthetic · Screen-off virtual sessions · 720p 30/60fps iGPU & CPU game presets · Win+L remote unlock · Headless CLI mode · Ubuntu / KDE neon `.deb` packages*
+*Linear / Obsidian Dark aesthetic · Screen-off virtual sessions · 360p to 1080p or native at a steady 30/60fps · Win+L remote unlock · Headless CLI mode · Ubuntu / KDE neon `.deb` packages*
 
 **A [Faycal Rafa](https://github.com/faycalrafa/ghostdesk) project** · [Releases](https://github.com/faycalrafa/ghostdesk/releases) · [License (AGPL-3.0)](LICENSE)
 
@@ -17,12 +17,13 @@
 ## Highlights
 
 - **Minimalist Linear / Obsidian Dark UI everywhere** — redesigned Web viewer, native Linux Wayland Hub UI, and Windows control panel built around `#111113` matte charcoal surfaces, hairline borders, `#F4F4F5` primary actions, `#8FB2F2` monospace chips, and `#4ADE80` / `#F87171` semantic telemetry.
-- **Fast startup & 720p 30/60fps game streaming** — pre-warmed GPU backend cache, warm standby `xdg-desktop-portal` restore, DMA-BUF zero-copy capture with cursor preserved into VA-API VPP + VCN/NVENC hardware encoding, and tuned low-latency `libx264` CPU fallback.
+- **Fast startup & steady 30/60fps game streaming** — resolution menu (360p, 480p, 720p, 1080p or native) and refresh menu (30, 60 or the highest rate), pre-warmed GPU backend cache, warm standby `xdg-desktop-portal` restore, DMA-BUF zero-copy capture with cursor preserved into VA-API VPP + VCN/NVENC hardware encoding, and tuned low-latency `libx264` CPU fallback.
 - **Screen-off control & dual session modes (Linux / KDE Plasma 6)** —
   - **Open Session (Physical):** attach to your active desktop and auto-wake DPMS if dark.
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi or wired network find each other and send files that the receiver accepts or refuses, with no pairing. A firewall must allow TCP 7445 and UDP 5353.
 - **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 
@@ -49,6 +50,8 @@ ghostdesk code [--raw]               # Print session code (SSH-friendly)
 ghostdesk qr                         # Terminal QR code + session code (great over SSH)
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
+ghostdesk nearby [accept|refuse <transfer> | on | off]   # Nearby devices and requests
+ghostdesk send --to <name or code> <file>...            # Send files to a nearby device
 ghostdesk stop
 ```
 

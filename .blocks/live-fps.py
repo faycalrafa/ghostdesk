@@ -2,9 +2,9 @@
 """
 name: live-fps
 summary: Run a built host on a test port, view it in headless Chrome, and measure the encoded frame rate per quality on a still and a moving screen.
-params: --bin PATH (required), --port N (default 17581), --seconds N (default 8), --qualities id,... (default game_720p30,game_720p60,saver)
+params: --bin PATH (required), --port N (default 17581), --seconds N (default 8), --qualities id,... (default 720p-30,720p-60,1080p-60,saver)
 effects: read, exec; captures this desktop to a local headless browser only, opens a small moving window for the moving runs
-example: python3 .blocks/live-fps.py --bin linux/build-full/ghostdesk --qualities game_720p30
+example: python3 .blocks/live-fps.py --bin linux/build-full/ghostdesk --qualities 720p-30
 """
 import argparse, json, secrets, socket, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -28,7 +28,7 @@ def frames(cdp, sid):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bin", required=True); p.add_argument("--port", type=int, default=17581)
-    p.add_argument("--seconds", type=float, default=8); p.add_argument("--qualities", default="game_720p30,game_720p60,saver")
+    p.add_argument("--seconds", type=float, default=8); p.add_argument("--qualities", default="720p-30,720p-60,1080p-60,saver")
     a = p.parse_args()
     out, procs, token = {}, [], secrets.token_hex(16)  # throwaway, dies with the test host
     with tempfile.TemporaryDirectory(prefix="live-fps-", ignore_cleanup_errors=True) as td:
@@ -47,7 +47,9 @@ def main():
             chrome, ws = launch_chrome(find_chrome(), td / "p"); procs.append(chrome)
             cdp = CDPClient(ws, timeout=20.0, handshake_timeout=15.0)
             _, sid = open_cdp_target(cdp)
-            cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": PRELOAD + "localStorage.setItem('ghostdesk.quality','game_720p30');"}, session_id=sid)
+            # A desktop viewer never asks for more than its own screen; the default headless one would cap 1080p.
+            cdp.call("Emulation.setDeviceMetricsOverride", {"width": 1920, "height": 1200, "screenWidth": 1920, "screenHeight": 1200, "deviceScaleFactor": 1, "mobile": False}, session_id=sid)
+            cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": PRELOAD + "localStorage.setItem('ghostdesk.quality','720p-30');"}, session_id=sid)
             cdp.call("Network.setCookie", {"name": "tr_auth", "value": token, "url": url}, session_id=sid)
             cdp.call("Page.navigate", {"url": url + "/"}, session_id=sid)
             for _ in range(60):

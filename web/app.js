@@ -9,7 +9,7 @@ import { installDockMenu } from './dock-menu.js';
 import { installGamepad } from './gamepad.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
-import { loadQuality, qualityMaxSize, qualityParams, saveQuality } from './quality.js';
+import { loadQuality, qualityMaxSize, qualityParams, saveQuality, splitQuality } from './quality.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
@@ -133,9 +133,9 @@ function startViewer() {
     return [30, 60, 90, 120].filter((f) => f <= cap);
   }
   function streamMode(p = prefs) {
-    const { fps, maxBitrateMbps } = qualityParams(p?.quality);
     const tiers = availableFps();
     const highest = tiers[tiers.length - 1] || 60;
+    const { fps, maxBitrateMbps } = qualityParams(p?.quality, highest);
     return {
       fps: fps === null ? highest : Math.min(fps, highest),
       maxBitrateMbps,
@@ -144,8 +144,8 @@ function startViewer() {
 
   const viewerHzReady = measureViewerHz().then((hz) => {
     viewerHz = hz;
-    if (display && prefs && prefs.quality === 'native') {
-      const nextFps = streamMode(prefs).fps;
+    if (display && prefs && splitQuality(prefs.quality).refresh === 'auto') {
+      const { fps: nextFps, maxBitrateMbps } = streamMode(prefs);
       if (nextFps > prefs.fps) {
         prefs.fps = nextFps;
         refreshBadges();
@@ -154,7 +154,7 @@ function startViewer() {
           api('/api/sessions/' + encodeURIComponent(cur.id) + '/stream', 'POST', {
             fps: nextFps,
             updateBitrate: true,
-            maxBitrateMbps: null,
+            maxBitrateMbps,
           }).catch(() => {});
         }
       }

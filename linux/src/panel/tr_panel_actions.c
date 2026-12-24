@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_peer_actions.h"
+#include "tr_panel_nearby.h"
 #include "host/tr_ota.h"
 #include "host/tr_update.h"
 #include "tr_proc.h"
@@ -255,7 +256,7 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
                                                       p->state.server_decorations,
                                                       p->is_hypr_session);
     tr_panel_compute_layout(p->width, p->height, &p->state, &p->layout);
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.connected_session_count + p->state.peer_count);
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
     p->dirty = true;
 }
@@ -768,6 +769,12 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     }
     case TR_HIT_LAUNCH_LOGIN:
         action_toggle_launch_at_login(p);
+        break;
+    case TR_HIT_NEARBY_VISIBLE:
+    case TR_HIT_NEARBY_ACCEPT:
+    case TR_HIT_NEARBY_REFUSE:
+    case TR_HIT_NEARBY_CANCEL:
+        tr_panel_nearby_click(p, hit);
         break;
     case TR_HIT_PEER_NAME:
         action_peer_copy_url(p, hit.peer_index);

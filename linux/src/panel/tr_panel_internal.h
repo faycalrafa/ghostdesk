@@ -134,6 +134,21 @@ typedef struct {
     bool update_done;
     char update_toast[96];
 
+    /* Files dragged onto a nearby device (tr_panel_drop.c) */
+    struct {
+        struct wl_data_device_manager *ddm;
+        struct wl_data_device *device;
+        struct wl_data_offer *fresh; /* announced, its use not known yet */
+        bool fresh_files;
+        struct wl_data_offer *drag; /* over the panel */
+        bool drag_files;
+        uint32_t serial;
+        uint32_t action;
+        struct wl_data_offer *dropped; /* until the worker has read it */
+        struct tr_panel_drop_job *job; /* while the worker runs */
+        pthread_t thread;
+    } drop;
+
     /* Async Launch-at-Login toggle worker */
     pthread_t autostart_thread;
     pthread_mutex_t autostart_mu;

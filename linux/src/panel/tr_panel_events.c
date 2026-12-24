@@ -1,5 +1,5 @@
 /* cap-exception: core module exceeding 500 lines */
-#include "tr_panel_internal.h"
+#include "tr_panel_drop.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
@@ -20,7 +20,7 @@ static bool hit_is_interactive(tr_hit_t h) {
     return h.kind != TR_HIT_NONE && h.kind != TR_HIT_HEADER_DRAG &&
            h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP &&
            h.kind != TR_HIT_ISSUE_SHEET_CARD && h.kind != TR_HIT_ISSUE_SHEET_BACKDROP &&
-           h.kind != TR_HIT_ADDR_DROPDOWN_BACKDROP;
+           h.kind != TR_HIT_ADDR_DROPDOWN_BACKDROP && h.kind != TR_HIT_NEARBY_ROW;
 }
 
 static bool hit_equal(tr_hit_t a, tr_hit_t b) {
@@ -459,7 +459,7 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
     double delta = wl_fixed_to_double(value) * 2.2;
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.connected_session_count + p->state.peer_count);
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
     double ns = p->scroll_y + delta;
     if (ns < 0.0) ns = 0.0;
     if (ns > max_sc) ns = max_sc;
@@ -665,6 +665,8 @@ static void on_registry_global(void *data, struct wl_registry *reg, uint32_t nam
         uint32_t v = (version < 5) ? version : 5;
         p->seat = (struct wl_seat *)wl_registry_bind(reg, name, &wl_seat_interface, v);
         wl_seat_add_listener(p->seat, &g_seat_listener, p);
+    } else if (strcmp(iface, wl_data_device_manager_interface.name) == 0 && p->cfg.fuzz_steps == 0) {
+        tr_panel_drop_bind(p, reg, name, version);
     } else if (strcmp(iface, wl_output_interface.name) == 0 && p->output_count < 8) {
         uint32_t v = (version < 2) ? version : 2;
         struct wl_output *out = (struct wl_output *)wl_registry_bind(reg, name, &wl_output_interface, v);

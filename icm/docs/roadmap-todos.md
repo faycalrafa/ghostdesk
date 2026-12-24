@@ -44,4 +44,9 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ## TODO 3 — Nearby Devices & Direct Sharing
 
-**Status:** Overall direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md); step 1 has a queued [spec](nearby-sharing-spec.md) and [plan](nearby-sharing-plan.md). Its local-network pairing replaces the LAN part of TODO 1.
+**Status:** Overall direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md); its local-network pairing replaces the LAN part of TODO 1.
+
+- [x] Step 1 — find devices on Wi-Fi or a wired network and send files with accept or refuse, Linux and Android (v1.7.0, `beta`). Still to try by hand: a real phone and computer on one Wi-Fi.
+- [ ] Step 2 — pairing from either side, trusted devices, separate permissions
+- [ ] Step 3 — Tailscale discovery, phones included
+- [ ] Step 4 — Windows host and panel

@@ -1,4 +1,4 @@
-#include "tr_panel_internal.h"
+#include "tr_panel_nearby.h"
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -145,6 +145,7 @@ int tr_panel_render_preview(const tr_panel_config_t *cfg) {
         st.shadow_pad = TR_SHADOW_PAD;
     }
 
+    tr_panel_preferred_size(&st, &w, &h);
     tr_layout_t layout;
     tr_panel_compute_layout(w, h, &st, &layout);
 
@@ -243,15 +244,18 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
             p, ((r & 16U) ? 1.0 : -1.0) * (double)(12 + (fuzz_next(rng) % 48U)));
         break;
     case 7:
-        if (p->state.peer_count > 0) {
-            tr_rect_t row = tr_panel_peer_row_rect(&p->layout, (size_t)(fuzz_next(rng) % p->state.peer_count), p->scroll_y);
+        if (tr_panel_row_count(&p->state) > 0) {
+            tr_rect_t row = tr_panel_peer_row_rect(&p->layout, (size_t)(fuzz_next(rng) % tr_panel_row_count(&p->state)), p->scroll_y);
             if (row.y >= p->layout.peers_card.y && row.y + row.h <= p->layout.peers_card.y + p->layout.peers_card.h) {
-                tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);
-                fuzz_click_rect(p, (r & 16U) ? tr_panel_peer_name_hit_rect(&row, &btn) : btn);
+                tr_rect_t btn = tr_panel_peer_action_btn_rect(&row), refuse, accept, cancel;
+                tr_panel_nearby_buttons(&row, &refuse, &accept, &cancel);
+                tr_rect_t t[4] = { btn, tr_panel_peer_name_hit_rect(&row, &btn), refuse, accept };
+                fuzz_click_rect(p, t[(r >> 4) & 3U]);
             }
         }
         break;
     case 8:
+        if ((r & 96U) == 0) fuzz_click_rect(p, p->layout.nearby_visible);
         fuzz_click_rect(p, (r & 16U) ? p->layout.footer_version : p->layout.launch_login_hit);
         break;
     default: {

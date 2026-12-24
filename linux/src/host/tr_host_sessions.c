@@ -271,6 +271,9 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         bool has_fps = fv && tr_host_parse_valid_fps(fv, &new_fps);
         gd_stream_preset_t new_preset = GD_PRESET_NATIVE;
         bool has_preset = gd_preset_parse(tr_jv_str(tr_jv_get(body, "preset"), NULL), &new_preset);
+        const tr_jv_t *stv = tr_jv_get(body, "steady");
+        bool has_steady = has_preset || tr_jv_is_bool(stv);
+        bool new_steady = tr_jv_bool(stv, gd_preset_is_steady(new_preset));
 
         uint32_t new_cap = 0;
         bool has_bitrate = tr_jv_bool(tr_jv_get(body, "updateBitrate"), false) &&
@@ -301,10 +304,10 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
 
         tr_capture_t *cap = NULL;
         bool show_cursor = false;
-        if (has_fps || has_bitrate || has_cursor || has_max_size || has_preset) {
+        if (has_fps || has_bitrate || has_cursor || has_max_size || has_steady) {
             pthread_mutex_lock(&s->media_mu);
             if (has_fps) s->fps = new_fps;
-            if (has_preset) s->steady_fps = gd_preset_is_steady(new_preset);
+            if (has_steady) s->steady_fps = new_steady;
             if (has_bitrate) {
                 s->max_bitrate_bps = new_cap;
                 if (s->target_bitrate_bps > new_cap) {
@@ -327,7 +330,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         if (cap) {
             if (has_cursor) tr_capture_set_show_cursor(cap, show_cursor);
             if (has_fps) tr_capture_set_fps(cap, new_fps);
-            if (has_preset) tr_capture_set_steady(cap, gd_preset_is_steady(new_preset));
+            if (has_steady) tr_capture_set_steady(cap, new_steady);
         }
         if (has_bitrate && s->rtc) {
             tailrtc_set_bitrate_limits(s->rtc, 300000u, new_cap);

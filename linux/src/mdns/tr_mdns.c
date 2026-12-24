@@ -143,6 +143,7 @@ static void sanitize_host_label(const char *raw, char *out, size_t cap) {
 
 typedef struct {
     char display_name[128];
+    char service[64];
     char instance_fqdn[192];
     char host_fqdn[128];
     char host_ip[64];
@@ -151,6 +152,7 @@ typedef struct {
     uint16_t port;
     uint32_t ipv4_net;
     bool has_ipv4;
+    const tr_mdns_config_t *cfg;
 } mdns_names_t;
 
 static void trim_ascii_copy(const char *src, char *dst, size_t cap) {
@@ -170,14 +172,18 @@ static void trim_ascii_copy(const char *src, char *dst, size_t cap) {
 
 static void prepare_names(const tr_mdns_config_t *cfg, mdns_names_t *out) {
     memset(out, 0, sizeof(*out));
+    out->cfg = cfg;
+    snprintf(out->service, sizeof(out->service), "%s",
+             cfg->service[0] ? cfg->service : TR_MDNS_SVC_TYPE);
     char inst_label[64];
     char host_label[64];
-    sanitize_instance_label(cfg->display_name, inst_label, sizeof(inst_label));
+    sanitize_instance_label(cfg->instance[0] ? cfg->instance : cfg->display_name,
+                            inst_label, sizeof(inst_label));
     sanitize_host_label(cfg->display_name, host_label, sizeof(host_label));
 
     snprintf(out->display_name, sizeof(out->display_name), "%s",
              cfg->display_name[0] ? cfg->display_name : "Linux");
-    snprintf(out->instance_fqdn, sizeof(out->instance_fqdn), "%s.%s", inst_label, TR_MDNS_SVC_TYPE);
+    snprintf(out->instance_fqdn, sizeof(out->instance_fqdn), "%s.%s", inst_label, out->service);
     snprintf(out->host_fqdn, sizeof(out->host_fqdn), "%s.local", host_label);
     snprintf(out->scheme, sizeof(out->scheme), "%s", cfg->scheme[0] ? cfg->scheme : "http");
     trim_ascii_copy(cfg->url, out->url, sizeof(out->url));
@@ -237,6 +243,10 @@ static void w_txt_kv(dns_writer_t *w, const char *k, const char *v) {
     w_bytes(w, entry, (size_t)len);
 }
 
+static size_t txt_used(const tr_mdns_config_t *cfg) {
+    return cfg->txt_count < TR_MDNS_TXT_MAX ? cfg->txt_count : TR_MDNS_TXT_MAX;
+}
+
 static void w_rr_txt(dns_writer_t *w, const mdns_names_t *n, uint32_t ttl) {
     char port_str[16];
     snprintf(port_str, sizeof(port_str), "%u", (unsigned)n->port);
@@ -249,16 +259,24 @@ static void w_rr_txt(dns_writer_t *w, const mdns_names_t *n, uint32_t ttl) {
     w_u16(w, 0);
     size_t rdata_start = w->pos;
 
-    w_txt_kv(w, "name", n->display_name);
-    w_txt_kv(w, "os", "Linux");
-    if (n->url[0]) {
-        w_txt_kv(w, "url", n->url);
-    } else {
-        if (n->has_ipv4) {
-            w_txt_kv(w, "host", n->host_ip);
+    if (n->cfg->txt_count > 0) {
+        for (size_t i = 0; i < txt_used(n->cfg); ++i) {
+            size_t len = strnlen(n->cfg->txt[i], sizeof(n->cfg->txt[i]));
+            w_u8(w, (uint8_t)len);
+            w_bytes(w, n->cfg->txt[i], len);
         }
-        w_txt_kv(w, "port", port_str);
-        w_txt_kv(w, "scheme", n->scheme);
+    } else {
+        w_txt_kv(w, "name", n->display_name);
+        w_txt_kv(w, "os", "Linux");
+        if (n->url[0]) {
+            w_txt_kv(w, "url", n->url);
+        } else {
+            if (n->has_ipv4) {
+                w_txt_kv(w, "host", n->host_ip);
+            }
+            w_txt_kv(w, "port", port_str);
+            w_txt_kv(w, "scheme", n->scheme);
+        }
     }
 
     if (!w->overflow) {
@@ -293,7 +311,7 @@ size_t tr_mdns_build_announce(const tr_mdns_config_t *cfg, uint32_t ttl,
     w_u16(&w, 0);
     w_u16(&w, 0);
 
-    w_rr_ptr(&w, TR_MDNS_SVC_TYPE, n.instance_fqdn, ttl);
+    w_rr_ptr(&w, n.service, n.instance_fqdn, ttl);
     w_rr_srv(&w, &n, ttl);
     w_rr_txt(&w, &n, ttl);
     if (n.has_ipv4) {
@@ -302,8 +320,8 @@ size_t tr_mdns_build_announce(const tr_mdns_config_t *cfg, uint32_t ttl,
     return w.overflow ? 0 : w.pos;
 }
 
-static bool dns_read_name(const uint8_t *pkt, size_t pkt_len, size_t *offset,
-                          char *out, size_t out_cap) {
+bool tr_mdns_read_name(const uint8_t *pkt, size_t pkt_len, size_t *offset,
+                       char *out, size_t out_cap) {
     size_t pos = *offset;
     size_t next_after = 0;
     bool jumped = false;
@@ -379,7 +397,7 @@ size_t tr_mdns_handle_query(const tr_mdns_config_t *cfg,
     size_t off = 12;
     for (uint16_t i = 0; i < qdcount; ++i) {
         char qname[256];
-        if (!dns_read_name(query, query_len, &off, qname, sizeof(qname))) return 0;
+        if (!tr_mdns_read_name(query, query_len, &off, qname, sizeof(qname))) return 0;
         if (off + 4 > query_len) return 0;
         uint16_t qtype = (uint16_t)((query[off] << 8) | query[off + 1]);
         uint16_t qclass_raw = (uint16_t)((query[off + 2] << 8) | query[off + 3]);
@@ -393,7 +411,7 @@ size_t tr_mdns_handle_query(const tr_mdns_config_t *cfg,
             (qtype == DNS_TYPE_PTR || qtype == DNS_TYPE_ANY)) {
             ans_meta = true;
             matched = true;
-        } else if (ascii_ieq(qname, TR_MDNS_SVC_TYPE) &&
+        } else if (ascii_ieq(qname, n.service) &&
                    (qtype == DNS_TYPE_PTR || qtype == DNS_TYPE_ANY)) {
             ans_ptr = true;
             matched = true;
@@ -440,8 +458,8 @@ size_t tr_mdns_handle_query(const tr_mdns_config_t *cfg,
     w_u16(&w, 0);
     w_u16(&w, arcount);
 
-    if (ans_meta) w_rr_ptr(&w, TR_MDNS_META_TYPE, TR_MDNS_SVC_TYPE, ttl);
-    if (ans_ptr) w_rr_ptr(&w, TR_MDNS_SVC_TYPE, n.instance_fqdn, ttl);
+    if (ans_meta) w_rr_ptr(&w, TR_MDNS_META_TYPE, n.service, ttl);
+    if (ans_ptr) w_rr_ptr(&w, n.service, n.instance_fqdn, ttl);
     if (ans_srv) w_rr_srv(&w, &n, ttl);
     if (ans_txt) w_rr_txt(&w, &n, ttl);
     if (ans_a) w_rr_a(&w, &n, ttl);
@@ -543,11 +561,9 @@ static void *mdns_thread_main(void *arg) {
     return NULL;
 }
 
-tr_mdns_t *tr_mdns_start(const tr_mdns_config_t *cfg) {
-    if (!cfg || cfg->port == 0) return NULL;
-
+int tr_mdns_open_socket(const char *if_ip) {
     int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_UDP);
-    if (fd < 0) return NULL;
+    if (fd < 0) return -1;
 
     int one = 1;
     (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
@@ -562,7 +578,7 @@ tr_mdns_t *tr_mdns_start(const tr_mdns_config_t *cfg) {
     bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(fd, (const struct sockaddr *)&bind_addr, sizeof(bind_addr)) != 0) {
         close(fd);
-        return NULL;
+        return -1;
     }
 
     unsigned char ttl = 255;
@@ -574,17 +590,26 @@ tr_mdns_t *tr_mdns_start(const tr_mdns_config_t *cfg) {
     memset(&mreq, 0, sizeof(mreq));
     inet_pton(AF_INET, TR_MDNS_ADDR, &mreq.imr_multiaddr);
     mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-    if (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) != 0) {
-        close(fd);
-        return NULL;
-    }
+    bool joined = setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) == 0;
 
-    if (cfg->host_ip[0]) {
-        struct in_addr if_addr;
-        if (inet_pton(AF_INET, cfg->host_ip, &if_addr) == 1) {
-            (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &if_addr, sizeof(if_addr));
-        }
+    /* Packets leave through `if_ip`, which need not be the default route joined
+     * above, so listen there too. */
+    if (if_ip && inet_pton(AF_INET, if_ip, &mreq.imr_interface) == 1) {
+        (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &mreq.imr_interface,
+                         sizeof(mreq.imr_interface));
+        joined |= setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) == 0;
     }
+    if (!joined) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+tr_mdns_t *tr_mdns_start(const tr_mdns_config_t *cfg) {
+    if (!cfg || cfg->port == 0) return NULL;
+    int fd = tr_mdns_open_socket(cfg->host_ip);
+    if (fd < 0) return NULL;
 
     int pipes[2] = {-1, -1};
     if (pipe2(pipes, O_NONBLOCK | O_CLOEXEC) != 0) {
@@ -631,10 +656,15 @@ void tr_mdns_stop(tr_mdns_t *mdns) {
 }
 
 bool tr_mdns_matches(const tr_mdns_t *mdns, const tr_mdns_config_t *cfg) {
-    if (!mdns || !cfg) return false;
+    if (!mdns || !cfg || mdns->cfg.txt_count != cfg->txt_count) return false;
+    for (size_t i = 0; i < txt_used(cfg); ++i) {
+        if (strncmp(mdns->cfg.txt[i], cfg->txt[i], sizeof(cfg->txt[i])) != 0) return false;
+    }
     return mdns->cfg.port == cfg->port &&
            strcmp(mdns->cfg.display_name, cfg->display_name) == 0 &&
            strcmp(mdns->cfg.host_ip, cfg->host_ip) == 0 &&
            strcmp(mdns->cfg.scheme, cfg->scheme) == 0 &&
-           strcmp(mdns->cfg.url, cfg->url) == 0;
+           strcmp(mdns->cfg.url, cfg->url) == 0 &&
+           strcmp(mdns->cfg.service, cfg->service) == 0 &&
+           strcmp(mdns->cfg.instance, cfg->instance) == 0;
 }

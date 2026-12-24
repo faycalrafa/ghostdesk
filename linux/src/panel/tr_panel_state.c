@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_state.h"
+#include "tr_panel_nearby.h"
 #include "tr_capture.h"
 #include "tr_json.h"
 #include "tr_proc.h"
@@ -306,11 +307,12 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
         snprintf(local_hdr, sizeof(local_hdr), "%s: %s\r\n", TR_LOCAL_KEY_HEADER, local_key);
     }
 
-    char req[1280];
-    int rlen = 0;
-    if (json_body) {
+    size_t req_cap = 1280 + (json_body ? strlen(json_body) : 0);
+    char *req = malloc(req_cap);
+    int rlen = -1;
+    if (req && json_body) {
         size_t blen = strlen(json_body);
-        rlen = snprintf(req, sizeof(req),
+        rlen = snprintf(req, req_cap,
                         "%s %s HTTP/1.1\r\n"
                         "Host: 127.0.0.1:%u\r\n"
                         "Origin: http://127.0.0.1:%u\r\n"
@@ -319,22 +321,34 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
                         "Content-Length: %zu\r\n"
                         "Connection: close\r\n\r\n%s",
                         method, path, (unsigned)port, (unsigned)port, local_hdr, blen, json_body);
-    } else {
-        rlen = snprintf(req, sizeof(req),
+    } else if (req) {
+        rlen = snprintf(req, req_cap,
                         "%s %s HTTP/1.1\r\n"
                         "Host: 127.0.0.1:%u\r\n"
                         "%s"
                         "Connection: close\r\n\r\n",
                         method, path, (unsigned)port, local_hdr);
     }
-    if (rlen <= 0 || (size_t)rlen >= sizeof(req) ||
-        send(fd, req, (size_t)rlen, MSG_NOSIGNAL) != rlen) {
+    int64_t deadline = tr_panel_monotonic_ms() + timeout_ms;
+    size_t sent = 0;
+    bool sending = rlen > 0 && (size_t)rlen < req_cap;
+    while (sending && sent < (size_t)rlen) {
+        int64_t rem = deadline - tr_panel_monotonic_ms();
+        pfd.events = POLLOUT;
+        ssize_t n = -1;
+        if (rem > 0 && poll(&pfd, 1, (int)rem) > 0) {
+            n = send(fd, req + sent, (size_t)rlen - sent, MSG_NOSIGNAL);
+        }
+        if (n > 0) sent += (size_t)n;
+        sending = n > 0;
+    }
+    free(req);
+    if (!sending) {
         close(fd);
         return false;
     }
 
     size_t total = 0;
-    int64_t deadline = tr_panel_monotonic_ms() + timeout_ms;
     while (total + 1 < resp_cap) {
         int64_t rem = deadline - tr_panel_monotonic_ms();
         if (rem <= 0) break;
@@ -578,6 +592,11 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     if (!fetch_local_status_port(p1, st) && p1 != TR_TS_DEFAULT_HTTPS_PORT) {
         (void)fetch_local_status_port(TR_TS_DEFAULT_HTTPS_PORT, st);
     }
+    if (!fuzz_mode) {
+        tr_panel_nearby_fetch(st);
+    } else if (st->nearby_count == 0) {
+        tr_panel_nearby_preview(st);
+    }
 
     /* Refresh displays directly if host HTTP wasn't reachable */
     if (!st->host_running) {
@@ -617,6 +636,7 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
 
 void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *src) {
     if (!dst || !src) return;
+    tr_panel_nearby_merge(dst, src);
 
     if (src->hostname[0]) snprintf(dst->hostname, sizeof(dst->hostname), "%s", src->hostname);
     if (src->url[0]) snprintf(dst->url, sizeof(dst->url), "%s", src->url);
@@ -709,6 +729,8 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     st->connected_sessions[0].height = 720;
     st->connected_sessions[0].fps = 60;
     st->connected_sessions[0].direct = true;
+
+    tr_panel_nearby_preview(st);
 
     st->peer_count = 2;
 

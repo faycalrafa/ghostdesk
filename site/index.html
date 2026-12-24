@@ -71,7 +71,7 @@
           <circle cx="40" cy="27" r="4" fill="#111113"/>
         </svg>
         <span class="truncate">GhostDesk</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v1.6.0</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v1.7.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -130,10 +130,10 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v1.6.0" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v1.7.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v1.6.0 Release Notes</span>
+          <span id="releaseBtnLabel">v1.7.0 Release Notes</span>
         </a>
       </div>
     </section>
@@ -143,18 +143,22 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v1.6.0</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v1.7.0</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="nearby" class="flex items-start gap-2.5">
+            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
+            <span><span class="text-ink font-medium">Send files to devices nearby.</span> Computers and phones on the same Wi-Fi find each other. The receiver accepts or refuses, with no pairing needed. Linux and Android.</span>
+          </li>
           <li data-feature="gamepad" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
             <span><span class="text-ink font-medium">Bluetooth controllers (Android app).</span> Pair a controller with your phone and play on the computer. The on-screen Xbox and PlayStation layouts are still there when you have none.</span>
           </li>
           <li data-feature="control-center" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Control Center and steady frame rates.</span> Session, stream and input settings on one page. The 720p modes now hold an exact 30 or 60 fps on Linux hosts.</span>
+            <span><span class="text-ink font-medium">Resolution and refresh rate.</span> Choose 360p to 1080p or full size, and 30, 60 or the highest refresh rate. Linux hosts hold 30 and 60 fps exactly.</span>
           </li>
           <li data-feature="stats-hud" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
@@ -162,12 +166,13 @@
           </li>
           <li data-feature="fixes" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Fixes.</span> The Android app now keeps one signing key, so later updates install over it. The connection card is no longer squashed on phones, translations load, and the Linux install script no longer fails on a corrupted package path.</span>
+            <span><span class="text-ink font-medium">Safer sharing on Android.</span> Sharing to GhostDesk now always asks where to send, so another app cannot send anything on its own.</span>
           </li>
         </ul>
       </div>
     </section>
 
+    <!-- Unreleased work only. data-after is the last release; tests/site.test.mjs fails once the version moves on. -->
     <section id="screenshots" class="py-6">
       <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Screenshots</h2>
       <p class="text-sm text-muted mt-1 mb-4">The viewer in a browser and in the Android app. The desktop and figures are samples.</p>
@@ -177,7 +182,7 @@
           <figcaption class="mt-2 text-xs text-muted">Desktop in a browser, with frame rate and delay on top</figcaption>
         </figure>
         <figure class="lg:row-span-2">
-          <img src="img/phone-connect.webp" width="780" height="1688" loading="lazy" alt="Connection card on a phone with session mode and quality choices" class="w-full h-auto rounded-2xl hairline">
+          <img src="img/phone-connect.webp" width="780" height="1688" loading="lazy" alt="Connection card on a phone with session mode, resolution and refresh rate" class="w-full h-auto rounded-2xl hairline">
           <figcaption class="mt-2 text-xs text-muted">Pick a session and quality while connecting</figcaption>
         </figure>
         <figure class="lg:row-span-2">
@@ -197,11 +202,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v1.6.0</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v1.7.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/ghostdesk_1.6.0_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/ghostdesk_1.7.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -216,7 +221,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/ghostdesk-headless_1.6.0_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/ghostdesk-headless_1.7.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -231,7 +236,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/GhostDesk-1.6.0-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/GhostDesk-1.7.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -246,7 +251,7 @@
           </span>
         </a>
 
-        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/ghostdesk_1.6.0_windows-x64.zip"
+        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/ghostdesk_1.7.0_windows-x64.zip"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -264,9 +269,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Need ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/ghostdesk_1.6.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlWinSetup" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/GhostDesk.Setup.exe" class="text-accent hover:underline font-mono">GhostDesk.Setup.exe</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.6.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/ghostdesk_1.7.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlWinSetup" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/GhostDesk.Setup.exe" class="text-accent hover:underline font-mono">GhostDesk.Setup.exe</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.7.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>

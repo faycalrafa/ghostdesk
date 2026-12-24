@@ -1,10 +1,8 @@
 # Master plan — nearby sharing, step 1
 
 - Run slug: `nearby-sharing-wifi`
-- Spec: [`nearby-sharing-spec.md`](nearby-sharing-spec.md)
-- Status: auto-approved 2026-12-24 (auto-proceed), queued. It moves to `icm/specs/02-plan/output/master-plan.md` with the spec when the
-  Bluetooth controller run is archived. Then recheck the named symbols and the version, because
-  that run changes both.
+- Spec: `icm/specs/01-spec/output/spec.md`
+- Status: auto-approved 2026-12-24 (auto-proceed)
 
 ## Goal
 
@@ -31,9 +29,9 @@ first in their slice; if either fails, stop with `fail: deviation`:
 
 ## Contract (used by every slice)
 
-**Identity.** An EC P-256 key with a self-signed certificate, kept for good. `fingerprint` is the
-SHA-256 of the DER certificate. `id` is its first 16 lowercase hex digits. The device code is the first
-12 digits as `XXXX-XXXX-XXXX`, uppercase.
+**Identity.** (changed by slice 8b) An EC P-256 key with a self-signed certificate, kept for good. `id` is the first
+32 lowercase hex digits of the SHA-256 of the key's DER SubjectPublicKeyInfo. Only the 91-byte uncompressed named-curve
+P-256 form is accepted from a peer. The device code is the first 16 digits as `XXXX-XXXX-XXXX-XXXX`, uppercase.
 
 **Announcement.** DNS-SD service `_ghostdesk-share._tcp`, instance name `GhostDesk <id>`, default port
 7445. TXT entries: `v=1`, `id=<id>`, `name=<up to 63 bytes of UTF-8>`, `type=desktop` or `type=phone`.
@@ -61,15 +59,18 @@ connections; 3 waiting requests, 1 per sender `id`; free space must exceed the t
 
 ## Slice checklist
 
-- [ ] Slice 1 — Linux messages and identity
-- [ ] Slice 2 — Linux announce and browse
-- [ ] Slice 3 — Linux send and receive
-- [ ] Slice 4 — host routes, notifications, commands
-- [ ] Slice 5 — panel list, prompt, drop
-- [ ] Slice 6 — Android messages, identity, transfer
-- [ ] Slice 7 — Android discovery and background service
-- [ ] Slice 8 — Android screens and Share menu
-- [ ] Slice 9 — docs, site and version
+- [x] Slice 1 — Linux messages and identity
+- [x] Slice 2 — Linux announce and browse
+- [x] Slice 3 — Linux send and receive
+- [x] Slice 4 — host routes, notifications, commands
+- [x] Slice 5 — panel list, prompt, drop
+- [x] Slice 6 — Android messages, identity, transfer
+- [x] Slice 6b — resolution and refresh menus
+- [x] Slice 7 — Android discovery and background service
+- [x] Slice 8 — Android screens and Share menu
+- [x] Slice 8b — fix the security findings
+- [x] Slice 8c — fix the second review
+- [x] Slice 9 — docs, site and version (also slice 6b)
 
 Shared Linux verification, named **L** below:
 
@@ -393,6 +394,82 @@ normal app before and after. The FileProvider authority already follows `${appli
 
 **Context Sync and rollback** — slice 9. Rollback: delete the new files, `git checkout -- android`.
 
+## Slice 6b — resolution and refresh menus
+
+Added on the owner's request. It shares nothing with nearby sharing except the release.
+
+**Files and symbols**
+
+| Path | Action | Symbols |
+|---|---|---|
+| `web/quality.js` | edit | `RESOLUTIONS`, `REFRESH_RATES`, `isQuality`, `makeQuality`, `splitQuality`, `migrateQuality`, `qualityParams`, `qualityMaxSize`, `hostPacing`, `qualityLabel` |
+| `web/quality-menus.js` | create | `renderQualityMenus`, used by both screens |
+| `web/panel-stream.js`, `web/session-controls.js` | edit | quality groups replaced by `renderQualityMenus` |
+| `web/panels.js`, `web/session.js`, `web/app.js`, `web/dock-menu.js` | edit | `setQuality`, offer request, `viewerHzReady`, menu label |
+| `web/index.html`, `web/controls.css` | edit | `modulepreload`; menu rows if the existing `.ccRow` select styling is not enough |
+| `web/i18n.js`, `web/i18n/*.json` | edit | strings below |
+| `linux/src/host/tr_host_offer.c`, `linux/src/host/tr_host_sessions.c` | edit | optional boolean `steady` |
+| `tests/quality.test.mjs`, `tests/control-center.test.mjs`, `linux/tests/test_host_media_wire.c` | edit | cases below |
+| `.blocks/live-fps.py` | edit | new ids, default `720p-30,720p-60,1080p-60,saver` |
+
+**Edit instructions**
+
+1. A quality stays one saved string, `saver` or `<resolution>-<refresh>`, with resolution `360p`, `480p`, `720p`, `1080p`,
+   `native` and refresh `30`, `60`, `auto`. Boxes, long by short side: 640×360, 854×480, 1280×720, 1920×1080. Limits in
+   Mbps at 30 and 60 fps: 1.5/2.5, 2.5/4, 4/7, 8/14; Auto uses the 60 fps value, times 1.4 above 60; native has none.
+   `saver` keeps 1280×720, 30 fps, 2.5 Mbps. Fps for `auto` is null, as native is today.
+2. Migration, also for old per-display and legacy values: `native` → `native-auto`, `game_720p60` → `720p-60`,
+   `game_720p30` → `720p-30`, `saver` stays; anything unknown → `native-auto`. `ghostdesk.quality.last` keeps the last
+   choice other than `saver`, so turning Data Saver off returns to it (default `720p-30`).
+3. `hostPacing(id)` → `{preset, steady}`: `saver` gives `{preset:'saver', steady:false}`; every other id gives
+   `{preset:'native', steady: refresh !== 'auto'}`. The offer and both live updates in `setQuality` send both fields.
+   `fastStart` is true except for `native-auto`. If 60 is chosen and the display or viewer supports less, the
+   highest supported rate is used, as today.
+4. Host: read `steady` only when it is a boolean, after the preset, and let it override
+   `gd_preset_is_steady(preset)` for `s->steady_fps` and `tr_capture_set_steady`, in the offer and in `/stream`, even
+   without a preset there. Without the field, behaviour is unchanged. `tr_host_sessions.c` also accepts it alone.
+5. `renderQualityMenus({value, onChange})` returns `{nodes, sync(id)}`: two labelled native `<select>`s and a Data Saver
+   `switchRow`. Data Saver on disables both menus and shows its fixed values. The description line under them
+   shows size, rate and limit, or `cc.nativeDesc`. Every control is at least 44 px high on touch screens.
+6. Strings, translated in all eight packs: `cc.resolution` "Resolution", `cc.refresh` "Refresh rate", `quality.auto`
+   "Auto (max)", `quality.fps` "{n} fps" (follow each pack's existing fps style). Remove `quality.game_720p60` and
+   `quality.game_720p30`. `qualityLabel` gives for example `720p · 60 fps`, `Native · Auto (max)`, `Data Saver`.
+7. Tests: every id's parameters, migration of every old value, round trip of make and split, portrait and small displays,
+   `hostPacing`, that both live updates and the offer send `steady`, and host cases for `steady` true, false, absent,
+   wrong type and overriding a preset.
+
+**Do not touch** — `linux/src/session/tr_game_presets.c` (old viewers still send its names), `linux/src/capture/`,
+`windows/`, `android/`, `linux/src/nearby/`.
+
+**Verification** — L, then at the same time:
+
+```bash
+node --experimental-default-type=module --test $(ls tests/*.test.mjs | grep -v version.test)
+```
+
+```bash
+python3 tests/web_smoke.py
+```
+
+```bash
+python3 .blocks/web-shots.py --out /tmp/quality-shots --sizes 320x640,412x915,844x390,1280x800 --states connection,control
+```
+
+Then, alone, because it measures speed:
+
+```bash
+python3 .blocks/live-fps.py --bin linux/build-full/ghostdesk --seconds 5 --qualities 360p-30,720p-60,1080p-60,saver
+```
+
+Pass when `fail 0`, smoke passes, no overflow or small target is reported, and the measured rates for `-30` and `-60`
+are within 1 fps on both the still and the moving screen, at the chosen size.
+
+**Line cap and boundaries** — `web/panels.js` keeps its exception and does not grow by more than 5 lines.
+`quality-menus.js` may import `quality.js`, `i18n.js` and `session-controls.js` helpers without creating an import cycle.
+
+**Context Sync and rollback** — slice 9, which also updates the Quality Setting feature, the stream presets row in
+`icm/_rules/11-stack-adapters.md`, `web/CONTEXT.md` and the site. Rollback: `git checkout --` the listed files.
+
 ## Slice 7 — Android discovery and background service
 
 **Files and symbols** (same package folder)
@@ -474,6 +551,93 @@ Pass on `BUILD SUCCESSFUL`.
 
 **Context Sync and rollback** — slice 9. Rollback: delete the new files, `git checkout -- android`.
 
+## Slice 8b — fix the security findings
+
+An independent review on 2026-12-24 tested slices 1–7. Every finding below gets a fix and a test that fails without it.
+
+**Files and symbols** — `linux/src/nearby/*`, `linux/src/mdns/tr_mdns_browse.{c,h}`, `linux/src/panel/tr_panel_nearby*.c`,
+`linux/src/cli_nearby.c`, `linux/src/host/tr_host_nearby.c`, `android/app/src/main/java/com/ghostdesk/android/nearby/*`,
+`android/.../ui/nearby/NearbySection.kt` (only if a code or name is formatted there), their tests, `.blocks/nearby-e2e.py`.
+
+**Edit instructions**
+
+1. **Crash by nested JSON (Android, blocking).** `NearbyWire.decode` rejects nesting deeper than 8, counted outside strings,
+   before parsing, with reason `invalid`. The receive thread also turns any `Throwable` from one connection into a closed
+   connection. Test: 65,000 `[` as a size, and as an unknown field.
+2. **Endless TLS records (Linux, blocking).** Clear `SSL_MODE_AUTO_RETRY` on every context, check deadline and stop between
+   reads, and close after 100 reads in a row that yield no data. Test: a client that floods KeyUpdate after its
+   offer; answer timeout, cancel and stop each act within 1 s.
+3. **Forgeable device codes (blocking).** Apply the new Identity contract on both sides: hash the public key, refuse any
+   other key type, curve or encoding with `identity`, 32-digit ids everywhere including buffers, TXT and routes. Existing key
+   files keep working. Tests: changed signature or certificate fields give the same id; RSA, P-384 and compressed
+   or explicit-parameter P-256 keys are refused; both languages give one id for one stored test certificate.
+4. **Slow sender (Android).** A watchdog closes the link at the handshake, offer, answer and idle deadlines and on cancel or
+   stop; the ticket holds the receiving socket too. The idle limit counts whole progress: under 1 KiB in 30 s is idle.
+   Same rule on Linux. Test: one byte per 90 ms, cancelled at 0.1 s, ends within 1 s.
+5. **Faked code in the prompt.** Everywhere a request is shown (notification, panel, command line, Android) the code and
+   size come first, then the names. One function per language prepares a name for display: remove control, bidi, zero-width,
+   U+2028 and U+2029 characters, and shorten the middle to at most 60 characters, keeping the extension. Test
+   with the reviewer's name: `photo.jpg · 2.1 MB · Code 3F2A-91BC-44D0`, three U+2028 and U+202E.
+6. **Announced addresses.** Linux uses only the packet's source address. Android refuses an announced address outside the
+   ranges of instruction 7.
+7. **Who may connect.** Accept only peers inside a subnet of one of this device's own Wi-Fi or Ethernet interfaces, plus
+   loopback. On Linux read them with `getifaddrs` per connection and skip interfaces that are down or have a /32 mask;
+   on Android use the `LinkProperties` of networks with Wi-Fi or Ethernet transport. 100.64/10 is no longer accepted: Tailscale
+   is a later step. Tests inject the interface list.
+8. **Fair limits.** At most 3 connections, 1 waiting request and 8 listed devices per address, inside the totals.
+9. **Locked phone.** Below API 31 the notification's Accept opens the app instead of accepting.
+10. Update the Safety section of the spec where 7 and 8 change it.
+
+**Do not touch** — saving, `tr_transfer`, the host's authentication, anything outside nearby sharing.
+
+**Verification** — L and A; `nearby-e2e.py` with and without `--android`; the nearby and browse tests under ASan/UBSan and
+TSan; with the phone on adb, `connectedDebugAndroidTest` for the debug app only. Pass when all pass.
+
+**Line cap and boundaries** — files stay under 450 lines; split by topic when needed.
+
+**Context Sync and rollback** — slice 9.
+
+## Slice 8c — fix the second review
+
+A second independent review found ten points. Runs after slice 9 and updates the same docs where behaviour changes.
+
+**Files and symbols** — `linux/src/nearby/*`, `linux/src/panel/tr_panel_nearby*.c`, `linux/src/cli_nearby.c`,
+`android/app/src/main/java/com/ghostdesk/android/{nearby,ui/nearby,ui/share}/*`, `MainActivity.kt`,
+`data/FileTransferService.kt`, their tests, `icm/docs/features.md`, `android/CONTEXT.md`.
+
+**Edit instructions**
+
+1. **A device name can fake a code (blocking).** Every prompt has a fixed heading, `A nearby device wants to send N file(s)`,
+   then `Code XXXX-…` with that word everywhere including the panel, then the size, then the name in quotes, then files.
+   The same function that prepares names replaces, in device and file names, every run that looks like a device code: two or
+   more groups of four hex digits joined by any dash or space-like character, or 12 or more hex digits in a row, by `…`,
+   after mapping full-width forms to ASCII. If the panel's row is too small for both, the code wins and the name is shortened. Lists
+   of devices (not prompts) keep name then code.
+2. **Shared `file:` and own-provider links.** One intake check for every share, before any target: only `content:` links, not
+   from this app's own provider. Nothing is sent without a tap, also with a single saved computer: the dialog always opens,
+   so the 2 s wait goes away. This covers shared text too.
+3. **Covered dialogs.** Request and share dialogs set `filterTouchesWhenObscured`, and Accept and the send targets also ignore
+   touches flagged as partly obscured. On API 31 and newer the dialog window hides overlays (`setHideOverlayWindows`, with the
+   normal permission `HIDE_OVERLAY_WINDOWS`).
+4. **Display cleaning.** Also remove U+FE00–FE0F, U+17B4–17B5, U+FFF0–FFF8, U+1BCA0–1BCA3, U+E0000–E0FFF, and keep at most two
+   combining marks in a row.
+5. **Forged goodbyes.** Linux accepts a goodbye or a changed address only from the address already listed, or once the old
+   address no longer answers.
+6. **What counts as LAN.** On Linux an interface counts only if `/sys/class/net/<name>/device` exists, or it is a bridge or bond with
+   such a member. Tests keep injecting the interface list; the end-to-end block uses its existing test switch.
+7. **Hidden means closed.** While hidden, the listener is closed on both sides and reopens when visible.
+8. **Share dialog delay.** The same 700 ms settle time as the request dialog.
+9. **File names in the share dialog**, up to three and `and N more`, prepared for display.
+10. **Slow links.** The Android sender writes in 16 KiB pieces under the contract's 1 KiB in 30 s rule.
+
+**Do not touch** — identity, wire format, saving.
+
+**Verification** — as in slice 8b, plus `:app:assembleRelease` and the Node tests. Pass when all pass.
+
+**Line cap and boundaries** — files under 450 lines.
+
+**Context Sync and rollback** — in this slice.
+
 ## Slice 9 — docs, site and version
 
 **Files and symbols**
@@ -488,10 +652,12 @@ Pass on `BUILD SUCCESSFUL`.
 
 **Edit instructions**
 
-1. Raise the version to the next minor one above the last release, in all three files.
+1. Set the version to 1.7.0 in all three files and `versionCode` to 9.
 2. Describe in `features.md` what the spec's Requirements 1–9 give the user, the limits, and that a name
    without a matching device code proves nothing.
-3. Site text: `Send files to devices nearby.` / `Computers and phones on the same Wi-Fi find each other. The
+3. Update the Quality Setting feature, the stream presets row and `web/CONTEXT.md` for slice 6b; site text:
+   `Choose the resolution, from 360p to 1080p or full size, and 30, 60 or the highest refresh rate.`
+   For sharing: `Send files to devices nearby.` / `Computers and phones on the same Wi-Fi find each other. The
    receiver accepts or refuses, with no pairing needed. Linux and Android.`
 4. Name `~/.config/ghostdesk/nearby-key.pem` in `linux/CONTEXT.md` as a secret that never leaves the machine.
 
@@ -513,11 +679,11 @@ Pass when `fail 0` and the last command exits 0.
 
 **Context Sync and rollback** — this slice is the Context Sync; archive at `04-verify`. Rollback: `git checkout --` the listed files.
 
-## Final gated step (fresh explicit approval required)
+## Final gated step (approved by the owner with the auto-proceed instruction)
 
 - [ ] Security review of slices 1, 3, 4, 6 and 7 before anything is installed: they open a port to strangers.
-- [ ] Install on this computer and the Pixel 5, and do the spec's hand test together.
-- [ ] After it passes: site, commit, push, tag, watch the workflows, update the desktop.
+- [ ] Site, commit, push, tag, watch the workflows, update the desktop and, if it is connected through
+      adb, the Pixel 5. Then test between the two and report what was not tried.
 
 ## Risks
 

@@ -1,7 +1,7 @@
 /* GhostDesk — Compact mobile dock overflow dropdown menu */
 
 import { t } from './i18n.js';
-import { migrateQuality } from './quality.js';
+import { migrateQuality, qualityLabel } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,7 +151,7 @@ export function installDockMenu({
       items.push(divider);
       add('controlCenterButton', {
         label: t('cc.title'),
-        meta: t('quality.' + selectedQuality()),
+        meta: qualityLabel(selectedQuality()),
         icon: '<path d="M2.5 4.5h7m2.5 0h1.5M2.5 11.5h1.5m2.5 0h7" /><circle cx="10.75" cy="4.5" r="1.5" /><circle cx="5.25" cy="11.5" r="1.5" />',
       });
     }

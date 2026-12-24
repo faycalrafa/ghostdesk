@@ -114,6 +114,7 @@ struct tr_host {
     bool direct_want_enabled;
     char direct_error[192];
     tr_transfer_t *transfer;
+    struct tr_host_nearby *nearby; /* NULL when unavailable; guarded by mu */
     tr_input_t *input;
     tr_ts_status_t ts;
     tr_omarchy_theme_t omarchy;
@@ -237,6 +238,13 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
 void tr_host_handle_clipboard_image(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_download(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+
+/* tr_host_nearby.c */
+void tr_host_nearby_start(tr_host_t *host);
+/* No request may be running that was allowed to use nearby sharing. */
+void tr_host_nearby_stop(tr_host_t *host);
+void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
+                           bool allowed);
 
 /* tr_host_clipboard.c */
 void tr_host_clipboard_start(tr_host_t *host);

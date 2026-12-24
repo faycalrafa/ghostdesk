@@ -13,7 +13,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked pairing code and QR code (automatically printed in the terminal on `status` and `up`). | Hub UI, `ghostdesk up`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` | `active` |
 | Single Combined Portal Authorization | `linux/` | Authorize physical + virtual Wayland capture and input in a single persistent consent flow without repeated popups. | `ghostdesk authorize`, pooled portal session | `active` |
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
-| Quality Setting | `linux/`, `windows/`, `web/` | One saved choice of `Native`, `720p60`, `720p30` or `Data Saver`, shared by the connection card, Control Center and the offer, applied live where the host allows it. The 720p choices hold a steady 30 or 60 fps; the others vary up to their maximum. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
+| Quality Setting | `linux/`, `windows/`, `web/` | Choose the resolution (360p, 480p, 720p, 1080p or Native) and the refresh rate (30, 60 or Auto), or Data Saver. One saved choice, applied live where the host allows it. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
 | Control Center | `web/` | One page for session, stream, input and host controls. | `#controlCenterButton`, `⋯` menu | `active` |
 | Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen or Bluetooth controller in the Android app, seen by the host as Xbox, PlayStation or keyboard. | `#gamepadButton`, `#gamepadLayer` | `active` |
 | Remote Screen Lock & PAM Unlock | `linux/`, `web/` | Power down/wake the physical monitor and unlock a locked KDE/Linux session safely from the viewer. | `ghostdesk screen`, `POST /api/power/screen`, `POST /api/session/unlock` | `active` |
@@ -33,7 +33,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Windows Host & Control Panel | `windows/` | Native Win32/Direct2D host, virtual display, UIA drop probing, and control panel matching Linear/Obsidian Dark styling. | Windows executable & installer | `active` |
 | Remote File Browser Drawer | `linux/`, `web/` | Browse and manage host directories (`$HOME`, `Desktop`, `Downloads`) directly inside the viewer. | Planned viewer drawer | `planned` |
 | KDE Dolphin D-Bus Drop Probe | `linux/` | Drop dragged files directly into the open Dolphin folder under the cursor on KDE Plasma Wayland. | `tr_drop_target_probe()` | `planned` |
-| Nearby Devices & Direct Sharing | `linux/`, `android/`, `windows/` | Find GhostDesk devices on the same network, pair from either side, and send files with an accept/refuse prompt. | Planned nearby list and Share menu | `planned` |
+| Nearby Devices & Direct Sharing | `linux/`, `android/` | Find GhostDesk devices on the same Wi-Fi or wired network and send them files without pairing; the receiver accepts or refuses. | Panel and app lists, Android Share menu, `ghostdesk nearby`, `ghostdesk send` | `beta` |
 
 ## Feature details
 
@@ -72,9 +72,10 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Quality Setting
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
-- **Purpose:** Tune resolution, frame rate and bitrate with one saved choice (`native`, `game_720p60` 7 Mbps, `game_720p30` 4 Mbps, `saver` 30 fps 2.5 Mbps). Older preset and Data Saver choices are migrated; with none, `native` is used. A Linux host changes size, frame rate and bitrate live; on other hosts a size change reconnects.
+- **Purpose:** Two menus tune sharpness, smoothness and data use: resolution 360p, 480p, 720p, 1080p or Native (the full desktop), and refresh rate 30, 60 or Auto (the highest both sides support). Each size has a bitrate limit, from 1.5 to 14 Mbps at 30 and 60 fps; Native has none. The Data Saver switch fixes 720p, up to 30 fps and 2.5 Mbps, and turning it off returns to the last choice. Older choices are carried over; with none, Native and Auto are used. A Linux host changes size, frame rate and bitrate live; on other hosts a size change reconnects.
+- **Limits:** 30 and 60 are held exactly on Linux hosts only, and Auto is a maximum. The picture keeps the desktop's shape, so a 16:10 screen at 720p is 1152×720. A size above the viewer's own screen is not sent.
 - **Entry points:** Connection card, Control Center `Stream`, `POST /api/sessions/<id>/stream`.
-- **Owning files:** `web/quality.js`, `web/panels.js`, `web/panel-stream.js`, `web/session-controls.js`, `linux/src/host/tr_host_sessions.c`, `linux/src/session/tr_game_presets.c`.
+- **Owning files:** `web/quality.js`, `web/quality-menus.js`, `web/panels.js`, `web/panel-stream.js`, `web/session-controls.js`, `linux/src/host/tr_host_offer.c`, `linux/src/host/tr_host_sessions.c`, `linux/src/session/tr_game_presets.c`.
 - **Status:** `active`
 
 ### Control Center
@@ -236,8 +237,26 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 ### Nearby Devices & Direct Sharing
 
-- **Area / Module:** `linux/`, `android/`, `windows/`
-- **Purpose:** Let devices on the same Wi-Fi or tailnet find each other, pair from either side, and send files directly, including to people who are not paired, once they accept.
-- **Entry points:** Planned nearby list, drop on a device, Android Share menu (see [`nearby-sharing-draft.md`](nearby-sharing-draft.md)).
-- **Owning files:** TBD (`linux/src/mdns/`, `linux/src/transfer/`, `android/.../data/`).
-- **Status:** `planned`
+- **Area / Module:** `linux/`, `android/`
+- **Purpose:** Send files to a computer or phone on the same network, including another person's, without pairing, a cable or a cloud service.
+- **Finding devices:** The panel and the app list other devices by name, type and device code. They appear and disappear by themselves.
+- **Sending:** Drop files on a device in the panel, use Android's Share menu or the app's list, or run `ghostdesk send --to <name or code> <file>...`. Whatever another app shares, text too, is sent only after a tap on its target, also with a single saved computer; the dialog names up to three files. Links to files that are not another app's are refused.
+- **Receiving:** A prompt shows, in this order, the number of files, the device code, the total size, the sender's name in quotes and the file names. Nothing is transferred before Accept, and 60 s without an answer is a refusal. Both sides see progress and can cancel. Files go to Downloads and never replace or open anything.
+- **In the background:** A computer receives whenever the GhostDesk host runs, with the panel closed too; `ghostdesk nearby` lists devices and `ghostdesk nearby accept|refuse <transfer>` answers without a screen. A phone receives while the app is open, or always with `Receive in the background`, which shows a small permanent notification.
+- **Hiding:** `Visible to nearby devices` in the panel, `Visible nearby` in the app, or `ghostdesk nearby on|off`. A hidden device is not announced and its port is closed.
+- **Safety:** Transfers are encrypted, and each device has its own lasting key. A name proves nothing, since anyone can choose any name: only a device code that matches the one on the other person's screen shows who is asking. The panel, the app and `ghostdesk nearby` show this device's own code. A run in a name that looks like a device code is shown as `…`; a rough imitation, such as `O` for `0`, stays visible, but the real code always comes first with the word "Code". On Android, Accept and the choice of a target do nothing for 0.7 s after they appear, or while another app covers the dialog. Accepting files never gives access to the screen, input or clipboard. Repeated refused requests are blocked for ten minutes.
+- **Firewall:** A firewall on the computer must allow TCP 7445 and UDP 5353 from the local network. GhostDesk cannot tell when one blocks them. If 7445 is already in use, another free port is taken.
+- **Limits:**
+  - Linux and Android only, on the same Wi-Fi or wired network. Not over Tailscale, other VPNs or the internet, and not on guest networks that keep devices apart.
+  - Files only, 256 per request. No folders, and an interrupted transfer starts again from the beginning.
+  - Every request asks; devices cannot be trusted or blocked one by one yet.
+  - A transfer slower than about 0.5 KB/s can fail.
+  - Someone on the network can fill the list with false devices under any name, or hold a real device's place in it. A file goes only to the device with the listed code, so compare the code before sending to a new one.
+  - Protection from other apps drawing over the Android dialogs was tested with simulated touches only.
+  - A phone acting as a hotspot cannot receive from the devices connected to it.
+  - While the phone's viewer is open, the phone is hidden unless `Receive in the background` is on.
+  - Not available on a host started with `up --direct`.
+- **Tested:** Two Linux hosts, and the Android code against a Linux host, in an isolated network on one computer; the app on a Pixel 5 with stand-in devices, before the last security changes, and on an Android 14 emulator after them. Not tried yet: a real phone and computer on one Wi-Fi, a second person's device, and Android versions other than 14.
+- **Entry points:** Panel section and drop, app section `NEARBY`, Android Share menu, notifications, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
+- **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_nearby.c`, `linux/src/cli_nearby.c`, `linux/src/panel/tr_panel_nearby*.c`, `linux/src/panel/tr_panel_drop.c`, `android/app/src/main/java/com/ghostdesk/android/nearby/`, `ui/nearby/`, `ui/share/`.
+- **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](nearby-sharing-draft.md).

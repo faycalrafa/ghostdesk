@@ -167,6 +167,104 @@ static void verify_tailscale_records(const uint8_t *pkt, size_t len, uint32_t ex
     CHECK(saw_ptr && saw_srv && saw_txt);
 }
 
+/* Packets captured before the service, instance and TXT entries became configurable. */
+static const char before_announce[] =
+    "0000840000000004000000000a5f67686f73746465736b045f746370056c6f63616c00000c00010000007800"
+    "230b4f6d617263687920426f780a5f67686f73746465736b045f746370056c6f63616c000b4f6d6172636879"
+    "20426f780a5f67686f73746465736b045f746370056c6f63616c0000218001000000780019000000001d140b"
+    "6f6d61726368792d626f78056c6f63616c000b4f6d617263687920426f780a5f67686f73746465736b045f74"
+    "6370056c6f63616c0000108001000000780042106e616d653d4f6d617263687920426f78086f733d4c696e75"
+    "7811686f73743d3139322e3136382e312e353509706f72743d373434340b736368656d653d687474700b6f6d"
+    "61726368792d626f78056c6f63616c0000018001000000780004c0a80137";
+static const char before_url_announce[] =
+    "0000840000000004000000000a5f67686f73746465736b045f746370056c6f63616c00000c00010000007800"
+    "230b4f6d617263687920426f780a5f67686f73746465736b045f746370056c6f63616c000b4f6d6172636879"
+    "20426f780a5f67686f73746465736b045f746370056c6f63616c0000218001000000780019000000001d130b"
+    "6f6d61726368792d626f78056c6f63616c000b4f6d617263687920426f780a5f67686f73746465736b045f74"
+    "6370056c6f63616c0000108001000000780043106e616d653d4f6d617263687920426f78086f733d4c696e75"
+    "782875726c3d68747470733a2f2f6f6d61726368792e7461696c313233342e74732e6e65743a373434330b6f"
+    "6d61726368792d626f78056c6f63616c0000018001000000780004c0a80137";
+static const char before_ptr[] =
+    "0000840000000001000000030a5f67686f73746465736b045f746370056c6f63616c00000c00010000007800"
+    "230b4f6d617263687920426f780a5f67686f73746465736b045f746370056c6f63616c000b4f6d6172636879"
+    "20426f780a5f67686f73746465736b045f746370056c6f63616c0000218001000000780019000000001d140b"
+    "6f6d61726368792d626f78056c6f63616c000b4f6d617263687920426f780a5f67686f73746465736b045f74"
+    "6370056c6f63616c0000108001000000780042106e616d653d4f6d617263687920426f78086f733d4c696e75"
+    "7811686f73743d3139322e3136382e312e353509706f72743d373434340b736368656d653d687474700b6f6d"
+    "61726368792d626f78056c6f63616c0000018001000000780004c0a80137";
+static const char before_meta[] =
+    "000084000000000100000000095f7365727669636573075f646e732d7364045f756470056c6f63616c00000c"
+    "00010000007800170a5f67686f73746465736b045f746370056c6f63616c00";
+static const char before_any[] =
+    "0000840000000002000000010b4f6d617263687920426f780a5f67686f73746465736b045f746370056c6f63"
+    "616c0000218001000000780019000000001d140b6f6d61726368792d626f78056c6f63616c000b4f6d617263"
+    "687920426f780a5f67686f73746465736b045f746370056c6f63616c0000108001000000780042106e616d65"
+    "3d4f6d617263687920426f78086f733d4c696e757811686f73743d3139322e3136382e312e353509706f7274"
+    "3d373434340b736368656d653d687474700b6f6d61726368792d626f78056c6f63616c000001800100000078"
+    "0004c0a80137";
+
+static bool same_bytes(const uint8_t *pkt, size_t len, const char *hex) {
+    if (strlen(hex) != len * 2) return false;
+    for (size_t i = 0; i < len; ++i) {
+        char two[3];
+        snprintf(two, sizeof(two), "%02x", pkt[i]);
+        if (memcmp(two, hex + i * 2, 2) != 0) return false;
+    }
+    return true;
+}
+
+static void test_unchanged_packets(const tr_mdns_config_t *cfg) {
+    static const struct { const char *name; uint16_t type; const char *hex; } cases[] = {
+        {"_ghostdesk._tcp.local", 12, before_ptr},
+        {"_services._dns-sd._udp.local", 12, before_meta},
+        {"Omarchy Box._ghostdesk._tcp.local", 255, before_any},
+    };
+    uint8_t q[256], pkt[1500];
+    CHECK(same_bytes(pkt, tr_mdns_build_announce(cfg, 120, pkt, sizeof(pkt)), before_announce));
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        size_t qlen = build_query(q, sizeof(q), 0, cases[i].name, cases[i].type, 1);
+        size_t len = tr_mdns_handle_query(cfg, q, qlen, 5353, pkt, sizeof(pkt), NULL);
+        CHECK(same_bytes(pkt, len, cases[i].hex));
+    }
+}
+
+static void test_custom_service(const tr_mdns_config_t *base) {
+    tr_mdns_config_t cfg = *base;
+    snprintf(cfg.service, sizeof(cfg.service), "_ghostdesk-share._tcp.local");
+    snprintf(cfg.instance, sizeof(cfg.instance), "GhostDesk 0123456789abcdef");
+    snprintf(cfg.txt[0], sizeof(cfg.txt[0]), "v=1");
+    cfg.txt_count = 1;
+
+    uint8_t q[256], pkt[1500];
+    size_t qlen = build_query(q, sizeof(q), 0, "_ghostdesk._tcp.local", 12, 1);
+    CHECK(tr_mdns_handle_query(&cfg, q, qlen, 5353, pkt, sizeof(pkt), NULL) == 0);
+    qlen = build_query(q, sizeof(q), 0, "_Ghostdesk-Share._tcp.local", 12, 1);
+    CHECK(tr_mdns_handle_query(&cfg, q, qlen, 5353, pkt, sizeof(pkt), NULL) > 0);
+
+    /* The TXT record holds the given entries and nothing else. */
+    qlen = build_query(q, sizeof(q), 0,
+                       "GhostDesk 0123456789abcdef._ghostdesk-share._tcp.local", 16, 1);
+    CHECK(tr_mdns_handle_query(&cfg, q, qlen, 5353, pkt, sizeof(pkt), NULL) > 0);
+    size_t off = skip_dns_name(pkt, sizeof(pkt), 12);
+    CHECK(rd_u16(pkt + off) == 16 && rd_u16(pkt + off + 8) == 4);
+    CHECK(memcmp(pkt + off + 10, "\3v=1", 4) == 0);
+
+    tr_mdns_t *mdns = tr_mdns_start(&cfg);
+    CHECK(mdns != NULL);
+    CHECK(tr_mdns_matches(mdns, &cfg));
+    CHECK(!tr_mdns_matches(mdns, base));
+    tr_mdns_config_t other = cfg;
+    other.service[1] = 'x';
+    CHECK(!tr_mdns_matches(mdns, &other));
+    other = cfg;
+    other.instance[0] = 'x';
+    CHECK(!tr_mdns_matches(mdns, &other));
+    other = cfg;
+    other.txt[0][2] = '2';
+    CHECK(!tr_mdns_matches(mdns, &other));
+    tr_mdns_stop(mdns);
+}
+
 int main(void) {
     tr_mdns_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -174,6 +272,9 @@ int main(void) {
     snprintf(cfg.host_ip, sizeof(cfg.host_ip), "192.168.1.55");
     cfg.port = 7444;
     snprintf(cfg.scheme, sizeof(cfg.scheme), "http");
+
+    test_unchanged_packets(&cfg);
+    test_custom_service(&cfg);
 
     uint8_t pkt[1500];
     size_t ann_len = tr_mdns_build_announce(&cfg, 120, pkt, sizeof(pkt));
@@ -244,6 +345,7 @@ int main(void) {
 
     ann_len = tr_mdns_build_announce(&ts_cfg, 120, pkt, sizeof(pkt));
     verify_tailscale_records(pkt, ann_len, 120);
+    CHECK(same_bytes(pkt, ann_len, before_url_announce));
 
     qlen = build_query(q, sizeof(q), 0x5678, "_ghostdesk._tcp.local", 12, 1);
     rlen = tr_mdns_handle_query(&ts_cfg, q, qlen, 54321, resp, sizeof(resp), &unicast);

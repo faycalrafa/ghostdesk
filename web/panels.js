@@ -5,7 +5,7 @@ import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOf
 import { localizeError, t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
 import { el, formatNetworkPath, segmentedField } from './panel-stream.js';
-import { QUALITY_IDS, qualityMaxSize, saveQuality } from './quality.js';
+import { hostPacing, isQuality, qualityMaxSize, saveQuality } from './quality.js';
 import { fetchStatus } from './session-controls.js';
 
 export { formatNetworkPath };
@@ -486,7 +486,7 @@ export function installPanels({
 
   function setQuality(id) {
     const currentPrefs = getPrefs();
-    if (!currentPrefs || !QUALITY_IDS.includes(id)) return;
+    if (!currentPrefs || !isQuality(id)) return;
     saveQuality(id);
     currentPrefs.quality = id;
     const mode = streamMode(currentPrefs);
@@ -501,7 +501,7 @@ export function installPanels({
       if (current.id && getHost()?.platform === 'linux') {
         current.offerMaxSize = nextMaxSize ? { maxWidth: nextMaxSize.maxWidth, maxHeight: nextMaxSize.maxHeight } : null;
         updateLiveStream({
-          preset: id,
+          ...hostPacing(id),
           fps: mode.fps,
           updateBitrate: true,
           maxBitrateMbps: mode.maxBitrateMbps,
@@ -514,7 +514,7 @@ export function installPanels({
       return;
     }
     updateLiveStream({
-      preset: id,
+      ...hostPacing(id),
       fps: mode.fps,
       updateBitrate: true,
       maxBitrateMbps: mode.maxBitrateMbps,

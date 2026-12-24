@@ -1,0 +1,209 @@
+package com.ghostdesk.android.nearby
+
+import com.ghostdesk.android.data.AppLog
+import java.io.EOFException
+import java.net.Socket
+
+private const val SPARE_SPACE = 64L shl 20
+private const val LINGER_MS = 2_000L
+
+/** A sender that brings less than this while [NearbyWaits.idle] passes counts as idle. */
+private const val PROGRESS_MIN = 1024
+
+/** Where received files go. A [NearbyException] thrown here gives its own reason, anything else is `storage`. */
+interface NearbyStore {
+    fun freeBytes(): Long
+
+    /** [name] is a plain file name. An existing file must be kept. */
+    fun create(name: String): Saver
+
+    /** Exactly one of [commit] and [discard] ends it; [discard] also follows a failed [commit]. */
+    interface Saver {
+        fun write(buffer: ByteArray, count: Int)
+        fun commit()
+        fun discard()
+    }
+}
+
+/**
+ * Serves one accepted connection to the end and closes it. [visit] comes from [NearbyGuard.enter].
+ * Null when nothing was asked of the user. Cancelling [ticket] ends it at any point. It throws nothing: whatever a
+ * stranger's connection causes must not end the app.
+ */
+fun receiveFiles(
+    socket: Socket, visit: NearbyGuard.Visit, identity: NearbyIdentity, visible: () -> Boolean,
+    store: NearbyStore, events: NearbyEvents,
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket()
+): NearbyResult? = visit.use {
+    try {
+        ticket.attach(socket, orderly = true)
+        Receiving(nearbyAccept(socket, identity, clock, waits.handshake), visit, store, events, clock, waits, ticket).run(visible)
+    } catch (_: NearbyException) {
+        null // the handshake failed
+    } catch (e: Throwable) { // errors too, such as a full stack or no memory
+        AppLog.e("Nearby", "A connection was dropped: $e")
+        null
+    } finally {
+        socket.closeQuietly()
+    }
+}
+
+private class Receiving(
+    private val link: NearbyLink, private val visit: NearbyGuard.Visit, private val store: NearbyStore,
+    private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
+    private val ticket: NearbyTicket
+) {
+    private var done = 0L
+
+    /** [done] when the time was last extended. Across files, or many small ones would seem slow. */
+    private var mark = 0L
+
+    fun run(visible: () -> Boolean): NearbyResult? = try {
+        serve(visible)
+    } finally {
+        link.abort()
+    }
+
+    private fun serve(visible: () -> Boolean): NearbyResult? {
+        link.allow(waits.offer)
+        link.onTick = {
+            if (ticket.cancelled) throw Stopped(cancelled)
+            if (link.late) throw Stopped(failed("connection"))
+        }
+        val offer = try {
+            NearbyOffer.parse(readFrame(link.input))
+        } catch (_: NearbyException) {
+            null
+        } catch (_: Exception) {
+            return null
+        }
+        val refusal = when {
+            !visible() -> "hidden"
+            visit.blocked(clock()) -> "limit"
+            offer == null -> "invalid"
+            !visit.ask(link.peerId) -> "busy"
+            else -> spaceProblem(offer.total)?.also { visit.withdraw() }
+        }
+        if (refusal != null || offer == null) {
+            close(NearbyReply.refuse(refusal ?: "invalid"))
+            return null
+        }
+        events.onRequest(link.peerId, offer, ticket)
+        var accepted = false
+        val result = try {
+            val answer = waitForAnswer()
+            accepted = answer.state == NearbyState.ACTIVE
+            visit.answered(accepted, clock())
+            if (accepted) {
+                events.onActive()
+                save(offer.files)
+            } else answer
+        } catch (e: Throwable) {
+            events.onEnd(failed("storage")) // or it would stay on the screen for good
+            throw e
+        }
+        events.onEnd(result)
+        close(
+            when {
+                result.state == NearbyState.DONE -> NearbyReply.done(offer.files.size)
+                result.reason.isEmpty() || result.reason == "connection" -> null // closing says it all
+                accepted -> NearbyReply.error(result.reason)
+                else -> NearbyReply.refuse(result.reason)
+            }
+        )
+        return result
+    }
+
+    private fun close(last: NearbyReply?) {
+        link.allow(LINGER_MS + 1_000)
+        try {
+            if (last != null) writeFrame(link.output, last.encode())
+        } catch (_: Exception) {
+            // The sender is gone.
+        }
+        link.finish(LINGER_MS)
+    }
+
+    private fun spaceProblem(total: Long): String? = try {
+        if (store.freeBytes() > total + SPARE_SPACE) null else "space"
+    } catch (_: Exception) {
+        "storage"
+    }
+
+    /** ACTIVE when accepted. The sender must stay silent, so any byte ends the request. */
+    private fun waitForAnswer(): NearbyResult {
+        link.allow(waits.answer)
+        while (true) {
+            val heard = try {
+                link.listen()
+            } catch (_: Exception) {
+                -1
+            }
+            val over = heard != null || ticket.cancelled
+            val answer = ticket.take(last = over || link.late)
+            if (over) return if (heard != null && heard >= 0) failed("invalid") else cancelled
+            when (answer) {
+                NearbyTicket.Answer.NONE -> continue
+                NearbyTicket.Answer.YES -> return NearbyResult(NearbyState.ACTIVE)
+                NearbyTicket.Answer.NO -> return NearbyResult(NearbyState.REFUSED, "declined")
+                NearbyTicket.Answer.CLOSED -> return NearbyResult(NearbyState.REFUSED, "timeout")
+            }
+        }
+    }
+
+    private fun save(files: List<NearbyFile>): NearbyResult {
+        val buffer = ByteArray(NEARBY_CHUNK)
+        link.allow(waits.idle)
+        try {
+            writeFrame(link.output, NearbyReply.accept.encode())
+            files.forEachIndexed { index, file ->
+                val saver = storing { store.create(nearbyFileName(file.name)) }
+                var kept = false
+                try {
+                    var left = file.size
+                    while (left > 0) {
+                        val got = link.input.read(buffer, 0, minOf(left, NEARBY_CHUNK.toLong()).toInt())
+                        if (got < 0) throw EOFException()
+                        storing { saver.write(buffer, got) }
+                        left -= got
+                        done += got
+                        if (done - mark >= PROGRESS_MIN) {
+                            mark = done
+                            link.allow(waits.idle)
+                        }
+                        events.onProgress(done)
+                    }
+                    if (index == files.lastIndex) {
+                        // More bytes than announced: the sender may only wait for our reply now.
+                        link.allow(1_000)
+                        if ((link.listen() ?: -1) >= 0) return failed("size")
+                    }
+                    storing { saver.commit() }
+                    kept = true
+                } finally {
+                    if (!kept) runCatching { saver.discard() }
+                }
+            }
+        } catch (e: Stopped) {
+            return e.result
+        } catch (e: Exception) { // Android's TLS throws more than IOException when its socket closes
+            if (ticket.cancelled) return cancelled
+            val ended = !link.late && (e is EOFException || e.cause is EOFException)
+            return failed(if (ended) "size" else "connection")
+        }
+        return NearbyResult(NearbyState.DONE)
+    }
+
+    /** A slow disk is not the sender's fault. */
+    private fun <T> storing(block: () -> T): T = try {
+        link.pause(block)
+    } catch (e: Exception) {
+        throw Stopped(failed((e as? NearbyException)?.reason ?: "storage"))
+    }
+}
+
+/** The last part of [name] without marks that reorder text, never empty, `.` or `..`. */
+fun nearbyFileName(name: String): String =
+    name.substringAfterLast('/').substringAfterLast('\\')
+        .filterNot { it == '\u061C' || it in '\u200E'..'\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+        .trim().let { if (it.isEmpty() || it == "." || it == "..") "file" else it }

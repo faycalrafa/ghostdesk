@@ -5,16 +5,19 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 ## Public interfaces
 
 - Binaries: `ghostdesk` (`GHOSTDESK_ENABLE_HUB_UI=ON`) and `ghostdesk-cli` (`GHOSTDESK_ENABLE_HUB_UI=OFF`).
-- CLI commands: `up`, `status`, `qr`, `stop`, `screen`, `session`, `panel` (full build only).
+- CLI commands: `up`, `status`, `qr`, `stop`, `screen`, `session`, `nearby`, `send`, `panel` (full build only).
 - HTTP API: served via `src/tailhttp/` and `src/host/` (see `icm/_rules/11-stack-adapters.md`).
 - `GET /api/status` reports `gamepad: {available, reason}` (`reason`: empty, `missing` or `permission`).
 - `src/input/tr_gamepad.{h,c}`: virtual Xbox and PlayStation pads over `uinput`, fed by data channel messages `0x20` connect, `0x21` state (17 bytes), `0x22` disconnect (`src/host/tr_host_media.c`).
+- `src/nearby/`: nearby sharing. `tr_nearby.h` is its interface; messages (`_wire`), device key (`_identity`), TLS (`_tls`), limits (`_guard`), device list (`_devices`), `_receive`, `_send`, notifications (`_notify`).
+- `src/mdns/tr_mdns_browse.{h,c}` finds other devices; `src/host/tr_host_nearby.c` serves `/api/nearby*`; `src/cli_nearby.c` holds both commands; `src/panel/tr_panel_nearby*.c` and `tr_panel_drop.c` the panel's list, prompt and drop.
 - `packaging/60-ghostdesk-uinput.rules`: installed by both `.deb` variants; `postinst` loads `uinput` and reloads udev.
-- Tests in `tests/`, run with CTest; gamepad cases in `test_gamepad.c` and `test_host_media_wire.c`.
+- Tests in `tests/`, run with CTest; gamepad cases in `test_gamepad.c` and `test_host_media_wire.c`; nearby sharing in `test_nearby*.c`, `test_mdns_browse.c` and `test_panel_nearby.c`.
 
 ## Data and state
 
 - Runtime config & tokens under `~/.config/ghostdesk/`.
+- `~/.config/ghostdesk/nearby-key.pem` (0600) is this computer's private key for nearby sharing: a secret that never leaves the machine. Deleting it gives the computer a new device code. `nearby.json` holds the visibility switch.
 - `src/session/` manages KDE/Wayland DPMS, lid-switch inhibit, PAM lock detection/unlock, and isolated headless Wayland sessions.
 - `src/encoder/` caches preferred GPU backend (VA-API/NVENC/SW) at startup.
 
@@ -25,8 +28,9 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 - `POST /api/session/unlock` must verify auth + Origin + rate limit + `explicit_bzero()` password buffers.
 
 - One pad per session, four at most; held controls are released after 1 s without updates and on disconnect.
+- Nearby sharing accepts strangers on port 7445, which is closed while hidden: keep it apart from remote control, and `/api/nearby*` for local callers only. It does not start with `up --direct`.
 - `test_mdns` fails while GhostDesk runs on the same machine; run it in an isolated network namespace. `scripts/build-local-deb.sh` stops at that test for the same reason.
-- `src/capture/tr_frame_pacer.h` decides when a frame goes out in both capture paths: exact rate for 720p30/60 (last frame repeated), a maximum otherwise. Never call `on_frame` around it.
+- `src/capture/tr_frame_pacer.h` decides when a frame goes out in both capture paths: exact rate when the viewer asks for `steady` or uses an old 720p preset (last frame repeated), a maximum otherwise. Never call `on_frame` around it.
 
 ## Applies
 

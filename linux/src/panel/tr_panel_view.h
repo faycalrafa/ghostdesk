@@ -200,6 +200,7 @@ enum {
     TR_PEER_ROW_H      = 56,
     TR_PEER_ACTION_W   = TR_QR_SIZE,
     TR_PEER_ACTION_H   = 28,
+    TR_NEARBY_CODE_H   = 18, /* the line with this computer's own code */
 };
 
 typedef struct {
@@ -238,6 +239,11 @@ typedef enum {
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
     TR_HIT_LAUNCH_LOGIN,
+    TR_HIT_NEARBY_VISIBLE,
+    TR_HIT_NEARBY_ROW,    /* peer_index >= 0: a device files can be dropped on */
+    TR_HIT_NEARBY_ACCEPT, /* peer_index >= 0 */
+    TR_HIT_NEARBY_REFUSE, /* peer_index >= 0 */
+    TR_HIT_NEARBY_CANCEL, /* peer_index >= 0 */
     TR_HIT_PEER_ACTION, /* peer_index >= 0 */
     TR_HIT_PEER_NAME,   /* peer_index >= 0 */
     TR_HIT_PEER_ROW,    /* peer_index >= 0 */
@@ -283,6 +289,7 @@ typedef struct {
     tr_rect_t direct_qr;
 
     double peers_title_y;
+    tr_rect_t nearby_visible; /* label and switch */
     tr_rect_t peers_card;
 
     tr_rect_t footer;
@@ -317,7 +324,9 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
 tr_rect_t tr_panel_peer_row_rect(const tr_layout_t *l, size_t idx, double scroll_y);
 tr_rect_t tr_panel_peer_action_btn_rect(const tr_rect_t *row);
 tr_rect_t tr_panel_peer_name_hit_rect(const tr_rect_t *row, const tr_rect_t *btn);
-double tr_panel_max_peers_scroll(const tr_layout_t *l, size_t peer_count);
+/* Sessions, nearby rows and Tailscale computers, listed in this order. */
+size_t tr_panel_row_count(const tr_panel_state_t *st);
+double tr_panel_max_peers_scroll(const tr_layout_t *l, size_t row_count);
 tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                            double scroll_y, double x, double y);
 

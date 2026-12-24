@@ -564,6 +564,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    if (strncmp(req->path, "/api/nearby", 11) == 0) {
+        tr_host_handle_nearby(host, conn, req, local && !is_direct_req);
+        return;
+    }
+
     if ((strcmp(req->method, "GET") == 0 || strcmp(req->method, "POST") == 0) &&
         strcmp(req->path, "/api/control-state") == 0) {
         tr_host_handle_control_state(host, conn, req, is_direct_req);

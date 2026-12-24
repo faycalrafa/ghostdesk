@@ -1,7 +1,11 @@
 package com.ghostdesk.android.ui.settings
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
@@ -40,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.ApkCheckResult
 import com.ghostdesk.android.data.ApkReleaseInfo
@@ -70,6 +77,12 @@ fun SettingsSheet(
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var downloading by remember { mutableStateOf(false) }
     var dlProgress by remember { mutableStateOf<Float?>(null) }
+
+    var notificationRefused by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationRefused = !granted
+        if (granted) onUpdate { it.copy(receiveInBackground = true) }
+    }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -123,6 +136,29 @@ fun SettingsSheet(
                 subtitle = "Push phone clipboard to host when returning to the viewer",
                 checked = settings.autoSyncClipboard,
                 onCheckedChange = { checked -> onUpdate { it.copy(autoSyncClipboard = checked) } }
+            )
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
+            SettingSwitchRow(
+                title = "Receive in the background",
+                subtitle = if (notificationRefused) "Allow notifications for GhostDesk in Android's settings first"
+                else "Shows a small permanent notification",
+                checked = settings.receiveInBackground,
+                onCheckedChange = { checked ->
+                    if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        // Answers at once when it was allowed before.
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        onUpdate { it.copy(receiveInBackground = checked) }
+                    }
+                }
+            )
+            SettingSwitchRow(
+                title = "Visible nearby",
+                subtitle = "Let devices on this network find this phone",
+                checked = settings.nearbyVisible,
+                onCheckedChange = { checked -> onUpdate { it.copy(nearbyVisible = checked) } }
             )
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
@@ -267,7 +303,10 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -275,6 +314,6 @@ private fun SettingSwitchRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = appSwitchColors())
+        Switch(checked = checked, onCheckedChange = null, colors = appSwitchColors())
     }
 }

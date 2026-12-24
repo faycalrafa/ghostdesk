@@ -379,7 +379,7 @@ void tr_panel_poll_peer_probe_result(tr_wl_panel_t *p) {
                 p->hovered.kind = TR_HIT_NONE;
                 p->hovered.peer_index = -1;
             }
-            double max_sc = tr_panel_max_peers_scroll(&p->layout, p->state.peer_count);
+            double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
             if (p->scroll_y > max_sc) p->scroll_y = max_sc;
         }
         p->next_probe_ms = tr_panel_monotonic_ms() + 8000;

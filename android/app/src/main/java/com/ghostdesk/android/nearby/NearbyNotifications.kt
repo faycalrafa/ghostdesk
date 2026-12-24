@@ -1,0 +1,211 @@
+package com.ghostdesk.android.nearby
+
+import android.app.DownloadManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import com.ghostdesk.android.MainActivity
+import com.ghostdesk.android.data.AppLog
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+private const val READY = "ghostdesk_nearby_ready"
+private const val REQUESTS = "ghostdesk_nearby_requests"
+private const val TRANSFERS = "ghostdesk_nearby_transfers"
+private const val REQUEST_ID = 4202
+private const val PROGRESS_ID = 4203
+private const val RESULT_ID = 4204
+private const val PROGRESS_EVERY_MS = 500L
+
+/** How a transfer ended, in the words of the desktop. */
+fun nearbyOutcome(incoming: Boolean, state: NearbyState, reason: String): String {
+    fun either(sending: String, receiving: String) = if (incoming) receiving else sending
+    if (state == NearbyState.DONE) return either("Sent.", "Saved in Downloads.")
+    if (state == NearbyState.CANCELLED) return "The transfer was cancelled."
+    return when (reason) {
+        "declined" -> either("The other device refused.", "The request was refused.")
+        "timeout" -> "Nobody answered in time."
+        "busy" -> either("The other device is busy with other requests. Try again shortly.", "Too many requests are waiting.")
+        "limit" -> either(
+            "Too many requests were not accepted. Try again in ten minutes.", "Too many requests were not accepted."
+        )
+        "space" -> either("The other device does not have enough free space.", "This phone does not have enough free space.")
+        "hidden" -> either("The other device is hidden.", "This phone is hidden.")
+        "invalid" -> "The devices did not understand each other. Update GhostDesk on both."
+        "size" -> either("A file changed while it was being sent.", "The transfer stopped before it was complete.")
+        "storage" -> either("The files could not be read or saved.", "The files could not be saved.")
+        "unreachable" -> "The other device could not be reached."
+        "identity" -> either("Another device answered in its place, so nothing was sent.", "Another device answered in its place.")
+        "connection" -> "The connection was lost."
+        else -> if (state == NearbyState.REFUSED) "Refused." else "The transfer failed."
+    }
+}
+
+/** `1 byte`, `999 bytes`, `1.5 MB`: as on the desktop. */
+fun nearbySize(bytes: Long): String {
+    if (bytes < 1000) return if (bytes == 1L) "1 byte" else "$bytes bytes"
+    var value = bytes / 1000.0
+    var unit = 0
+    while (value >= 999.95 && unit < 4) {
+        value /= 1000
+        unit++
+    }
+    return String.format(Locale.US, "%.1f %s", value, listOf("KB", "MB", "GB", "TB", "PB")[unit])
+}
+
+/** Before Android 12 a notification's button also works on a locked phone, so `Accept` only opens the app there. */
+internal fun nearbyAcceptOpensApp(sdk: Int): Boolean = sdk < 31
+
+/** Names in here come from strangers: they are only ever passed on as plain text. */
+internal class NearbyNotifications(private val context: Context) {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    /** When each running transfer may show progress again. */
+    private val next = ConcurrentHashMap<String, Long>()
+
+    init {
+        channel(READY, "Ready to receive", NotificationManager.IMPORTANCE_LOW)
+        channel(REQUESTS, "Nearby requests", NotificationManager.IMPORTANCE_HIGH)
+        channel(TRANSFERS, "Nearby transfers", NotificationManager.IMPORTANCE_LOW)
+    }
+
+    private fun attempt(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            AppLog.w("Nearby", "A notification could not be shown: $e")
+        }
+    }
+
+    private fun channel(id: String, name: String, importance: Int) =
+        attempt { manager?.createNotificationChannel(NotificationChannel(id, name, importance)) }
+
+    private fun builder(channel: String, icon: Int) = NotificationCompat.Builder(context, channel)
+        .setSmallIcon(icon)
+        .setContentIntent(activity(Intent(context, MainActivity::class.java)))
+
+    private fun activity(intent: Intent) = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+
+    /** The id is in the data, which also keeps the intents of two transfers apart. */
+    private fun action(name: String, id: String = ""): PendingIntent = PendingIntent.getBroadcast(
+        context, 0,
+        Intent(name, Uri.fromParts("nearby", id, null), context, NearbyActionReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE
+    )
+
+    /** For the service, which must have one. */
+    fun service(ready: Boolean): Notification = builder(READY, android.R.drawable.stat_sys_download_done)
+        .setContentTitle(if (ready) "Ready to receive files" else "Transferring files")
+        .setOngoing(true)
+        .setShowWhen(false)
+        .apply { if (ready) addAction(0, "Turn off", action(NearbyActionReceiver.TURN_OFF)) }
+        .build()
+
+    fun changeService(ready: Boolean) = attempt { manager?.notify(SERVICE_ID, service(ready)) }
+
+    fun show(transfer: NearbyTransfer) = attempt {
+        when (transfer.state) {
+            null -> if (transfer.incoming) request(transfer)
+            NearbyState.ACTIVE -> {
+                removeRequest(transfer.id)
+                progress(transfer)
+            }
+            else -> {
+                removeRequest(transfer.id)
+                next.remove(transfer.id)
+                manager?.cancel(transfer.id, PROGRESS_ID)
+                result(transfer)
+            }
+        }
+    }
+
+    fun removeRequest(id: String) = attempt { manager?.cancel(id, REQUEST_ID) }
+
+    private fun files(count: Int) = if (count == 1) "1 file" else "$count files"
+
+    private fun request(transfer: NearbyTransfer) {
+        val facts = nearbyRequestFacts(transfer)
+        val name = nearbyQuoted(transfer.peerName)
+        val first = nearbyPlain(transfer.files.first().name)
+        val more = if (transfer.files.size > 1) " and ${transfer.files.size - 1} more" else ""
+        val acceptIntent = if (nearbyAcceptOpensApp(Build.VERSION.SDK_INT)) activity(Intent(context, MainActivity::class.java))
+        else action(NearbyActionReceiver.ACCEPT, transfer.id)
+        val accept = NotificationCompat.Action.Builder(0, "Accept", acceptIntent)
+            .setAuthenticationRequired(true) // not from the lock screen
+            .build()
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_download)
+            .setContentTitle(nearbyRequestTitle(transfer.files.size))
+            .setContentText("$facts · $name · $first$more")
+            .setStyle(NotificationCompat.BigTextStyle().bigText((listOf(facts, name) + nearbyFileLines(transfer.files)).joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setTimeoutAfter(60_000)
+            .addAction(accept)
+            .addAction(0, "Refuse", action(NearbyActionReceiver.REFUSE, transfer.id))
+            .build()
+        manager?.notify(transfer.id, REQUEST_ID, notification)
+    }
+
+    /** Short transfers show only their result. */
+    private fun progress(transfer: NearbyTransfer) {
+        val now = SystemClock.elapsedRealtime()
+        if (now < next.getOrPut(transfer.id) { now + PROGRESS_EVERY_MS }) return
+        next[transfer.id] = now + PROGRESS_EVERY_MS
+        val percent = if (transfer.total > 0) (transfer.done * 100.0 / transfer.total).toInt() else 100
+        val icon = if (transfer.incoming) android.R.drawable.stat_sys_download else android.R.drawable.stat_sys_upload
+        val notification = builder(TRANSFERS, icon)
+            .setContentTitle(title(transfer, "Receiving", "Sending"))
+            .setContentText("$percent% · ${nearbySize(transfer.done)} of ${nearbySize(transfer.total)}")
+            .setProgress(100, percent, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(90_000) // left behind only if Android ended the app
+            .addAction(0, "Cancel", action(NearbyActionReceiver.CANCEL, transfer.id))
+            .build()
+        manager?.notify(transfer.id, PROGRESS_ID, notification)
+    }
+
+    private fun title(transfer: NearbyTransfer, receiving: String, sending: String): String {
+        val name = nearbyPlain(transfer.peerName)
+        val files = files(transfer.files.size)
+        return if (transfer.incoming) "$receiving $files from $name" else "$sending $files to $name"
+    }
+
+    private fun result(transfer: NearbyTransfer) {
+        if (transfer.incoming && transfer.reason == "declined") return // the user just did that
+        val state = transfer.state ?: return
+        val done = state == NearbyState.DONE
+        val name = nearbyPlain(transfer.peerName)
+        // Before Android 10 only this app's own folder can be written without asking.
+        val inDownloads = Build.VERSION.SDK_INT >= 29
+        val text = if (done && transfer.incoming && !inDownloads) "Saved in Android/data/${context.packageName}/files/Download."
+        else nearbyOutcome(transfer.incoming, state, transfer.reason)
+        val icon = if (transfer.incoming) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_upload_done
+        val builder = builder(TRANSFERS, icon)
+            .setContentTitle(
+                when {
+                    done -> title(transfer, "Received", "Sent")
+                    transfer.incoming -> "Files from $name were not received"
+                    else -> "Files were not sent to $name"
+                }
+            )
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+        if (done && transfer.incoming && inDownloads) {
+            builder.setContentIntent(activity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)))
+        }
+        manager?.notify(transfer.id, RESULT_ID, builder.build())
+    }
+
+    companion object {
+        const val SERVICE_ID = 4201
+    }
+}
