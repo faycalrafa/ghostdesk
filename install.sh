@@ -18,7 +18,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log()  { printf '[ghostdesk-install] %s\n' "$*"; }
+log()  { printf '[ghostdesk-install] %s\n' "$*" >&2; }
 warn() { printf '[ghostdesk-install] WARNING: %s\n' "$*" >&2; }
 die()  { printf '[ghostdesk-install] ERROR: %s\n' "$*" >&2; exit 1; }
 

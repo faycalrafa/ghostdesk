@@ -449,7 +449,9 @@ def run_direct_touch_thumb_zoom_and_bounce_check(
             else delete navigator.clipboard;
         };
         window.__clickPasteCombo = () => {
-            const btn = [...document.querySelectorAll('#keyBar button')].find((b) => b.textContent === '^V' || b.textContent === '⌘V');
+            const findPaste = () => [...document.querySelectorAll('#keyBar button')].find((b) => b.textContent === '^V' || b.textContent === '⌘V');
+            if (!findPaste()) [...document.querySelectorAll('#keyBar .keyBarModeBtn')].find((b) => b.textContent === 'Fn')?.click();
+            const btn = findPaste();
             if (!btn) throw new Error('Missing paste button in keyBar');
             btn.click();
         };
