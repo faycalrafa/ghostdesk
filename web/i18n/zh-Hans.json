@@ -211,5 +211,20 @@
   "cc.install": "安装更新",
   "cc.restart": "重启以应用",
   "cc.version": "版本",
-  "cc.licence": "许可证"
+  "cc.licence": "许可证",
+  "gp.button": "手柄",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "通用",
+  "gp.edit": "编辑布局",
+  "gp.off": "关闭",
+  "gp.permission": "主机需要权限才能创建手柄。请在主机上运行一次此命令。",
+  "gp.copyCommand": "复制命令",
+  "gp.leftStick": "左摇杆",
+  "gp.rightStick": "右摇杆",
+  "gp.dpad": "方向键",
+  "gp.face": "动作按钮",
+  "gp.centre": "中间按钮",
+  "gp.leftShoulder": "左肩键",
+  "gp.rightShoulder": "右肩键"
 }

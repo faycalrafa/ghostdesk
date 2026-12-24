@@ -211,5 +211,20 @@
   "cc.install": "アップデートをインストール",
   "cc.restart": "再起動して適用",
   "cc.version": "バージョン",
-  "cc.licence": "ライセンス"
+  "cc.licence": "ライセンス",
+  "gp.button": "コントローラー",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "汎用",
+  "gp.edit": "レイアウトを編集",
+  "gp.off": "オフにする",
+  "gp.permission": "ホストがコントローラーを作成するには権限が必要です。ホストでこのコマンドを一度実行してください。",
+  "gp.copyCommand": "コマンドをコピー",
+  "gp.leftStick": "左スティック",
+  "gp.rightStick": "右スティック",
+  "gp.dpad": "十字キー",
+  "gp.face": "アクションボタン",
+  "gp.centre": "中央ボタン",
+  "gp.leftShoulder": "左ショルダー",
+  "gp.rightShoulder": "右ショルダー"
 }

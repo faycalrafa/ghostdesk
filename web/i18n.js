@@ -1,4 +1,4 @@
-export const I18N_VERSION = '5ae79ee0be52';
+export const I18N_VERSION = '95567eefd17a';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -240,7 +240,22 @@ const EN_DICT = {
   "cc.install": "Install update",
   "cc.restart": "Restart to apply",
   "cc.version": "Version",
-  "cc.licence": "Licence"
+  "cc.licence": "Licence",
+  'gp.button': 'Controller',
+  'gp.xbox': 'Xbox',
+  'gp.playstation': 'PlayStation',
+  'gp.generic': 'Generic',
+  'gp.edit': 'Edit layout',
+  'gp.off': 'Turn off',
+  'gp.permission': 'The host needs permission to create controllers. Run this command on it once.',
+  'gp.copyCommand': 'Copy command',
+  'gp.leftStick': 'Left stick',
+  'gp.rightStick': 'Right stick',
+  'gp.dpad': 'D-pad',
+  'gp.face': 'Face buttons',
+  'gp.centre': 'Centre buttons',
+  'gp.leftShoulder': 'Left shoulder',
+  'gp.rightShoulder': 'Right shoulder',
 };
 
 const packs = Object.create(null);

@@ -211,5 +211,20 @@
   "cc.install": "Update installieren",
   "cc.restart": "Zum Anwenden neu starten",
   "cc.version": "Versionsnummer",
-  "cc.licence": "Lizenz"
+  "cc.licence": "Lizenz",
+  "gp.button": "Controller",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "Generisch",
+  "gp.edit": "Layout bearbeiten",
+  "gp.off": "Ausschalten",
+  "gp.permission": "Der Host braucht die Berechtigung, Controller zu erstellen. Führe diesen Befehl dort einmal aus.",
+  "gp.copyCommand": "Befehl kopieren",
+  "gp.leftStick": "Linker Stick",
+  "gp.rightStick": "Rechter Stick",
+  "gp.dpad": "Steuerkreuz",
+  "gp.face": "Aktionstasten",
+  "gp.centre": "Mitteltasten",
+  "gp.leftShoulder": "Linke Schultertasten",
+  "gp.rightShoulder": "Rechte Schultertasten"
 }

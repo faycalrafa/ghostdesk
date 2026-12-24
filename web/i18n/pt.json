@@ -211,5 +211,20 @@
   "cc.install": "Instalar atualização",
   "cc.restart": "Reiniciar para aplicar",
   "cc.version": "Versão",
-  "cc.licence": "Licença"
+  "cc.licence": "Licença",
+  "gp.button": "Comando",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "Genérico",
+  "gp.edit": "Editar disposição",
+  "gp.off": "Desligar",
+  "gp.permission": "O anfitrião precisa de permissão para criar comandos. Execute este comando nele uma vez.",
+  "gp.copyCommand": "Copiar comando",
+  "gp.leftStick": "Manípulo esquerdo",
+  "gp.rightStick": "Manípulo direito",
+  "gp.dpad": "Botões direcionais",
+  "gp.face": "Botões de ação",
+  "gp.centre": "Botões centrais",
+  "gp.leftShoulder": "Gatilhos esquerdos",
+  "gp.rightShoulder": "Gatilhos direitos"
 }

@@ -22,7 +22,9 @@ STATUS = {**MOCK_STATUS, "name": "neon-desk", "platform": "linux", "displays": [
           "direct": {"enabled": True, "port": 7442, "token": "ABC123"}, "gamepad": {"available": True, "reason": ""}}
 BASE = """for (const d of document.querySelectorAll('dialog[open]')) d.close();
 document.getElementById('dockMoreMenu').hidden = true;
-document.getElementById('connection').hidden = !CONN; document.getElementById('connection').style.display = CONN ? '' : 'none';
+const conn = document.getElementById('connection'); window.__shotConn = CONN; conn.hidden = !CONN;
+if (!window.__shotObs) (window.__shotObs = new MutationObserver(() => { if (conn.hidden === window.__shotConn) conn.hidden = !window.__shotConn; })).observe(conn, { attributeFilter: ['hidden'] });
+document.getElementById('gamepadMenu').hidden = true; document.getElementById('connection').style.display = CONN ? '' : 'none';
 document.getElementById('viewer').classList.remove('hud-on'); document.getElementById('statsHud').hidden = true;
 document.getElementById('toolbar').classList.remove('collapsed');"""
 CLICK = "document.getElementById('%s')?.click();"
@@ -37,6 +39,8 @@ STATES = {
     "keybar": (False, CLICK % "dockKeyboard"),
     "gamepad-menu": (False, CLICK % "gamepadButton"),
     "gamepad": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=xbox]')?.click();"),
+    "gamepad-playstation": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=playstation]')?.click();"),
+    "gamepad-generic": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-preset=generic]')?.click();"),
     "gamepad-edit": (False, CLICK % "gamepadButton" + "document.querySelector('#gamepadMenu [data-action=edit]')?.click();"),
 }
 AUDIT = """(() => { const small=[], over=[]; const vis=e=>e.checkVisibility?.({opacityProperty:true,visibilityProperty:true});

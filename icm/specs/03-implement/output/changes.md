@@ -91,3 +91,17 @@
 
 - Orchestrator follow-up: the sequence now continues across connects. Restarting at 1 let a late message from the previous
   controller make the host drop the next controller's updates. Encoder output was also decoded by the real host C code.
+
+## Slice 7 — Gamepad play mode
+
+- Files changed: `web/gamepad.js`, `web/gamepad-view.js`, `web/gamepad.css` (new), `web/app.js`,
+  `web/dock-menu.js`, `web/index.html` (also links `gamepad.css` and preloads both modules), `web/i18n.js`,
+  `web/i18n/*.json`, `tests/web_smoke.py` (hidden-button assertion).
+- Tests added: `tests/gamepad-ui.test.mjs`.
+- Choices the plan left open: Edit layout stays hidden until `gamepad.setLayoutEditor(open)` is called; the
+  Keyboard item uses the existing `toolbar.keys` label; new sessions are picked up through the session's
+  display-change handler factory in `app.js`; below 360px the dock tightens its gaps, from `gamepad.css`.
+- Deviations: none.
+
+- Orchestrator follow-up: `.blocks/web-shots.py` now keeps the connection card hidden. Its mock host never connects, so the
+  card reappeared mid-shot and hid the controls. It also gained `gamepad-playstation` and `gamepad-generic` states.

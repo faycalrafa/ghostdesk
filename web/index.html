@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/surfaces.css" />
     <link rel="stylesheet" href="/dock.css" />
     <link rel="stylesheet" href="/controls.css" />
+    <link rel="stylesheet" href="/gamepad.css" />
     <link rel="modulepreload" href="/app.js" />
     <link rel="modulepreload" href="/api.js" />
     <link rel="modulepreload" href="/codec.js" />
@@ -23,7 +24,9 @@
     <link rel="modulepreload" href="/dock-menu.js" />
     <link rel="modulepreload" href="/display-mode.js" />
     <link rel="modulepreload" href="/display-switcher.js" />
+    <link rel="modulepreload" href="/gamepad.js" />
     <link rel="modulepreload" href="/gamepad-model.js" />
+    <link rel="modulepreload" href="/gamepad-view.js" />
     <link rel="modulepreload" href="/gamepad-wire.js" />
     <link rel="modulepreload" href="/ghostdesk-ui.js" />
     <link rel="modulepreload" href="/i18n.js" />
@@ -249,6 +252,13 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.mouse">Mouse</span>
         </button>
+        <button id="gamepadButton" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-pressed="false" aria-controls="gamepadMenu" aria-label="Controller" data-i18n-aria="gp.button" title="Controller" data-i18n-title="gp.button">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.75 4.25h6.5a3 3 0 0 1 3 2.6l.4 3.4a1.75 1.75 0 0 1-3.1 1.3L10.5 10.25h-5l-1.05 1.3a1.75 1.75 0 0 1-3.1-1.3l.4-3.4a3 3 0 0 1 3-2.6Z" />
+            <path d="M5 6.25v2M4 7.25h2M10.25 6.75h.01M11.75 8h.01" />
+          </svg>
+          <span class="btnLabel" data-i18n="gp.button">Controller</span>
+        </button>
         <button id="updateButton" class="iconOnly" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Update host" data-i18n-aria="update.buttonAria" title="Update host" data-i18n-title="update.buttonAria">
           <svg class="icon update-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="8" cy="8" r="6" />
@@ -286,6 +296,8 @@
         </button>
       </nav>
       <div id="dockMoreMenu" class="dockMoreMenu" role="menu" aria-label="More controls" data-i18n-aria="dock.more" hidden></div>
+      <div id="gamepadMenu" class="dockMoreMenu" role="menu" aria-label="Controller" data-i18n-aria="gp.button" hidden></div>
+      <div id="gamepadLayer" hidden></div>
       <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls">
         <span class="revealStats" aria-hidden="true">
           <span class="hudDot" id="revealStatsDot"></span>

@@ -211,5 +211,20 @@
   "cc.install": "Installer la mise à jour",
   "cc.restart": "Redémarrer pour appliquer",
   "cc.version": "Version",
-  "cc.licence": "Licence"
+  "cc.licence": "Licence",
+  "gp.button": "Manette",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "Générique",
+  "gp.edit": "Modifier la disposition",
+  "gp.off": "Désactiver",
+  "gp.permission": "L’hôte a besoin d’une autorisation pour créer des manettes. Exécutez-y cette commande une fois.",
+  "gp.copyCommand": "Copier la commande",
+  "gp.leftStick": "Stick gauche",
+  "gp.rightStick": "Stick droit",
+  "gp.dpad": "Croix directionnelle",
+  "gp.face": "Boutons d’action",
+  "gp.centre": "Boutons centraux",
+  "gp.leftShoulder": "Gâchettes gauches",
+  "gp.rightShoulder": "Gâchettes droites"
 }

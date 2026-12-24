@@ -6,6 +6,7 @@ import { pointerModeFrom, pointerStateFor } from './control-center.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { installDockMenu } from './dock-menu.js';
+import { installGamepad } from './gamepad.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
 import { loadQuality, qualityMaxSize, qualityParams, saveQuality } from './quality.js';
@@ -70,10 +71,11 @@ function startViewer() {
   const stage = $('stage');
   const toolbar = $('toolbar');
   const panel = $('panel');
-  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, dockMenu;
+  let host, display, prefs, input, panels, transfer, displaySwitcher, session, overlay, dockMenu, gamepad;
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
+  const menuOpen = () => dockMenu?.isOpen() || gamepad?.isMenuOpen();
 
   const getHost = () => host;
   const getDisplay = () => display;
@@ -316,18 +318,18 @@ function startViewer() {
   }
   function collapse() {
     clearTimeout(hideTimer);
-    if (!hasPlayedFirstFrame || toolbarPinned || panel.open || dockMenu?.isOpen() || !$('connection').hidden) return;
+    if (!hasPlayedFirstFrame || toolbarPinned || panel.open || menuOpen() || !$('connection').hidden) return;
     dockMenu?.close();
     toolbar.classList.add('collapsed');
     $('revealBar').classList.add('visible');
   }
   function scheduleHide(delay = 2400) {
     clearTimeout(hideTimer);
-    if (!hasPlayedFirstFrame || toolbarPinned || panel.open || dockMenu?.isOpen() || !$('connection').hidden) return;
+    if (!hasPlayedFirstFrame || toolbarPinned || panel.open || menuOpen() || !$('connection').hidden) return;
     const baseMs = typeof delay === 'number' ? delay : 2400;
     const waitMs = Math.max(baseMs, initialHideUntil - performance.now());
     hideTimer = setTimeout(() => {
-      if (toolbarPinned || toolbar.matches(':focus-within') || panel.open || dockMenu?.isOpen()) return;
+      if (toolbarPinned || toolbar.matches(':focus-within') || panel.open || menuOpen()) return;
       collapse();
     }, waitMs);
   }
@@ -346,6 +348,7 @@ function startViewer() {
       const status = await api('/api/status');
       if (!isSelectionCurrent(generation)) return;
       host = status;
+      gamepad.refresh();
       if (overlay.completedUpdateVersion && status.update?.current !== overlay.completedUpdateVersion) {
         overlay.clearCompletedUpdateVersion();
       }
@@ -484,7 +487,9 @@ function startViewer() {
     await session.connect();
   }
 
+  // The session calls this once for each new connection, before its channels open.
   function createDisplayConfigHandler(activeSession) {
+    gamepad.sessionStarted();
     return async () => {
       if (getCurrent() !== activeSession) return;
       const gen = selectionGeneration;
@@ -492,6 +497,7 @@ function startViewer() {
         const status = await api('/api/status');
         if (getCurrent() !== activeSession || !isSelectionCurrent(gen)) return;
         host = status;
+        gamepad.refresh();
         const next = display ? status.displays.find((d) => d.id === display.id) : null;
         if (next) {
           await selectDisplay(next, false, beginSelection(), false);
@@ -596,14 +602,14 @@ function startViewer() {
   toolbar.onpointerenter = () => clearTimeout(hideTimer);
   toolbar.onpointerleave = () => scheduleHide();
   toolbar.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.open && !dockMenu?.isOpen()) {
+    if (e.key === 'Escape' && !panel.open && !menuOpen()) {
       e.preventDefault();
       stage.focus({ preventScroll: true });
       collapse();
     }
   });
   stage.addEventListener('pointerdown', () => {
-    if (!toolbar.classList.contains('collapsed') && !panel.open && !dockMenu?.isOpen()) collapse();
+    if (!toolbar.classList.contains('collapsed') && !panel.open && !menuOpen()) collapse();
   });
 
   const zoom = touchViewer ? createZoom(stage, video) : createDesktopView(stage, video, $('desktopExtent'), () => (
@@ -640,6 +646,7 @@ function startViewer() {
     getHost,
     setHost: (next) => {
       host = next;
+      gamepad?.refresh();
       displaySwitcher?.refresh();
     },
     getDisplay,
@@ -677,8 +684,26 @@ function startViewer() {
     onBeforeOpen: () => {
       clearTimeout(hideTimer);
       panels?.closePanel();
+      gamepad?.closeMenu();
     },
     onAfterClose: () => scheduleHide(),
+  });
+  gamepad = installGamepad({
+    bridge: window.GhostDeskAndroid,
+    button: $('gamepadButton'),
+    menu: $('gamepadMenu'),
+    layer: $('gamepadLayer'),
+    input,
+    getHost,
+    getSession: getCurrent,
+    onMenuOpen: () => {
+      clearTimeout(hideTimer);
+      panels.closePanel();
+      dockMenu.close();
+    },
+    onMenuClose: () => scheduleHide(),
+    // The mouse controls change when play mode hides or restores them.
+    onChange: () => refreshTouchMode(),
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,
@@ -727,6 +752,7 @@ function startViewer() {
     setLabel('full', activeFS ? t('toolbar.exitFullscreen') : t('toolbar.fullscreen'));
     if (panel.open) panels.closePanel();
     dockMenu?.close();
+    gamepad.relocalize();
   });
   load();
 }

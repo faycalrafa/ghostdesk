@@ -211,5 +211,20 @@
   "cc.install": "업데이트 설치",
   "cc.restart": "다시 시작하여 적용",
   "cc.version": "버전",
-  "cc.licence": "라이선스"
+  "cc.licence": "라이선스",
+  "gp.button": "컨트롤러",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "일반",
+  "gp.edit": "레이아웃 편집",
+  "gp.off": "끄기",
+  "gp.permission": "호스트가 컨트롤러를 만들려면 권한이 필요합니다. 호스트에서 이 명령을 한 번 실행하세요.",
+  "gp.copyCommand": "명령 복사",
+  "gp.leftStick": "왼쪽 스틱",
+  "gp.rightStick": "오른쪽 스틱",
+  "gp.dpad": "십자 패드",
+  "gp.face": "액션 버튼",
+  "gp.centre": "중앙 버튼",
+  "gp.leftShoulder": "왼쪽 숄더",
+  "gp.rightShoulder": "오른쪽 숄더"
 }

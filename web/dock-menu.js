@@ -102,6 +102,14 @@ export function installDockMenu({
       items.push(makeItem({ ...options, onSelect: () => triggerTarget(id) }));
     };
 
+    // Play mode hides the floating keyboard button, so the menu offers it.
+    if (document.body.classList.contains('gamepad-on') && $('dockKeyboard')) {
+      add('dockKeyboard', {
+        label: t('toolbar.keys'),
+        icon: '<rect x="1.5" y="3.5" width="13" height="9" rx="1.5" /><path d="M4.25 6.5h.5M7 6.5h.5M9.75 6.5h.5M11.75 6.5h.5M5 9.5h6" />',
+      });
+    }
+
     const dispBtn = $('displayButton');
     if (dispBtn) {
       const current = dispBtn.querySelector('.btnLabel')?.textContent?.trim() || '';

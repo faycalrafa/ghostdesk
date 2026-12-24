@@ -127,18 +127,23 @@ def main() -> int:
                   const afterPin = pin.getAttribute('aria-pressed');
                   pin.click();
 
+                  // Only the Android app offers the on-screen controller.
+                  const gamepad = document.getElementById('gamepadButton');
+                  const gamepadHidden = !window.GhostDeskAndroid && gamepad.hidden && !gamepad.checkVisibility();
+
                   const reveal = document.getElementById('revealBar');
                   reveal.click();
                   const toolbarVisible = !document.getElementById('toolbar').classList.contains('collapsed');
 
                   return {
                     pinToggled: beforePin !== afterPin,
+                    gamepadHidden,
                     toolbarVisible,
                   };
                 })()""",
                 session_id,
             )
-            if not ui_ok or not ui_ok.get("pinToggled") or not ui_ok.get("toolbarVisible"):
+            if not ui_ok or not ui_ok.get("pinToggled") or not ui_ok.get("toolbarVisible") or not ui_ok.get("gamepadHidden"):
                 raise RuntimeError(f"UI interaction check failed: {ui_ok!r}")
 
             # Focus stage and exercise keyboard + IME Process/229 key + pointer + wheel handlers

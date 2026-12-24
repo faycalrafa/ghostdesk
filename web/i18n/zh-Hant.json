@@ -211,5 +211,20 @@
   "cc.install": "安裝更新",
   "cc.restart": "重新啟動以套用",
   "cc.version": "版本",
-  "cc.licence": "授權條款"
+  "cc.licence": "授權條款",
+  "gp.button": "控制器",
+  "gp.xbox": "Xbox",
+  "gp.playstation": "PlayStation",
+  "gp.generic": "通用",
+  "gp.edit": "編輯版面",
+  "gp.off": "關閉",
+  "gp.permission": "主機需要權限才能建立控制器。請在主機上執行一次此指令。",
+  "gp.copyCommand": "複製指令",
+  "gp.leftStick": "左搖桿",
+  "gp.rightStick": "右搖桿",
+  "gp.dpad": "方向鍵",
+  "gp.face": "動作按鈕",
+  "gp.centre": "中央按鈕",
+  "gp.leftShoulder": "左肩鍵",
+  "gp.rightShoulder": "右肩鍵"
 }
