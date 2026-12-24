@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef GHOSTDESK_HAS_PIPEWIRE
 #include <spa/param/video/raw.h>
 struct spa_buffer;
 struct spa_fraction;
@@ -122,6 +122,16 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal,
                                          tr_frame_cb on_frame,
                                          void *userdata);
 
+tr_capture_pw_t *tr_capture_pw_create_for_kind(tr_portal_session_t *portal,
+                                               bool want_virtual,
+                                               uint32_t req_width,
+                                               uint32_t req_height,
+                                               int target_fps,
+                                               bool dmabuf_disabled,
+                                               bool show_cursor,
+                                               tr_frame_cb on_frame,
+                                               void *userdata);
+
 tr_capture_pw_t *tr_capture_pw_ref(tr_capture_pw_t *pw);
 void tr_capture_pw_unref(tr_capture_pw_t *pw);
 bool tr_capture_pw_set_size(tr_capture_pw_t *pw,
@@ -137,7 +147,7 @@ void tr_capture_pw_disable_dmabuf(tr_capture_pw_t *pw);
 void tr_capture_pw_request_settle(tr_capture_pw_t *pw);
 void tr_capture_pw_destroy(tr_capture_pw_t *pw);
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef GHOSTDESK_HAS_PIPEWIRE
 uint32_t tr_pw_build_enum_format_params(struct spa_pod_builder *b,
                                         const struct spa_pod *params[4],
                                         uint32_t target_fps,

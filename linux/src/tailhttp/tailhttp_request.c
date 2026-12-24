@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tailhttp_request_internal.h"
 
 static int64_t monotonic_ms(void) {

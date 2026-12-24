@@ -29,6 +29,7 @@ artifact. Empty `icm/specs/*/output/` folders mean there is no active run.
 | `linux/` | `linux/CONTEXT.md` | Linux Wayland host, headless CLI, power/session/unlock, Hub UI, `.deb` packaging |
 | `windows/` | `windows/CONTEXT.md` | Native Win32/Direct2D host and Linear/Obsidian Dark control panel |
 | `web/` | `web/CONTEXT.md` | Zero-framework ESM browser viewer (Linear/Obsidian Dark UI) |
+| `android/` | `android/CONTEXT.md` | Native Kotlin/Compose companion app (QR pair, saved hosts, share, clipboard bridge) |
 | `scripts/` | `scripts/CONTEXT.md` | Asset minifier, local `.deb` builder, and release helpers |
 | `tests/` | `tests/CONTEXT.md` | JS unit tests, web smoke tests, and Linux/Windows integration tests |
 

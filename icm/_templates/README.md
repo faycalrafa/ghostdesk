@@ -12,3 +12,4 @@ itself is the reusable template; there is no nested copy of it here.
 | `verify.md` | `icm/specs/04-verify/output/verify.md` |
 | `check.md` | A `check.md` verdict beside an output; first line exactly `pass` or `fail: <reason>` |
 | `rule.md` | A canonical `icm/_rules/` file |
+| `feature-catalog.md` | `icm/docs/features.md` (feature inventory and purpose per `icm/_rules/12-feature-catalog.md`) |

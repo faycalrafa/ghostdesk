@@ -81,4 +81,4 @@ See [`icm/docs/roadmap-todos.md`](icm/docs/roadmap-todos.md) for upcoming work, 
 ## License & Attribution
 
 GhostDesk is free software licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)).
-Core WebRTC (`tailrtc`), HTTP (`tailhttp`), audio (`TailOpus`), and native Linux/Windows host foundations are adapted from [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton (AGPL-3.0). See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+GhostDesk bundles native WebRTC (`tailrtc`), HTTP (`tailhttp`), and audio (`TailOpus`) engines under AGPL-3.0-only. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

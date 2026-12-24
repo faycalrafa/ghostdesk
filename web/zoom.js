@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 function watchDensity(getDpr, onChange) {
   const query = matchMedia('(resolution: ' + getDpr() + 'dppx)');
   query.addEventListener(

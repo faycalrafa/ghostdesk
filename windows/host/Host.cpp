@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include <winsock2.h>
 #include "Host.h"
 #include "HostInternal.h"
@@ -537,7 +537,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;
     if (state.port <= 0) {
-        if (errOut) *errOut = "TailRemote port is already in use";
+        if (errOut) *errOut = "GhostDesk port is already in use";
         return false;
     }
     state.localHost = "127.0.0.1:" + std::to_string(state.port);

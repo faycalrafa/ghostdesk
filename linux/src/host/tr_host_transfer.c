@@ -118,6 +118,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
         const char *h = tr_jv_str(jhtml, "");
         const char *t = tr_jv_str(jtext, "");
         int rc = tr_transfer_clipboard_set_html(host->transfer, h, strlen(h), t, strlen(t));
+        if (rc == 0) tr_host_clipboard_note_write(host, (const uint8_t *)t, strlen(t));
         tr_json_free(body);
         if (rc != 0) tailhttp_send_error(conn, 400, "Clipboard write failed.", NULL, false);
         else tailhttp_send_json(conn, 200, "{}", 2, NULL);
@@ -126,6 +127,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
     if (tr_jv_is_str(jtext)) {
         const char *t = tr_jv_str(jtext, "");
         int rc = tr_transfer_clipboard_set_text(host->transfer, t, strlen(t));
+        if (rc == 0) tr_host_clipboard_note_write(host, (const uint8_t *)t, strlen(t));
         tr_json_free(body);
         if (rc != 0) tailhttp_send_error(conn, 400, "Clipboard write failed.", NULL, false);
         else tailhttp_send_json(conn, 200, "{}", 2, NULL);
@@ -258,6 +260,7 @@ void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tail
 
         int rc = tr_transfer_clipboard_set_files(host->transfer, paths, valid, err, sizeof(err));
         free(paths);
+        if (rc == 0) tr_host_clipboard_note_write(host, NULL, 0);
         if (rc != 0) {
             tr_json_free(body);
             tailhttp_send_error(conn, 400, err[0] ? err : "Clipboard write failed.", NULL, false);
@@ -349,4 +352,122 @@ void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
     char *json = tr_jb_take(&jb, &jlen);
     tailhttp_send_json(conn, 200, json, jlen, NULL);
     free(json);
+}
+
+typedef struct {
+    uint8_t *buf;
+    size_t len;
+    size_t cap;
+    bool overflow;
+} clip_img_buf_t;
+
+static bool clip_img_chunk_cb(const uint8_t *data, size_t len, void *userdata) {
+    clip_img_buf_t *b = (clip_img_buf_t *)userdata;
+    if (b->len + len > 16u * 1024u * 1024u) {
+        b->overflow = true;
+        return false;
+    }
+    if (b->len + len > b->cap) {
+        size_t ncap = b->cap ? b->cap * 2 : 65536u;
+        while (ncap < b->len + len) ncap *= 2;
+        if (ncap > 16u * 1024u * 1024u) ncap = 16u * 1024u * 1024u;
+        uint8_t *nb = (uint8_t *)realloc(b->buf, ncap);
+        if (!nb) {
+            b->overflow = true;
+            return false;
+        }
+        b->buf = nb;
+        b->cap = ncap;
+    }
+    memcpy(b->buf + b->len, data, len);
+    b->len += len;
+    return true;
+}
+
+void tr_host_handle_clipboard_image(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    if (strcmp(req->method, "GET") == 0) {
+        char types[4096];
+        if (tr_clipboard_list_types(types, sizeof(types)) != 0 || !types[0]) {
+            tailhttp_send_bytes(conn, 204, "image/png", "", 0, NULL);
+            return;
+        }
+        const char *img_mime = NULL;
+        if (strstr(types, "image/png")) img_mime = "image/png";
+        else if (strstr(types, "image/jpeg")) img_mime = "image/jpeg";
+        else if (strstr(types, "image/webp")) img_mime = "image/webp";
+        if (!img_mime) {
+            tailhttp_send_bytes(conn, 204, "image/png", "", 0, NULL);
+            return;
+        }
+        char mime[128];
+        snprintf(mime, sizeof(mime), "%s", img_mime);
+        uint8_t *data = NULL;
+        size_t len = 0;
+        if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data || len == 0) {
+            free(data);
+            tailhttp_send_bytes(conn, 204, "image/png", "", 0, NULL);
+            return;
+        }
+        tailhttp_send_bytes(conn, 200, mime, data, len, "Cache-Control: no-store\r\n");
+        free(data);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0) {
+        const char *ct = tailhttp_header(req, "Content-Type");
+        char mime[128] = "image/png";
+        if (ct && strncasecmp(ct, "image/", 6) == 0) {
+            snprintf(mime, sizeof(mime), "%s", ct);
+            char *semi = strchr(mime, ';');
+            if (semi) *semi = '\0';
+        }
+        clip_img_buf_t b = {0};
+        int rc = tailhttp_stream_body(conn, clip_img_chunk_cb, &b);
+        if (rc != 0 || b.overflow || !b.buf || b.len == 0) {
+            free(b.buf);
+            tailhttp_send_error(conn, b.overflow ? 413 : 400, "Invalid image payload.", NULL, false);
+            return;
+        }
+        int wrc = tr_transfer_clipboard_set_image(host->transfer, mime, b.buf, b.len);
+        if (wrc == 0) tr_host_clipboard_note_write(host, b.buf, b.len);
+        free(b.buf);
+        if (wrc != 0) {
+            tailhttp_send_error(conn, 500, "Clipboard image write failed.", NULL, false);
+            return;
+        }
+        tailhttp_send_json(conn, 200, "{\"ok\":true}", 11, NULL);
+        return;
+    }
+
+    tailhttp_send_error(conn, 405, "Method not allowed.", NULL, false);
+}
+
+void tr_host_handle_download(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
+    char token[64] = {0};
+    if (!tailhttp_query_param(req, "token", token, sizeof(token)) || !token[0]) {
+        tailhttp_send_error(conn, 400, "Missing download token.", NULL, false);
+        return;
+    }
+    char path[PATH_MAX];
+    char name[256];
+    if (!tr_transfer_resolve_download_token(host->transfer, token, path, sizeof(path), name, sizeof(name))) {
+        tailhttp_send_error(conn, 404, "File is no longer available.", NULL, false);
+        return;
+    }
+    char safe_name[256];
+    size_t j = 0;
+    for (size_t i = 0; name[i] && j + 1 < sizeof(safe_name); ++i) {
+        unsigned char c = (unsigned char)name[i];
+        if (c == '"' || c == '\\' || c < 0x20 || c == 0x7f) continue;
+        safe_name[j++] = (char)c;
+    }
+    safe_name[j] = '\0';
+    if (!safe_name[0]) snprintf(safe_name, sizeof(safe_name), "download");
+    char extra[384];
+    snprintf(extra, sizeof(extra),
+             "Content-Disposition: attachment; filename=\"%s\"\r\nCache-Control: no-store\r\n",
+             safe_name);
+    if (tailhttp_send_file(conn, path, "application/octet-stream", extra) != 0) {
+        tailhttp_send_error(conn, 404, "File is no longer available.", NULL, false);
+    }
 }

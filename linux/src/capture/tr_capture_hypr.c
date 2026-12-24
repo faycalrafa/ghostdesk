@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -451,18 +451,16 @@ int tr_capture_start(tr_capture_t *cap) {
         uint32_t req_w = 0u, req_h = 0u;
         tr_portal_session_t *ps = want_virtual
             ? tr_portal_virtual_acquire(&req_w, &req_h)
-            : tr_portal_session_open(atomic_load(&cap->show_cursor));
+            : tr_portal_phys_acquire(atomic_load(&cap->show_cursor));
         if (!ps) {
             atomic_store(&cap->active, false);
             return -1;
         }
-        tr_capture_pw_t *pw = tr_capture_pw_create_ex(
-            ps, req_w, req_h, atomic_load(&cap->target_fps), atomic_load(&cap->dmabuf_disabled),
-            atomic_load(&cap->show_cursor), cap->on_frame, cap->userdata);
+        tr_capture_pw_t *pw = tr_capture_pw_create_for_kind(
+            ps, want_virtual, req_w, req_h, atomic_load(&cap->target_fps),
+            atomic_load(&cap->dmabuf_disabled), atomic_load(&cap->show_cursor),
+            cap->on_frame, cap->userdata);
         if (!pw) {
-            if (!want_virtual) {
-                tr_portal_session_close(ps);
-            }
             tr_portal_session_unref(ps);
             atomic_store(&cap->active, false);
             return -1;
@@ -496,9 +494,6 @@ void tr_capture_stop(tr_capture_t *cap) {
             cap->pw_cap = NULL;
         }
         if (cap->portal_session) {
-            if (!cap->portal_is_virtual) {
-                tr_portal_session_close(cap->portal_session);
-            }
             tr_portal_session_unref(cap->portal_session);
             cap->portal_session = NULL;
         }

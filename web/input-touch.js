@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { clearPendingWheel } from './input-sender.js';
 import { installSoftKeyboard } from './input-soft-keyboard.js';
 

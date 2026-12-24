@@ -4,7 +4,7 @@
 
 #include "tr_portal_internal.h"
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 
 static int portal_input_call(void *ctx, enum tr_portal_input op,
                              double x, double y, int32_t code, uint32_t state) {
@@ -103,4 +103,4 @@ const tr_portal_input_ops_t tr_portal_sdbus_input_ops = {
     .keyboard_keysym       = ops_keyboard_keysym,
 };
 
-#endif /* TAILREMOTE_HAS_SDBUS */
+#endif /* GHOSTDESK_HAS_SDBUS */

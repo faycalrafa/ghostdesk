@@ -1,8 +1,8 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_internal.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
 #include "fractional-scale-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #endif
@@ -124,7 +124,7 @@ void tr_panel_compute_buffer_size(int logical_w, int logical_h,
     if (out_use_viewport) *out_use_viewport = false;
 }
 
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
 static void on_fractional_preferred_scale(void *data,
                                           struct wp_fractional_scale_v1 *fs,
                                           uint32_t scale) {
@@ -147,7 +147,7 @@ static const struct wp_fractional_scale_v1_listener g_fractional_scale_listener 
 #endif
 
 void tr_panel_fractional_attach(tr_wl_panel_t *p) {
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
     if (!p || !p->surface || !p->fractional_scale_mgr || !p->viewporter) return;
     p->viewport = wp_viewporter_get_viewport(p->viewporter, p->surface);
     p->fractional_scale = wp_fractional_scale_manager_v1_get_fractional_scale(
@@ -164,7 +164,7 @@ void tr_panel_fractional_attach(tr_wl_panel_t *p) {
 
 void tr_panel_fractional_detach(tr_wl_panel_t *p) {
     if (!p) return;
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
     if (p->fractional_scale) {
         wp_fractional_scale_v1_destroy(p->fractional_scale);
         p->fractional_scale = NULL;
@@ -179,7 +179,7 @@ void tr_panel_fractional_detach(tr_wl_panel_t *p) {
 
 void tr_panel_fractional_disconnect(tr_wl_panel_t *p) {
     if (!p) return;
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
     if (p->fractional_scale_mgr) {
         wp_fractional_scale_manager_v1_destroy(p->fractional_scale_mgr);
         p->fractional_scale_mgr = NULL;
@@ -193,7 +193,7 @@ void tr_panel_fractional_disconnect(tr_wl_panel_t *p) {
 
 void tr_panel_apply_surface_scale(tr_wl_panel_t *p, bool use_viewport) {
     if (!p || !p->surface) return;
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
     if (use_viewport && p->viewport) {
         int pad = p->state.shadow_pad;
         wl_surface_set_buffer_scale(p->surface, 1);
@@ -653,7 +653,7 @@ static void on_registry_global(void *data, struct wl_registry *reg, uint32_t nam
     } else if (strcmp(iface, zxdg_decoration_manager_v1_interface.name) == 0 && !p->decoration_mgr) {
         p->decoration_mgr = (struct zxdg_decoration_manager_v1 *)wl_registry_bind(
             reg, name, &zxdg_decoration_manager_v1_interface, 1);
-#ifdef TAILREMOTE_HAS_FRACTIONAL_SCALE
+#ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
     } else if (strcmp(iface, wp_fractional_scale_manager_v1_interface.name) == 0 && !p->fractional_scale_mgr) {
         p->fractional_scale_mgr = (struct wp_fractional_scale_manager_v1 *)wl_registry_bind(
             reg, name, &wp_fractional_scale_manager_v1_interface, 1);

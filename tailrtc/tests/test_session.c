@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "session/support.h"
 
 static void run_session_scenario(int destroy_inside_callback)

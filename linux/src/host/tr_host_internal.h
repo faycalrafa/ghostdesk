@@ -143,6 +143,17 @@ struct tr_host {
     pthread_cond_t reaper_cv;
     bool reaper_stop;
     atomic_bool update_stop;
+
+    pthread_t clip_thread;
+    bool clip_started;
+    atomic_bool clip_stop;
+    pthread_mutex_t clip_mu;
+    uint64_t clip_last_write_hash;
+    size_t clip_last_write_len;
+    uint64_t clip_last_write_ms;
+    int clip_last_sent_kind;
+    uint64_t clip_last_sent_hash;
+    size_t clip_last_sent_len;
 };
 
 /* tr_host.c */
@@ -218,4 +229,11 @@ void tr_host_handle_session_unlock(tr_host_t *host, tailhttp_conn_t *conn,
 /* tr_host_transfer.c */
 void tr_host_handle_drop_target(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_clipboard(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+void tr_host_handle_clipboard_image(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 void tr_host_handle_upload(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+void tr_host_handle_download(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
+
+/* tr_host_clipboard.c */
+void tr_host_clipboard_start(tr_host_t *host);
+void tr_host_clipboard_stop(tr_host_t *host);
+void tr_host_clipboard_note_write(tr_host_t *host, const uint8_t *data, size_t len);

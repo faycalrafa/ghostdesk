@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 :root {
   color-scheme: dark;
   --bg: #09090b;
@@ -463,11 +463,30 @@ body.view-mode {
   display: block;
 }
 #toolbar #pinBarButton,
-#toolbar #updateButton {
+#toolbar #updateButton,
+#toolbar #clipboardButton,
+#toolbar #sendFileButton {
   width: 30px;
   padding: 0;
   justify-content: center;
   position: relative;
+}
+#toolbar .toolbarStats {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(244, 244, 245, 0.9);
+  font-size: 11.5px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  flex: none;
 }
 #toolbar #updateButton {
   color: #86efac;
@@ -1367,21 +1386,25 @@ body.view-mode {
   --reveal-fill: rgba(255, 255, 255, 0.88);
   position: absolute;
   z-index: 2;
-  top: max(5px, env(safe-area-inset-top));
+  top: max(6px, env(safe-area-inset-top));
   left: 50%;
   transform-origin: center top;
-  transform: translateX(-50%) translateY(6px) scaleX(2.4) scaleY(1.8);
-  width: 56px;
-  height: 12px;
-  padding: 0;
+  transform: translateX(-50%) translateY(6px) scale(0.92);
+  width: auto;
+  min-width: 96px;
+  height: 22px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  background-color: rgba(18, 18, 22, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background-color: rgba(18, 18, 22, 0.64);
   -webkit-backdrop-filter: blur(10px) saturate(140%);
   backdrop-filter: blur(10px) saturate(140%);
   box-shadow:
-    0 1px 4px rgba(0, 0, 0, 0.36),
-    0 0 0 1px rgba(0, 0, 0, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.36),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
   opacity: 0;
   pointer-events: none;
@@ -1393,49 +1416,28 @@ body.view-mode {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
-#revealBar::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 32px;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--reveal-fill);
-  transition: background-color 0.25s ease;
+#revealBar .revealStats {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: rgba(244, 244, 245, 0.92);
 }
 #revealBar[data-net='warn'] {
   --reveal-fill: rgba(246, 193, 119, 0.92);
-  border-color: rgba(246, 193, 119, 0.42);
+  border-color: rgba(246, 193, 119, 0.45);
 }
 #revealBar[data-net='err'] {
   --reveal-fill: rgba(248, 113, 113, 0.94);
-  border-color: rgba(248, 113, 113, 0.46);
+  border-color: rgba(248, 113, 113, 0.48);
 }
 #revealBar[data-relay='true'] {
-  width: 60px;
-  background-image: radial-gradient(circle 1.9px at center, var(--reveal-fill) 92%, transparent 100%);
-  background-repeat: no-repeat;
-}
-#revealBar[data-relay='true']::before,
-#revealBar[data-relay='true']::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--reveal-fill);
-  transition: background-color 0.25s ease;
-}
-#revealBar[data-relay='true']::before {
-  left: 9px;
-}
-#revealBar[data-relay='true']::after {
-  left: auto;
-  right: 9px;
+  border-style: dashed;
+  border-color: rgba(246, 193, 119, 0.55);
 }
 #revealBar.visible {
   opacity: 0.82;
@@ -1848,73 +1850,36 @@ body:not(.touch-mode) .touch-only {
     display: none;
   }
   #toolbar .disp-item { padding: 0 10px; }
-  #toolbar .disp-more, #toolbar #pinBarButton, #toolbar #updateButton { width: 40px; min-width: 40px; padding: 0; }
+  #toolbar .disp-more, #toolbar #pinBarButton, #toolbar #updateButton, #toolbar #clipboardButton, #toolbar #sendFileButton { width: 40px; min-width: 40px; padding: 0; }
+  #toolbar .toolbarStats {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
   #revealBar {
     top: max(8px, env(safe-area-inset-top));
-    width: 84px;
-    height: 26px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    display: grid;
-    place-items: center;
+    width: auto;
+    min-width: 108px;
+    height: 24px;
+    padding: 0 11px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(18, 18, 22, 0.66);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    backdrop-filter: blur(10px) saturate(140%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
-  #revealBar::after {
-    content: '';
-    position: static;
-    transform: none;
-    width: 46px;
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.84);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.24);
-    transition: background-color 0.45s ease;
+  #revealBar[data-net='warn'] {
+    border-color: rgba(226, 170, 96, 0.65);
   }
-  #revealBar[data-net='warn'],
   #revealBar[data-net='err'] {
-    background: transparent;
-    border-color: transparent;
-  }
-  #revealBar[data-net='warn']::after {
-    background: rgba(226, 170, 96, 0.82);
-  }
-  #revealBar[data-net='err']::after {
-    background: rgba(214, 112, 112, 0.86);
+    border-color: rgba(214, 112, 112, 0.72);
   }
   #revealBar[data-relay='true'] {
-    --relay-fill: rgba(255, 255, 255, 0.84);
-    width: 84px;
-    height: 26px;
-    border: 0;
-    border-radius: 0;
-    background: radial-gradient(circle 2.6px at center, var(--relay-fill) 92%, transparent 100%) no-repeat;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
-  }
-  #revealBar[data-relay='true']::before,
-  #revealBar[data-relay='true']::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 17px;
-    height: 4.5px;
-    border-radius: 999px;
-    background: var(--relay-fill);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.24);
-  }
-  #revealBar[data-relay='true']::before {
-    left: 16px;
-  }
-  #revealBar[data-relay='true']::after {
-    right: 16px;
-  }
-  #revealBar[data-relay='true'][data-net='warn'] {
-    --relay-fill: rgba(226, 170, 96, 0.86);
-  }
-  #revealBar[data-relay='true'][data-net='err'] {
-    --relay-fill: rgba(214, 112, 112, 0.9);
+    border-style: dashed;
+    border-color: rgba(246, 193, 119, 0.65);
   }
   dialog {
     top: calc(max(12px, env(safe-area-inset-top)) + 56px);
@@ -1971,6 +1936,28 @@ body:not(.touch-mode) .touch-only {
   background: rgba(59, 130, 246, 0.42);
   border-color: rgba(96, 165, 250, 0.65);
   color: #dbeafe;
+}
+#keyBar .keyBarDense button {
+  font-size: 11.5px;
+  padding: 0 2px;
+}
+#keyBar .keyBarModeBtn {
+  font-weight: 650;
+}
+.toastExtraBtn {
+  order: 1;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 3px 10px;
+  min-height: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f4f4f5;
+  font-size: 11.5px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.toastExtraBtn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 #keyBar .keyBarArrows {
   flex: 4 1 0;

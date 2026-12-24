@@ -11,7 +11,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 #include <systemd/sd-bus.h>
 #endif
 
@@ -124,7 +124,7 @@ const char *tr_diag_detect_pkg_source_in(const char *pacman_local_dir,
         if (d) {
             struct dirent *ent;
             while ((ent = readdir(d)) != NULL) {
-                if (strncmp(ent->d_name, "tailremote-", 11) == 0 &&
+                if (strncmp(ent->d_name, "ghostdesk-", 10) == 0 &&
                     isdigit((unsigned char)ent->d_name[11])) {
                     closedir(d);
                     return "arch";
@@ -151,7 +151,7 @@ const char *tr_diag_detect_pkg_source_in(const char *pacman_local_dir,
                 if (strncmp(line, "Package:", 8) == 0) {
                     const char *v = line + 8;
                     while (*v == ' ' || *v == '\t') v++;
-                    in_pkg = (strcmp(v, "tailremote") == 0);
+                    in_pkg = (strcmp(v, "ghostdesk") == 0);
                 } else if (in_pkg && strncmp(line, "Status:", 7) == 0) {
                     char sel[32], flag[32], state[32];
                     if (sscanf(line + 7, "%31s %31s %31s", sel, flag, state) == 3 &&
@@ -206,7 +206,7 @@ void tr_diag_format_render_nodes(char *out, size_t cap) {
 }
 
 const char *tr_diag_probe_portal(void) {
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
     sd_bus *bus = NULL;
     if (sd_bus_open_user(&bus) < 0 || !bus) {
         return "none";

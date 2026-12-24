@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, t } from './i18n.js';
@@ -44,6 +44,8 @@ export function installPanels({
   getPrefs,
   getSwapCtrlCmd,
   setSwapCtrlCmd,
+  getHideVirtualMouse,
+  setHideVirtualMouse,
   getCurrent,
   save,
   streamMode,
@@ -474,6 +476,17 @@ export function installPanels({
     const current = getCurrent();
     const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
     if (current && !sameOfferMaxSize(current.offerMaxSize, nextMaxSize)) {
+      if (current.id && getHost()?.platform === 'linux') {
+        current.offerMaxSize = nextMaxSize ? { maxWidth: nextMaxSize.maxWidth, maxHeight: nextMaxSize.maxHeight } : null;
+        updateLiveStream({
+          fps: mode.fps,
+          updateBitrate: true,
+          maxBitrateMbps: mode.maxBitrateMbps,
+          maxWidth: nextMaxSize?.maxWidth ?? null,
+          maxHeight: nextMaxSize?.maxHeight ?? null,
+        });
+        return;
+      }
       connect();
       return;
     }
@@ -496,6 +509,8 @@ export function installPanels({
       getPrefs,
       getSwapCtrlCmd,
       setSwapCtrlCmd,
+      getHideVirtualMouse,
+      setHideVirtualMouse,
       getCurrent,
       save,
       codecName,

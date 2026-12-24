@@ -10,7 +10,7 @@
 #include <sys/inotify.h>
 #include <unistd.h>
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 #include <systemd/sd-bus.h>
 #endif
 
@@ -117,7 +117,7 @@ void tr_panel_theme_from_portal(tr_desktop_env_t desktop,
 
     if (want_light) {
         out->detected = true;
-        snprintf(out->theme_name, sizeof(out->theme_name), "%s", "TailRemote Light");
+        snprintf(out->theme_name, sizeof(out->theme_name), "%s", "GhostDesk Light");
         snprintf(out->bg, sizeof(out->bg), "%s", "#F5F6F8");
         snprintf(out->fg, sizeof(out->fg), "%s", "#111827");
         snprintf(out->accent, sizeof(out->accent), "%s", "#1D6CE0");
@@ -139,7 +139,7 @@ void tr_panel_theme_from_portal(tr_desktop_env_t desktop,
     }
 }
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 static bool sdbus_unwrap_variants(sd_bus_message *reply, char *out_type, const char **out_contents) {
     char type = 0;
     const char *contents = NULL;
@@ -163,7 +163,7 @@ static bool sdbus_unwrap_variants(sd_bus_message *reply, char *out_type, const c
 bool tr_panel_query_portal_appearance(tr_portal_appearance_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
     sd_bus *bus = NULL;
     if (sd_bus_open_user(&bus) < 0 || !bus) {
         return false;

@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "PanelState.h"
 #include <cwchar>
 #include <thread>
@@ -553,7 +553,7 @@ void startUpdateInstall() {
                     if (sawInstalling) {
                         result->ok = true;
                     } else {
-                        result->error = "Lost connection to TailRemote host during update.";
+                        result->error = "Lost connection to GhostDesk host during update.";
                     }
                     break;
                 }

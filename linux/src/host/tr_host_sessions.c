@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
 #include "capture/tr_portal_session.h"
 
@@ -276,9 +276,29 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         const tr_jv_t *sc = tr_jv_get(body, "showCursor");
         bool has_cursor = tr_jv_is_bool(sc);
 
+        const tr_jv_t *mwv = tr_jv_get(body, "maxWidth");
+        const tr_jv_t *mhv = tr_jv_get(body, "maxHeight");
+        bool has_max_size = (mwv != NULL || mhv != NULL);
+        bool clear_max_size = (mwv && mwv->type == TR_JV_NULL) || (mhv && mhv->type == TR_JV_NULL);
+        uint32_t new_max_w = 0, new_max_h = 0;
+        if (has_max_size && !clear_max_size) {
+            if (tr_jv_is_int(mwv) && tr_jv_is_int(mhv)) {
+                int64_t mw = tr_jv_i64(mwv, 0);
+                int64_t mh = tr_jv_i64(mhv, 0);
+                if (mw >= 320 && mh >= 320 && mw <= 16384 && mh <= 16384) {
+                    new_max_w = (uint32_t)mw;
+                    new_max_h = (uint32_t)mh;
+                } else {
+                    has_max_size = false;
+                }
+            } else {
+                has_max_size = false;
+            }
+        }
+
         tr_capture_t *cap = NULL;
         bool show_cursor = false;
-        if (has_fps || has_bitrate || has_cursor) {
+        if (has_fps || has_bitrate || has_cursor || has_max_size) {
             pthread_mutex_lock(&s->media_mu);
             if (has_fps) s->fps = new_fps;
             if (has_bitrate) {
@@ -290,6 +310,11 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
             }
             if (has_cursor) {
                 s->show_cursor = tr_jv_bool(sc, s->show_cursor);
+            }
+            if (has_max_size) {
+                s->max_capture_width = clear_max_size ? 0u : new_max_w;
+                s->max_capture_height = clear_max_size ? 0u : new_max_h;
+                atomic_store(&s->force_idr, true);
             }
             cap = s->cap;
             show_cursor = s->show_cursor;
@@ -399,7 +424,7 @@ static void compute_virtual_pixels(int logical_w, int logical_h, bool hidpi,
 
 static bool is_virtual_display_id(tr_host_t *host, const char *id) {
     if (!id || !id[0]) return false;
-    if (strcmp(id, "virtual") == 0 || strcmp(id, "TAILREMOTE") == 0 ||
+    if (strcmp(id, "virtual") == 0 || strcmp(id, "GHOSTDESK") == 0 ||
         strcmp(id, "VIRTUAL-1") == 0) return true;
     pthread_mutex_lock(&host->mu);
     bool match_headless = host->vdisp.name[0] && strcmp(id, host->vdisp.name) == 0;
@@ -435,7 +460,7 @@ static void send_virtual_display_response(tailhttp_conn_t *conn, const char *out
     }
     tr_display_t synth;
     memset(&synth, 0, sizeof(synth));
-    snprintf(synth.id, sizeof(synth.id), "%s", out_name[0] ? out_name : "TAILREMOTE");
+    snprintf(synth.id, sizeof(synth.id), "%s", out_name[0] ? out_name : "GHOSTDESK");
     snprintf(synth.name, sizeof(synth.name), "%s", synth.id);
     synth.width = pw;
     synth.height = ph;

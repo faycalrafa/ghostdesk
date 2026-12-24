@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
 #include "tr_settings.h"
 #include "tr_tailscale_proxy_peer.h"
@@ -152,7 +152,9 @@ static void auth_clear_all_failures_locked(tr_host_t *host) {
 
 static bool host_is_streaming(const tailhttp_req_t *req, void *userdata) {
     (void)userdata;
-    return strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/files/upload") == 0;
+    return strcmp(req->method, "POST") == 0 &&
+           (strcmp(req->path, "/api/files/upload") == 0 ||
+            strcmp(req->path, "/api/clipboard/image") == 0);
 }
 
 static void host_on_direct_request(tailhttp_conn_t *conn, const tailhttp_req_t *req, void *userdata);
@@ -608,13 +610,18 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    if (strcmp(req->path, "/api/clipboard/image") == 0) {
+        tr_host_handle_clipboard_image(host, conn, req);
+        return;
+    }
+
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/files/upload") == 0) {
         tr_host_handle_upload(host, conn, req);
         return;
     }
 
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/files/download") == 0) {
-        tailhttp_send_error(conn, 404, "File is no longer available.", NULL, false);
+        tr_host_handle_download(host, conn, req);
         return;
     }
 

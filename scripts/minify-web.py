@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cap-exception: ported upstream TailRemote core module
+# cap-exception: core module exceeding 500 lines
 """Zero-dependency lossless build-time minifier for Web/ assets (JS, CSS, HTML, JSON).
 
 Preserves source files untouched; operates in-place on the staged bundle directory.
@@ -353,7 +353,7 @@ def _check_web_dir(web_dir: str) -> int:
         print("Warning: node not found; skipping JS syntax verification", file=sys.stderr)
 
     # 1. Verify pure-Python minifier on every JS/CSS/HTML/JSON file in web_dir
-    with tempfile.TemporaryDirectory(prefix="tailremote-minify-check-") as td:
+    with tempfile.TemporaryDirectory(prefix="ghostdesk-minify-check-") as td:
         pure_dir = os.path.join(td, "pure")
         shutil.copytree(web_dir, pure_dir)
         js_count = 0

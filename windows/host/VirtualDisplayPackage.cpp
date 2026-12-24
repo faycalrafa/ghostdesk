@@ -47,11 +47,11 @@ std::string driverPlatformKey() {
 
 bool httpGetString(const std::wstring& url, std::string& out, int timeoutMs) {
     std::string err;
-    return tv::http::getString(url, out, err, L"TailRemote-VDD/1.0", nullptr, 2 * 1024 * 1024, timeoutMs, timeoutMs);
+    return tv::http::getString(url, out, err, L"GhostDesk-VDD/1.0", nullptr, 2 * 1024 * 1024, timeoutMs, timeoutMs);
 }
 
 bool httpDownloadFile(const std::wstring& url, const std::wstring& dest, std::string& error) {
-    return tv::http::downloadFile(url, dest, error, L"TailRemote-VDD/1.0", 64ULL * 1024ULL * 1024ULL, 10000, 15000);
+    return tv::http::downloadFile(url, dest, error, L"GhostDesk-VDD/1.0", 64ULL * 1024ULL * 1024ULL, 10000, 15000);
 }
 
 std::wstring findFileRecursive(const std::wstring& root, const wchar_t* filename) {
@@ -73,7 +73,7 @@ DriverSpec pinnedDriverSpec() {
         "26.12.3",
         {
             "https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip",
-            "https://dl.tailremote.com/drivers/vdd/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
+            "https://github.com/faycalrafa/ghostdesk/drivers/vdd/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip"
         },
         "9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066"
     };
@@ -111,7 +111,7 @@ bool isApprovedVddMirrorUrl(std::string_view url) {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
-        "dl.tailremote.com",
+        "github.com/faycalrafa/ghostdesk",
     };
     for (const auto allowed : kAllowedHosts) {
         if (host == allowed) return true;
@@ -241,7 +241,7 @@ PreparedDriver prepareVerifiedDriverPackage(const std::wstring& stagePrefix,
     if (onStage) onStage("downloading");
     auto spec = resolveDriverSpec();
 
-    out.workDir = fs::createProtectedStagingDir(L"TailRemoteVDD-" + stagePrefix, isProcessElevated());
+    out.workDir = fs::createProtectedStagingDir(L"GhostDeskVDD-" + stagePrefix, isProcessElevated());
     if (out.workDir.empty()) {
         out.error = "Could not prepare Virtual Display Driver staging folder.";
         return out;
@@ -326,10 +326,10 @@ InstallResult downloadAndInstallDriver(HWND parentHwnd,
     if (onStage) onStage("installing");
     wchar_t selfPath[MAX_PATH]{};
     GetModuleFileNameW(nullptr, selfPath, MAX_PATH);
-    auto hostExe = fs::join(fs::parentPath(selfPath), L"TailRemote.exe");
+    auto hostExe = fs::join(fs::parentPath(selfPath), L"GhostDesk.exe");
     if (!fs::exists(hostExe)) {
         fs::removeAll(prep.workDir);
-        res.error = "TailRemote.exe not found next to panel.";
+        res.error = "GhostDesk.exe not found next to panel.";
         return res;
     }
 

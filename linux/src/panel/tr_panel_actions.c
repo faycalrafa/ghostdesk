@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_peer_actions.h"
 #include "host/tr_ota.h"
 #include "host/tr_update.h"
@@ -189,7 +189,7 @@ static void action_open_issue_sheet(tr_wl_panel_t *p) {
              "Network error: %s\n"
              "URL: %s\n"
              "\nCheck logs: ~/.config/ghostdesk/host.log",
-             p->state.version[0] ? p->state.version : TAILREMOTE_VERSION,
+             p->state.version[0] ? p->state.version : GHOSTDESK_VERSION,
              p->state.host_running ? "yes" : "no",
              p->state.direct_enabled ? "yes" : "no",
              (unsigned)(p->state.direct_port ? p->state.direct_port : TR_DIRECT_DEFAULT_PORT),
@@ -262,7 +262,7 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
 
 static void action_toggle_direct(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "Start TailRemote host to enable Direct Network", 2200);
+        tr_panel_show_toast(p, "Start GhostDesk host to enable Direct Network", 2200);
         return;
     }
     p->state.port_editing = false;
@@ -315,7 +315,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
         return;
     }
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
+        tr_panel_show_toast(p, "GhostDesk host is not running", 2000);
         return;
     }
     char payload[48];
@@ -335,7 +335,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
 
 static void action_rotate_direct_token(tr_wl_panel_t *p) {
     if (!p->state.host_running || p->state.host_port == 0) {
-        tr_panel_show_toast(p, "TailRemote host is not running", 2000);
+        tr_panel_show_toast(p, "GhostDesk host is not running", 2000);
         return;
     }
     char err[128] = {0};
@@ -746,14 +746,14 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
             } else {
                 char msg[96];
                 snprintf(msg, sizeof(msg), "GhostDesk v%s — Up to date",
-                         p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
+                         p->state.version[0] ? p->state.version : GHOSTDESK_VERSION);
                 tr_panel_show_toast(p, msg, 1800);
             }
             tr_json_free(root);
         } else {
             char msg[96];
             snprintf(msg, sizeof(msg), "GhostDesk v%s",
-                     p->state.version[0] ? p->state.version : TAILREMOTE_VERSION);
+                     p->state.version[0] ? p->state.version : GHOSTDESK_VERSION);
             tr_panel_show_toast(p, msg, 1800);
         }
         break;

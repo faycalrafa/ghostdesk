@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
 import { localizeError, t } from './i18n.js';
 

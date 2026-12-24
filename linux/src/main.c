@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "cli_commands.h"
@@ -32,8 +32,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef TAILREMOTE_VERSION
-#define TAILREMOTE_VERSION "2.0.0"
+#ifndef GHOSTDESK_VERSION
+#define GHOSTDESK_VERSION "2.0.0"
 #endif
 
 static volatile sig_atomic_t g_stop = 0;
@@ -54,7 +54,7 @@ static bool dir_has_index(const char *dir) {
 
 static void resolve_default_web_dir(char *out, size_t cap) {
     char ota_web[PATH_MAX];
-    if (gd_ota_web_dir(TAILREMOTE_VERSION, ota_web, sizeof(ota_web))) {
+    if (gd_ota_web_dir(GHOSTDESK_VERSION, ota_web, sizeof(ota_web))) {
         snprintf(out, cap, "%s", ota_web);
         return;
     }
@@ -63,7 +63,7 @@ static void resolve_default_web_dir(char *out, size_t cap) {
         "../web",
         "/usr/share/ghostdesk/web",
         "/usr/local/share/ghostdesk/web",
-        "/usr/share/tailremote/web",
+        "/usr/share/ghostdesk/web",
     };
     for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
         if (dir_has_index(candidates[i])) {
@@ -105,7 +105,7 @@ static void print_help(void) {
         "  --token <TOKEN>            Custom token for --direct mode\n"
         "  --no-serve                 Do not run 'tailscale serve --bg'\n"
         "  --allow-local              Allow WebRTC offers from 127.0.0.1 (testing)\n",
-        TAILREMOTE_VERSION);
+        GHOSTDESK_VERSION);
 }
 
 typedef enum {
@@ -238,7 +238,7 @@ static bool has_executable_in_path(const char *name) {
 }
 
 static const char *probe_pipewire_state(void) {
-#ifndef TAILREMOTE_HAS_PIPEWIRE
+#ifndef GHOSTDESK_HAS_PIPEWIRE
     return "disabled";
 #else
     const char *remote = getenv("PIPEWIRE_REMOTE");
@@ -353,7 +353,7 @@ static int cmd_status(int argc, char **argv) {
     status_query_err_t qerr = STATUS_Q_OK;
     tr_jv_t *root = query_local_status(port, &qerr);
 
-    printf("GhostDesk %s (%s)\n", TAILREMOTE_VERSION, detect_platform_tag(root));
+    printf("GhostDesk %s (%s)\n", GHOSTDESK_VERSION, detect_platform_tag(root));
 
     if (!root) {
         if (qerr == STATUS_Q_NOT_RUNNING) {
@@ -614,8 +614,8 @@ static int cmd_up(int argc, char **argv) {
         tr_jv_t *existing = query_local_status(cfg.port, &qerr);
         if (existing) {
             const char *existing_ver = tr_jv_str(tr_jv_get(existing, "version"), "");
-            if (existing_ver[0] && tr_update_semver_is_newer(TAILREMOTE_VERSION, existing_ver)) {
-                printf("Stopping older GhostDesk v%s to launch v%s...\n", existing_ver, TAILREMOTE_VERSION);
+            if (existing_ver[0] && tr_update_semver_is_newer(GHOSTDESK_VERSION, existing_ver)) {
+                printf("Stopping older GhostDesk v%s to launch v%s...\n", existing_ver, GHOSTDESK_VERSION);
                 tr_json_free(existing);
                 (void)gd_cmd_stop(0, NULL);
                 usleep(300000);
@@ -654,7 +654,7 @@ static int cmd_up(int argc, char **argv) {
                 st = query_local_status(cfg.port, &qerr);
                 if (st) break;
             }
-            printf("GhostDesk %s started (PID %ld)\n", TAILREMOTE_VERSION, (long)pid);
+            printf("GhostDesk %s started (PID %ld)\n", GHOSTDESK_VERSION, (long)pid);
             if (st) {
                 const char *url = tr_jv_str(tr_jv_get(st, "url"), "");
                 const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(st, "direct"), "token"), "");
@@ -711,7 +711,7 @@ static int cmd_up(int argc, char **argv) {
     gd_tray_t *tray = gd_tray_start(&tcfg);
 #endif
 
-    printf("GhostDesk %s running\n", TAILREMOTE_VERSION);
+    printf("GhostDesk %s running\n", GHOSTDESK_VERSION);
     printf("  Local HTTP: http://%s:%u\n",
            cfg.direct_mode ? "0.0.0.0" : "127.0.0.1",
            (unsigned)tr_host_http_port(host));
@@ -811,7 +811,7 @@ static int cmd_panel(int argc, char **argv) {
 #endif
 
 int main(int argc, char **argv) {
-    gd_ota_maybe_reexec(argc, argv, TAILREMOTE_VERSION);
+    gd_ota_maybe_reexec(argc, argv, GHOSTDESK_VERSION);
     if (argc < 2) {
 #ifndef GHOSTDESK_HEADLESS_ONLY
         const char *wl = getenv("WAYLAND_DISPLAY");
@@ -822,7 +822,7 @@ int main(int argc, char **argv) {
         return cmd_up(0, NULL);
     }
     if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0) {
-        printf("ghostdesk %s (%s)%s\n", TAILREMOTE_VERSION, detect_platform_tag(NULL),
+        printf("ghostdesk %s (%s)%s\n", GHOSTDESK_VERSION, detect_platform_tag(NULL),
 #ifdef GHOSTDESK_HEADLESS_ONLY
                " [headless-cli]"
 #else

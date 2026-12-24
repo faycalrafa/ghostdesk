@@ -134,7 +134,6 @@ Source: https://github.com/faycalrafa/ghostdesk
 
 Files: *
 Copyright: 2026 Faycal Rafa
-           2025-2026 Lewis Orton (upstream TailRemote core)
 License: AGPL-3.0-only
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU Affero General Public License version 3

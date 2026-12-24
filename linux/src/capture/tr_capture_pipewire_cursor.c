@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef GHOSTDESK_HAS_PIPEWIRE
 #include <spa/buffer/buffer.h>
 #include <spa/buffer/meta.h>
 #include <spa/param/buffers.h>

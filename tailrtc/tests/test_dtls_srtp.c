@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #if !defined(TAILRTC_CRYPTO_OPENSSL)
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 #endif

@@ -62,6 +62,9 @@ tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void);
 
 tr_portal_session_t *tr_portal_session_open(bool show_cursor);
 tr_portal_session_t *tr_portal_session_open_virtual(bool show_cursor);
+tr_portal_session_t *tr_portal_phys_acquire(bool show_cursor);
+tr_portal_session_t *tr_portal_phys_acquire_virtual(void);
+void tr_portal_phys_close(void);
 tr_portal_session_t *tr_portal_session_ref(tr_portal_session_t *ps);
 void tr_portal_session_unref(tr_portal_session_t *ps);
 void tr_portal_session_close(tr_portal_session_t *ps);
@@ -69,6 +72,10 @@ void tr_portal_session_close(tr_portal_session_t *ps);
 int tr_portal_session_dup_pipewire_fd(tr_portal_session_t *ps);
 int tr_portal_session_open_pw_fd(tr_portal_session_t *ps);
 uint32_t tr_portal_session_stream_node_id(const tr_portal_session_t *ps);
+uint32_t tr_portal_session_stream_node_id_for(const tr_portal_session_t *ps, bool want_virtual);
+bool tr_portal_session_has_virtual_stream(const tr_portal_session_t *ps);
+bool tr_portal_session_stream_mapping_id_for(const tr_portal_session_t *ps, bool want_virtual,
+                                             char *out, size_t cap);
 void tr_portal_session_stream_size(const tr_portal_session_t *ps, uint32_t *w, uint32_t *h);
 void tr_portal_session_update_stream_size(tr_portal_session_t *ps, uint32_t w, uint32_t h);
 void tr_portal_session_set_logical_size(tr_portal_session_t *ps, uint32_t w, uint32_t h);

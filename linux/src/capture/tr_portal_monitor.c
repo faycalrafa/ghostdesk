@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -428,7 +428,7 @@ static void *portal_monitor_thread_main(void *arg) {
         short bus_events = 0;
         bool notify_closed = false;
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
         pthread_mutex_lock(&ps->mu);
         tr_portal_eis_dispatch(ps);
         eis_fd = tr_portal_eis_fd(ps);

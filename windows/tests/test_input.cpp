@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "../host/rtc/Input.h"
 
 #include <atomic>
@@ -513,12 +513,12 @@ void testLiveSendInput() {
     WNDCLASSW wc{};
     wc.lpfnWndProc = liveWndProc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"TailRemoteInputLiveTest";
+    wc.lpszClassName = L"GhostDeskInputLiveTest";
     RegisterClassW(&wc);
 
     LiveCapture cap;
     HWND hwnd = CreateWindowExW(
-        WS_EX_TOPMOST, wc.lpszClassName, L"TailRemote Input Live Test",
+        WS_EX_TOPMOST, wc.lpszClassName, L"GhostDesk Input Live Test",
         WS_POPUP | WS_VISIBLE, 40, 40, 240, 120,
         nullptr, nullptr, wc.hInstance, nullptr);
     CHECK(hwnd != nullptr);

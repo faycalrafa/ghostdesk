@@ -57,8 +57,18 @@ char *tr_transfer_clipboard_get_text(tr_transfer_t *t);
 int tr_transfer_clipboard_set_text(tr_transfer_t *t, const char *text, size_t len);
 int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *html, size_t html_len,
                                    const char *fallback_text, size_t text_len);
+int tr_transfer_clipboard_set_image(tr_transfer_t *t, const char *mime, const uint8_t *data, size_t len);
 int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *const *rel_paths, size_t count,
                                     char *err_out, size_t err_cap);
+
+/* Host -> client clipboard file download token registry */
+int tr_transfer_register_download_file(tr_transfer_t *t, const char *abs_path,
+                                       char *token_out, size_t tok_cap,
+                                       char *name_out, size_t name_cap,
+                                       uint64_t *size_out);
+bool tr_transfer_resolve_download_token(tr_transfer_t *t, const char *token,
+                                        char *path_out, size_t path_cap,
+                                        char *name_out, size_t name_cap);
 
 /* Build an RFC 2483 text/uri-list for staged clipboard/drop files. Caller frees *uris_out. */
 int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, size_t count,

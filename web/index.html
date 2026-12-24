@@ -225,6 +225,22 @@
           </svg>
           <span class="btnLabel" data-i18n="toolbar.sound">Sound</span>
         </button>
+        <button id="clipboardButton" class="iconOnly" aria-label="Clipboard" data-i18n-aria="toolbar.clipboard" title="Clipboard" data-i18n-title="toolbar.clipboard">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="9" height="10.5" rx="1.5" />
+            <path d="M6 3.5V2.75A.75.75 0 0 1 6.75 2h2.5a.75.75 0 0 1 .75.75v.75" />
+          </svg>
+        </button>
+        <button id="sendFileButton" class="iconOnly" aria-label="Send file" data-i18n-aria="toolbar.sendFile" title="Send file" data-i18n-title="toolbar.sendFile">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 10.5V2.75M5.25 5.5 8 2.75l2.75 2.75" />
+            <path d="M2.75 10.25v2A1.25 1.25 0 0 0 4 13.5h8a1.25 1.25 0 0 0 1.25-1.25v-2" />
+          </svg>
+        </button>
+        <span id="toolbarStats" class="toolbarStats" aria-hidden="true">
+          <span class="hudDot" id="toolbarStatsDot"></span>
+          <span id="toolbarStatsText">-- fps · -- ms</span>
+        </span>
         <button id="mouseButton" class="touch-only" aria-pressed="false" aria-label="Toggle mouse buttons" data-i18n-aria="toolbar.mouseAria">
           <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="4" y="2" width="8" height="12" rx="4" />
@@ -266,7 +282,14 @@
           <span class="btnLabel" data-i18n="toolbar.fullscreen">Full screen</span>
         </button>
       </nav>
-      <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls"></button>
+      <button id="revealBar" aria-label="Show controls" title="Show controls" data-i18n-aria="toolbar.showControls" data-i18n-title="toolbar.showControls">
+        <span class="revealStats" aria-hidden="true">
+          <span class="hudDot" id="revealStatsDot"></span>
+          <span id="revealStatsText">-- fps · -- ms</span>
+        </span>
+      </button>
+      <input id="sendFileInput" type="file" multiple hidden />
+      <input id="clipImageInput" type="file" accept="image/*" hidden />
       <textarea
         id="softKeyboard"
         aria-label="Remote text input"

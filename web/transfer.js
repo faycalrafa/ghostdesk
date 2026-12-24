@@ -1,4 +1,5 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
+import { extractClipboardData } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { installClipboard } from './transfer-clipboard.js';
 import { createTransferQueue } from './transfer-queue.js';
@@ -168,7 +169,7 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     }
   }
 
-  function showClipboardSurface({ mode, label, text = '', placeholder = '', onCopied, onPaste, onClose } = {}) {
+  function showClipboardSurface({ mode, label, text = '', placeholder = '', extraActionLabel = '', onExtraAction = null, onCopied, onPaste, onClose } = {}) {
     clearClipboardSurface();
     clearTimeout(toastTimer);
     clearTimeout(toastHideTimer);
@@ -176,8 +177,14 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
     const dismiss = $('transferToastDismiss');
     $('transferToastText').textContent = label || '';
     const action = $('transferToastAction');
-    action.hidden = true;
-    action.onclick = null;
+    if (extraActionLabel && onExtraAction) {
+      action.textContent = extraActionLabel;
+      action.hidden = false;
+      action.onclick = () => onExtraAction();
+    } else {
+      action.hidden = true;
+      action.onclick = null;
+    }
 
     const isCopy = mode === 'copy';
     const field = document.createElement(isCopy ? 'textarea' : 'div');
@@ -638,6 +645,78 @@ export function installTransfer({ stage, zoom, getCurrent, getDisplay, getHostNa
       stage.focus({ preventScroll: true });
     }
   });
+
+  const sendFileBtn = $('sendFileButton');
+  const sendFileInput = $('sendFileInput');
+  if (sendFileBtn && sendFileInput) {
+    sendFileBtn.onclick = () => {
+      if (!getCurrent()) return;
+      sendFileInput.value = '';
+      sendFileInput.click();
+    };
+    sendFileInput.onchange = async () => {
+      const files = Array.from(sendFileInput.files || []);
+      sendFileInput.value = '';
+      if (!files.length || !getCurrent()) return;
+      const { items, topLevelNames } = await collectDroppedItems([], files);
+      if (items.length > 0) enqueueDropJob(items, topLevelNames, 'downloads');
+      restoreStageFocus?.(sendFileBtn);
+    };
+  }
+
+  const clipBtn = $('clipboardButton');
+  const clipImageInput = $('clipImageInput');
+  if (clipImageInput) {
+    clipImageInput.onchange = async () => {
+      const file = clipImageInput.files?.[0] || null;
+      clipImageInput.value = '';
+      if (!file || !getCurrent()) return;
+      hideTransferToast();
+      await clipboard.pushImageFile?.(file);
+      restoreStageFocus?.(clipBtn);
+    };
+  }
+  if (clipBtn) {
+    clipBtn.onclick = async () => {
+      if (!getCurrent()) return;
+      const res = await clipboard.pushClipboardNow?.();
+      if (res === 'ok') {
+        showTransferToast(t('transfer.syncedToHost'), { autoHideMs: 2200 });
+        restoreStageFocus?.(clipBtn);
+        return;
+      }
+      if (res === 'empty') {
+        showTransferToast(t('transfer.clipboardEmpty'), { autoHideMs: 2200 });
+      }
+      const sessKey = clipboard.activeSessionKey();
+      const label = t('transfer.pasteTo', { name: getHostName() });
+      showClipboardSurface({
+        mode: 'paste',
+        label,
+        placeholder: t('transfer.paste'),
+        extraActionLabel: clipImageInput ? t('transfer.pasteImage') : '',
+        onExtraAction: clipImageInput ? () => {
+          clipImageInput.value = '';
+          clipImageInput.click();
+        } : null,
+        onPaste: async (dt) => {
+          hideTransferToast();
+          restoreStageFocus?.(clipBtn);
+          if (clipboard.activeSessionKey() !== sessKey) return;
+          const payload = extractClipboardData(dt);
+          if (payload.kind === 'empty') return;
+          const ok = await clipboard.syncClipboardBeforePaste(payload, { force: true });
+          if (ok && clipboard.activeSessionKey() === sessKey) {
+            showTransferToast(t('transfer.copiedToClipboard'), { autoHideMs: 2500 });
+          }
+        },
+        onClose: () => restoreStageFocus?.(clipBtn),
+      });
+    };
+  }
+  if (typeof window !== 'undefined') {
+    window.__ghostdeskSyncClipboard = () => clipboard.syncLocalToHostIfPermitted?.();
+  }
 
   return {
     showToast: (text, opts) =>

@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 // Standalone unit tests for shared/TailOpus.{h,c}.
 // Build & run:
 //   clang -std=c11 -O2 -fsanitize=address,undefined -Wall -Wextra -Werror -c shared/TailOpus.c -o /tmp/tailopus.o

@@ -14,7 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 #include <systemd/sd-bus.h>
 #endif
 
@@ -101,7 +101,7 @@ void gd_unlock_limiter_reset(gd_unlock_limiter_t *lim) {
 }
 
 bool gd_session_is_locked(void) {
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
     sd_bus *bus = NULL;
     if (sd_bus_open_user(&bus) < 0 || !bus) return false;
     (void)sd_bus_set_method_call_timeout(bus, 400000ULL);

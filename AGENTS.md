@@ -24,6 +24,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | `linux/` | Native C11 Wayland host, headless CLI, power/session/unlock, Hub UI, `.deb` |
 | `windows/` | Native Win32/Direct2D host and Linear/Obsidian Dark panel |
 | `web/` | Zero-framework ESM browser viewer (Linear/Obsidian Dark) |
+| `android/` | Kotlin/Compose companion app (`com.ghostdesk.android`) |
 | `scripts/` | Minifier, local `.deb` build wrapper, and release helpers |
 | `tests/` | JS unit tests, web smoke tests, and Linux/Windows test suites |
 
@@ -33,9 +34,9 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Every change ends at passing checks and Context Sync (`icm/_rules/03-docs-and-context-sync.md`, `icm/_rules/04-testing-and-verification.md`).
 - Telegram crash-alert bot is explicitly **skipped** by owner request.
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
-- Keep AGPL-3.0-only compliance and upstream TailRemote attribution in `LICENSE`, `debian/copyright`, and About UI.
+- Keep AGPL-3.0-only compliance; document every feature and its purpose in `icm/docs/features.md` (`icm/_rules/12-feature-catalog.md`).
 - No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
-- **Update host machine once done:** After finishing and verifying GhostDesk changes/releases, always update GhostDesk on this local host machine (via user-space OTA / `ghostdesk update` + user icon sync into `~/.local/share/icons/hicolor/scalable/apps/`, or `.deb` install when system files are requested) and restart the running daemon so the host immediately runs the latest version.
+- **Update host machine once done:** After verified releases/changes, update GhostDesk locally (user-space OTA / `ghostdesk update` + icon sync) and restart the daemon.
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 
 ## Route by task
@@ -52,7 +53,6 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | Any ambiguity | `icm/_rules/00-invariants.md` | then the owning `CONTEXT.md` |
 
 Checks: `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, `python3 -I icm/_tools/check_icm.py --require-clean-specs`.
-
 <!-- caveman-blocks:start -->
 Blocks: read .blocks/INDEX.md before writing a script.
 <!-- caveman-blocks:end -->

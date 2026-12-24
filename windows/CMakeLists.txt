@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
-set(TAILREMOTE_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
-string(REGEX REPLACE "^[vV]" "" _tv_ver "${TAILREMOTE_VERSION}")
+set(GHOSTDESK_VERSION "2.0.0" CACHE STRING "Release version (e.g. 1.0.2 or v1.0.2)")
+string(REGEX REPLACE "^[vV]" "" _tv_ver "${GHOSTDESK_VERSION}")
 if(_tv_ver MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(TV_NUMERIC_VERSION "${CMAKE_MATCH_1}")
 else()
   set(TV_NUMERIC_VERSION "2.0.0")
 endif()
-project(TailRemoteWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
+project(GhostDeskWindows VERSION ${TV_NUMERIC_VERSION} LANGUAGES C CXX RC)
 function(tv_add_version_rc target desc internal orig)
   set(TV_FILE_DESCRIPTION "${desc}")
   set(TV_INTERNAL_NAME "${internal}")
@@ -26,7 +26,7 @@ if(MSVC)
     string(REGEX REPLACE "(^| )[/-]Ob[0-9]" "" ${_flag_var} "${${_flag_var}}")
   endforeach()
   set(_tv_is_mixed_target "$<OR:$<STREQUAL:$<TARGET_PROPERTY:NAME>,media>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,rtc>,$<STREQUAL:$<TARGET_PROPERTY:NAME>,tailrtc>>")
-  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,TailRemote.Setup>")
+  set(_tv_is_setup_target "$<STREQUAL:$<TARGET_PROPERTY:NAME>,GhostDesk.Setup>")
   add_compile_options(
     $<$<CONFIG:Release>:/O1>
     $<$<AND:$<CONFIG:Release>,$<NOT:${_tv_is_mixed_target}>>:/Ob0>
@@ -155,7 +155,7 @@ add_library(host STATIC
 )
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
-add_executable(TailRemote WIN32
+add_executable(GhostDesk WIN32
   host/Main.cpp
   Packaging/Icon.rc
   panel/Panel.cpp
@@ -177,38 +177,38 @@ add_executable(TailRemote WIN32
   installer/LzmaBcj.c
   installer/TarUnpack.c
 )
-tv_add_version_rc(TailRemote "TailRemote" "TailRemote" "TailRemote.exe")
-target_include_directories(TailRemote PRIVATE host panel installer ../shared)
-target_link_libraries(TailRemote PRIVATE host comctl32 d2d1 dwrite uiautomationcore userenv)
+tv_add_version_rc(GhostDesk "GhostDesk" "GhostDesk" "GhostDesk.exe")
+target_include_directories(GhostDesk PRIVATE host panel installer ../shared)
+target_link_libraries(GhostDesk PRIVATE host comctl32 d2d1 dwrite uiautomationcore userenv)
 
-add_executable(tailremote-cli host/cli/CliMain.c)
-tv_add_version_rc(tailremote-cli "TailRemote CLI" "tailremote" "tailremote.com")
-target_compile_definitions(tailremote-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_compile_options(tailremote-cli PRIVATE /GS- /utf-8)
-target_link_options(tailremote-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
-target_link_libraries(tailremote-cli PRIVATE kernel32)
-set_target_properties(tailremote-cli PROPERTIES OUTPUT_NAME "tailremote" SUFFIX ".com")
+add_executable(ghostdesk-cli host/cli/CliMain.c)
+tv_add_version_rc(ghostdesk-cli "GhostDesk CLI" "ghostdesk" "github.com/faycalrafa/ghostdesk")
+target_compile_definitions(ghostdesk-cli PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_compile_options(ghostdesk-cli PRIVATE /GS- /utf-8)
+target_link_options(ghostdesk-cli PRIVATE /NODEFAULTLIB /ENTRY:mainCRTStartup /SUBSYSTEM:CONSOLE)
+target_link_libraries(ghostdesk-cli PRIVATE kernel32)
+set_target_properties(ghostdesk-cli PROPERTIES OUTPUT_NAME "ghostdesk" SUFFIX ".com")
 
 add_custom_target(sync_web ALL
-  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:TailRemote>/Web"
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:GhostDesk>/Web"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:TailRemote>/Web")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../web" "$<TARGET_FILE_DIR:GhostDesk>/Web")
 
-add_executable(TailRemote.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
-tv_add_version_rc(TailRemote.Setup "TailRemote Setup" "TailRemote.Setup" "TailRemote-Setup.exe")
-target_compile_options(TailRemote.Setup PRIVATE /O1 /GS- /utf-8)
-target_compile_definitions(TailRemote.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-target_link_options(TailRemote.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
-target_link_libraries(TailRemote.Setup PRIVATE kernel32 user32)
+add_executable(GhostDesk.Setup WIN32 Packaging/Icon.rc installer/SetupBootstrap.c installer/LzmaBcj.c installer/TarUnpack.c installer/app.manifest)
+tv_add_version_rc(GhostDesk.Setup "GhostDesk Setup" "GhostDesk.Setup" "GhostDesk-Setup.exe")
+target_compile_options(GhostDesk.Setup PRIVATE /O1 /GS- /utf-8)
+target_compile_definitions(GhostDesk.Setup PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_link_options(GhostDesk.Setup PRIVATE /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF=10 /INCREMENTAL:NO)
+target_link_libraries(GhostDesk.Setup PRIVATE kernel32 user32)
 
-option(TAILREMOTE_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
-if(TAILREMOTE_HTTP_TESTS)
-  add_executable(tailremote-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
-  target_link_libraries(tailremote-http-test PRIVATE host)
+option(GHOSTDESK_HTTP_TESTS "Build isolated raw TCP HTTP contract fixture" OFF)
+if(GHOSTDESK_HTTP_TESTS)
+  add_executable(ghostdesk-http-test ../tests/windows/http-test-host.cpp Packaging/Icon.rc)
+  target_link_libraries(ghostdesk-http-test PRIVATE host)
 endif()
 
-option(TAILREMOTE_BUILD_TESTS "Build Windows unit tests" OFF)
-if(TAILREMOTE_BUILD_TESTS)
+option(GHOSTDESK_BUILD_TESTS "Build Windows unit tests" OFF)
+if(GHOSTDESK_BUILD_TESTS)
   enable_testing()
 
   add_executable(test_json tests/test_json.cpp host/json/Json.cpp)

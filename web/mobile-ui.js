@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +16,7 @@ export function installMobileUI({
   input,
   getHost,
   getPrefs,
+  getHideVirtualMouse = () => false,
   save,
   closePanel,
   restoreStageFocus,
@@ -50,15 +51,16 @@ export function installMobileUI({
     const prefs = getPrefs();
     if (!prefs) return;
     const mouseOn = prefs.touch !== 'direct';
+    const dockVisible = mouseOn && !getHideVirtualMouse();
     const kbOpen = !keyBar.hidden;
     if (draggingCount === 0) {
       mouseDock.style.transition = '';
       mouseDock.style.transform = '';
     }
-    setDockHidden(mouseDock, !mouseOn || kbOpen);
+    setDockHidden(mouseDock, !dockVisible || kbOpen);
     mouseDock.hidden = false;
     if (dockKeyboard) {
-      setClass(dockKeyboard, 'dock-solo', !mouseOn);
+      setClass(dockKeyboard, 'dock-solo', !dockVisible);
       setDockHidden(dockKeyboard, kbOpen);
       dockKeyboard.setAttribute('aria-pressed', String(kbOpen));
       dockKeyboard.hidden = false;
@@ -270,10 +272,13 @@ export function installMobileUI({
     return { currentWidth, currentHeight, kbOffset };
   }
 
+  let keyBarMode = 'default';
+
   function resetKeyboardUi({ closeInput = false, force = true } = {}) {
     cancelKbDismissTimer();
     hadVisibleKeyboard = false;
     kbClosedAt = performance.now();
+    keyBarMode = 'default';
     if (closeInput) input.closeSoftKeyboard();
     if (force || !keyBar.hidden) {
       keyBar.hidden = true;
@@ -402,10 +407,16 @@ export function installMobileUI({
         ? [
             ['ControlLeft', 'KeyC', '^C'],
             ['ControlLeft', 'KeyV', '^V'],
+            ['ControlLeft', 'KeyX', '^X'],
+            ['ControlLeft', 'KeyZ', '^Z'],
+            ['ControlLeft', 'KeyA', '^A'],
           ]
         : [
             ['MetaLeft', 'KeyC', '⌘C'],
             ['MetaLeft', 'KeyV', '⌘V'],
+            ['MetaLeft', 'KeyX', '⌘X'],
+            ['MetaLeft', 'KeyZ', '⌘Z'],
+            ['MetaLeft', 'KeyA', '⌘A'],
           ];
 
     const preventBlur = (btn) => {
@@ -431,30 +442,82 @@ export function installMobileUI({
       row.append(b);
     };
 
-    const topRow = el('div', null, 'keyBarRow');
-    addTap(topRow, 'Escape', 'Esc');
-    addTap(topRow, 'Tab', 'Tab');
-    const arrowGroup = el('div', null, 'keyBarArrows');
-    for (const [code, label] of [
-      ['ArrowUp', '▲'],
-      ['ArrowDown', '▼'],
-      ['ArrowLeft', '◀'],
-      ['ArrowRight', '▶'],
-    ]) {
-      addTap(arrowGroup, code, label);
-    }
-    topRow.append(arrowGroup);
-    addTap(topRow, 'Delete', 'Del');
-
-    const botRow = el('div', null, 'keyBarRow');
-    for (const [code, label] of mods) addMod(botRow, code, label);
-    for (const [modCode, keyCode, label] of quickCombos) {
+    const addCombo = (row, modCode, keyCode, label) => {
       const b = el('button', label);
       b.type = 'button';
       preventBlur(b);
       b.onclick = () => input.keyCombo(modCode, keyCode);
-      botRow.append(b);
+      row.append(b);
+    };
+
+    const rows = [];
+    if (keyBarMode === 'fkey') {
+      const fRow1 = el('div', null, 'keyBarRow keyBarDense');
+      for (let i = 1; i <= 6; i++) addTap(fRow1, 'F' + i, 'F' + i);
+      const fRow2 = el('div', null, 'keyBarRow keyBarDense');
+      for (let i = 7; i <= 12; i++) addTap(fRow2, 'F' + i, 'F' + i);
+      rows.push(fRow1, fRow2);
+    } else if (keyBarMode === 'fn') {
+      const fnRow1 = el('div', null, 'keyBarRow keyBarDense');
+      for (const [code, label] of [
+        ['Home', 'Home'],
+        ['End', 'End'],
+        ['PageUp', 'PgUp'],
+        ['PageDown', 'PgDn'],
+        ['Insert', 'Ins'],
+        ['PrintScreen', 'PrtSc'],
+      ]) {
+        addTap(fnRow1, code, label);
+      }
+      const fnRow2 = el('div', null, 'keyBarRow keyBarDense');
+      addTap(fnRow2, 'Backspace', 'Bksp');
+      addTap(fnRow2, 'Enter', 'Enter');
+      for (const [modCode, keyCode, label] of quickCombos) {
+        addCombo(fnRow2, modCode, keyCode, label);
+      }
+      rows.push(fnRow1, fnRow2);
+    } else {
+      const topRow = el('div', null, 'keyBarRow');
+      addTap(topRow, 'Escape', 'Esc');
+      addTap(topRow, 'Tab', 'Tab');
+      const arrowGroup = el('div', null, 'keyBarArrows');
+      for (const [code, label] of [
+        ['ArrowUp', '▲'],
+        ['ArrowDown', '▼'],
+        ['ArrowLeft', '◀'],
+        ['ArrowRight', '▶'],
+      ]) {
+        addTap(arrowGroup, code, label);
+      }
+      topRow.append(arrowGroup);
+      addTap(topRow, 'Delete', 'Del');
+      rows.push(topRow);
     }
+
+    const botRow = el('div', null, 'keyBarRow');
+    for (const [code, label] of mods) addMod(botRow, code, label);
+
+    const fnBtn = el('button', t('keys.fn'), 'keyBarModeBtn');
+    fnBtn.type = 'button';
+    fnBtn.setAttribute('aria-pressed', String(keyBarMode === 'fn'));
+    preventBlur(fnBtn);
+    fnBtn.onclick = () => {
+      keyBarMode = keyBarMode === 'fn' ? 'default' : 'fn';
+      buildKeyBar();
+      syncKeyBarPosition();
+    };
+    botRow.append(fnBtn);
+
+    const fKeyBtn = el('button', t('keys.fkeys'), 'keyBarModeBtn');
+    fKeyBtn.type = 'button';
+    fKeyBtn.setAttribute('aria-pressed', String(keyBarMode === 'fkey'));
+    preventBlur(fKeyBtn);
+    fKeyBtn.onclick = () => {
+      keyBarMode = keyBarMode === 'fkey' ? 'default' : 'fkey';
+      buildKeyBar();
+      syncKeyBarPosition();
+    };
+    botRow.append(fKeyBtn);
 
     const hideBtn = el('button', '⌄', 'keyBarHide');
     hideBtn.type = 'button';
@@ -465,7 +528,8 @@ export function installMobileUI({
       restoreStageFocus?.(hideBtn);
     };
     botRow.append(hideBtn);
-    keyBar.append(topRow, botRow);
+    rows.push(botRow);
+    keyBar.append(...rows);
   }
 
   softKeyboard.addEventListener('focus', () => {

@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "host/tr_update.h"
 #include "tr_json.h"
 
@@ -100,17 +100,17 @@ static void test_manifest_parsing(void) {
         "  \"platforms\": {"
         "    \"linux-arch-x86_64\": {"
         "      \"version\": \"2.2.0\","
-        "      \"urls\": [\"https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"],"
+        "      \"urls\": [\"https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst\"],"
         "      \"sha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF\""
         "    },"
         "    \"linux-deb-amd64\": {"
         "      \"version\": \"2.2.0\","
-        "      \"urls\": [\"https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb\"],"
+        "      \"urls\": [\"https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk_2.2.0_amd64.deb\"],"
         "      \"sha256\": \"fedcba9876543210\""
         "    },"
         "    \"linux-deb-arm64\": {"
         "      \"version\": \"2.2.1\","
-        "      \"urls\": [\"https://dl.tailremote.com/releases/v2.2.1/tailremote_2.2.1_arm64.deb\"],"
+        "      \"urls\": [\"https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.1/ghostdesk_2.2.1_arm64.deb\"],"
         "      \"sha256\": \"1122334455667788\""
         "    }"
         "  }"
@@ -124,20 +124,20 @@ static void test_manifest_parsing(void) {
     CHECK(strcmp(info.current, "2.1.0") == 0);
     CHECK(strcmp(info.latest, "2.2.0") == 0);
     CHECK(strcmp(info.notes, "Linux update notifications and bug fixes.") == 0);
-    CHECK(strcmp(info.release_url, "https://github.com/LewisOrton/tailremote/releases/tag/v2.2.0") == 0);
-    CHECK(strcmp(info.pkg_url, "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst") == 0);
+    CHECK(strcmp(info.release_url, "https://github.com/faycalrafa/ghostdesk/releases/tag/v2.2.0") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst") == 0);
     CHECK(strcmp(info.sha256, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
 
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.1.0", "linux-deb-amd64", &info));
     CHECK(info.available == true);
     CHECK(strcmp(info.latest, "2.2.0") == 0);
-    CHECK(strcmp(info.pkg_url, "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote_2.2.0_amd64.deb") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk_2.2.0_amd64.deb") == 0);
     CHECK(info.sha256[0] == '\0');
 
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-deb-arm64", &info));
     CHECK(info.available == true);
     CHECK(strcmp(info.latest, "2.2.1") == 0);
-    CHECK(strcmp(info.pkg_url, "https://dl.tailremote.com/releases/v2.2.1/tailremote_2.2.1_arm64.deb") == 0);
+    CHECK(strcmp(info.pkg_url, "https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.1/ghostdesk_2.2.1_arm64.deb") == 0);
 
     /* Up-to-date and downgrade cases */
     CHECK(tr_update_parse_manifest_for_platform(full_json, strlen(full_json), "2.2.0", "linux-arch-x86_64", &info));
@@ -149,11 +149,11 @@ static void test_manifest_parsing(void) {
 
     /* Minimal manifest with custom releaseUrl */
     const char *min_json =
-        "{\"version\":\"v2.2.1\",\"releaseUrl\":\"https://tailremote.com/releases/v2.2.1\"}";
+        "{\"version\":\"v2.2.1\",\"releaseUrl\":\"https://github.com/faycalrafa/ghostdesk/releases/v2.2.1\"}";
     CHECK(tr_update_parse_manifest(min_json, strlen(min_json), "2.1.0", &info));
     CHECK(info.available == true);
     CHECK(strcmp(info.latest, "2.2.1") == 0);
-    CHECK(strcmp(info.release_url, "https://tailremote.com/releases/v2.2.1") == 0);
+    CHECK(strcmp(info.release_url, "https://github.com/faycalrafa/ghostdesk/releases/v2.2.1") == 0);
 
     /* Platform-specific version overrides top-level version */
     const char *plat_override =
@@ -167,7 +167,7 @@ static void test_manifest_parsing(void) {
         "{\"version\":\"2.2.0\",\"releaseUrl\":\"javascript:alert(1)\"}";
     CHECK(tr_update_parse_manifest(unsafe_url_json, strlen(unsafe_url_json), "2.1.0", &info));
     CHECK(info.available == true);
-    CHECK(strcmp(info.release_url, "https://github.com/LewisOrton/tailremote/releases/tag/v2.2.0") == 0);
+    CHECK(strcmp(info.release_url, "https://github.com/faycalrafa/ghostdesk/releases/tag/v2.2.0") == 0);
 
     /* Malformed JSON & invalid manifests */
     CHECK(!tr_update_parse_manifest("", 0, "2.1.0", &info));
@@ -185,40 +185,40 @@ static void test_command_formatting(void) {
     /* Arch: downloads into private mktemp -d, verifies sha256sum when provided, installs local file with pacman -U */
     CHECK(tr_update_format_command_for_platform(
         "2.2.0",
-        "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1",
+        "https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst?download=1",
         good_sha,
         "linux-arch-x86_64",
         cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
     CHECK(strstr(cmd, "trap 'rm -rf \"$d\"' EXIT") != NULL);
-    CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
-    CHECK(strstr(cmd, "f=\"$d/tailremote-2.2.0-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" 'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst?download=1'") != NULL);
+    CHECK(strstr(cmd, "/tmp/ghostdesk") == NULL);
+    CHECK(strstr(cmd, "f=\"$d/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" 'https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst?download=1'") != NULL);
     CHECK(strstr(cmd, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") != NULL);
     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
     CHECK(strstr(cmd, "sudo pacman -U \"$f\"") != NULL);
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
-    CHECK(strstr(cmd, "systemctl --user reenable tailremote-host.service") != NULL);
-    CHECK(strstr(cmd, "systemctl --user restart tailremote-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user reenable ghostdesk-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
 
     /* Arch without sha256 or with malformed/injection sha256 omits sha256sum cleanly */
     CHECK(tr_update_format_command_for_platform(
         "2.2.0", NULL, "bad;rm -rf /", "linux-arch-x86_64", cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
-    CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
+    CHECK(strstr(cmd, "/tmp/ghostdesk") == NULL);
     CHECK(strstr(cmd, "sha256sum") == NULL);
     CHECK(strstr(cmd, "rm -rf /") == NULL);
     CHECK(strstr(cmd, "sudo pacman -U \"$f\"") != NULL);
 
     /* Single quote in pkg URL is rejected and falls back to canonical GitHub URL */
-    CHECK(!tr_update_is_safe_url("https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst"));
+    CHECK(!tr_update_is_safe_url("https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/a'b.pkg.tar.zst"));
     CHECK(tr_update_format_command_for_platform(
         "2.2.0",
-        "https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/a'b.pkg.tar.zst",
+        "https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/a'b.pkg.tar.zst",
         NULL,
         "linux-arch-x86_64",
         cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "a'b") == NULL);
-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
+    CHECK(strstr(cmd, "'https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
 
     /* Untrusted / shell-injection pkg URL falls back to canonical GitHub URL */
     CHECK(tr_update_format_command_for_platform(
@@ -228,25 +228,25 @@ static void test_command_formatting(void) {
         "linux-arch-x86_64",
         cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "evil.example.com") == NULL);
-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.2.0/tailremote-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
+    CHECK(strstr(cmd, "'https://github.com/faycalrafa/ghostdesk/releases/download/v2.2.0/ghostdesk-2.2.0-1-x86_64.pkg.tar.zst'") != NULL);
 
     /* Debian/Ubuntu amd64: private mktemp -d + trusted URL + sha256sum + apt-get install */
     CHECK(tr_update_format_command_for_platform(
         "2.4.0",
-        "https://dl.tailremote.com/releases/v2.4.0/tailremote_2.4.0_amd64.deb",
+        "https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk_2.4.0_amd64.deb",
         good_sha,
         "linux-deb-amd64",
         cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
     CHECK(strstr(cmd, "trap 'rm -rf \"$d\"' EXIT") != NULL);
-    CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
-    CHECK(strstr(cmd, "f=\"$d/tailremote-2.4.0-amd64.deb\"") != NULL);
-    CHECK(strstr(cmd, "'https://dl.tailremote.com/releases/v2.4.0/tailremote_2.4.0_amd64.deb'") != NULL);
+    CHECK(strstr(cmd, "/tmp/ghostdesk") == NULL);
+    CHECK(strstr(cmd, "f=\"$d/ghostdesk-2.4.0-amd64.deb\"") != NULL);
+    CHECK(strstr(cmd, "'https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk_2.4.0_amd64.deb'") != NULL);
     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
     CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
-    CHECK(strstr(cmd, "systemctl --user reenable tailremote-host.service") != NULL);
-    CHECK(strstr(cmd, "systemctl --user restart tailremote-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user reenable ghostdesk-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
 
     /* Debian/Ubuntu arm64: untrusted URL falls back to canonical GitHub arm64 .deb URL */
     CHECK(tr_update_format_command_for_platform(
@@ -257,9 +257,9 @@ static void test_command_formatting(void) {
         cmd, sizeof(cmd)));
     CHECK(strstr(cmd, "evil.example.com") == NULL);
     CHECK(strstr(cmd, "d=$(mktemp -d)") != NULL);
-    CHECK(strstr(cmd, "/tmp/tailremote") == NULL);
-    CHECK(strstr(cmd, "f=\"$d/tailremote-2.4.0-arm64.deb\"") != NULL);
-    CHECK(strstr(cmd, "'https://github.com/LewisOrton/tailremote/releases/download/v2.4.0/tailremote_2.4.0_arm64.deb'") != NULL);
+    CHECK(strstr(cmd, "/tmp/ghostdesk") == NULL);
+    CHECK(strstr(cmd, "f=\"$d/ghostdesk-2.4.0-arm64.deb\"") != NULL);
+    CHECK(strstr(cmd, "'https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk_2.4.0_arm64.deb'") != NULL);
     CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
 
     /* Default platform key is valid and formats a command */
@@ -268,7 +268,7 @@ static void test_command_formatting(void) {
           strcmp(plat, "linux-deb-amd64") == 0 ||
           strcmp(plat, "linux-deb-arm64") == 0);
     CHECK(tr_update_format_command("2.4.0", NULL, NULL, cmd, sizeof(cmd)));
-    CHECK(strstr(cmd, "systemctl --user restart tailremote-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
 
     /* Invalid version fails */
     CHECK(!tr_update_format_command("2.2.0;id", NULL, NULL, cmd, sizeof(cmd)));
@@ -308,7 +308,7 @@ static void test_fetch_cancellation(void) {
 
     char url[128];
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/latest.json", (unsigned)ntohs(addr.sin_port));
-    CHECK(setenv("TAILREMOTE_UPDATE_URL", url, 1) == 0);
+    CHECK(setenv("GHOSTDESK_UPDATE_URL", url, 1) == 0);
 
     atomic_bool stop = false;
     cancel_ctx_t ctx = { .stop_flag = &stop, .result = true };
@@ -322,7 +322,7 @@ static void test_fetch_cancellation(void) {
     CHECK(pthread_join(th, NULL) == 0);
     int64_t elapsed = now_ms() - t0;
 
-    unsetenv("TAILREMOTE_UPDATE_URL");
+    unsetenv("GHOSTDESK_UPDATE_URL");
     close(srv);
 
     CHECK(ctx.result == false);
@@ -522,10 +522,10 @@ static void test_http_update_contract(const char *host_bin) {
             dup2(devnull, STDERR_FILENO);
             close(devnull);
         }
-        setenv("TAILREMOTE_UPDATE_URL", upd_url, 1);
+        setenv("GHOSTDESK_UPDATE_URL", upd_url, 1);
         setenv("GHOSTDESK_UPDATE_URL", upd_url, 1);
         setenv("GHOSTDESK_NO_OTA_REEXEC", "1", 1);
-        setenv("TAILREMOTE_SETTINGS_PATH", settings_path, 1);
+        setenv("GHOSTDESK_SETTINGS_PATH", settings_path, 1);
         setenv("PATH", bin_dir, 1);
         setenv("XDG_RUNTIME_DIR", tmpdir, 1);
         unsetenv("WAYLAND_DISPLAY");

@@ -252,7 +252,7 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
     double tw = card.x + card.w - pad - tx;
     char title[96];
     snprintf(title, sizeof(title), "GhostDesk v%s",
-             st->update_latest[0] ? st->update_latest : TAILREMOTE_VERSION);
+             st->update_latest[0] ? st->update_latest : GHOSTDESK_VERSION);
     tr_panel_draw_text_box(g, cr, title, tx, card.y + pad, tw, 22.0, &f_title, pal->fg);
 
     double div_y = card.y + pad + 31.5;

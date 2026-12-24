@@ -2,7 +2,7 @@
 
 GhostDesk is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
 
-GhostDesk is adapted from **TailRemote** by Lewis Orton (https://github.com/LewisOrton/tailremote, AGPL-3.0-only).
+GhostDesk is licensed under **AGPL-3.0-only** (https://github.com/faycalrafa/ghostdesk).
 
 GhostDesk links against the following third-party open-source library:
 

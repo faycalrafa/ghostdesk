@@ -49,12 +49,12 @@ jobs:
           ARCH="${{ matrix.arch }}"
           mkdir -p dist
           cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DTAILREMOTE_VERSION="${VER}" -DGHOSTDESK_ENABLE_HUB_UI=ON
+            -DGHOSTDESK_VERSION="${VER}" -DGHOSTDESK_ENABLE_HUB_UI=ON
           cmake --build linux/build-full
           ctest --test-dir linux/build-full --output-on-failure
 
           cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DTAILREMOTE_VERSION="${VER}" -DGHOSTDESK_ENABLE_HUB_UI=OFF
+            -DGHOSTDESK_VERSION="${VER}" -DGHOSTDESK_ENABLE_HUB_UI=OFF
           cmake --build linux/build-headless
 
           bash linux/packaging/deb/build-deb.sh --binary linux/build-full/ghostdesk \

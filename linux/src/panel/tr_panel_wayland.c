@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_internal.h"
 #include "tr_settings.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -131,11 +131,11 @@ static const struct wl_buffer_listener g_buffer_listener = {
 static int create_shm_fd(size_t size) {
     int fd = -1;
 #ifdef SYS_memfd_create
-    fd = (int)syscall(SYS_memfd_create, "tailremote-panel", 1U /* MFD_CLOEXEC */);
+    fd = (int)syscall(SYS_memfd_create, "ghostdesk-panel", 1U /* MFD_CLOEXEC */);
 #endif
     if (fd < 0) {
         char name[64];
-        snprintf(name, sizeof(name), "/tailremote-panel-%d-%ld", (int)getpid(), (long)tr_panel_monotonic_ms());
+        snprintf(name, sizeof(name), "/ghostdesk-panel-%d-%ld", (int)getpid(), (long)tr_panel_monotonic_ms());
         fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
         if (fd >= 0) {
             shm_unlink(name);
@@ -539,7 +539,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     if (pthread_mutex_init(&p.update_mu, NULL) == 0) p.update_mu_init = true;
     if (pthread_mutex_init(&p.autostart_mu, NULL) == 0) p.autostart_mu_init = true;
     if (pthread_mutex_init(&p.refresh_mu, NULL) == 0) p.refresh_mu_init = true;
-    const char *no_probe_env = getenv("TAILREMOTE_PANEL_NO_PEER_PROBE");
+    const char *no_probe_env = getenv("GHOSTDESK_PANEL_NO_PEER_PROBE");
     bool enable_peer_probe = (p.cfg.fuzz_steps == 0) && (!no_probe_env || no_probe_env[0] == '\0');
     if (enable_peer_probe) {
         if (pthread_mutex_init(&p.probe_mu, NULL) == 0) {
@@ -584,7 +584,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     uint64_t fuzz_rng = p.cfg.fuzz_seed ? p.cfg.fuzz_seed : 0x5441494C52454D31ULL;
     int fuzz_done = 0;
     int fuzz_frames = 0;
-    const char *trace_env = getenv("TAILREMOTE_PANEL_TRACE_MAPPED");
+    const char *trace_env = getenv("GHOSTDESK_PANEL_TRACE_MAPPED");
     bool trace_mapped = (trace_env && trace_env[0] != '\0');
 
     while (p.running && !g_panel_stop) {

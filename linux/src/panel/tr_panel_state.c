@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_state.h"
 #include "tr_capture.h"
 #include "tr_json.h"
@@ -546,7 +546,7 @@ static void populate_mock_peers(tr_panel_state_t *st) {
 void tr_panel_init_state_defaults(tr_panel_state_t *st) {
     if (!st) return;
     if (!st->version[0]) {
-        snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+        snprintf(st->version, sizeof(st->version), "%s", GHOSTDESK_VERSION);
     }
     if (st->direct_port == 0) {
         st->direct_port = 7444;
@@ -563,7 +563,7 @@ void tr_panel_init_state_defaults(tr_panel_state_t *st) {
 
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode) {
     if (!st->version[0]) {
-        snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+        snprintf(st->version, sizeof(st->version), "%s", GHOSTDESK_VERSION);
     }
     if (st->direct_port == 0) {
         st->direct_port = 7444;
@@ -673,13 +673,13 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     memset(st, 0, sizeof(*st));
     snprintf(st->hostname, sizeof(st->hostname), "omarchy-workstation");
     snprintf(st->url, sizeof(st->url), "https://omarchy-workstation.tail9a2f.ts.net:7443");
-    snprintf(st->version, sizeof(st->version), "%s", TAILREMOTE_VERSION);
+    snprintf(st->version, sizeof(st->version), "%s", GHOSTDESK_VERSION);
     st->host_running = true;
     st->active_sessions = 0;
     st->display_count = 1;
     st->launch_at_login = true;
 
-    const char *preview_upd = getenv("TAILREMOTE_PREVIEW_UPDATE");
+    const char *preview_upd = getenv("GHOSTDESK_PREVIEW_UPDATE");
     if (preview_upd && preview_upd[0]) {
         st->update_available = true;
         snprintf(st->update_latest, sizeof(st->update_latest), "%s", preview_upd);
@@ -736,7 +736,7 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
 
 void tr_panel_apply_preview_update_sheet(tr_panel_state_t *st, bool force_open) {
     if (!st) return;
-    const char *env = getenv("TAILREMOTE_PREVIEW_UPDATE_SHEET");
+    const char *env = getenv("GHOSTDESK_PREVIEW_UPDATE_SHEET");
     if (!force_open && (!env || !env[0] || env[0] == '0')) return;
     if (!st->update_available) {
         st->update_available = true;

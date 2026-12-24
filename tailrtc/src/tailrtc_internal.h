@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #ifndef TAILRTC_INTERNAL_H
 #define TAILRTC_INTERNAL_H
 

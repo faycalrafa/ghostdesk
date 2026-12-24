@@ -25,8 +25,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-#ifndef TAILREMOTE_VERSION
-#define TAILREMOTE_VERSION "1.1.0"
+#ifndef GHOSTDESK_VERSION
+#define GHOSTDESK_VERSION "1.1.0"
 #endif
 
 bool gd_pid_file_path(char *out, size_t cap) {
@@ -325,11 +325,12 @@ int gd_cmd_authorize(int argc, char **argv) {
     printf("Requesting one-time Wayland Remote Control permission for GhostDesk...\n"
            "In the popup, check 'Allow the application to do this without asking next time' and click Allow.\n");
     fflush(stdout);
-    tr_portal_session_t *ps = tr_portal_session_open(true);
+    tr_portal_session_t *ps = tr_portal_phys_acquire(true);
     if (!ps) {
         fprintf(stderr, "Authorization cancelled or portal unavailable.\n");
         return 1;
     }
+    bool has_combined_virtual = tr_portal_session_has_virtual_stream(ps);
     tr_portal_session_unref(ps);
     char tok[256] = {0};
     if (tr_portal_token_load(tok, sizeof(tok)) && tok[0]) {
@@ -337,7 +338,7 @@ int gd_cmd_authorize(int argc, char **argv) {
     } else {
         printf("Desktop session authorized (compositor did not return a persistent restore token).\n");
     }
-    if (!physical_only) {
+    if (!physical_only && !has_combined_virtual) {
         char vtok[256] = {0};
         if (force || !tr_portal_virtual_token_load(vtok, sizeof(vtok)) || !vtok[0]) {
             printf("Requesting optional virtual/headless display permission...\n");
@@ -353,6 +354,7 @@ int gd_cmd_authorize(int argc, char **argv) {
             }
         }
     }
+    tr_portal_phys_close();
     printf("Future SSH 'ghostdesk up' and '--headless' starts will reuse saved tokens without prompting.\n");
     return 0;
 }
@@ -366,17 +368,17 @@ int gd_cmd_update(int argc, char **argv) {
     char err[192] = {0};
     atomic_bool stop_flag = false;
     printf("Checking GitHub Releases for updates (current: v%s, platform: %s)...\n",
-           TAILREMOTE_VERSION, gd_ota_platform_key());
-    if (!gd_ota_check_remote(TAILREMOTE_VERSION, &stop_flag, &info, err, sizeof(err))) {
+           GHOSTDESK_VERSION, gd_ota_platform_key());
+    if (!gd_ota_check_remote(GHOSTDESK_VERSION, &stop_flag, &info, err, sizeof(err))) {
         fprintf(stderr, "Update check failed: %s\n", err[0] ? err : "unknown error");
         return 1;
     }
     if (!info.available) {
         printf("GhostDesk v%s is up to date (latest: v%s).\n",
-               TAILREMOTE_VERSION, info.latest[0] ? info.latest : TAILREMOTE_VERSION);
+               GHOSTDESK_VERSION, info.latest[0] ? info.latest : GHOSTDESK_VERSION);
         return 0;
     }
-    printf("Update available: v%s -> v%s\n", TAILREMOTE_VERSION, info.latest);
+    printf("Update available: v%s -> v%s\n", GHOSTDESK_VERSION, info.latest);
     if (info.notes[0]) printf("%s\n", info.notes);
     if (check_only) return 0;
 

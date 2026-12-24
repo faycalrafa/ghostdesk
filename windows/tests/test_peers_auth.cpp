@@ -114,7 +114,7 @@ int main() {
     state.localHost = "127.0.0.1:" + std::to_string(mainPort);
     state.local = [&](const Req& r) {
         if (r.get_header_value("Host") != state.localHost || r.has_header("X-Forwarded-For")) return false;
-        return constantTimeEqual(r.get_header_value("X-TailRemote-Local"), state.localKey);
+        return constantTimeEqual(r.get_header_value("X-GhostDesk-Local"), state.localKey);
     };
 
     ProgressiveDiscovery progDisc;
@@ -142,7 +142,7 @@ int main() {
     do {
         // 1. Local panel request -> 200
         auto rLocal = rawRequest(mainPort, "GET", "/api/peers", state.localHost,
-                                 {{"X-TailRemote-Local", state.localKey}});
+                                 {{"X-GhostDesk-Local", state.localKey}});
         auto localJson = JsonDoc::parse(rLocal.body);
         if (rLocal.status != 200 || !localJson || !localJson.root().isArray()) {
             std::fprintf(stderr, "FAIL: local /api/peers status=%d body=%s\n", rLocal.status, rLocal.body.c_str());

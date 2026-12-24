@@ -63,6 +63,8 @@ export function renderStreamPanel({
   getPrefs,
   getSwapCtrlCmd,
   setSwapCtrlCmd,
+  getHideVirtualMouse,
+  setHideVirtualMouse,
   getCurrent,
   save,
   codecName,
@@ -107,6 +109,18 @@ export function renderStreamPanel({
       refreshHud();
     },
   );
+  if (touchViewer) {
+    segmentedField(
+      content,
+      t('panel.virtualMouse'),
+      [
+        ['on', t('panel.on')],
+        ['off', t('panel.off')],
+      ],
+      getHideVirtualMouse?.() ? 'off' : 'on',
+      (v) => setHideVirtualMouse?.(v === 'off'),
+    );
+  }
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';

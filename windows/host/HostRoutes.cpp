@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "HostInternal.h"
 #include "DisplayModes.h"
 #include "media/DesktopSync.h"
@@ -203,7 +203,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             }
         }
         auto doc = MutJsonDoc::object();
-        doc.root().set("service", "tailremote")
+        doc.root().set("service", "ghostdesk")
                   .set("name", deviceName())
                   .set("deviceType", deviceType())
                   .set("viewing", viewing);
@@ -652,7 +652,7 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
                 }
             } else {
                 auto outDoc = MutJsonDoc::object();
-                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the TailRemote panel on Windows to install it in one click.")
+                outDoc.root().set("error", "Virtual Display Driver is not installed. Click Add Virtual Display in the GhostDesk panel on Windows to install it in one click.")
                              .set("code", "vdd-not-installed");
                 return reply(res, outDoc, 412);
             }

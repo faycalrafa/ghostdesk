@@ -12,6 +12,12 @@ dist/
 build/
 linux/build*/
 windows/build*/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/app/keystore/*.keystore
 coverage/
 *.deb
 *.pkg.tar.zst

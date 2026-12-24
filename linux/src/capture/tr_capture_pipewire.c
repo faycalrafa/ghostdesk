@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -15,7 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef GHOSTDESK_HAS_PIPEWIRE
 #include <pipewire/pipewire.h>
 #include <spa/buffer/buffer.h>
 #include <spa/buffer/meta.h>
@@ -30,7 +30,7 @@ _Static_assert((uint32_t)TR_PW_SPA_FMT_RGBA == (uint32_t)SPA_VIDEO_FORMAT_RGBA, 
 _Static_assert((uint32_t)TR_PW_SPA_FMT_BGRA == (uint32_t)SPA_VIDEO_FORMAT_BGRA, "SPA BGRA mismatch");
 #endif
 
-#ifdef TAILREMOTE_HAS_PIPEWIRE
+#ifdef GHOSTDESK_HAS_PIPEWIRE
 
 #include "tr_capture_pipewire_internal.h"
 
@@ -368,10 +368,24 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal,
                                          bool show_cursor,
                                          tr_frame_cb on_frame,
                                          void *userdata) {
+    return tr_capture_pw_create_for_kind(portal, tr_portal_session_is_virtual(portal),
+                                         req_width, req_height, target_fps,
+                                         dmabuf_disabled, show_cursor, on_frame, userdata);
+}
+
+tr_capture_pw_t *tr_capture_pw_create_for_kind(tr_portal_session_t *portal,
+                                               bool want_virtual,
+                                               uint32_t req_width,
+                                               uint32_t req_height,
+                                               int target_fps,
+                                               bool dmabuf_disabled,
+                                               bool show_cursor,
+                                               tr_frame_cb on_frame,
+                                               void *userdata) {
     if (!portal || !on_frame) {
         return NULL;
     }
-    uint32_t node_id = tr_portal_session_stream_node_id(portal);
+    uint32_t node_id = tr_portal_session_stream_node_id_for(portal, want_virtual);
     if (node_id == 0u) {
         return NULL;
     }
@@ -408,7 +422,7 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal,
     atomic_init(&pw->has_loop_tid, false);
     tr_pw_cursor_state_init(&pw->cursor, show_cursor);
 
-    pw->loop = pw_thread_loop_new("tailremote-pw-cap", NULL);
+    pw->loop = pw_thread_loop_new("ghostdesk-pw-cap", NULL);
     if (!pw->loop) {
         close(pw_fd);
         tr_pw_cursor_state_destroy(&pw->cursor);
@@ -439,7 +453,7 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal,
         PW_KEY_MEDIA_CATEGORY, "Capture",
         PW_KEY_MEDIA_ROLE, "Screen",
         NULL);
-    pw->stream = pw_stream_new(pw->core, "tailremote-screencast", props);
+    pw->stream = pw_stream_new(pw->core, "ghostdesk-screencast", props);
     if (!pw->stream) {
         goto fail_locked;
     }
@@ -469,7 +483,7 @@ tr_capture_pw_t *tr_capture_pw_create_ex(tr_portal_session_t *portal,
 
     pw_thread_loop_unlock(pw->loop);
     tr_portal_session_add_closed_cb(pw->portal, on_portal_session_closed_cb, pw);
-    if (tr_portal_session_is_virtual(pw->portal)) {
+    if (want_virtual) {
         tr_portal_virtual_attach_pw(pw, pw->portal);
     }
     return pw;
@@ -761,4 +775,4 @@ void tr_capture_pw_request_settle(tr_capture_pw_t *pw) { (void)pw; }
 
 void tr_capture_pw_destroy(tr_capture_pw_t *pw) { (void)pw; }
 
-#endif /* TAILREMOTE_HAS_PIPEWIRE */
+#endif /* GHOSTDESK_HAS_PIPEWIRE */

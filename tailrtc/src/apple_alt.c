@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #if defined(__APPLE__)
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS

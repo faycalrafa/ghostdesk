@@ -423,7 +423,7 @@ function renderDialogBody() {
         h('span', { class: 'gdMetaDesc' }, 'License'),
         h('span', { class: 'gdChip' }, 'AGPL-3.0-only'),
       ),
-      h('div', { class: 'gdMetaDesc' }, 'Core TailRTC/TailHTTP/TailOpus adapted from upstream TailRemote by Lewis Orton.'),
+      h('div', { class: 'gdMetaDesc' }, 'Native P2P remote desktop powered by TailRTC, TailHTTP, and TailOpus.'),
     ),
   );
 }

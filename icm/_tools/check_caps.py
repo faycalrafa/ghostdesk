@@ -29,8 +29,8 @@ try:
 except Exception:
     pass
 
-SKIP_DIRS = {"node_modules", "dist", "build", "coverage", "vendor", "__pycache__",
-             "_archive", "_templates"}
+SKIP_DIRS = {"node_modules", "dist", "build", "build-full", "build-headless", "coverage",
+             "vendor", "__pycache__", "_archive", "_templates"}
 LOCKFILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
              "bun.lockb", "go.sum", "Cargo.lock", "poetry.lock", "Pipfile.lock",
              "composer.lock", "Gemfile.lock", "uv.lock"}

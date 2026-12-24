@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #if defined(_WIN32)
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS

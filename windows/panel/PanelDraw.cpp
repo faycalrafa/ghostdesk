@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "PanelState.h"
 #include <cstdio>
 
@@ -510,7 +510,7 @@ void discardPanelTarget() {
 
 static void logPanelRenderFallback(const char *reason, HRESULT hr) {
     char msg[128]{};
-    std::snprintf(msg, sizeof(msg), "TailRemote panel: %s (0x%08lX)\n", reason, static_cast<unsigned long>(hr));
+    std::snprintf(msg, sizeof(msg), "GhostDesk panel: %s (0x%08lX)\n", reason, static_cast<unsigned long>(hr));
     OutputDebugStringA(msg);
 }
 

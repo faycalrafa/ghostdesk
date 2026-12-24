@@ -118,6 +118,26 @@ static bool mime_list_contains(const char *list, const char *target) {
     return false;
 }
 
+int tr_clipboard_list_types(char *out, size_t cap) {
+    if (!out || cap == 0) {
+        return -1;
+    }
+    out[0] = '\0';
+    const char *list_argv[] = { "wl-paste", "--list-types", NULL };
+    uint8_t *types_buf = NULL;
+    size_t types_len = 0;
+    if (run_capture_stdout(list_argv, 1000, TR_CLIP_TYPES_CAP, &types_buf, &types_len) != 0 ||
+        !types_buf) {
+        free(types_buf);
+        return -1;
+    }
+    size_t n = types_len < cap - 1 ? types_len : cap - 1;
+    memcpy(out, types_buf, n);
+    out[n] = '\0';
+    free(types_buf);
+    return 0;
+}
+
 int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out) {
     if (!data_out || !len_out) {
         return -1;
@@ -150,6 +170,12 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
             chosen_mime = "UTF8_STRING";
         } else if (mime_list_contains(types_str, "image/png")) {
             chosen_mime = "image/png";
+        } else if (mime_list_contains(types_str, "image/jpeg")) {
+            chosen_mime = "image/jpeg";
+        } else if (mime_list_contains(types_str, "image/webp")) {
+            chosen_mime = "image/webp";
+        } else if (mime_list_contains(types_str, "text/uri-list")) {
+            chosen_mime = "text/uri-list";
         }
     }
 
@@ -160,11 +186,16 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
     free(types_buf);
 
     if (mime_copy[0] == '\0') {
-        /* Fallback to plain UTF-8 text attempt */
-        snprintf(mime_copy, sizeof(mime_copy), "%s", "text/plain;charset=utf-8");
+        if (mime_out && mime_cap > 0 && mime_out[0] != '\0') {
+            snprintf(mime_copy, sizeof(mime_copy), "%s", mime_out);
+        } else {
+            /* Fallback to plain UTF-8 text attempt */
+            snprintf(mime_copy, sizeof(mime_copy), "%s", "text/plain;charset=utf-8");
+        }
     }
 
-    const bool is_text = (strncmp(mime_copy, "text/", 5) == 0) ||
+    const bool is_text = (strncmp(mime_copy, "text/", 5) == 0 &&
+                          strcmp(mime_copy, "text/uri-list") != 0) ||
                          (strcmp(mime_copy, "UTF8_STRING") == 0);
     int rc = -1;
     if (is_text) {

@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
 import { copyTextViaExecCommand, extractClipboardData, hasHtmlMedia, mimeToExt } from './clipboard-data.js';
 import { t } from './i18n.js';
@@ -205,10 +205,15 @@ export function installClipboard({
     pasteHintShown = false;
     if (remoteOwnsClipboard) leftSinceRemoteOwnership = true;
   });
+  window.addEventListener('focus', () => {
+    void syncLocalToHostIfPermitted();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       pasteHintShown = false;
       if (remoteOwnsClipboard) leftSinceRemoteOwnership = true;
+    } else {
+      void syncLocalToHostIfPermitted();
     }
   });
 
@@ -226,7 +231,35 @@ export function installClipboard({
     return `image:${type}:${blob.size}:${hex}`;
   }
 
+  async function readAndroidClipboard() {
+    const bridge = typeof window !== 'undefined' ? window.GhostDeskAndroid : null;
+    if (!bridge || typeof bridge.readClipboard !== 'function') return undefined;
+    try {
+      const raw = bridge.readClipboard();
+      if (!raw) return { kind: 'empty', sig: '' };
+      const parsed = JSON.parse(raw);
+      if (parsed?.kind === 'image' && parsed.base64) {
+        const mime = typeof parsed.mime === 'string' && parsed.mime.startsWith('image/') ? parsed.mime : 'image/png';
+        const bin = atob(parsed.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mime });
+        const ext = mimeToExt(mime);
+        const file = new File([blob], `clipboard-${Date.now()}.${ext}`, { type: mime });
+        return { kind: 'files', files: [file], sig: await imageSig(blob, mime) };
+      }
+      if (parsed?.kind === 'text' && parsed.text) {
+        return { kind: 'text', text: parsed.text, sig: textSig(parsed.text) };
+      }
+      return { kind: 'empty', sig: '' };
+    } catch {
+      return null;
+    }
+  }
+
   async function readLocalClipboard() {
+    const androidClip = await readAndroidClipboard();
+    if (androidClip !== undefined) return androidClip;
     if (!navigator.clipboard) return null;
     try {
       if (navigator.clipboard.read) {
@@ -369,8 +402,8 @@ export function installClipboard({
     }
     if (signal?.aborted || activeSessionKey() !== sessKey) return false;
     if (local === null) {
-      if (!pasteHintShown && showClipboardSurface) {
-        pasteHintShown = true;
+      if ((!pasteHintShown || !navigator.clipboard) && showClipboardSurface) {
+        if (navigator.clipboard) pasteHintShown = true;
         clipboardToastActive = true;
         const label = t('transfer.pasteTo', { name: getHostName() });
         showTransferToast(label, {
@@ -578,6 +611,22 @@ export function installClipboard({
         autoHideMs: 8000,
       });
     };
+    const androidBridge = typeof window !== 'undefined' ? window.GhostDeskAndroid : null;
+    if (androidBridge && typeof androidBridge.writeClipboardText === 'function') {
+      try {
+        if (androidBridge.writeClipboardText(text)) {
+          if (activeSessionKey() === cur && version === remoteClipboardVersion) {
+            markCopied();
+            if (fromUserGesture) {
+              clipboardToastActive = false;
+              hideTransferToast();
+              restoreStageFocus?.();
+            }
+          }
+          return;
+        }
+      } catch {}
+    }
     if (
       !navigator.clipboard?.writeText ||
       (!fromUserGesture && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus())))
@@ -717,5 +766,62 @@ export function installClipboard({
     claimRemoteOwnership();
   }
 
-  return { activeSessionKey, resetSession, commitDroppedFiles, syncClipboardBeforePaste, noteRemoteClipboardAction, handleRemoteMessage };
+  async function syncLocalToHostIfPermitted() {
+    const sessKey = activeSessionKey();
+    if (!sessKey) return false;
+    const hasAndroid = Boolean(typeof window !== 'undefined' && window.GhostDeskAndroid?.readClipboard);
+    if (!hasAndroid) {
+      if (!navigator.clipboard || typeof navigator.permissions?.query !== 'function') return false;
+      try {
+        const perm = await navigator.permissions.query({ name: 'clipboard-read' });
+        if (perm?.state !== 'granted') return false;
+      } catch {
+        return false;
+      }
+    }
+    if (activeSessionKey() !== sessKey) return false;
+    return syncClipboardBeforePaste(undefined, { force: false });
+  }
+
+  async function pushImageFile(file) {
+    if (!file) return false;
+    const sessKey = activeSessionKey();
+    if (!sessKey) return false;
+    const named = file.name && file.name.trim()
+      ? file
+      : new File([file], `clipboard-${Date.now()}.${mimeToExt(file.type)}`, { type: file.type || 'image/png' });
+    const ok = await syncClipboardBeforePaste({ kind: 'files', files: [named] }, { force: true });
+    if (ok && activeSessionKey() === sessKey) {
+      showTransferToast(t('transfer.copiedToClipboard'), { autoHideMs: 2500 });
+    }
+    return ok;
+  }
+
+  async function pushClipboardNow() {
+    const sessKey = activeSessionKey();
+    if (!sessKey) return 'no-session';
+    const local = await readLocalClipboard();
+    if (activeSessionKey() !== sessKey) return 'cancelled';
+    if (local === null) return 'blocked';
+    if (local.kind === 'empty') return 'empty';
+    const payload = local.kind === 'files'
+      ? { kind: 'files', files: local.files }
+      : local.kind === 'html'
+        ? { kind: 'html', html: local.html, text: local.text }
+        : { kind: 'text', text: local.text };
+    const ok = await syncClipboardBeforePaste(payload, { force: true });
+    return ok ? 'ok' : 'error';
+  }
+
+  return {
+    activeSessionKey,
+    resetSession,
+    commitDroppedFiles,
+    syncClipboardBeforePaste,
+    syncLocalToHostIfPermitted,
+    pushClipboardNow,
+    pushImageFile,
+    noteRemoteClipboardAction,
+    handleRemoteMessage,
+  };
 }

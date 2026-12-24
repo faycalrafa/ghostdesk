@@ -144,6 +144,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_sessions.c
   src/host/tr_host_session_ctrl.c
   src/host/tr_host_transfer.c
+  src/host/tr_host_clipboard.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -221,12 +222,12 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${TR_SHARED_DIR}"
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
-if(NOT DEFINED TAILREMOTE_VERSION)
-  set(TAILREMOTE_VERSION "1.2.3")
+if(NOT DEFINED GHOSTDESK_VERSION)
+  set(GHOSTDESK_VERSION "1.2.3")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
-  TAILREMOTE_VERSION="${TAILREMOTE_VERSION}"
-  TAILREMOTE_HAS_VAAPI=1
+  GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
+  GHOSTDESK_HAS_VAAPI=1
   _GNU_SOURCE
 )
 if(NOT GHOSTDESK_ENABLE_HUB_UI)
@@ -260,15 +261,15 @@ target_link_libraries(${GD_TARGET_NAME} PRIVATE
   m
 )
 if(PIPEWIRE_FOUND)
-  target_compile_definitions(${GD_TARGET_NAME} PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
+  target_compile_definitions(${GD_TARGET_NAME} PRIVATE GHOSTDESK_HAS_PIPEWIRE=1)
   target_link_libraries(${GD_TARGET_NAME} PRIVATE PkgConfig::PIPEWIRE)
 endif()
 if(SYSTEMD_FOUND)
-  target_compile_definitions(${GD_TARGET_NAME} PRIVATE TAILREMOTE_HAS_SDBUS=1)
+  target_compile_definitions(${GD_TARGET_NAME} PRIVATE GHOSTDESK_HAS_SDBUS=1)
   target_link_libraries(${GD_TARGET_NAME} PRIVATE PkgConfig::SYSTEMD)
 endif()
 if(TR_HAS_FRACTIONAL_SCALE)
-  target_compile_definitions(${GD_TARGET_NAME} PRIVATE TAILREMOTE_HAS_FRACTIONAL_SCALE=1)
+  target_compile_definitions(${GD_TARGET_NAME} PRIVATE GHOSTDESK_HAS_FRACTIONAL_SCALE=1)
 endif()
 
 include(CTest)
@@ -566,11 +567,11 @@ if(BUILD_TESTING)
     m
   )
   if(PIPEWIRE_FOUND)
-    target_compile_definitions(test_portal_pipewire PRIVATE TAILREMOTE_HAS_PIPEWIRE=1)
+    target_compile_definitions(test_portal_pipewire PRIVATE GHOSTDESK_HAS_PIPEWIRE=1)
     target_link_libraries(test_portal_pipewire PRIVATE PkgConfig::PIPEWIRE)
   endif()
   if(SYSTEMD_FOUND)
-    target_compile_definitions(test_portal_pipewire PRIVATE TAILREMOTE_HAS_SDBUS=1)
+    target_compile_definitions(test_portal_pipewire PRIVATE GHOSTDESK_HAS_SDBUS=1)
     target_link_libraries(test_portal_pipewire PRIVATE PkgConfig::SYSTEMD)
   endif()
   add_test(NAME test_portal_pipewire COMMAND test_portal_pipewire)
@@ -672,7 +673,7 @@ endif()
 if(LIBEI_FOUND AND SYSTEMD_FOUND)
   foreach(target ${GD_TARGET_NAME} test_portal_pipewire)
     if(TARGET ${target})
-      target_compile_definitions(${target} PRIVATE TAILREMOTE_HAS_LIBEI=1)
+      target_compile_definitions(${target} PRIVATE GHOSTDESK_HAS_LIBEI=1)
       target_link_libraries(${target} PRIVATE PkgConfig::LIBEI)
     endif()
   endforeach()

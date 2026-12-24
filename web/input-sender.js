@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 const BIN_MOUSE_MOVE = 0x01;
 const BIN_MOUSE_DOWN = 0x02;
 const BIN_MOUSE_UP = 0x03;

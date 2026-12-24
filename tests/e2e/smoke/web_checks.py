@@ -1,4 +1,4 @@
-# cap-exception: ported upstream TailRemote core module
+# cap-exception: core module exceeding 500 lines
 """Focused real-browser E2E checks invoked from tests/web_smoke.py."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def run_display_panel_scroll_check(
     })
     cdp.evaluate(
         """(async () => {
-          localStorage.setItem('tailremote.display.scroll-1', JSON.stringify({
+          localStorage.setItem('ghostdesk.display.scroll-1', JSON.stringify({
             codec: 'auto', bitrate: 12000000, fps: 60, view: 'actual',
           }));
           window.__scrollCheckStatusDone = 0;
@@ -166,7 +166,7 @@ def run_display_panel_scroll_check(
                 for (const t of window.__scrollCheckStream.getTracks()) t.stop();
                 delete window.__scrollCheckStream;
               }
-              localStorage.removeItem('tailremote.display.scroll-1');
+              localStorage.removeItem('ghostdesk.display.scroll-1');
             })()""",
             session_id,
         )

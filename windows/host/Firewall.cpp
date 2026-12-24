@@ -16,9 +16,9 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr wchar_t kLegacyRuleName[] = L"TailRemote";
-constexpr wchar_t kUdpRuleName[] = L"TailRemote (UDP)";
-constexpr wchar_t kTcpRuleName[] = L"TailRemote (TCP)";
+constexpr wchar_t kLegacyRuleName[] = L"GhostDesk";
+constexpr wchar_t kUdpRuleName[] = L"GhostDesk (UDP)";
+constexpr wchar_t kTcpRuleName[] = L"GhostDesk (TCP)";
 constexpr long kAllProfiles =
     NET_FW_PROFILE2_DOMAIN | NET_FW_PROFILE2_PRIVATE | NET_FW_PROFILE2_PUBLIC;
 

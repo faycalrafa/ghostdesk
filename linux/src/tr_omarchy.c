@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_omarchy.h"
 #include "tr_proc.h"
 #include "util/tr_proc_internal.h"
@@ -308,13 +308,13 @@ int tr_omarchy_notify(const char *title, const char *body) {
 
     if (body && body[0] != '\0') {
         const char *argv[] = {
-            "notify-send", "-a", "TailRemote", "--", title, body, NULL
+            "notify-send", "-a", "GhostDesk", "--", title, body, NULL
         };
         return tr_proc_spawn_detached(argv, NULL);
     }
 
     const char *argv[] = {
-        "notify-send", "-a", "TailRemote", "--", title, NULL
+        "notify-send", "-a", "GhostDesk", "--", title, NULL
     };
     return tr_proc_spawn_detached(argv, NULL);
 }

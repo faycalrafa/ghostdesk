@@ -61,7 +61,7 @@ bool tr_settings_config_dir(char *out, size_t cap) {
 bool tr_settings_path(char *out, size_t cap) {
     if (!out || cap == 0) return false;
     const char *override = getenv("GHOSTDESK_SETTINGS_PATH");
-    if (!override || !override[0]) override = getenv("TAILREMOTE_SETTINGS_PATH");
+    if (!override || !override[0]) override = getenv("GHOSTDESK_SETTINGS_PATH");
     if (override && override[0]) {
         int n = snprintf(out, cap, "%s", override);
         return n > 0 && (size_t)n < cap;
@@ -357,7 +357,7 @@ bool tr_settings_load_share_tab_is_direct(void) {
 
 bool tr_settings_local_key_path(char *out, size_t cap) {
     if (!out || cap == 0) return false;
-    const char *override = getenv("TAILREMOTE_SETTINGS_PATH");
+    const char *override = getenv("GHOSTDESK_SETTINGS_PATH");
     if (override && override[0]) {
         const char *slash = strrchr(override, '/');
         if (slash && slash != override) {

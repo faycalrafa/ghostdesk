@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 /*
  * TailOpus: Self-contained C11 RFC 6716 CELT-only Opus encoder.
  *

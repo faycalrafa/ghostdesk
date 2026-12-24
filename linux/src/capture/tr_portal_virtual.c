@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -101,7 +101,7 @@ bool tr_portal_virtual_token_path(char *out, size_t cap) {
     if (!out || cap == 0) {
         return false;
     }
-    const char *override = getenv("TAILREMOTE_PORTAL_VIRTUAL_TOKEN_PATH");
+    const char *override = getenv("GHOSTDESK_PORTAL_VIRTUAL_TOKEN_PATH");
     if (override && override[0]) {
         int n = snprintf(out, cap, "%s", override);
         return n > 0 && (size_t)n < cap;
@@ -234,7 +234,7 @@ static void probe_kwin_version(int *major_out, int *minor_out) {
 }
 
 static uint32_t query_portal_available_source_types(void) {
-#ifndef TAILREMOTE_HAS_SDBUS
+#ifndef GHOSTDESK_HAS_SDBUS
     return 0u;
 #else
     sd_bus *bus = NULL;
@@ -261,7 +261,7 @@ tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void) {
         probe_kwin_version(&kwin_maj, &kwin_min);
     }
     tr_portal_vdisp_caps_t caps = tr_portal_eval_vdisp_caps(desktop, avail, kwin_maj, kwin_min);
-#ifndef TAILREMOTE_HAS_LIBEI
+#ifndef GHOSTDESK_HAS_LIBEI
     caps.virtual_displays = false;
     caps.display_modes = false;
 #endif
@@ -335,8 +335,12 @@ bool tr_portal_virtual_is_id(const char *id) {
 bool tr_portal_virtual_matches_output(const char *id) {
     pthread_mutex_lock(&g_vdisp_mu);
     tr_portal_session_t *ps = g_portal_vdisp.session;
-    bool matches = id && ps && tr_portal_session_is_open(ps) &&
-                   ps->mapping_id[0] && strcmp(id, ps->mapping_id) == 0;
+    char vmap[128] = {0};
+    bool matches = false;
+    if (id && ps && tr_portal_session_is_open(ps) &&
+        tr_portal_session_stream_mapping_id_for(ps, true, vmap, sizeof(vmap)) && vmap[0]) {
+        matches = (strcmp(id, vmap) == 0);
+    }
     pthread_mutex_unlock(&g_vdisp_mu);
     return matches;
 }
@@ -365,7 +369,11 @@ int tr_portal_virtual_ensure(int width, int height, int fps, float scale,
         pthread_mutex_unlock(&g_vdisp_mu);
         release_evicted(stale_ps, stale_pws, stale_n);
 
-        tr_portal_session_t *ps = tr_portal_session_open_virtual(false);
+        tr_portal_session_t *ps = tr_portal_phys_acquire_virtual();
+        bool reused_combined = (ps != NULL);
+        if (!ps) {
+            ps = tr_portal_session_open_virtual(false);
+        }
         if (!ps) {
             return -1;
         }
@@ -373,14 +381,18 @@ int tr_portal_virtual_ensure(int width, int height, int fps, float scale,
         tr_portal_session_stream_size(ps, &sw, &sh);
         int32_t eff_w = caps.display_modes ? width : (sw > 0 ? (int32_t)sw : 1920);
         int32_t eff_h = caps.display_modes ? height : (sh > 0 ? (int32_t)sh : 1080);
-        tr_portal_session_set_logical_size(ps, (uint32_t)eff_w, (uint32_t)eff_h);
+        if (!reused_combined) {
+            tr_portal_session_set_logical_size(ps, (uint32_t)eff_w, (uint32_t)eff_h);
+        }
 
         stale_ps = NULL;
         stale_n = 0;
         pthread_mutex_lock(&g_vdisp_mu);
         if (g_portal_vdisp.session && tr_portal_session_is_open(g_portal_vdisp.session)) {
             pthread_mutex_unlock(&g_vdisp_mu);
-            tr_portal_session_close(ps);
+            if (!reused_combined) {
+                tr_portal_session_close(ps);
+            }
             tr_portal_session_unref(ps);
             if (out_name && out_cap > 0) {
                 snprintf(out_name, out_cap, "%s", TR_PORTAL_VIRTUAL_ID);
@@ -478,7 +490,9 @@ int tr_portal_virtual_remove(const char *id) {
     if (!ps) {
         return -1;
     }
-    tr_portal_session_close(ps);
+    if (tr_portal_session_is_virtual(ps)) {
+        tr_portal_session_close(ps);
+    }
     tr_portal_session_unref(ps);
     return 0;
 }

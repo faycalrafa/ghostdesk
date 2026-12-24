@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cap-exception: ported upstream TailRemote core module
+# cap-exception: core module exceeding 500 lines
 """Raw TCP contract, security, and chaos stress suite for Linux tailhttp."""
 
 import concurrent.futures
@@ -18,7 +18,7 @@ import time
 import unittest
 
 
-HOST_BIN = Path('/tmp/tailremote-build/tailhttp_test_host')
+HOST_BIN = Path('/tmp/ghostdesk-build/tailhttp_test_host')
 if '--host' in sys.argv:
     idx = sys.argv.index('--host')
     HOST_BIN = Path(sys.argv[idx + 1])

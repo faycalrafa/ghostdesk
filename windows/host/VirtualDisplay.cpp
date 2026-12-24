@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "VirtualDisplayInternal.h"
 #include "VirtualDisplay.h"
 #include "media/VirtualDisplayPolicy.h"
@@ -627,7 +627,7 @@ int runInstallVddDetailed(const std::vector<std::wstring>& args, std::string* de
         }
     }
 
-    const std::wstring elevStage = fs::createProtectedStagingDir(L"TailRemoteVDD-elev", true);
+    const std::wstring elevStage = fs::createProtectedStagingDir(L"GhostDeskVDD-elev", true);
     if (elevStage.empty()) return 3;
     struct StageCleanup {
         std::wstring dir;

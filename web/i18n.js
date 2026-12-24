@@ -1,4 +1,4 @@
-export const I18N_VERSION = '7b5fcc04e517';
+export const I18N_VERSION = 'c2aa336eff53';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -13,9 +13,9 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://dl.tailremote.com/i18n';
+const DEFAULT_CDN_BASE = 'https://github.com/faycalrafa/ghostdesk/i18n';
 const DEFAULT_FETCH_TIMEOUT_MS = 4000;
-const STORAGE_PREFIX = 'tailremote.i18n.';
+const STORAGE_PREFIX = 'ghostdesk.i18n.';
 
 const EN_DICT = {
   "stage.aria": "Remote desktop",
@@ -40,6 +40,8 @@ const EN_DICT = {
   "mouse.right.aria": "Right click or hold to drag",
   "keys.special": "Special keys",
   "keys.hide": "Hide keyboard",
+  "keys.fn": "Fn",
+  "keys.fkeys": "F*",
   "conn.connecting": "Connecting to your desktop…",
   "conn.connectingTo": "Connecting to {name}…",
   "conn.authPrompt": "Enter access token to connect",
@@ -59,7 +61,7 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the TailRemote menu.",
+  "conn.sameDevice": "This is your own desktop. Choose another desktop from the GhostDesk menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
@@ -83,6 +85,8 @@ const EN_DICT = {
   "toolbar.unmute": "Unmute remote sound",
   "toolbar.mouse": "Mouse",
   "toolbar.mouseAria": "Toggle mouse buttons",
+  "toolbar.clipboard": "Clipboard",
+  "toolbar.sendFile": "Send file",
   "toolbar.keys": "Keys",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",
@@ -104,10 +108,11 @@ const EN_DICT = {
   "panel.dataSaver": "Data Saver",
   "panel.streamModeDesc": "Sharp image with best smoothness when possible. Data Saver uses less bandwidth.",
   "panel.statsHud": "Stats HUD",
+  "panel.virtualMouse": "Virtual mouse",
   "panel.off": "Off",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows TailRemote app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "Enable Remote Unlock in the Windows GhostDesk app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
@@ -125,7 +130,7 @@ const EN_DICT = {
   "time.dayAgo": "{n}d ago",
   "wol.sentVia": "Wake packet sent via {host}",
   "wol.failed": "Could not wake device",
-  "panel.relayFixPrompt": "Read https://tailremote.com/SKILL.md and diagnose why TailRemote on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
+  "panel.relayFixPrompt": "Read https://github.com/faycalrafa/ghostdesk and diagnose why GhostDesk on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -143,6 +148,9 @@ const EN_DICT = {
   "transfer.copy": "Copy",
   "transfer.pasteTo": "Paste to {name}",
   "transfer.paste": "Paste",
+  "transfer.pasteImage": "Send image",
+  "transfer.syncedToHost": "Clipboard synced to host",
+  "transfer.clipboardEmpty": "Clipboard is empty.",
   "transfer.downloadLabel": "Download \"{name}\" ({size})",
   "transfer.download": "Download",
   "transfer.fileCount": "{count} files",
@@ -240,7 +248,7 @@ function writeCachedPack(lang, pack) {
 }
 
 function resolveBaseUrl() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_BASE__ : null;
+  const custom = typeof globalThis !== 'undefined' ? globalThis.__GHOSTDESK_I18N_BASE__ : null;
   if (typeof custom === 'string' && custom.trim()) {
     return custom.trim().replace(/\/+$/, '');
   }
@@ -248,7 +256,7 @@ function resolveBaseUrl() {
 }
 
 function resolveTimeoutMs() {
-  const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_TIMEOUT_MS__ : null;
+  const custom = typeof globalThis !== 'undefined' ? globalThis.__GHOSTDESK_I18N_TIMEOUT_MS__ : null;
   return Number.isFinite(custom) && custom > 0 ? custom : DEFAULT_FETCH_TIMEOUT_MS;
 }
 
@@ -435,7 +443,7 @@ export function initLanguage() {
 
 export function localizeError(raw, code, status) {
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in TailRemote on Windows.";
+    return "Virtual display isn't installed yet. Add it in GhostDesk on Windows.";
   }
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';

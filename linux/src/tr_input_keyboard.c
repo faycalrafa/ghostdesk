@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_input_keymap.h"
 #include "tr_input_wayland_internal.h"
 
@@ -289,7 +289,7 @@ int tr_input_upload_xkb_keymap(struct tr_input *in) {
         ? (in->xkb.keymap_len + 1u)
         : sizeof(k_us_evdev_keymap); /* includes trailing NUL */
 
-    int fd = memfd_create("tailremote-xkb-keymap", MFD_CLOEXEC);
+    int fd = memfd_create("ghostdesk-xkb-keymap", MFD_CLOEXEC);
     if (fd < 0) {
         return -1;
     }

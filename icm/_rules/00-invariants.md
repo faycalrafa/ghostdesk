@@ -42,7 +42,7 @@ silently pick one.
   and the source changes it produces. Finished runs move to `icm/_archive/runs/` (`icm/_rules/03`
   §3) and are tracked in git.
 - Structural checks: `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, and
-  `python3 -I icm/_tools/check_icm.py`. Rules run `00`–`11`, one concern per file.
+  `python3 -I icm/_tools/check_icm.py`. Rules run `00`–`12`, one concern per file.
 
 ## Archive access
 

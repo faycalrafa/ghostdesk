@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_view.h"
 
 #include <math.h>
@@ -589,7 +589,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                                   tr_panel_rgba_make(0, 0, 0, 0), 0.0);
             }
             char ver_str[96];
-            snprintf(ver_str, sizeof(ver_str), "GhostDesk v%s · Faycal Rafa", st->version[0] ? st->version : TAILREMOTE_VERSION);
+            snprintf(ver_str, sizeof(ver_str), "GhostDesk v%s · Faycal Rafa", st->version[0] ? st->version : GHOSTDESK_VERSION);
             tr_panel_draw_text_box(g, cr, ver_str, l->content_x + (double)TR_OUTER_MARGIN, l->footer_version.y,
                                    l->footer_version.w + 140.0, l->footer_version.h,
                                    &f_ver, ver_hot ? pal->accent_icon : pal->fg_muted);

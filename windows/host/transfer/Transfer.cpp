@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "Transfer.h"
 #include "TransferInternal.h"
 #include "I18n.h"
@@ -115,14 +115,14 @@ bool clipboardTempDir(std::wstring& out, std::string* err) {
     if (isSys) {
         // Require a resolved user temp directory in service mode.
         if (!knownFolder(FOLDERID_LocalAppData, base, err)) return false;
-        out = fs::join(fs::join(base, L"Temp"), L"TailRemoteClipboard");
+        out = fs::join(fs::join(base, L"Temp"), L"GhostDeskClipboard");
         return true;
     }
     if (knownFolder(FOLDERID_LocalAppData, base)) {
-        out = fs::join(fs::join(base, L"Temp"), L"TailRemoteClipboard");
+        out = fs::join(fs::join(base, L"Temp"), L"GhostDeskClipboard");
         return true;
     }
-    out = fs::join(fs::tempDirectory(), L"TailRemoteClipboard");
+    out = fs::join(fs::tempDirectory(), L"GhostDeskClipboard");
     return true;
 }
 

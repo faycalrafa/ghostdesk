@@ -59,7 +59,7 @@ bool tr_update_build_terminal_argv(const char *term, const char *cmd, const char
 bool tr_update_launch_terminal(const char *latest_version, const char *pkg_url,
                                const char *sha256);
 
-/* Fetch and parse the update manifest (respecting TAILREMOTE_UPDATE_URL and optional stop_flag). */
+/* Fetch and parse the update manifest (respecting GHOSTDESK_UPDATE_URL and optional stop_flag). */
 bool tr_update_fetch(const char *current_version, const atomic_bool *stop_flag,
                      tr_update_info_t *out);
 

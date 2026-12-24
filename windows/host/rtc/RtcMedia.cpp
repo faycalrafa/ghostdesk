@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "RtcMedia.h"
 #include "../media/CapturePolicy.h"
 #include "../media/DesktopSync.h"

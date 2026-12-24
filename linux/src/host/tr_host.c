@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
 #include "capture/tr_portal_session.h"
 #include "session/tr_isolated_session.h"
@@ -335,7 +335,7 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
                 if (!was_ready) {
                     char note[384];
                     snprintf(note, sizeof(note), "Listening at %s", fresh.url);
-                    tr_omarchy_notify("TailRemote ready", note);
+                    tr_omarchy_notify("GhostDesk ready", note);
                 }
                 return false;
             }
@@ -392,7 +392,7 @@ static void cleanup_idle_virtual_display(tr_host_t *host) {
 static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
     tr_update_info_t info;
     char ota_err[192] = {0};
-    if (!gd_ota_check_remote(TAILREMOTE_VERSION, &host->update_stop, &info, ota_err, sizeof(ota_err))) {
+    if (!gd_ota_check_remote(GHOSTDESK_VERSION, &host->update_stop, &info, ota_err, sizeof(ota_err))) {
         return now + 30ULL * 60ULL * 1000ULL;
     }
 
@@ -560,6 +560,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     pthread_mutex_init(&host->vdisp_mu, NULL);
     pthread_mutex_init(&host->sleep_inhibit_mu, NULL);
     pthread_mutex_init(&host->reaper_mu, NULL);
+    pthread_mutex_init(&host->clip_mu, NULL);
     pthread_condattr_t cv_attr;
     pthread_condattr_init(&cv_attr);
     pthread_condattr_setclock(&cv_attr, CLOCK_MONOTONIC);
@@ -664,6 +665,7 @@ int tr_host_start(tr_host_t *host) {
     if (pthread_create(&host->reaper_thread, NULL, reaper_thread_main, host) == 0) {
         host->reaper_started = true;
     }
+    tr_host_clipboard_start(host);
 
     /* Pre-warm preferred GPU/software encoder backend for fast first-frame startup. */
     tr_encoder_prewarm();
@@ -690,6 +692,7 @@ int tr_host_start(tr_host_t *host) {
 void tr_host_stop(tr_host_t *host) {
     if (!host) return;
     atomic_store(&host->update_stop, true);
+    tr_host_clipboard_stop(host);
     pthread_mutex_lock(&host->mu);
     host->stopping = true;
     pthread_mutex_unlock(&host->mu);
@@ -751,6 +754,7 @@ void tr_host_stop(tr_host_t *host) {
         tr_capture_remove_headless(host->vdisp.name);
         tr_vdisp_clear(&host->vdisp);
     }
+    tr_portal_phys_close();
 }
 
 void tr_host_destroy(tr_host_t *host) {
@@ -759,6 +763,7 @@ void tr_host_destroy(tr_host_t *host) {
     if (host->input) tr_input_destroy(host->input);
     if (host->transfer) tr_transfer_destroy(host->transfer);
     pthread_cond_destroy(&host->reaper_cv);
+    pthread_mutex_destroy(&host->clip_mu);
     pthread_mutex_destroy(&host->reaper_mu);
     pthread_mutex_destroy(&host->sleep_inhibit_mu);
     pthread_mutex_destroy(&host->vdisp_mu);

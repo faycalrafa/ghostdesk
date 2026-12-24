@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "Session.h"
 #include "media/TimerResolution.h"
 #include "Service.h"

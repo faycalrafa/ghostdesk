@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { getLanguage, localizeError, t } from './i18n.js';
@@ -187,8 +187,8 @@ export function initOverlay({
   load,
 } = {}) {
   let hostUpdating = false;
-  let completedUpdateVersion = sessionStorage.getItem('tailremote-updated-version');
-  sessionStorage.removeItem('tailremote-updated-version');
+  let completedUpdateVersion = sessionStorage.getItem('ghostdesk-updated-version');
+  sessionStorage.removeItem('ghostdesk-updated-version');
   let updatePollTimer;
   let updatePollGeneration = 0;
   let hudTimer;
@@ -258,7 +258,7 @@ export function initOverlay({
       hostUpdating = false;
       ++updatePollGeneration;
       clearTimeout(updatePollTimer);
-      sessionStorage.removeItem('tailremote-updated-version');
+      sessionStorage.removeItem('ghostdesk-updated-version');
       completedUpdateVersion = null;
       const session = getCurrent();
       if (session?.pc.connectionState === 'connected') {
@@ -274,7 +274,7 @@ export function initOverlay({
     }
     if (update?.state !== 'installing' || hostUpdating) return;
     panels.closePanel();
-    sessionStorage.setItem('tailremote-updated-version', update.available || '');
+    sessionStorage.setItem('ghostdesk-updated-version', update.available || '');
     showConnection(t('update.reconnectingTitle', { version: update.available || '' }));
     hostUpdating = true;
     $('connectionSub').textContent = t('update.reconnectingSub');
@@ -333,6 +333,19 @@ export function initOverlay({
     }
   }
 
+  function updateTopDockStats(fps, rtt, state) {
+    const text = `${fps !== null ? fps + ' fps' : '-- fps'} · ${rtt !== null ? rtt + ' ms' : '-- ms'}`;
+    const dotClass = state ? 'hudDot ' + state : 'hudDot';
+    const tbText = $('toolbarStatsText');
+    const tbDot = $('toolbarStatsDot');
+    const rvText = $('revealStatsText');
+    const rvDot = $('revealStatsDot');
+    if (tbText) tbText.textContent = text;
+    if (tbDot) tbDot.className = dotClass;
+    if (rvText) rvText.textContent = text;
+    if (rvDot) rvDot.className = dotClass;
+  }
+
   const resetWeakNetworkDetector = () => {
     weakNet.reset();
     weakNetSession = getCurrent() || null;
@@ -355,6 +368,7 @@ export function initOverlay({
         latestStats = null;
         setRevealNetState('ok');
         setRevealRelayState('');
+        updateTopDockStats(null, null, '');
         hudPath = '';
         hudPathSession = null;
         if (weakNetSession !== null) {
@@ -370,6 +384,7 @@ export function initOverlay({
       if (curSession.pc.connectionState === 'disconnected' || curSession.pc.connectionState === 'failed') {
         latestStats = null;
         setRevealNetState('err');
+        updateTopDockStats(null, null, 'err');
         weakNet.reset();
         weakNetSession = null;
         if (statsListeners.size > 0) {
@@ -464,6 +479,13 @@ export function initOverlay({
             }
           }
         }
+        const state =
+          (rtt !== null && rtt >= 100) || lossPct >= 3
+            ? 'err'
+            : (rtt !== null && rtt >= 40) || lossPct >= 1
+              ? 'warn'
+              : 'ok';
+        updateTopDockStats(fps, rtt, state);
         if (!getPrefs()?.hud) return;
         const relayLabel = hudPath.startsWith('relay:') ? formatNetworkPath(hudPath) : null;
         const parts = [
@@ -475,12 +497,6 @@ export function initOverlay({
           lossPct >= 0.1 ? t('hud.loss', { pct: lossPct.toFixed(1) }) : t('hud.loss', { pct: '0' }),
         ].filter(Boolean);
         $('statsHudText').textContent = parts.join(' · ') || t('hud.waiting');
-        const state =
-          (rtt !== null && rtt >= 100) || lossPct >= 3
-            ? 'err'
-            : (rtt !== null && rtt >= 40) || lossPct >= 1
-              ? 'warn'
-              : 'ok';
         $('statsHudDot').className = 'hudDot ' + state;
       } catch (err) {
         if (curSession === getCurrent()) notifyStats(curSession, null, err);

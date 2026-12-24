@@ -6,7 +6,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 #include <systemd/sd-bus.h>
 #endif
 
@@ -21,6 +21,18 @@
 #define TR_PORTAL_SRC_VIRTUAL    4u
 #define TR_PORTAL_TOKEN_MAX      512
 #define TR_PORTAL_MAX_CLOSED_CBS 16
+#define TR_PORTAL_MAX_STREAMS    8
+
+typedef struct {
+    uint32_t node_id;
+    uint32_t source_type;
+    uint32_t width;
+    uint32_t height;
+    bool has_pos;
+    int32_t x;
+    int32_t y;
+    char mapping_id[128];
+} tr_portal_stream_t;
 
 typedef struct {
     tr_portal_closed_cb cb;
@@ -60,6 +72,8 @@ struct tr_portal_session {
     uint32_t eis_sequence;
     int pw_fd;
     uint32_t stream_node_id;
+    tr_portal_stream_t streams[TR_PORTAL_MAX_STREAMS];
+    size_t stream_count;
     atomic_uint_fast64_t stream_size_packed;
     tr_portal_closed_entry_t closed_cbs[TR_PORTAL_MAX_CLOSED_CBS];
     int monitor_wake_fd;
@@ -67,7 +81,7 @@ struct tr_portal_session {
     bool monitor_started;
     bool monitor_joined;
     atomic_bool monitor_stop;
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
     sd_bus *bus;
     sd_bus_slot *closed_slot;
 #endif
@@ -100,7 +114,7 @@ void tr_portal_monitor_wake(tr_portal_session_t *ps);
 void tr_portal_monitor_stop(tr_portal_session_t *ps);
 void tr_portal_session_notify_closed(tr_portal_session_t *ps);
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 extern const tr_portal_input_ops_t tr_portal_sdbus_input_ops;
 #endif
 

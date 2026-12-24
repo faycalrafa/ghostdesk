@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
 #include "capture/tr_portal_session.h"
 #include "session/tr_isolated_session.h"
@@ -40,7 +40,7 @@ void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d) {
 static void write_update_json(tr_jb_t *jb, const tr_update_info_t *upd,
                               gd_ota_state_t ota_state, bool auto_update, const char *ota_error) {
     tr_jb_obj_begin(jb);
-    tr_jb_kv_str(jb, "current", TAILREMOTE_VERSION);
+    tr_jb_kv_str(jb, "current", GHOSTDESK_VERSION);
     tr_jb_kv_bool(jb, "autoUpdate", auto_update);
     const char *state_str = gd_ota_state_str(ota_state);
     if (upd && upd->available && upd->latest[0]) {
@@ -108,7 +108,7 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     tr_jb_kv_str(&jb, "brand", "GhostDesk");
     tr_jb_kv_str(&jb, "author", "Faycal Rafa");
     tr_jb_kv_str(&jb, "repoUrl", "https://github.com/faycalrafa/ghostdesk");
-    tr_jb_kv_str(&jb, "version", TAILREMOTE_VERSION);
+    tr_jb_kv_str(&jb, "version", GHOSTDESK_VERSION);
     tr_jb_kv_bool(&jb, "launchAtLogin", false);
     tr_jb_kv_bool(&jb, "remoteUnlock", true);
     tr_jb_kv_bool(&jb, "screenLocked", gd_session_is_locked());
@@ -356,7 +356,7 @@ void tr_host_handle_update_check(tr_host_t *host, tailhttp_conn_t *conn) {
     host->ota_error[0] = '\0';
     pthread_mutex_unlock(&host->mu);
 
-    bool ok = gd_ota_check_remote(TAILREMOTE_VERSION, &host->update_stop, &info, err, sizeof(err));
+    bool ok = gd_ota_check_remote(GHOSTDESK_VERSION, &host->update_stop, &info, err, sizeof(err));
 
     pthread_mutex_lock(&host->mu);
     if (ok) {
@@ -607,7 +607,7 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
     tr_jb_t jb;
     tr_jb_init(&jb, 256);
     tr_jb_obj_begin(&jb);
-    tr_jb_kv_str(&jb, "service", "tailremote");
+    tr_jb_kv_str(&jb, "service", "ghostdesk");
     tr_jb_kv_str(&jb, "name", hostname);
     tr_jb_kv_str(&jb, "deviceType", host->device_type ? host->device_type : "desktop");
     tr_jb_kv_str(&jb, "language", "en");

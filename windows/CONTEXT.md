@@ -15,7 +15,7 @@ One job: native Win32/Direct2D remote desktop host, installer, and Linear/Obsidi
 ## Invariants and gotchas
 
 - Zero Electron/WebView runtime dependencies; keep MSVC builds warning-clean.
-- No references to `tailremote.com` or `dl.tailremote.com`.
+- No references to `github.com/faycalrafa/ghostdesk` or `github.com/faycalrafa/ghostdesk`.
 
 ## Applies
 

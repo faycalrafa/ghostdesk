@@ -15,7 +15,7 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 ## Invariants and gotchas
 
 - Strictly obey design tokens in `icm/_rules/11-stack-adapters.md` (no blue chrome, no neon gradients, no glow shadows).
-- No Apple App Store meta tags or upstream `tailremote.com` links.
+- No Apple App Store meta tags or legacy external links.
 - Keep all JS/CSS/HTML modules <= 500 lines (ported upstream >500 lines carry `cap-exception:`).
 
 ## Applies

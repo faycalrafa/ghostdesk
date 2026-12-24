@@ -65,6 +65,7 @@ void tr_input_set_idle_inhibit(tr_input_t *in, bool active);
 
 /* Rich clipboard via ext-data-control-v1 / zwlr-data-control-v1.
  * On success, *data_out is heap-allocated and NUL-terminated at (*data_out)[*len_out]; caller frees *data_out. */
+int tr_clipboard_list_types(char *out, size_t cap);
 int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_t *len_out);
 int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len);
 

@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
 #include <systemd/sd-bus.h>
 #endif
 
@@ -45,7 +45,7 @@ bool gd_power_kde_dpms_argv(bool on, const char *argv_out[4]) {
 }
 
 void gd_power_simulate_user_activity(void) {
-#ifdef TAILREMOTE_HAS_SDBUS
+#ifdef GHOSTDESK_HAS_SDBUS
     sd_bus *bus = NULL;
     if (sd_bus_open_user(&bus) < 0 || !bus) return;
     (void)sd_bus_set_method_call_timeout(bus, 500000ULL);

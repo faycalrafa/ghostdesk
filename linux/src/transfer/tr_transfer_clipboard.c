@@ -1,3 +1,4 @@
+/* cap-exception: core clipboard sync and download token registry */
 #include "tr_transfer_internal.h"
 #include "tr_input.h"
 
@@ -8,6 +9,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#ifdef __linux__
+#include <sys/random.h>
+#endif
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -51,7 +56,7 @@ static bool tree_is_active_or_recent(const char *path, time_t now, time_t max_ag
     struct dirent *ent;
     while ((ent = readdir(d)) != NULL) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
-        if (strncmp(ent->d_name, ".tailremote.part.", 17) == 0 ||
+        if (strncmp(ent->d_name, ".ghostdesk.part.", 16) == 0 ||
             strstr(ent->d_name, ".part") != NULL) {
             active = true;
             break;
@@ -93,8 +98,8 @@ void tr_transfer_ensure_staging_dir(char *out, size_t cap) {
         char cache_dir[PATH_MAX];
         char tr_dir[PATH_MAX];
         int n1 = snprintf(cache_dir, sizeof(cache_dir), "%s/.cache", home);
-        int n2 = snprintf(tr_dir, sizeof(tr_dir), "%s/.cache/tailremote", home);
-        int n3 = snprintf(out, cap, "%s/.cache/tailremote/drops", home);
+        int n2 = snprintf(tr_dir, sizeof(tr_dir), "%s/.cache/ghostdesk", home);
+        int n3 = snprintf(out, cap, "%s/.cache/ghostdesk/drops", home);
         if (n1 > 0 && (size_t)n1 < sizeof(cache_dir) &&
             n2 > 0 && (size_t)n2 < sizeof(tr_dir) &&
             n3 > 0 && (size_t)n3 < cap) {
@@ -105,16 +110,17 @@ void tr_transfer_ensure_staging_dir(char *out, size_t cap) {
             }
         }
     }
-    snprintf(out, cap, "/tmp/tailremote-clipboard-%u", (unsigned)getuid());
+    snprintf(out, cap, "/tmp/ghostdesk-clipboard-%u", (unsigned)getuid());
     (void)mkdir(out, 0700);
 }
 
 char *tr_transfer_clipboard_get_text(tr_transfer_t *t) {
     (void)t;
-    char mime[128] = {0};
+    char mime[128] = "text/plain;charset=utf-8";
     uint8_t *data = NULL;
     size_t len = 0;
-    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data) {
+    if (tr_clipboard_read(mime, sizeof(mime), &data, &len) != 0 || !data ||
+        strncmp(mime, "text/", 5) != 0 || strcmp(mime, "text/uri-list") == 0) {
         free(data);
         return strdup("");
     }
@@ -139,6 +145,66 @@ int tr_transfer_clipboard_set_html(tr_transfer_t *t, const char *html, size_t ht
                                   (const uint8_t *)fallback_text, text_len);
     }
     return -1;
+}
+
+int tr_transfer_clipboard_set_image(tr_transfer_t *t, const char *mime, const uint8_t *data, size_t len) {
+    (void)t;
+    if (!data || len == 0 || len > 16u * 1024u * 1024u) return -1;
+    const char *eff_mime = (mime && strncmp(mime, "image/", 6) == 0) ? mime : "image/png";
+    return tr_clipboard_write(eff_mime, data, len);
+}
+
+static const char *detect_image_mime_from_path(const char *path) {
+    if (!path) return NULL;
+    const char *dot = strrchr(path, '.');
+    if (!dot || !dot[1]) return NULL;
+    if (strcasecmp(dot, ".png") == 0) return "image/png";
+    if (strcasecmp(dot, ".jpg") == 0 || strcasecmp(dot, ".jpeg") == 0) return "image/jpeg";
+    if (strcasecmp(dot, ".webp") == 0) return "image/webp";
+    if (strcasecmp(dot, ".gif") == 0) return "image/gif";
+    if (strcasecmp(dot, ".bmp") == 0) return "image/bmp";
+    return NULL;
+}
+
+static bool try_write_single_image_file(tr_transfer_t *t, const char *rel_path) {
+    if (!t || !rel_path || !rel_path[0] || strstr(rel_path, "..") != NULL || rel_path[0] == '/') {
+        return false;
+    }
+    const char *mime = detect_image_mime_from_path(rel_path);
+    if (!mime) return false;
+    char root_real[PATH_MAX];
+    if (!realpath(t->clipboard_dir, root_real)) return false;
+    size_t root_len = strlen(root_real);
+    char candidate[PATH_MAX];
+    int n = snprintf(candidate, sizeof(candidate), "%s/%s", root_real, rel_path);
+    if (n <= 0 || (size_t)n >= sizeof(candidate)) return false;
+    char resolved[PATH_MAX];
+    if (!realpath(candidate, resolved)) return false;
+    if (strncmp(resolved, root_real, root_len) != 0 || resolved[root_len] != '/') return false;
+    struct stat st;
+    if (stat(resolved, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        st.st_size > 16L * 1024L * 1024L) {
+        return false;
+    }
+    size_t sz = (size_t)st.st_size;
+    int fd = open(resolved, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    uint8_t *buf = (uint8_t *)malloc(sz);
+    if (!buf) {
+        close(fd);
+        return false;
+    }
+    size_t got = 0;
+    while (got < sz) {
+        ssize_t r = read(fd, buf + got, sz - got);
+        if (r > 0) got += (size_t)r;
+        else if (r < 0 && errno == EINTR) continue;
+        else break;
+    }
+    close(fd);
+    int rc = (got == sz) ? tr_clipboard_write(mime, buf, sz) : -1;
+    free(buf);
+    return rc == 0;
 }
 
 int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, size_t count,
@@ -213,6 +279,9 @@ int tr_transfer_build_uri_list(tr_transfer_t *t, const char *const *rel_paths, s
 
 int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *const *rel_paths, size_t count,
                                     char *err_out, size_t err_cap) {
+    if (count == 1 && rel_paths && rel_paths[0] && try_write_single_image_file(t, rel_paths[0])) {
+        return 0;
+    }
     char *uris = NULL;
     size_t len = 0;
     if (tr_transfer_build_uri_list(t, rel_paths, count, &uris, &len, err_out, err_cap) != 0) {
@@ -224,6 +293,121 @@ int tr_transfer_clipboard_set_files(tr_transfer_t *t, const char *const *rel_pat
         snprintf(err_out, err_cap, "Clipboard write failed.");
     }
     return rc;
+}
+
+static bool generate_dl_token(char out[36]) {
+    uint8_t raw[16];
+    size_t got = 0;
+#ifdef __linux__
+    while (got < sizeof(raw)) {
+        ssize_t r = getrandom(raw + got, sizeof(raw) - got, 0);
+        if (r > 0) got += (size_t)r;
+        else if (r < 0 && errno == EINTR) continue;
+        else break;
+    }
+#endif
+    if (got < sizeof(raw)) {
+        int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return false;
+        while (got < sizeof(raw)) {
+            ssize_t r = read(fd, raw + got, sizeof(raw) - got);
+            if (r > 0) got += (size_t)r;
+            else if (r < 0 && errno == EINTR) continue;
+            else {
+                close(fd);
+                return false;
+            }
+        }
+        close(fd);
+    }
+    static const char k_hex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof(raw); ++i) {
+        out[i * 2] = k_hex[raw[i] >> 4];
+        out[i * 2 + 1] = k_hex[raw[i] & 0x0f];
+    }
+    out[sizeof(raw) * 2] = '\0';
+    return true;
+}
+
+int tr_transfer_register_download_file(tr_transfer_t *t, const char *abs_path,
+                                       char *token_out, size_t tok_cap,
+                                       char *name_out, size_t name_cap,
+                                       uint64_t *size_out) {
+    if (!t || !abs_path || !abs_path[0] || !token_out || tok_cap < 33) return -1;
+    const char *home_env = getenv("HOME");
+    if (!home_env || !home_env[0]) return -1;
+    char home_real[PATH_MAX];
+    char file_real[PATH_MAX];
+    if (!realpath(home_env, home_real) || !realpath(abs_path, file_real)) return -1;
+    size_t hlen = strlen(home_real);
+    if (strncmp(file_real, home_real, hlen) != 0 || file_real[hlen] != '/') return -1;
+    struct stat st;
+    if (stat(file_real, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    if (access(file_real, R_OK) != 0) return -1;
+
+    const char *slash = strrchr(file_real, '/');
+    const char *leaf = (slash && slash[1]) ? (slash + 1) : "file";
+
+    pthread_mutex_lock(&t->mu);
+    for (int i = 0; i < TR_MAX_DOWNLOAD_TOKENS; ++i) {
+        if (t->downloads[i].in_use && strcmp(t->downloads[i].path, file_real) == 0) {
+            snprintf(token_out, tok_cap, "%s", t->downloads[i].token);
+            if (name_out && name_cap > 0) snprintf(name_out, name_cap, "%s", t->downloads[i].name);
+            if (size_out) *size_out = (uint64_t)st.st_size;
+            pthread_mutex_unlock(&t->mu);
+            return 0;
+        }
+    }
+
+    int slot = -1;
+    uint64_t oldest_seq = UINT64_MAX;
+    for (int i = 0; i < TR_MAX_DOWNLOAD_TOKENS; ++i) {
+        if (!t->downloads[i].in_use) {
+            slot = i;
+            break;
+        }
+        if (t->downloads[i].seq < oldest_seq) {
+            oldest_seq = t->downloads[i].seq;
+            slot = i;
+        }
+    }
+    if (slot < 0) slot = 0;
+
+    char tok[36];
+    if (!generate_dl_token(tok)) {
+        pthread_mutex_unlock(&t->mu);
+        return -1;
+    }
+    download_token_t *dt = &t->downloads[slot];
+    dt->in_use = true;
+    snprintf(dt->token, sizeof(dt->token), "%s", tok);
+    snprintf(dt->path, sizeof(dt->path), "%s", file_real);
+    snprintf(dt->name, sizeof(dt->name), "%s", leaf);
+    dt->seq = ++t->next_download_seq;
+
+    snprintf(token_out, tok_cap, "%s", dt->token);
+    if (name_out && name_cap > 0) snprintf(name_out, name_cap, "%s", dt->name);
+    if (size_out) *size_out = (uint64_t)st.st_size;
+    pthread_mutex_unlock(&t->mu);
+    return 0;
+}
+
+bool tr_transfer_resolve_download_token(tr_transfer_t *t, const char *token,
+                                        char *path_out, size_t path_cap,
+                                        char *name_out, size_t name_cap) {
+    if (!t || !token || !token[0] || !path_out || path_cap == 0) return false;
+    bool found = false;
+    pthread_mutex_lock(&t->mu);
+    for (int i = 0; i < TR_MAX_DOWNLOAD_TOKENS; ++i) {
+        if (t->downloads[i].in_use && strcmp(t->downloads[i].token, token) == 0) {
+            snprintf(path_out, path_cap, "%s", t->downloads[i].path);
+            if (name_out && name_cap > 0) snprintf(name_out, name_cap, "%s", t->downloads[i].name);
+            found = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&t->mu);
+    return found;
 }
 
 static bool copy_and_publish_unique_file(const char *src_path,

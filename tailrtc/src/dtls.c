@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
 #include "tailrtc_internal.h"

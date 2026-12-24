@@ -63,7 +63,7 @@ bool gd_ota_base_dir(char *out, size_t cap);
 /* Return ~/.local/share/ghostdesk/ota/current/web if valid and >= compiled_ver, else false. */
 bool gd_ota_web_dir(const char *compiled_ver, char *out, size_t cap);
 
-/* Transparently exec() staged OTA binary if newer than compiled TAILREMOTE_VERSION. */
+/* Transparently exec() staged OTA binary if newer than compiled GHOSTDESK_VERSION. */
 void gd_ota_maybe_reexec(int argc, char **argv, const char *compiled_ver);
 
 /* Return human-readable state string for JSON responses. */

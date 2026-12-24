@@ -20,6 +20,7 @@ keeping models and docs aligned.
 When a feature, API, schema, page, component, invariant, or route is added, changed, or removed:
 
 - Update the affected `icm/docs/` pack and the owning source-root `CONTEXT.md` in the same change.
+- Update `icm/docs/features.md` (or `icm/docs/features/`) for every added, changed, renamed, or removed feature (`icm/_rules/12-feature-catalog.md`).
 - Update `AGENTS.md` only if the module or route map changes; keep it under 60 lines.
 - Update the single canonical `icm/_rules/` file if an invariant changes.
 - Add one line to `icm/docs/history.md`.
@@ -29,8 +30,8 @@ When a feature, API, schema, page, component, invariant, or route is added, chan
 
 `icm/specs/04-verify/CONTEXT.md` must not report done until all of these hold:
 
-1. Affected `CONTEXT.md` files, `AGENTS.md`, `icm/_rules/`, `icm/docs/`, and `icm/docs/history.md`
-   are current.
+1. Affected `CONTEXT.md` files, `AGENTS.md`, `icm/_rules/`, `icm/docs/`, `icm/docs/features.md`,
+   and `icm/docs/history.md` are current.
 2. `icm/specs/04-verify/output/check.md` starts with `pass` and all plan slice boxes are `[x]`.
 3. **The finished run is archived** (mandatory once that check passes; **tracked and committed,
    never git-ignored**):

@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inputSender, decodeHostMessage } from '../web/input-sender.js';

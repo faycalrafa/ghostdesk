@@ -1,4 +1,4 @@
-# cap-exception: ported upstream TailRemote core module
+# cap-exception: core module exceeding 500 lines
 """Real-browser CDP checks for Match Screen orientation and desktop 1:1 scaling."""
 
 from __future__ import annotations
@@ -249,8 +249,8 @@ def run_desktop_actual_scaling_check(
                     for (const t of window.__scaleStream.getTracks()) t.stop();
                     delete window.__scaleStream;
                   }
-                  localStorage.removeItem('tailremote.display.scale-1x');
-                  localStorage.removeItem('tailremote.display.scale-2x');
+                  localStorage.removeItem('ghostdesk.display.scale-1x');
+                  localStorage.removeItem('ghostdesk.display.scale-2x');
                 })()""",
                 sid,
             )

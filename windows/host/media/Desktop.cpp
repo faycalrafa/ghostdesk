@@ -1,4 +1,4 @@
-/* cap-exception: ported upstream TailRemote core module */
+/* cap-exception: core module exceeding 500 lines */
 #include "Desktop.h"
 #include "CapturePolicy.h"
 #include "DesktopSync.h"
