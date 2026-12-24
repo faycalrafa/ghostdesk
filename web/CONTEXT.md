@@ -6,7 +6,7 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 
 - `index.html` — viewer stage, connection card, toolbar, session/stream/settings inspector dialog.
 - `tokens.css`, `base.css`, `viewer.css`, `panels.css`, `touch.css` — modular styles (each <= 500 lines).
-- `panel-session.js`, `panel-settings.js`, `panel-stream.js`, `panels.js` — session mode, power/unlock, presets, and Faycal Rafa About UI.
+- `panel-session.js`, `panel-settings.js`, `panel-stream.js`, `panels.js`, `dock-menu.js` — session mode, power/unlock, presets, Top Layer modal panels, compact mobile dock overflow dropdown menu, and Faycal Rafa About UI.
 
 ## Data and state
 

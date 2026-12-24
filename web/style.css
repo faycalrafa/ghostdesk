@@ -367,11 +367,7 @@ body.view-mode {
   padding: 5px;
   white-space: nowrap;
   max-width: calc(100% - 16px);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
+  overflow: visible;
   box-sizing: border-box;
   color: #f4f4f5;
   background: rgba(18, 18, 22, 0.62);
@@ -386,7 +382,7 @@ body.view-mode {
     opacity 0.18s ease,
     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#toolbar::-webkit-scrollbar {
+#toolbar #dockMoreButton {
   display: none;
 }
 #toolbar > * {
@@ -1504,16 +1500,18 @@ dialog {
   --accent-soft: rgba(59, 130, 246, 0.22);
   --accent-ink: #93c5fd;
   position: fixed;
-  z-index: 3;
+  z-index: 40;
+  inset: auto;
   top: calc(max(12px, env(safe-area-inset-top)) + 52px);
   left: 50%;
+  right: auto;
+  bottom: auto;
+  height: auto;
   transform: translateX(-50%);
   margin: 0;
   color: var(--ink);
   color-scheme: dark;
-  background: rgba(20, 20, 24, 0.8);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
+  background: rgba(20, 20, 24, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 16px;
   width: min(368px, calc(100% - 24px));
@@ -1521,7 +1519,7 @@ dialog {
   box-shadow:
     0 18px 50px rgba(0, 0, 0, 0.52),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  max-height: calc(100dvh - 80px);
+  max-height: calc(100% - 84px);
   overflow-y: auto;
 }
 dialog[open] {
@@ -1869,23 +1867,33 @@ body:not(.touch-mode) .touch-only {
   #toolbar .disp-item { padding: 0 8px; }
   #toolbar .disp-more,
   #toolbar #pinBarButton,
-  #toolbar #displayButton,
-  #toolbar #sound,
   #toolbar #mouseButton,
-  #toolbar #updateButton,
-  #toolbar #clipboardButton,
-  #toolbar #sendFileButton,
-  #toolbar #gdScreenBtn,
-  #toolbar #gdSettingsBtn,
-  #toolbar #full {
+  #toolbar #dockMoreButton {
     width: 34px;
     min-width: 34px;
     padding: 0;
+    justify-content: center;
+  }
+  #toolbar #displayButton,
+  #toolbar #displaySwitcher,
+  #toolbar #qualityButton,
+  #toolbar #sound,
+  #toolbar #clipboardButton,
+  #toolbar #sendFileButton,
+  #toolbar #updateButton,
+  #toolbar #gdScreenBtn,
+  #toolbar #gdSettingsBtn,
+  #toolbar #full,
+  #toolbar .divider {
+    display: none !important;
+  }
+  #toolbar #dockMoreButton {
+    display: inline-flex;
   }
   #toolbar .toolbarStats {
     height: 26px;
-    padding: 0 7px;
-    font-size: 11px;
+    padding: 0 9px;
+    font-size: 11.5px;
     flex: 0 0 auto;
   }
   #revealBar {
@@ -1914,13 +1922,79 @@ body:not(.touch-mode) .touch-only {
     border-color: rgba(246, 193, 119, 0.65);
   }
   dialog {
-    top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+    top: calc(max(12px, env(safe-area-inset-top)) + 52px);
     width: min(368px, calc(100% - 20px));
     padding: 16px;
+    max-height: calc(100% - 84px);
   }
   dialog button {
     min-height: 38px;
   }
+}
+.dockMoreMenu {
+  position: fixed;
+  z-index: 35;
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(280px, calc(100% - 24px));
+  max-height: calc(100% - 84px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--bg-elevated, #1e1e21);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.12));
+  border-radius: var(--radius-card, 12px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56);
+}
+.dockMoreItem {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary, #e4e4e7);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.dockMoreItem:hover,
+.dockMoreItem:focus-visible {
+  background: var(--bg-active, #262629);
+}
+.dockMoreLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dockMoreLeft svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  opacity: 0.88;
+}
+.dockMoreLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dockMoreMeta {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted, #8e8e93);
+  background: var(--chip-bg, rgba(255, 255, 255, 0.07));
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 639px) {
   #toolbar.has-quick-displays #displaySwitcher { display: none; }

@@ -215,7 +215,7 @@ class ViewerActivity : ComponentActivity() {
                 displayZoomControls = false
                 allowFileAccess = false
                 allowContentAccess = true
-                cacheMode = WebSettings.LOAD_DEFAULT
+                cacheMode = WebSettings.LOAD_NO_CACHE
             }
             addJavascriptInterface(bridge, "GhostDeskAndroid")
 

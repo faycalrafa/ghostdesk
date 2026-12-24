@@ -18,7 +18,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Native Hub UI & SNI System Tray | `linux/` | Provide a local Linear/Obsidian Dark control window (single-instance), IP selector, connected devices list, and tray menu. | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
 | Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `qr` | `active` |
 | SHA-256 Verified OTA Updates | `linux/`, `scripts/`, `.github/` | Deliver one-click, signature/checksum-verified in-app updates and icon sync without terminal prompts or root. | Hub UI Update button, `ghostdesk update`, `/api/update/*` | `active` |
-| Always-Visible FPS / RTT Top Dock | `web/` | Keep live connection health (`fps` and `ms` latency) visible in both expanded and collapsed viewer toolbars. | `#toolbarStats`, `.revealStats` | `active` |
+| Always-Visible FPS / RTT Top Dock & Compact Menu | `web/` | Keep live connection health (`fps` and `ms` latency) visible in both expanded and collapsed viewer toolbars. On mobile/small screens, show a non-scrollable dock prioritizing Pin, FPS/ms, Mouse, and a `⋯` dropdown menu holding all remaining controls; panels open in the browser Top Layer above the video stream. | `#toolbarStats`, `.revealStats`, `#dockMoreButton`, `#dockMoreMenu` | `active` |
 | Rich Touch Keyboard (`Fn` / `F*`) | `web/` | Give mobile/tablet users fast access to `F1`–`F12`, navigation keys (`Home`/`End`/`PgUp`/`PgDn`), and OS-aware shortcuts. | Keybar `Fn` and `F*` toggles | `active` |
 | Hide Virtual Mouse Setting | `web/` | Let touch users hide the floating virtual mouse dock when using direct touch or a hardware mouse. | Stream panel `Virtual mouse` toggle | `active` |
 | Bidirectional Clipboard & Image Paste | `linux/`, `web/`, `android/` | Sync clipboard text between host and client (skipping password-manager items) and paste images directly to host. | `#clipboardButton`, `POST/GET /api/clipboard`, `/api/clipboard/image`, `0x12`/`0x15` frames | `active` |
@@ -109,9 +109,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Always-Visible FPS / RTT Top Dock
 
 - **Area / Module:** `web/`
-- **Purpose:** Give immediate feedback on stream smoothness and network latency even when the floating stats HUD overlay is hidden or the top bar is collapsed.
-- **Entry points:** `#toolbarStats` (expanded dock) and `.revealStats` (collapsed pill).
-- **Owning files:** `web/index.html`, `web/overlay.js`, `web/style.css`.
+- **Purpose:** Give immediate feedback on stream smoothness and network latency even when the floating stats HUD overlay is hidden or the top bar is collapsed. On mobile/small screens (`<= 720px` or coarse pointer), the dock is non-scrollable and prioritizes Pin, FPS/ms, Mouse, and a `⋯` dropdown menu (`#dockMoreMenu`) for Display, Stream & quality, Sound, Clipboard, Send file, Physical screen, Session & settings, and Host updates. All viewer panels (`dialog#panel`, `dialog#gdDialog`) open as Top Layer modals with viewport-percentage `max-height` so they never collapse or hide under the video stream in Android WebView.
+- **Entry points:** `#toolbarStats` (expanded dock), `.revealStats` (collapsed pill), `#dockMoreButton`, `#dockMoreMenu`.
+- **Owning files:** `web/index.html`, `web/dock-menu.js`, `web/panels.js`, `web/overlay.js`, `web/style.css`, `web/theme.css`.
 - **Status:** `active`
 
 ### Rich Touch Keyboard (`Fn` / `F*`)

@@ -161,7 +161,10 @@ export function installPanels({
     panel.setAttribute('aria-label', title);
     activeTrigger = trigger || null;
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'true');
-    if (!panel.open) panel.show();
+    if (!panel.open) {
+      if (typeof panel.showModal === 'function') panel.showModal();
+      else panel.show();
+    }
     clearHideTimer();
     return true;
   }
@@ -182,6 +185,9 @@ export function installPanels({
     restoreStageFocus?.(panel);
     if (trigger) restoreStageFocus?.(trigger);
     scheduleHide();
+  });
+  panel.addEventListener('click', (e) => {
+    if (e.target === panel) closePanel();
   });
   document.addEventListener('pointerdown', (e) => {
     if (!panel.open) return;
