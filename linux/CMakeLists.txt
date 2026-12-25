@@ -201,6 +201,10 @@ set(TR_LINUX_SOURCES
   src/services/gd_walkie_page.c
   src/services/gd_walkie_room.c
   src/services/gd_walkie_sound.c
+  src/services/gd_av.c
+  src/services/gd_av_page.c
+  src/services/gd_av_sink.c
+  src/services/gd_vcam.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -1032,6 +1036,34 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread m)
   add_test(NAME test_walkie COMMAND test_walkie)
+
+  # The test fakes the sound streams, the webcam's outputs and pw-metadata: no device is opened,
+  # nothing is played and the default output stays as it is.
+  add_executable(test_av
+    tests/test_av.c
+    src/services/gd_services.c
+    src/services/gd_av.c
+    src/services/gd_av_page.c
+    src/services/gd_av_sink.c
+    src/services/gd_vcam.c
+    src/services/gd_jitter.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_av PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_av PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS GD_VCAM_TEST_HOOKS)
+  target_compile_options(test_av PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_av PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_av COMMAND test_av)
 
   add_executable(test_share_fs
     tests/test_share_fs.c

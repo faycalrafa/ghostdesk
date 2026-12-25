@@ -1,5 +1,6 @@
 #include "gd_services.h"
 
+#include "gd_av.h"
 #include "gd_chat.h"
 #include "gd_remote.h"
 #include "gd_share.h"
@@ -27,6 +28,8 @@
 #pragma weak gd_walkie_serve
 #pragma weak gd_share_new
 #pragma weak gd_share_serve
+#pragma weak gd_av_new
+#pragma weak gd_av_serve
 
 struct gd_services {
     tr_nearby_t *n;
@@ -60,6 +63,8 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (walkie) gd_walkie_serve(walkie);
     gd_folder_t *folders = gd_share_new && n && trust ? gd_share_new(s, trust) : NULL;
     if (folders) gd_share_serve(folders);
+    gd_av_t *av = gd_av_new && n && trust ? gd_av_new(s, trust) : NULL;
+    if (av) gd_av_serve(av);
     return s;
 }
 

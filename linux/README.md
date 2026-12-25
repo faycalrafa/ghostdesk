@@ -50,6 +50,17 @@ May work via standard Wayland protocols, without per-compositor guarantees:
 
 To keep issues organized, please upvote or comment on the pinned **[Linux Support Tracking Issue (#1)](https://github.com/faycalrafa/ghostdesk/issues/1)** for additional distributions, package formats (`.rpm`, Nix, Flatpak), Wayland compositors, or architectures. Open a separate issue only for concrete bugs on **Tested & Supported** setups above.
 
+## Webcam of another device
+
+GhostDesk shows another device's camera as a PipeWire camera. Apps that only read `/dev/video*` also need the `v4l2loopback` module, installed once (Debian and Ubuntu shown):
+
+```sh
+sudo apt install v4l2loopback-dkms
+sudo modprobe v4l2loopback exclusive_caps=1 card_label=GhostDesk
+```
+
+To load it at every start, write `v4l2loopback` to `/etc/modules-load.d/v4l2loopback.conf` and `options v4l2loopback exclusive_caps=1 card_label=GhostDesk` to `/etc/modprobe.d/v4l2loopback.conf`.
+
 ## Build from source
 
 Requires CMake 3.20+, Ninja, pkg-config, a C11 compiler, Wayland development headers (`wayland-protocols`), and OpenSSL (`libssl-dev` / `openssl`). Install PipeWire (`libpipewire-0.3-dev`) for audio/portal capture and `libsystemd` (`libsystemd-dev`) for `xdg-desktop-portal` support, plus `libei` (`libei-dev`) for virtual display input (`libxkbcommon` and `wl-clipboard` are runtime dependencies):

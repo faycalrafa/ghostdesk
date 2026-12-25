@@ -492,3 +492,22 @@ Deviations:
 - decided: several downloads and deletions go one at a time and stop at the first failure; leaving the screen drops
   the queued downloads, and the running transfer finishes before the connection closes.
 - decided: `FolderScreen.kt` (~390) is over the guide (~320), under 500.
+
+## Slice 34 — Speaker, microphone, webcam on Linux
+
+- Files: `linux/src/services/{gd_av.h,gd_av.c,gd_vcam.h,gd_vcam.c}` (new), `gd_services.c`, `linux/tests/test_av.c` (new),
+  `linux/CMakeLists.txt`, `linux/README.md` (v4l2loopback).
+- Tests added: `test_av`.
+- Not run: a real PipeWire camera, a v4l2loopback device, real sound or the real `pw-metadata`.
+
+Deviations:
+- decided: `gd_av` is split, adding `gd_av_internal.h`, `gd_av_page.c` and `gd_av_sink.c` (not in the slice
+  table): one file was 684 lines, over the 500 cap of `check_caps.py`.
+- decided: the slice names no page actions; added `start`, `stop`, `mute`, `volume`, `camera`, `all` under service
+  `av`, with state lists `playing` and `sessions` (described in `gd_av.h`).
+- decided: since this computer never gives its microphone or camera, "one user, else busy" holds for what it
+  takes: one remote microphone and one remote camera at a time (409 "busy: ..."); at most 4 devices play here
+  (`full`).
+- decided: the old default output is put back only while ours is still set, so a later choice of the owner stays;
+  without a saved old value the output is not changed.
+- decided: `gd_vcam` has a test hook (`GD_VCAM_TEST_HOOKS`) that replaces both outputs, so tests open no device.
