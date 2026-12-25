@@ -52,12 +52,14 @@ import com.ghostdesk.android.nearby.NearbyFile
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyCode
+import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyFileLines
 import com.ghostdesk.android.nearby.nearbyOutcome
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbyQuoted
 import com.ghostdesk.android.nearby.nearbyRequestTitle
 import com.ghostdesk.android.nearby.nearbySize
+import com.ghostdesk.android.nearby.nearbyVia
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.dialogHairline
@@ -66,7 +68,7 @@ import java.net.InetAddress
 
 private fun fileCount(count: Int) = if (count == 1) "1 file" else "$count files"
 
-/** The devices found on this network. [ownCode] is what the owner of the other device compares. */
+/** The devices found on this network and on Tailscale. [ownCode] is what the owner of the other device compares. */
 @Composable
 fun NearbySection(devices: List<NearbyDevice>, ownCode: String, onSend: (NearbyDevice) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -82,7 +84,7 @@ fun NearbySection(devices: List<NearbyDevice>, ownCode: String, onSend: (NearbyD
         }
         if (devices.isEmpty()) NearbyEmpty(Modifier.padding(horizontal = 4.dp))
         for (device in devices) {
-            TargetRow(nearbyIcon(device), nearbyPlain(device.name), device.code, "Send files") { onSend(device) }
+            TargetRow(nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send files") { onSend(device) }
         }
     }
 }
@@ -91,12 +93,12 @@ fun NearbySection(devices: List<NearbyDevice>, ownCode: String, onSend: (NearbyD
 fun NearbyEmpty(modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = "No devices found on this network",
+            text = "No devices found nearby",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Guest Wi-Fi often hides devices from each other.",
+            text = "Devices must be on the same Wi-Fi or Tailscale network.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -201,7 +203,11 @@ fun NearbyRequestDialog(request: NearbyTransfer, onAnswer: (accept: Boolean) -> 
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column {
-                    Text("Code ${nearbyCode(request.peerId).orEmpty()}", style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = "Code ${nearbyCode(request.peerId).orEmpty()}${nearbyVia(request.overTailnet)}",
+                        style = CodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text(
                         text = "The code must match the one on the sending device. Anyone can use any name.",
                         style = MaterialTheme.typography.bodySmall,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -44,6 +45,8 @@ bool tr_tailscale_is_installed(void);
 
 /* Query `tailscale status --json` and populate *out. Returns 0 if running, -1 otherwise. */
 int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port);
+/* The same; gives up at once when *stop becomes true. */
+int tr_tailscale_query_cancellable(tr_ts_status_t *out, uint16_t https_port, const atomic_bool *stop);
 
 int64_t tr_parse_rfc3339_utc(const char *s);
 

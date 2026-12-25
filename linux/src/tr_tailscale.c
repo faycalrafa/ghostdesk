@@ -152,12 +152,17 @@ bool tr_tailscale_is_installed(void) {
 #define TR_TS_TESTABLE static
 #endif
 
+static int run_cmd_cancellable(const char *const argv[], bool merge_stderr, const atomic_bool *stop,
+                               char **out_buf, size_t *out_len, size_t max_bytes) {
+    int exit_code = -1;
+    int rc = tr_proc_capture_cancellable(argv, TR_TS_CMD_TIMEOUT_MS, max_bytes, merge_stderr, stop,
+                                         out_buf, out_len, &exit_code);
+    return (rc == 0) ? exit_code : -1;
+}
+
 static int run_cmd_capture(const char *const argv[], bool merge_stderr,
                            char **out_buf, size_t *out_len, size_t max_bytes) {
-    int exit_code = -1;
-    int rc = tr_proc_capture(argv, TR_TS_CMD_TIMEOUT_MS, max_bytes,
-                             merge_stderr, out_buf, out_len, &exit_code);
-    return (rc == 0) ? exit_code : -1;
+    return run_cmd_cancellable(argv, merge_stderr, NULL, out_buf, out_len, max_bytes);
 }
 
 static void extract_ips(const tr_jv_t *ips_arr, char *ipv4, size_t v4_cap, char *ipv6, size_t v6_cap) {
@@ -174,7 +179,8 @@ static void extract_ips(const tr_jv_t *ips_arr, char *ipv4, size_t v4_cap, char 
     }
 }
 
-TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port) {
+TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port,
+                                               const atomic_bool *stop) {
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     if (https_port == 0) https_port = TR_TS_DEFAULT_HTTPS_PORT;
@@ -186,7 +192,7 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
     const char *argv[] = { ts_bin, "status", "--json", NULL };
     char *raw = NULL;
     size_t raw_len = 0;
-    int rc = run_cmd_capture(argv, false, &raw, &raw_len, 2 * 1024 * 1024);
+    int rc = run_cmd_cancellable(argv, false, stop, &raw, &raw_len, 2 * 1024 * 1024);
     if (rc != 0 || !raw || raw_len == 0) {
         snprintf(out->error, sizeof(out->error),
                  rc == 127 ? "tailscale CLI not found" : "tailscale is not running");
@@ -268,11 +274,15 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
 }
 
 int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port) {
+    return tr_tailscale_query_cancellable(out, https_port, NULL);
+}
+
+int tr_tailscale_query_cancellable(tr_ts_status_t *out, uint16_t https_port, const atomic_bool *stop) {
     if (!out) return -1;
     char ts_bin[PATH_MAX];
     return tr_tailscale_query_with_bin(
         resolve_trusted_tailscale_bin(ts_bin, sizeof(ts_bin)) ? ts_bin : NULL,
-        out, https_port);
+        out, https_port, stop);
 }
 
 TR_TS_TESTABLE int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_t local_port,

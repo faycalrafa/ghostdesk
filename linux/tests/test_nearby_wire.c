@@ -205,6 +205,71 @@ static void test_replies(void) {
     assert(!reply_ok("\"accept\"", &r));
 }
 
+/* ---- hello ---- */
+
+static bool hello_ok(const char *json, bool answer, tr_nearby_hello_t *h) {
+    bool ok = tr_nearby_hello_parse(json, strlen(json), answer, h);
+    if (!ok) assert(!h->name[0] && !h->device[0] && h->port == 0);
+    return ok;
+}
+
+static bool asks(const char *fields) { /* besides "v" and "type" */
+    char json[512];
+    snprintf(json, sizeof(json), "{\"v\":1,\"type\":\"hello\"%s}", fields);
+    tr_nearby_hello_t h;
+    return hello_ok(json, false, &h);
+}
+
+static void test_hello(void) {
+    char line[2][256];
+    FILE *f = fopen(FIXTURES "/nearby-hello.json", "rb"); /* one message per line */
+    assert(f && fgets(line[0], sizeof(line[0]), f) && fgets(line[1], sizeof(line[1]), f));
+    fclose(f);
+    tr_nearby_hello_t h;
+    assert(hello_ok(line[0], false, &h));
+    assert(strcmp(h.name, "Zoé's phone") == 0 && strcmp(h.device, "phone") == 0 && h.port == 7445);
+    for (int i = 0; i < 2; ++i) { /* building gives back the same bytes */
+        assert(hello_ok(line[i], false, &h));
+        line[i][strcspn(line[i], "\n")] = '\0';
+        char *json = tr_nearby_hello_build(&h, false);
+        assert(json && strcmp(json, line[i]) == 0);
+        free(json);
+        assert(tr_nearby_message_type(line[i], strlen(line[i])) == TR_NEARBY_MESSAGE_HELLO);
+    }
+    assert(!h.name[0] && !h.device[0] && h.port == 0);
+
+#define WHO ",\"name\":\"n\",\"device\":\"phone\""
+    assert(asks(WHO ",\"port\":1") && asks(WHO ",\"port\":65535") && asks(",\"extra\":[{}]"));
+    assert(!asks(WHO ",\"port\":0") && !asks(WHO ",\"port\":65536") && !asks(WHO ",\"port\":-1"));
+    assert(!asks(WHO ",\"port\":1.5") && !asks(WHO ",\"port\":\"1\"") && !asks(",\"port\":4294967297"));
+    assert(!asks(",\"name\":\"\"") && !asks(",\"name\":1") && !asks(",\"name\":\"\xff\""));
+    assert(!asks(",\"device\":1"));
+    char name[128] = ",\"name\":\"";
+    memset(name + 9, 'n', 64);
+    strcpy(name + 73, "\"");
+    assert(!asks(name)); /* 64 bytes */
+    strcpy(name + 72, "\"");
+    assert(asks(name));
+    /* Without all three it is as good as anonymous. */
+    assert(hello_ok("{\"v\":1,\"type\":\"hello\"" WHO "}", false, &h) && !h.name[0] && !h.device[0]);
+    assert(hello_ok("{\"v\":1,\"type\":\"hello\",\"name\":\"a\\nb\",\"device\":\"tv\",\"port\":9}", false, &h));
+    assert(strcmp(h.name, "a_b") == 0 && strcmp(h.device, "desktop") == 0 && h.port == 9);
+
+    assert(!hello_ok("{\"type\":\"hello\"}", false, &h) && !hello_ok("{\"v\":2,\"type\":\"hello\"}", false, &h));
+    assert(!hello_ok("{\"v\":1,\"type\":\"offer\"}", false, &h) && !hello_ok("[]", false, &h));
+    assert(hello_ok("{\"type\":\"hello\"" WHO "}", true, &h) && strcmp(h.device, "phone") == 0 && h.port == 0);
+    assert(!hello_ok("{\"type\":\"hello\",\"name\":\"n\"}", true, &h) && !hello_ok("{\"type\":\"hello\"}", true, &h));
+    assert(!hello_ok("{\"type\":\"refuse\",\"reason\":\"invalid\"}", true, &h));
+
+    assert(!tr_nearby_hello_build(&(tr_nearby_hello_t){.port = 1}, false));
+    assert(!tr_nearby_hello_build(&(tr_nearby_hello_t){.name = "\xff", .port = 1}, false));
+    assert(!tr_nearby_hello_build(&(tr_nearby_hello_t){0}, true) && !tr_nearby_hello_build(NULL, true));
+    assert(tr_nearby_message_type(NULL, 0) == TR_NEARBY_MESSAGE_OTHER);
+    assert(tr_nearby_message_type("{\"type\":\"offer\"}", 16) == TR_NEARBY_MESSAGE_OFFER);
+    assert(tr_nearby_message_type("{\"type\":\"hello\\u0000\"}", 22) == TR_NEARBY_MESSAGE_OTHER);
+    assert(tr_nearby_message_type("{\"type\":1}", 10) == TR_NEARBY_MESSAGE_OTHER);
+}
+
 static void write_file(const char *path, const char *data, size_t len) {
     FILE *f = fopen(path, "wb");
     assert(f && fwrite(data, 1, len, f) == len && fclose(f) == 0);
@@ -321,6 +386,7 @@ int main(void) {
     test_control_characters();
     test_build();
     test_replies();
+    test_hello();
     test_identity();
     test_id_is_the_key();
     puts("test_nearby_wire: ok");

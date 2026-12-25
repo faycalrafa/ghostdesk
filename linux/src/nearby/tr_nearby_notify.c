@@ -124,7 +124,8 @@ static void show_prompt(slot_t *s) {
     tr_nearby_escape(shown, name, sizeof(name));
     tr_nearby_heading((int64_t)t->count, summary);
     /* What the sender cannot choose comes first. */
-    snprintf(body, sizeof(body), "Code %s · %s · %s · %s", code, size, name, contents);
+    snprintf(body, sizeof(body), "Code %s%s · %s · %s · %s", code,
+             t->via_tailnet ? " · Tailscale" : "", size, name, contents);
 
     /* A notification outlives its notify-send. Knowing its id beforehand lets the
      * next notice take its place when the request is answered elsewhere. */

@@ -237,6 +237,7 @@ static void destroy(tr_nearby_t *n) {
     if (n->stop_fd >= 0) close(n->stop_fd);
     if (n->wake_fd >= 0) close(n->wake_fd);
     if (n->listen_wake_fd >= 0) close(n->listen_wake_fd);
+    if (n->tailnet_wake_fd >= 0) close(n->tailnet_wake_fd);
     SSL_CTX_free(n->ctx);
     tr_nearby_identity_free(&n->identity);
     pthread_cond_destroy(&n->idle);
@@ -256,15 +257,18 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->answer_timeout_ms = cfg->answer_timeout_ms > 0 ? cfg->answer_timeout_ms : 60000;
     n->idle_ms = TR_NEARBY_IDLE_MS;
     n->on_change = cfg->on_change;
+    n->on_devices = cfg->on_devices;
+    n->tailnet = cfg->tailnet;
     n->user = cfg->user;
     n->visible = !cfg->hidden;
     tr_nearby_set_name(n, cfg->display_name);
     n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->listen_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    n->tailnet_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 
     const char *why = NULL;
-    if (n->stop_fd < 0 || n->wake_fd < 0 || n->listen_wake_fd < 0) {
+    if (n->stop_fd < 0 || n->wake_fd < 0 || n->listen_wake_fd < 0 || n->tailnet_wake_fd < 0) {
         why = "out of file descriptors";
     } else if (!tr_nearby_identity_load(cfg->identity_path, &n->identity)) {
         why = "the device key cannot be read or created";
@@ -273,7 +277,8 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     } else if (n->visible && !tr_nearby_listen(n)) {
         why = "no port can be opened";
     } else if (!tr_nearby_spawn(n, tr_nearby_listen_main, n) ||
-               (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n))) {
+               (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n)) ||
+               (cfg->discovery && n->tailnet && !tr_nearby_spawn(n, tr_nearby_tailnet_main, n))) {
         why = "a thread cannot be started";
     }
     if (!why) return n;
@@ -286,6 +291,7 @@ void tr_nearby_stop(tr_nearby_t *n) {
     if (!n) return;
     pthread_mutex_lock(&n->mu);
     n->stopping = true;
+    atomic_store(&n->quit, true);
     if (n->stop_fd >= 0) ring(n->stop_fd);
     while (n->workers > 0) pthread_cond_wait(&n->idle, &n->mu);
     pthread_mutex_unlock(&n->mu);

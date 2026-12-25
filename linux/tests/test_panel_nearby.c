@@ -116,6 +116,17 @@ static void test_rows(void) {
     assert(tr_panel_nearby_busy(st) && tr_panel_nearby_device(st, "d1") == &r[4]);
     assert(!tr_panel_nearby_device(st, "p1") && !tr_panel_nearby_device(st, ""));
 
+    /* Reached over Tailscale only */
+    st = parsed("{\"visible\":true,\"devices\":["
+                "{\"via\":\"tailscale\",\"id\":\"d1\",\"name\":\"P\",\"code\":\"AAAA-BBBB-CCCC-DDDD\"},"
+                "{\"via\":\"lan\",\"id\":\"d2\",\"name\":\"Q\",\"code\":\"AAAA-BBBB-CCCC-DDDE\"}],\"transfers\":["
+                "{\"via\":\"tailscale\",\"id\":\"1\",\"incoming\":true,\"name\":\"P\",\"file\":\"a\",\"total\":999,"
+                "\"code\":\"AAAA-BBBB-CCCC-DDDD\",\"state\":\"waiting\"}]}");
+    assert(strcmp(st->nearby[0].detail, "Code AAAA-BBBB-CCCC-DDDD") == 0);
+    assert(strcmp(st->nearby[0].size, "Tailscale · 999 bytes") == 0);
+    assert(strcmp(st->nearby[1].detail, "AAAA-BBBB-CCCC-DDDD · Tailscale · Drop files here") == 0);
+    assert(strcmp(st->nearby[2].detail, "AAAA-BBBB-CCCC-DDDE · Drop files here") == 0);
+
     /* Names that hide or reorder text, everywhere they are shown */
 #define BAD "B\u202Eo\u2028b"
     st = parsed("{\"visible\":true,\"devices\":[" DEVICE("d1", BAD) "],\"transfers\":["
@@ -136,7 +147,7 @@ static void test_rows(void) {
 
     st = parsed(LIST("", ""));
     assert(st->nearby_count == 1 && st->nearby[0].kind == TR_PANEL_NEARBY_NONE && !tr_panel_nearby_busy(st));
-    assert(strcmp(st->nearby[0].name, "No devices found on this network") == 0);
+    assert(strcmp(st->nearby[0].name, "No devices found nearby") == 0);
 
     char json[8192] = "{\"visible\":false,\"transfers\":[],\"devices\":[";
     for (int i = 0; i < 40; ++i) strcat(json, i ? "," DEVICE("d", "n") : DEVICE("d", "n"));

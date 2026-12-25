@@ -23,7 +23,7 @@
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
-- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi or wired network find each other and send files that the receiver accepts or refuses, with no pairing. A firewall must allow TCP 7445 and UDP 5353.
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses, with no pairing. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
 - **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 

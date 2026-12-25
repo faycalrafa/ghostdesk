@@ -1,6 +1,7 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
 
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -10,6 +11,7 @@
 #include <unistd.h>
 
 #define CONNECT_MS 5000
+#define FIRST_ROUTE_MS 2000 /* to reach the device on the local network when Tailscale remains */
 #define ANSWER_WAIT_MS 70000 /* longer than any receiver waits for its user */
 
 typedef struct {
@@ -21,8 +23,7 @@ typedef struct {
 typedef struct {
     tr_nearby_t *owner;
     tr_nearby_entry_t *entry;
-    char ip[46];
-    uint16_t port;
+    tr_nearby_route_t routes[TR_NEARBY_ROUTES];
     char peer_id[TR_NEARBY_ID_LEN + 1];
     tr_nearby_offer_t offer; /* files[i] describes sources[i] */
     source_t *sources;
@@ -128,19 +129,51 @@ static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *b
     return out;
 }
 
-static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
-    tr_nearby_io_t io = tr_nearby_tcp_connect(t, j->ip, j->port, tr_nearby_now_ms() + CONNECT_MS);
+/* ACTIVE when connected to the device itself. `last`: no other route remains. */
+static outcome_t reach(job_t *j, tr_nearby_tls_t *t, int route, bool last) {
+    const tr_nearby_route_t *r = &j->routes[route];
+    int64_t start = tr_nearby_now_ms();
+    tr_nearby_io_t io = tr_nearby_tcp_connect(t, r->ip, r->port, start + (last ? CONNECT_MS : FIRST_ROUTE_MS));
     if (io == TR_NEARBY_IO_STOPPED) return broken_off(io);
-    if (io != TR_NEARBY_IO_OK) return outcome(TR_NEARBY_FAILED, "unreachable");
+    uint32_t local;
+    if (io != TR_NEARBY_IO_OK ||
+        (route == TR_NEARBY_TAILNET &&
+         !tr_nearby_through_tailnet(j->owner, t->fd, inet_addr(r->ip), &local))) {
+        return outcome(TR_NEARBY_FAILED, "unreachable");
+    }
     io = tr_nearby_tls_handshake(t, j->owner->ctx, false,
-                                 tr_nearby_now_ms() + TR_NEARBY_HANDSHAKE_MS);
+                                 last ? tr_nearby_now_ms() + TR_NEARBY_HANDSHAKE_MS : start + FIRST_ROUTE_MS);
     if (io == TR_NEARBY_IO_STOPPED) return broken_off(io);
     if (io != TR_NEARBY_IO_OK) return outcome(TR_NEARBY_FAILED, "connection");
     char id[TR_NEARBY_ID_LEN + 1];
     if (!tr_nearby_tls_peer_id(t, id) || strcmp(id, j->peer_id) != 0) {
         return outcome(TR_NEARBY_FAILED, "identity");
     }
-    io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
+    pthread_mutex_lock(&j->owner->mu);
+    j->entry->pub.via_tailnet = route == TR_NEARBY_TAILNET;
+    pthread_mutex_unlock(&j->owner->mu);
+    return outcome(TR_NEARBY_ACTIVE, "");
+}
+
+/* The local network first, then Tailscale. */
+static outcome_t reach_any(job_t *j, tr_nearby_tls_t *t) {
+    outcome_t out = outcome(TR_NEARBY_FAILED, "unreachable");
+    bool stranger = false;
+    for (int route = 0; route < TR_NEARBY_ROUTES; ++route) {
+        if (j->routes[route].port == 0) continue;
+        out = reach(j, t, route, route == TR_NEARBY_TAILNET || j->routes[TR_NEARBY_TAILNET].port == 0);
+        if (out.state != TR_NEARBY_FAILED) return out;
+        stranger = stranger || strcmp(out.reason, "identity") == 0;
+        tr_nearby_tls_close(t, false);
+    }
+    return stranger ? outcome(TR_NEARBY_FAILED, "identity") : out;
+}
+
+/* Once the offer is written there is no second try: the user there may have seen it. */
+static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
+    outcome_t reached = reach_any(j, t);
+    if (reached.state != TR_NEARBY_ACTIVE) return reached;
+    tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
     if (io != TR_NEARBY_IO_OK) return broken_off(io);
 
     char *json = NULL;
@@ -279,27 +312,28 @@ static bool prepare(job_t *j, const char *const *paths, size_t count, char *err,
 static bool claim_send(tr_nearby_t *n, const char *device_id, job_t *j, tr_nearby_transfer_t *init,
                        char *err, size_t err_cap) {
     pthread_mutex_lock(&n->mu);
-    const tr_mdns_found_t *f = NULL;
-    for (size_t i = 0; device_id && i < n->device_count && !f; ++i) {
-        if (strcmp(n->devices[i].found.id, device_id) == 0) f = &n->devices[i].found;
+    const tr_nearby_seen_t *d = NULL;
+    for (size_t i = 0; device_id && i < n->device_count && !d; ++i) {
+        if (strcmp(n->devices[i].found.id, device_id) == 0) d = &n->devices[i];
     }
     bool room = n->sends < TR_NEARBY_SENDS_MAX;
-    if (f && room) {
+    if (d && room) {
+        const tr_mdns_found_t *f = &d->found;
         n->sends++;
-        snprintf(j->ip, sizeof(j->ip), "%s", f->ip);
-        j->port = f->port;
+        memcpy(j->routes, d->routes, sizeof(j->routes));
+        init->via_tailnet = d->routes[TR_NEARBY_LAN].port == 0;
         snprintf(j->peer_id, sizeof(j->peer_id), "%s", f->id);
         snprintf(init->peer_id, sizeof(init->peer_id), "%s", f->id);
         snprintf(init->peer_name, sizeof(init->peer_name), "%s", f->name);
         snprintf(init->peer_type, sizeof(init->peer_type), "%s", f->type);
     }
     pthread_mutex_unlock(&n->mu);
-    if (!f) {
+    if (!d) {
         snprintf(err, err_cap, "That device is no longer nearby.");
     } else if (!room) {
         snprintf(err, err_cap, "Too many transfers are running. Try again when one ends.");
     }
-    return f && room;
+    return d && room;
 }
 
 bool tr_nearby_send(tr_nearby_t *n, const char *device_id, const char *const *paths, size_t count,

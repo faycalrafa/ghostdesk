@@ -18,6 +18,14 @@ fun isLocalAddress(address: InetAddress): Boolean {
     }
 }
 
+/** In 100.64.0.0/10, the range Tailscale gives addresses from. Mobile networks use it too. */
+fun isTailnetAddress(address: InetAddress?): Boolean =
+    address is Inet4Address && address.address.let { it[0].toInt() == 100 && (it[1].toInt() and 0xC0) == 0x40 }
+
+/** Whether a connection between [peer] and this device's address [local] runs through Tailscale, where this device is [own]. */
+fun isOverTailnet(peer: InetAddress?, local: InetAddress?, own: InetAddress?): Boolean =
+    own != null && local == own && isTailnetAddress(own) && isTailnetAddress(peer)
+
 /** A network this device is on: its own address there, and how many bits all addresses share. */
 class NearbySubnet(private val address: InetAddress, private val prefix: Int) {
     internal operator fun contains(other: Inet4Address): Boolean {
@@ -34,7 +42,9 @@ fun isNearbyAddress(address: InetAddress, subnets: List<NearbySubnet>): Boolean 
     address is Inet4Address && (address.isLoopbackAddress || isLocalAddress(address) && subnets.any { address in it })
 
 /** Who may connect and ask, and how often. One per device; safe from any thread. */
-class NearbyGuard(private val subnets: () -> List<NearbySubnet> = { emptyList() }) {
+class NearbyGuard(
+    private val ownTailnet: () -> InetAddress? = { null }, private val subnets: () -> List<NearbySubnet> = { emptyList() }
+) {
     private class History {
         val strikes = ArrayDeque<Long>()
         var last = 0L
@@ -44,8 +54,14 @@ class NearbyGuard(private val subnets: () -> List<NearbySubnet> = { emptyList() 
     private val histories = HashMap<InetAddress, History>()
     private val visits = mutableSetOf<Visit>()
 
-    /** Null when [address] is elsewhere, or too many connections are open. Close the visit with the connection. */
-    fun enter(address: InetAddress): Visit? = if (isNearbyAddress(address, subnets())) admit(address) else null
+    /**
+     * Null when [address] is elsewhere, or too many connections are open. Close the visit with the connection.
+     * [local] is this device's end of it, which tells Tailscale from other networks with such addresses.
+     */
+    fun enter(address: InetAddress, local: InetAddress? = null): Visit? {
+        val near = if (isTailnetAddress(address)) isOverTailnet(address, local, ownTailnet()) else isNearbyAddress(address, subnets())
+        return if (near) admit(address) else null
+    }
 
     @Synchronized
     private fun admit(address: InetAddress): Visit? {

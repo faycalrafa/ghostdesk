@@ -1,15 +1,25 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFile
+import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyState
+import com.ghostdesk.android.nearby.NearbyTailnet
 import com.ghostdesk.android.nearby.NearbyTransfer
+import com.ghostdesk.android.nearby.nearbyCodeLine
+import com.ghostdesk.android.nearby.nearbyRequestLine
+import com.ghostdesk.android.nearby.savedTailnetHosts
 import com.ghostdesk.android.ui.hub.shownTransfers
-import com.ghostdesk.android.ui.hub.unsavedDevices
+import com.ghostdesk.android.ui.hub.nearbyWithoutSaved
 import com.ghostdesk.android.ui.nearby.transferTitle
 import java.net.InetAddress
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class NearbyScreensTest {
@@ -19,12 +29,71 @@ class NearbyScreensTest {
     @Test
     fun aSavedComputerIsListedOnce() {
         val devices = listOf(device("192.168.1.20"), device("fd00::20"), device("192.168.1.21"))
-        assertEquals(devices, unsavedDevices(devices, emptyList()))
-        assertEquals(devices.drop(1), unsavedDevices(devices, listOf(saved("http://192.168.1.20:7442"))))
+        assertEquals(devices, nearbyWithoutSaved(devices, emptyList()))
+        assertEquals(devices.drop(1), nearbyWithoutSaved(devices, listOf(saved("http://192.168.1.20:7442"))))
         assertEquals(
-            devices.drop(2), unsavedDevices(devices, listOf(saved("https://192.168.1.20"), saved("http://[fd00:0::20]:7442")))
+            devices.drop(2), nearbyWithoutSaved(devices, listOf(saved("https://192.168.1.20"), saved("http://[fd00:0::20]:7442")))
         )
-        assertEquals(devices, unsavedDevices(devices, listOf(saved("https://pc.example.ts.net"), saved("not a url"), saved("http://192.168.1.2"))))
+        assertEquals(devices, nearbyWithoutSaved(devices, listOf(saved("https://pc.example.ts.net"), saved("not a url"), saved("http://192.168.1.2"))))
+    }
+
+    private val lan = NearbyRoute(InetAddress.getByName("192.168.1.20"), 7445)
+    private fun far(host: String = "") = NearbyRoute(InetAddress.getByName("100.64.0.9"), 7445, tailnet = true, host = host)
+    private fun reached(vararg routes: NearbyRoute) = NearbyDevice("0123456789abcdef".repeat(2), "PC", "desktop", routes.toList())
+
+    @Test
+    fun aSavedComputerIsKnownByEveryRouteAndByItsHello() {
+        fun hidden(device: NearbyDevice, url: String) = nearbyWithoutSaved(listOf(device), listOf(saved(url))).isEmpty()
+        val both = reached(lan, far())
+        assertEquals("either address", listOf(true, true), listOf("192.168.1.20", "100.64.0.9").map { hidden(both, "http://$it:7442") })
+        assertEquals("another address", false, hidden(both, "http://100.64.0.10:7442"))
+        val answered = reached(lan, far("pc.tail1.ts.net"))
+        assertEquals("the name that was asked", true, hidden(answered, "https://PC.tail1.ts.net.:7442"))
+        assertEquals("another name", false, hidden(answered, "https://mum.tail1.ts.net"))
+        assertEquals("nobody asked it", false, hidden(both, "https://pc.tail1.ts.net"))
+        assertEquals("no host at all", false, hidden(both, "not a url"))
+    }
+
+    @Test
+    fun tailscaleIsNamedWhenItIsTheOnlyWay() {
+        val code = "0123-4567-89AB-CDEF"
+        assertEquals(code, nearbyCodeLine(reached(lan)))
+        assertEquals(code, nearbyCodeLine(reached(lan, far())))
+        assertEquals("$code · Tailscale", nearbyCodeLine(reached(far())))
+        val request = NearbyTransfer("1", true, "0123456789abcdef".repeat(2), "PC", listOf(NearbyFile("a", 2_000_000)))
+        assertEquals("Code $code · 2.0 MB", nearbyRequestLine(request))
+        assertEquals("Code $code · Tailscale · 2.0 MB", nearbyRequestLine(request.copy(overTailnet = true)))
+    }
+
+    /** The only test that may take the shared repository, which lasts as long as the process. */
+    @Test
+    fun aComputerSavedLaterIsAsked() {
+        var written = ""
+        val store = object : MachineRepository.Store {
+            override fun read(): ByteArray? = null
+            override fun write(bytes: ByteArray) { written = String(bytes) }
+        }
+        val repository = MachineRepository.shared { store }
+        assertSame(repository, MachineRepository.shared { throw AssertionError("a second one") })
+
+        val worker = ScheduledThreadPoolExecutor(1)
+        val asked = LinkedBlockingQueue<String>()
+        val own = InetAddress.getByName("100.64.0.1")
+        val tailnet = NearbyTailnet(worker, { own }, { savedTailnetHosts(MachineRepository.shared { store }) }, { host, _, _ ->
+            asked += host
+            throw IllegalStateException("nobody there")
+        }) {}
+        try {
+            worker.submit { tailnet.look() }.get(5, TimeUnit.SECONDS)
+            repository.upsert("Home", "http://192.168.1.20:7442", "")
+            repository.upsert("PC", "https://pc.tail1.ts.net/", "")
+            assertEquals("saved", true, "https://pc.tail1.ts.net" in written)
+            worker.submit { tailnet.look() }.get(5, TimeUnit.SECONDS)
+            assertEquals("pc.tail1.ts.net", asked.poll(5, TimeUnit.SECONDS))
+            assertEquals(null, asked.poll(50, TimeUnit.MILLISECONDS))
+        } finally {
+            worker.shutdownNow()
+        }
     }
 
     @Test

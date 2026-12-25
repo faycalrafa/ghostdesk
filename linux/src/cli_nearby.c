@@ -1,6 +1,7 @@
 #include "cli_commands.h"
 #include "nearby/tr_nearby_text.h"
 #include "tr_json.h"
+#include "tr_proc.h"
 
 #include <ctype.h>
 #include <limits.h>
@@ -29,6 +30,7 @@ static const char k_send_help[] =
     "Sends files to a nearby device, which is asked first. Stopping this command cancels.\n"
     "Options:\n"
     "  --to <name or code>  A device listed by 'ghostdesk nearby'\n"
+    "  --notify             Also show a notification when sending cannot start\n"
     "  --port <N>           Port of the local host (default: 7442)\n"
     "  --                   Everything after this is a file\n";
 
@@ -106,6 +108,11 @@ static const char *shown(const tr_jv_t *obj, const char *key) {
     return out;
 }
 
+/* Follows a code. */
+static const char *via(const tr_jv_t *obj) {
+    return strcmp(field(obj, "via"), "tailscale") == 0 ? " · Tailscale" : "";
+}
+
 /* ---- nearby ---- */
 
 static void print_waiting(const tr_jv_t *t) {
@@ -115,8 +122,8 @@ static void print_waiting(const tr_jv_t *t) {
     tr_nearby_heading(count, heading);
     tr_nearby_quoted_name(field(t, "name"), name, sizeof(name));
     /* What the sender cannot choose comes first. */
-    printf("  %s  %s\n    Code %s · %s · %s\n    %s", field(t, "id"), heading, field(t, "code"), size,
-           name, shown(t, "file"));
+    printf("  %s  %s\n    Code %s%s · %s · %s\n    %s", field(t, "id"), heading, field(t, "code"), via(t),
+           size, name, shown(t, "file"));
     if (count > 1) printf(" and %lld more", (long long)count - 1);
     printf("\n");
 }
@@ -126,11 +133,11 @@ static void print_list(const tr_jv_t *root) {
     printf("This computer: %s, code %s, %s\n\n", field(root, "name"), field(root, "code"),
            tr_jv_bool(tr_jv_get(root, "visible"), false) ? "visible to nearby devices" : "hidden");
     puts(tr_jv_len(devices) ? "Devices:"
-                            : "No devices found on this network.\n"
-                              "Guest Wi-Fi often keeps devices from seeing each other.");
+                            : "No devices found nearby.\n"
+                              "Devices must be on the same Wi-Fi or Tailscale network.");
     for (size_t i = 0; i < tr_jv_len(devices); ++i) {
         const tr_jv_t *d = tr_jv_at(devices, i);
-        printf("  %s  %s (%s)\n", field(d, "code"), shown(d, "name"), field(d, "type"));
+        printf("  %s%s  %s (%s)\n", field(d, "code"), via(d), shown(d, "name"), field(d, "type"));
     }
     bool any = false;
     for (size_t i = 0; i < tr_jv_len(transfers); ++i) {
@@ -233,7 +240,8 @@ static const tr_jv_t *find_device(const tr_jv_t *root, const char *to) {
     for (size_t i = 0; i < tr_jv_len(devices); ++i) {
         const tr_jv_t *d = tr_jv_at(devices, i);
         if (is_meant(d, key, to)) {
-            fprintf(stderr, "  %s  %s (%s)\n", field(d, "code"), shown(d, "name"), field(d, "type"));
+            fprintf(stderr, "  %s%s  %s (%s)\n", field(d, "code"), via(d), shown(d, "name"),
+                    field(d, "type"));
         }
     }
     return NULL;
@@ -292,7 +300,7 @@ static int follow(uint16_t port, const char *id) {
             cancelled = true;
             (void)act(port, "/api/nearby/cancel", "transfer", id, NULL, false, true);
         }
-        tr_jv_t *root = request(port, "GET", "/api/nearby", NULL, true);
+        tr_jv_t *root = request(port, "GET", "/api/nearby?follow=1", NULL, true);
         const tr_jv_t *t = find_transfer(root, id);
         const char *state = field(t, "state");
         if (!t) {
@@ -320,6 +328,16 @@ static int follow(uint16_t port, const char *id) {
     return 1;
 }
 
+/* For a menu, whose user sees no terminal. Later results are reported by the host. The text
+ * is fixed: nothing that another device or a file name could shape. */
+static void notify_not_sent(const char *why) {
+    const char *argv[] = {"notify-send", "-a", "GhostDesk", "--", "Files not sent", why, NULL};
+    char *out = NULL;
+    int code = -1;
+    (void)tr_proc_capture(argv, 2000, 256, true, &out, NULL, &code);
+    free(out);
+}
+
 int gd_cmd_send(int argc, char **argv) {
     if (wants_help(argc, argv)) {
         fputs(k_send_help, stdout);
@@ -327,11 +345,13 @@ int gd_cmd_send(int argc, char **argv) {
     }
     uint16_t port = 7442;
     const char *to = NULL;
-    bool options = true, valid = true;
+    bool options = true, valid = true, notify = false;
     int count = 0; /* files, gathered at the start of argv */
     for (int i = 0; i < argc && valid; ++i) {
         if (options && strcmp(argv[i], "--") == 0) {
             options = false;
+        } else if (options && strcmp(argv[i], "--notify") == 0) {
+            notify = true;
         } else if (options && strcmp(argv[i], "--port") == 0) {
             if (!parse_port(i + 1 < argc ? argv[++i] : NULL, &port)) return 1;
         } else if (options && strcmp(argv[i], "--to") == 0) {
@@ -349,10 +369,18 @@ int gd_cmd_send(int argc, char **argv) {
     }
 
     tr_jv_t *root = request(port, "GET", "/api/nearby", NULL, false);
-    if (!root) return 1;
+    if (!root) {
+        if (notify) notify_not_sent("GhostDesk is not running.");
+        return 1;
+    }
     const tr_jv_t *device = find_device(root, to);
     char *body = device ? build_request(field(device, "id"), argv, count) : NULL;
     tr_jv_t *sent = body ? request(port, "POST", "/api/nearby/send", body, false) : NULL;
+    if (!sent && notify) {
+        notify_not_sent(!device ? "That device is no longer nearby."
+                        : !body ? "Only files can be sent, not folders or links."
+                                : "Check that the files can be read, then try again.");
+    }
     free(body);
     int result = 1;
     if (sent) {

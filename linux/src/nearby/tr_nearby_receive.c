@@ -19,6 +19,7 @@
 /* A sender that brings less than this within the idle limit counts as idle. */
 #define PROGRESS_MIN 1024
 #define REOPEN_MS 5000
+#define HELLO_MS 10000 /* from the handshake to the last byte of the answer */
 #define SPARE_SPACE (UINT64_C(64) << 20)
 
 typedef struct {
@@ -207,12 +208,44 @@ static void run_request(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t,
     tr_nearby_tls_close(t, true);
 }
 
+static void refuse(tr_nearby_tls_t *t, const char *reason, int idle_ms) {
+    (void)tr_nearby_frame_write(t, tr_nearby_reply_build("refuse", reason, 0), idle_ms);
+    tr_nearby_tls_close(t, true);
+}
+
+/* A device told where it can be reached. Only Tailscale needs that: others are announced. */
+static void introduced(tr_nearby_t *n, const char *id, const tr_nearby_conn_t *c, const tr_nearby_hello_t *hello) {
+    uint32_t local;
+    if (tr_nearby_through_tailnet(n, c->fd, c->addr, &local)) {
+        tr_nearby_heard(n, id, hello, c->addr, hello->port, local, false);
+    }
+}
+
+/* Somebody asks who we are. Nothing is shown and nothing counts against them. `refusal`:
+ * a reason that applies to any message. */
+static void answer_hello(tr_nearby_t *n, const tr_nearby_conn_t *c, tr_nearby_tls_t *t, const char *peer_id,
+                         const char *json, size_t len, const char *refusal, int64_t deadline) {
+    tr_nearby_hello_t asker, own = {.device = "desktop"};
+    if (!refusal && !tr_nearby_hello_parse(json, len, false, &asker)) refusal = "invalid";
+    int64_t left = deadline - tr_nearby_now_ms();
+    if (left <= 0) return;
+    if (refusal) {
+        refuse(t, refusal, (int)left);
+        return;
+    }
+    memcpy(own.name, n->name, sizeof(own.name));
+    tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_hello_build(&own, true), (int)left);
+    if (io == TR_NEARBY_IO_OK && asker.port != 0) introduced(n, peer_id, c, &asker);
+    tr_nearby_tls_close(t, true);
+}
+
 static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
+    int64_t hello_deadline = tr_nearby_now_ms() + HELLO_MS;
     if (tr_nearby_tls_handshake(t, n->ctx, true, tr_nearby_now_ms() + TR_NEARBY_HANDSHAKE_MS) !=
         TR_NEARBY_IO_OK) {
         return;
     }
-    tr_nearby_transfer_t init = {.incoming = true};
+    tr_nearby_transfer_t init = {.incoming = true, .via_tailnet = tr_nearby_in_tailnet_range(c->addr)};
     if (!tr_nearby_tls_peer_id(t, init.peer_id)) return;
     char *json = NULL;
     size_t len = 0;
@@ -224,13 +257,17 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
     bool blocked = tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
     pthread_mutex_unlock(&n->mu);
 
+    const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
+    if (tr_nearby_message_type(json, len) == TR_NEARBY_MESSAGE_HELLO) {
+        answer_hello(n, c, t, init.peer_id, json, len, refusal, hello_deadline);
+        free(json);
+        return;
+    }
+
     tr_nearby_offer_t offer = {0};
     tr_nearby_entry_t *e = NULL;
-    const char *refusal = NULL;
-    if (hidden) {
-        refusal = "hidden";
-    } else if (blocked) {
-        refusal = "limit";
+    if (refusal) {
+        /* nothing else matters */
     } else if (!json || !tr_nearby_offer_parse(json, len, &offer)) {
         refusal = "invalid";
     } else if (tr_nearby_request_busy(n, init.peer_id, c->addr)) {
@@ -249,9 +286,7 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
         t->stop_fd[1] = e->stop_fd;
         run_request(n, c, t, e, &offer);
     } else {
-        (void)tr_nearby_frame_write(t, tr_nearby_reply_build("refuse", refusal, 0),
-                                    TR_NEARBY_HANDSHAKE_MS);
-        tr_nearby_tls_close(t, true);
+        refuse(t, refusal, TR_NEARBY_HANDSHAKE_MS);
     }
     tr_nearby_offer_free(&offer);
 }
@@ -286,8 +321,25 @@ static tr_nearby_conn_t *claim_conn(tr_nearby_t *n, int fd, uint32_t addr) {
     return slot;
 }
 
+/* When our address does not fit, Tailscale may have started since: the search looks soon, but
+ * nothing waits here for that. */
+static bool through_tailnet(tr_nearby_t *n, uint32_t peer, int fd) {
+    struct sockaddr_in local = {0};
+    socklen_t len = sizeof(local);
+    if (!n->tailnet || getsockname(fd, (struct sockaddr *)&local, &len) != 0) return false;
+    uint32_t here = local.sin_addr.s_addr;
+    pthread_mutex_lock(&n->mu);
+    uint32_t own = n->own_tailnet_ip;
+    bool news = own != here && tr_nearby_in_tailnet_range(here) && !n->own_tailnet_doubted;
+    if (news) n->own_tailnet_doubted = true;
+    pthread_mutex_unlock(&n->mu);
+    if (news) (void)eventfd_write(n->tailnet_wake_fd, 1);
+    return tr_nearby_is_tailnet(peer, here, own) && tr_nearby_arrived_where(fd, own);
+}
+
 /* Read each time: networks come and go. */
-static bool may_connect(uint32_t addr) {
+static bool may_connect(tr_nearby_t *n, uint32_t addr, int fd) {
+    if (tr_nearby_in_tailnet_range(addr)) return through_tailnet(n, addr, fd);
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
     return tr_nearby_ip_allowed(addr) &&
            tr_nearby_peer_allowed(addr, nets, tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX));
@@ -362,7 +414,7 @@ void *tr_nearby_listen_main(void *arg) {
             if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED) (void)poll(p, 1, 200);
             continue;
         }
-        tr_nearby_conn_t *c = may_connect(peer.sin_addr.s_addr)
+        tr_nearby_conn_t *c = may_connect(n, peer.sin_addr.s_addr, fd)
                                   ? claim_conn(n, fd, peer.sin_addr.s_addr)
                                   : NULL;
         if (c && tr_nearby_spawn(n, conn_main, c)) continue;

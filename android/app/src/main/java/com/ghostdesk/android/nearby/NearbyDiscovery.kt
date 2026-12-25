@@ -28,8 +28,19 @@ private const val ROUND_MS = 20_000L
 private const val PROBE_MS = 1_000
 private const val TAG = "Nearby"
 
-/** Another device on this network. [name] is what it calls itself and proves nothing; [code] does. */
-data class NearbyDevice(val id: String, val name: String, val type: String, val address: InetAddress, val port: Int) {
+/** Where a device can be reached. [host] is the name of the saved computer that was asked and found there, if any. */
+data class NearbyRoute(val address: InetAddress, val port: Int, val tailnet: Boolean = false, val host: String = "")
+
+/**
+ * Another device, on this network or on Tailscale. [name] is what it calls itself and proves nothing; [code] does.
+ * [routes] holds at least one, the local network before Tailscale.
+ */
+data class NearbyDevice(val id: String, val name: String, val type: String, val routes: List<NearbyRoute>) {
+    constructor(id: String, name: String, type: String, address: InetAddress, port: Int) :
+        this(id, name, type, listOf(NearbyRoute(address, port)))
+
+    val address: InetAddress get() = routes.first().address
+    val port: Int get() = routes.first().port
     val code: String get() = nearbyCode(id).orEmpty()
 }
 
@@ -324,7 +335,6 @@ internal class NearbyDiscovery(
     }
 
     private fun publish() {
-        onDevices(found.values.filter { it.reachable }.mapNotNull { it.device }.distinctBy { it.id }
-            .sortedWith(compareBy({ it.name.lowercase() }, { it.id })))
+        onDevices(found.values.filter { it.reachable }.mapNotNull { it.device }.distinctBy { it.id })
     }
 }

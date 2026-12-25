@@ -7,6 +7,9 @@ import java.net.Socket
 private const val SPARE_SPACE = 64L shl 20
 private const val LINGER_MS = 2_000L
 
+/** From the start of the handshake until a hello must be answered. */
+private const val HELLO_MS = 10_000L
+
 /** A sender that brings less than this while [NearbyWaits.idle] passes counts as idle. */
 private const val PROGRESS_MIN = 1024
 
@@ -27,17 +30,21 @@ interface NearbyStore {
 
 /**
  * Serves one accepted connection to the end and closes it. [visit] comes from [NearbyGuard.enter].
- * Null when nothing was asked of the user. Cancelling [ticket] ends it at any point. It throws nothing: whatever a
+ * Null when nothing was asked of the user, as after a hello, which is answered with [name].
+ * Cancelling [ticket] ends it at any point. It throws nothing: whatever a
  * stranger's connection causes must not end the app.
  */
 fun receiveFiles(
     socket: Socket, visit: NearbyGuard.Visit, identity: NearbyIdentity, visible: () -> Boolean,
     store: NearbyStore, events: NearbyEvents,
-    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket()
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket(),
+    name: () -> String = { "" }
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
-        Receiving(nearbyAccept(socket, identity, clock, waits.handshake), visit, store, events, clock, waits, ticket).run(visible)
+        val helloEnd = clock() + HELLO_MS
+        val link = nearbyAccept(socket, identity, clock, waits.handshake)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, helloEnd).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -51,7 +58,7 @@ fun receiveFiles(
 private class Receiving(
     private val link: NearbyLink, private val visit: NearbyGuard.Visit, private val store: NearbyStore,
     private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
-    private val ticket: NearbyTicket
+    private val ticket: NearbyTicket, private val name: () -> String, private val helloEnd: Long
 ) {
     private var done = 0L
 
@@ -70,16 +77,25 @@ private class Receiving(
             if (ticket.cancelled) throw Stopped(cancelled)
             if (link.late) throw Stopped(failed("connection"))
         }
-        val offer = try {
-            NearbyOffer.parse(readFrame(link.input))
+        val text = try {
+            readFrame(link.input)
         } catch (_: NearbyException) {
-            null
+            "" // refused below
         } catch (_: Exception) {
             return null
         }
+        val closed = if (!visible()) "hidden" else if (visit.blocked(clock())) "limit" else null
+        if (NearbyHello.isHello(text)) {
+            answerHello(text, closed)
+            return null
+        }
+        val offer = try {
+            NearbyOffer.parse(text)
+        } catch (_: NearbyException) {
+            null
+        }
         val refusal = when {
-            !visible() -> "hidden"
-            visit.blocked(clock()) -> "limit"
+            closed != null -> closed
             offer == null -> "invalid"
             !visit.ask(link.peerId) -> "busy"
             else -> spaceProblem(offer.total)?.also { visit.withdraw() }
@@ -114,14 +130,31 @@ private class Receiving(
         return result
     }
 
-    private fun close(last: NearbyReply?) {
-        link.allow(LINGER_MS + 1_000)
+    /** Somebody asks who this is. Nothing is shown to the user, and nothing counts against them. */
+    private fun answerHello(text: String, closed: String?) {
+        val hello = try {
+            NearbyHello.parse(text)
+        } catch (_: NearbyException) {
+            null
+        }
+        val left = helloEnd - clock()
+        if (left <= 0) return
+        val refusal = closed ?: if (hello == null) "invalid" else null
+        val answer = refusal?.let { NearbyReply.refuse(it).encode() } ?: NearbyHello(nearbyName(name()), "phone").encode(answer = true)
+        if (hello != null && refusal == null && hello.port != 0) events.onHello(link.peerId, hello)
+        close(answer, minOf(left, LINGER_MS))
+    }
+
+    private fun close(last: NearbyReply?) = close(last?.encode(), LINGER_MS)
+
+    private fun close(last: String?, lingerMs: Long) {
+        link.allow(lingerMs + 1_000)
         try {
-            if (last != null) writeFrame(link.output, last.encode())
+            if (last != null) writeFrame(link.output, last)
         } catch (_: Exception) {
             // The sender is gone.
         }
-        link.finish(LINGER_MS)
+        link.finish(lingerMs)
     }
 
     private fun spaceProblem(total: Long): String? = try {

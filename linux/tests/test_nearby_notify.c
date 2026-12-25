@@ -268,6 +268,12 @@ static void test_old_notify_send(void) {
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
     WAIT(logged("notify-send|-a|GhostDesk" PROMPT));
+    clear();
+    put("old", "", 0600);
+    t.via_tailnet = true;
+    snprintf(t.id, sizeof(t.id), "00000000000000cc");
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("|Code 0123-4567-89AB-CDEF · Tailscale · 2.0 MB · \"-&lt;Bob&gt;\" · "));
     tr_nearby_notify_stop(n);
 }
 

@@ -18,6 +18,7 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyIdentity
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyCode
+import com.ghostdesk.android.nearby.tailnetHost
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
 import java.net.InetAddress
@@ -36,15 +37,20 @@ import kotlinx.coroutines.launch
 
 private const val RESULTS_SHOWN = 3
 
-/** [devices] without those already listed as a saved computer. Only addresses are compared; no name is looked up. */
-internal fun unsavedDevices(devices: List<NearbyDevice>, machines: List<SavedMachine>): List<NearbyDevice> {
-    val hosts = machines.mapNotNull { runCatching { URI(it.baseUrl).host }.getOrNull() }
-    val addresses = hosts.map { host ->
+/**
+ * [devices] without those already listed as a saved computer: one has its address, or was asked at its address or name
+ * and gave the device's id. No name is looked up.
+ */
+internal fun nearbyWithoutSaved(devices: List<NearbyDevice>, machines: List<SavedMachine>): List<NearbyDevice> {
+    val asked = machines.mapNotNull { tailnetHost(it.baseUrl) }.toSet()
+    val addresses = machines.mapNotNull { runCatching { URI(it.baseUrl).host }.getOrNull() }.map { host ->
         if (host.startsWith("[")) {
             runCatching { InetAddress.getByName(host.trim('[', ']').substringBefore('%')).hostAddress }.getOrNull()
         } else host
     }.toSet()
-    return devices.filterNot { it.address.hostAddress?.substringBefore('%') in addresses }
+    return devices.filterNot { device ->
+        device.routes.any { it.host in asked || it.address.hostAddress?.substringBefore('%') in addresses }
+    }
 }
 
 /** What the Hub shows: everything running, and the newest results. The user just gave a refusal, so it is left out. */
@@ -55,7 +61,7 @@ internal fun shownTransfers(all: List<NearbyTransfer>): List<NearbyTransfer> {
 }
 
 class HubViewModel(app: Application) : AndroidViewModel(app) {
-    val machineRepo = MachineRepository(app)
+    val machineRepo = MachineRepository.shared(app)
     val settingsRepo = NearbyHub.settings(app)
     val apiClient = HostApiClient()
 
@@ -71,8 +77,8 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    val nearbyDevices: StateFlow<List<NearbyDevice>> = combine(NearbyHub.devices, machines, ::unsavedDevices)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, unsavedDevices(NearbyHub.devices.value, machines.value))
+    val nearbyDevices: StateFlow<List<NearbyDevice>> = combine(NearbyHub.devices, machines, ::nearbyWithoutSaved)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, nearbyWithoutSaved(NearbyHub.devices.value, machines.value))
     val nearbyTransfers: StateFlow<List<NearbyTransfer>> = NearbyHub.transfers
 
     private val _ownCode = MutableStateFlow("")

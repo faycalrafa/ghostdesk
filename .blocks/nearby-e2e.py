@@ -187,6 +187,16 @@ def identity(cert):
     return hashlib.sha256(cert[at:at + 91]).hexdigest()[:32]
 
 
+def hello(pem, port):
+    """What a phone at 100.64.0.1 answers to the shared hello message, sent with the host's key."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); context.check_hostname = False; context.verify_mode = ssl.CERT_NONE
+    context.load_cert_chain(pem)
+    body = (ROOT / "tests/fixtures/nearby-hello.json").read_bytes().splitlines()[0]
+    with context.wrap_socket(socket.create_connection(("100.64.0.1", port), 10)) as s:
+        s.sendall(struct.pack(">I", len(body)) + body)
+        with s.makefile("rb") as f: return json.loads(f.read(struct.unpack(">I", f.read(4))[0]))
+
+
 def build_android():
     """Class path of the Android JVM tests. Built outside: Gradle's locks do not work across networks."""
     script = """allprojects { tasks.register("printTestClasspath") {
@@ -205,6 +215,7 @@ def android(binary, td, mb, classpath):
     """The Linux side of NearbyInteropTest, step by step."""
     host, big, empty = Host(binary, td / "a", 17682), td / "big.bin", td / "empty"
     big.write_bytes(os.urandom(mb << 20)); empty.touch(); test = None
+    subprocess.run(["ip", "addr", "add", "100.64.0.1/32", "dev", "lo"], check=True)
     try:
         host.start(); wait("identity", lambda: host.state().get("code"))
         pem = (host.config / "nearby-key.pem").read_text()
@@ -234,9 +245,12 @@ def android(binary, td, mb, classpath):
         step("discovery", lambda: announce(ident, int(port)) or host.state()["devices"])
         for files, code, text in (((big, empty), 0, "Sent."), ((empty,), 1, "refused"), ((big,), 1, "cancelled")):
             r = host.run("send", "--to", "Zoé's phone", *files); need("send to Android", r[0] == code and text in r[1], r)
+        step("hello", lambda: (td / "ask").exists())
+        answer = hello(host.config / "nearby-key.pem", int(port))
+        need("hello", answer == {"type": "hello", "name": "Zoé's phone", "device": "phone"}, answer)
         code = test.wait(60); need("Android test", code == 0 and "OK (1 test)" in (td / "test.log").read_text(), (td / "test.log").read_text())
         host.stop()
-        return {"ok": True, "android": ["send", "refused", "cancelled", "receive", "refuse", "cancel"]}
+        return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "receive", "refuse", "cancel", "answer hello"]}
     finally:
         if test and test.poll() is None: test.kill(); test.wait()
         if host.proc: host.proc.kill(); host.proc.wait()

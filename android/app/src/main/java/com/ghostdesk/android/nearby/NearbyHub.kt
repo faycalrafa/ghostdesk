@@ -8,8 +8,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.AppSettings
+import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.SettingsRepository
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -31,25 +33,6 @@ private const val PORT = 7445
 private const val TRANSFERS_MAX = 16
 private const val PROGRESS_MS = 200L
 private const val TAG = "Nearby"
-
-/** One transfer, for the screens and notifications. [files] is empty until files to send have been read. */
-data class NearbyTransfer(
-    val id: String,
-    val incoming: Boolean,
-    val peerId: String,
-    val peerName: String,
-    val files: List<NearbyFile> = emptyList(),
-    val done: Long = 0,
-    /** Null while it waits for the receiver's answer. */
-    val state: NearbyState? = null,
-    val reason: String = ""
-) {
-    val total: Long get() = files.sumOf { it.size }
-    val finished: Boolean get() = state != null && state != NearbyState.ACTIVE
-
-    /** Worth keeping the app alive for. A request nobody has accepted is not. */
-    internal val running: Boolean get() = !finished && (!incoming || state == NearbyState.ACTIVE)
-}
 
 /** What decides which parts of [NearbyHub] run. */
 internal data class NearbyNeeds(
@@ -81,7 +64,7 @@ object NearbyHub {
         setKeepAliveTime(10, TimeUnit.SECONDS)
         allowCoreThreadTimeOut(true)
     }
-    private val guard = NearbyGuard { nearbySubnets(context) }
+    private val guard = NearbyGuard({ ownTailnetAddress(context) }) { nearbySubnets(context) }
     private val tickets = ConcurrentHashMap<String, NearbyTicket>()
 
     /** Of every open incoming connection, also before it has asked anything. */
@@ -104,9 +87,14 @@ object NearbyHub {
     private lateinit var repository: SettingsRepository
     private lateinit var notifications: NearbyNotifications
     private lateinit var discovery: NearbyDiscovery
+    private lateinit var tailnet: NearbyTailnet
 
     // Only on the worker.
     private var needs = NearbyNeeds()
+    private var onNetwork = emptyList<NearbyDevice>()
+    private var onTailnet = emptyList<NearbyDevice>()
+
+    @Volatile // written only on the worker
     private var listener: ServerSocket? = null
 
     private val identity by lazy { NearbyIdentity.load() } // tried again after a failure
@@ -118,7 +106,9 @@ object NearbyHub {
             this.context = context.applicationContext
             repository = SettingsRepository(this.context)
             notifications = NearbyNotifications(this.context)
-            discovery = NearbyDiscovery(this.context, worker) { deviceList.value = it }
+            discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
+            val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
+            tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
             CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()).launch {
                 repository.settings.collect { change() }
             }
@@ -176,6 +166,7 @@ object NearbyHub {
         visibleNow.value = port != null
         discovery.announce(id, ownName(), port)
         discovery.browse(needs.browse, id)
+        tailnet.browse(needs.browse, id)
     }
 
     private fun stop() {
@@ -184,6 +175,19 @@ object NearbyHub {
         (tickets.values + incoming).forEach { it.cancel() }
         discovery.announce("", "", null)
         discovery.browse(false, "")
+        tailnet.browse(false, "")
+    }
+
+    private fun mergeDevices() {
+        deviceList.value = mergedDevices(onNetwork, onTailnet)
+    }
+
+    /** While hidden, this phone does not say who asks, not even by its key. */
+    private fun askWho(host: String, port: Int, own: InetAddress): NearbyDevice {
+        val open = listener?.takeIf { visibleNow.value }?.localPort
+        return askHello(host, port, identity, if (open == null) NearbyHello() else NearbyHello(ownName(), "phone", open)) { peer, local ->
+            isOverTailnet(peer, local, own)
+        }
     }
 
     private fun closeListener() {
@@ -222,7 +226,7 @@ object NearbyHub {
                 if (!listener.isClosed) Thread.sleep(200)
                 continue
             }
-            val visit = socket.inetAddress?.let(guard::enter)
+            val visit = socket.inetAddress?.let { guard.enter(it, socket.localAddress) }
             if (visit == null) {
                 runCatching { socket.close() }
                 continue
@@ -233,8 +237,8 @@ object NearbyHub {
                 if (listener.isClosed) ticket.cancel() // stopped before it was in the list
                 try {
                     receiveFiles(
-                        socket, visit, identity, visibleNow::value, NearbyStorage(context), Tracker(),
-                        SystemClock::elapsedRealtime, ticket = ticket
+                        socket, visit, identity, visibleNow::value, NearbyStorage(context), Tracker(from = socket),
+                        SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName
                     )
                 } catch (e: Throwable) { // nothing a stranger sends may end the app
                     AppLog.e(TAG, "Receiving failed: $e")
@@ -248,11 +252,17 @@ object NearbyHub {
     }
 
     /** Keeps one transfer in [transfers] and in the notifications up to date. */
-    private class Tracker(private var id: String = "") : NearbyEvents {
+    private class Tracker(private var id: String = "", private val from: Socket? = null) : NearbyEvents {
         private var shownMs = 0L
+        private val overTailnet = isTailnetAddress(from?.inetAddress) // the guard has checked the rest
+
+        override fun onHello(peerId: String, hello: NearbyHello) {
+            // Devices on the local network announce themselves.
+            if (from != null && overTailnet) tailnet.heard(peerId, hello, from.inetAddress, from.localAddress)
+        }
 
         override fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {
-            id = add(NearbyTransfer(newId(), true, peerId, offer.name, offer.files), ticket)
+            id = add(NearbyTransfer(newId(), true, peerId, offer.name, offer.files, overTailnet = overTailnet), ticket)
             // Hidden or stopped since the check: nobody would see this request.
             if (!visibleNow.value) ticket.cancel()
         }
@@ -295,7 +305,7 @@ object NearbyHub {
                 val sources = nearbySources(this.context, uris)
                 edit(id) { it.copy(files = sources.map { file -> NearbyFile(file.name, file.size) }) }
                 sendFiles(
-                    device.address, device.port, device.id, identity, ownName(), sources, ticket, events, SystemClock::elapsedRealtime
+                    device, { ownTailnetAddress(this.context) }, identity, ownName(), sources, ticket, events, SystemClock::elapsedRealtime
                 )
             } catch (e: Exception) {
                 AppLog.w(TAG, "Sending failed: $e")

@@ -14,6 +14,9 @@ internal const val NEARBY_CHUNK = 64 * 1024
 /** On a slow link, more at once would take longer than [NearbyWaits.idle] although bytes keep moving. */
 private const val PIECE = 16 * 1024
 
+/** To reach a device on one route while another remains. */
+private const val FIRST_ROUTE_MS = 2_000L
+
 /** How long to wait, in milliseconds. Only tests use other values. */
 class NearbyWaits(
     val handshake: Long = HANDSHAKE_MS, val offer: Long = 10_000, val answer: Long = 60_000, val reply: Long = 70_000,
@@ -25,6 +28,27 @@ enum class NearbyState { ACTIVE, DONE, REFUSED, FAILED, CANCELLED }
 
 /** How a transfer ended. [reason] is one of [NearbyException], or empty. */
 data class NearbyResult(val state: NearbyState, val reason: String = "")
+
+/** One transfer, for the screens and notifications. [files] is empty until files to send have been read. */
+data class NearbyTransfer(
+    val id: String,
+    val incoming: Boolean,
+    val peerId: String,
+    val peerName: String,
+    val files: List<NearbyFile> = emptyList(),
+    val done: Long = 0,
+    /** Null while it waits for the receiver's answer. */
+    val state: NearbyState? = null,
+    val reason: String = "",
+    /** It arrived through Tailscale. */
+    val overTailnet: Boolean = false
+) {
+    val total: Long get() = files.sumOf { it.size }
+    val finished: Boolean get() = state != null && state != NearbyState.ACTIVE
+
+    /** Worth keeping the app alive for. A request nobody has accepted is not. */
+    internal val running: Boolean get() = !finished && (!incoming || state == NearbyState.ACTIVE)
+}
 
 /** Lets the user answer or cancel one transfer, from any thread. */
 class NearbyTicket {
@@ -67,6 +91,8 @@ class NearbyTicket {
 interface NearbyEvents {
     /** Someone asks to send. Answer through [ticket], now or later. */
     fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {}
+    /** A device told where it can be reached. Only possible instead of a request. */
+    fun onHello(peerId: String, hello: NearbyHello) {}
     fun onActive() {}
     fun onProgress(bytes: Long) {}
 
@@ -85,20 +111,75 @@ internal class Stopped(val result: NearbyResult) : Exception()
 internal fun failed(reason: String) = NearbyResult(NearbyState.FAILED, reason)
 internal val cancelled = NearbyResult(NearbyState.CANCELLED)
 
-/** Connects to [expectedId], asks, and sends [sources]. Blocks until the end. */
+/** As below, to a device at one known address. */
 fun sendFiles(
     address: InetAddress, port: Int, expectedId: String, identity: NearbyIdentity,
+    name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
+): NearbyResult = sendFiles(
+    NearbyDevice(expectedId, "", "", address, port), { null }, identity, name, sources, ticket, events, clock, waits
+)
+
+/**
+ * Connects to [device] on the first of its routes that works, asks, and sends [sources]. Blocks until the end.
+ * [ownTailnet] is this phone's address on Tailscale. Once the request is sent there is no second try: the user
+ * there may have seen it.
+ */
+fun sendFiles(
+    device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
 ): NearbyResult {
     val result = try {
         val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }).encode()
-        val link = nearbyConnect(address, port, expectedId, identity, clock, waits.handshake) { ticket.attach(it, orderly = false) }
+        val link = reach(device, ownTailnet, identity, ticket, clock, waits)
         Sending(link, ticket, waits, events).run(offer, sources)
     } catch (e: NearbyException) {
         failed(e.reason)
     }
     return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
+}
+
+private fun reach(
+    device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
+    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
+): NearbyLink {
+    var problem = NearbyException("unreachable")
+    for ((index, route) in device.routes.withIndex()) {
+        if (ticket.cancelled) break
+        try {
+            return reach(device.id, route, index == device.routes.lastIndex, ownTailnet, identity, ticket, clock, waits)
+        } catch (e: NearbyException) {
+            // That another device answered matters more than that a later route is dead.
+            if (problem.reason != "identity") problem = e
+        }
+    }
+    throw problem
+}
+
+private fun reach(
+    id: String, route: NearbyRoute, last: Boolean, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
+    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
+): NearbyLink {
+    // Without Tailscale such an address may belong to anybody.
+    if (route.tailnet && ownTailnet() == null) throw NearbyException("unreachable")
+    lateinit var socket: Socket
+    var limit: NearbyWatchdog? = null
+    try {
+        val link = nearbyConnect(route.address, route.port, id, identity, clock, waits.handshake) {
+            socket = it
+            ticket.attach(it, orderly = false)
+            if (!last) limit = NearbyWatchdog(it, clock).apply { allow(FIRST_ROUTE_MS - NEARBY_GRACE_MS) }
+        }
+        limit?.close()
+        if (socket.isClosed || route.tailnet && !isOverTailnet(route.address, socket.localAddress, ownTailnet())) {
+            link.abort()
+            throw NearbyException("unreachable")
+        }
+        return link
+    } finally {
+        limit?.close()
+    }
 }
 
 /**

@@ -22,6 +22,8 @@ static void copy_name(const tr_jv_t *v, const char *key, char *out, size_t cap) 
     snprintf(out, cap, "%s", shown);
 }
 
+static bool over_tailscale(const tr_jv_t *v) { return strcmp(str(v, "via"), "tailscale") == 0; }
+
 static tr_panel_nearby_row_t *add_row(tr_panel_state_t *st, tr_panel_nearby_kind_t kind,
                                       const char *id) {
     if (st->nearby_count >= sizeof(st->nearby) / sizeof(st->nearby[0])) return NULL;
@@ -46,7 +48,10 @@ static void add_transfer(tr_panel_state_t *st, const tr_jv_t *v, bool request) {
     r->is_phone = strcmp(str(v, "type"), "phone") == 0;
     if (request) {
         tr_nearby_heading(count, r->heading);
-        tr_nearby_size_text(total > 0 ? (uint64_t)total : 0, r->size);
+        char size[24];
+        tr_nearby_size_text(total > 0 ? (uint64_t)total : 0, size);
+        /* Drawn after the code, or on the next line where the panel is narrow. */
+        snprintf(r->size, sizeof(r->size), "%s%s", over_tailscale(v) ? "Tailscale · " : "", size);
         snprintf(r->detail, sizeof(r->detail), "Code %s", str(v, "code"));
     } else if (strcmp(str(v, "state"), "waiting") == 0) {
         snprintf(r->detail, sizeof(r->detail), "Waiting for an answer");
@@ -100,12 +105,13 @@ bool tr_panel_nearby_parse(const char *json, size_t len, tr_panel_state_t *st) {
         if (!r) break;
         copy_name(v, "name", r->name, sizeof(r->name));
         r->is_phone = strcmp(str(v, "type"), "phone") == 0;
-        snprintf(r->detail, sizeof(r->detail), "%s · Drop files here", str(v, "code"));
+        snprintf(r->detail, sizeof(r->detail), "%s%s · Drop files here", str(v, "code"),
+                 over_tailscale(v) ? " · Tailscale" : "");
     }
     if (st->nearby_count == 0) {
         tr_panel_nearby_row_t *r = add_row(st, TR_PANEL_NEARBY_NONE, "");
-        snprintf(r->name, sizeof(r->name), "No devices found on this network");
-        snprintf(r->detail, sizeof(r->detail), "Guest Wi-Fi often hides devices from each other.");
+        snprintf(r->name, sizeof(r->name), "No devices found nearby");
+        snprintf(r->detail, sizeof(r->detail), "Devices must be on the same Wi-Fi or Tailscale network.");
     }
     tr_json_free(root);
     return true;

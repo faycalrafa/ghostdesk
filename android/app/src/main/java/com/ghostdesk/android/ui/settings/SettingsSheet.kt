@@ -156,7 +156,7 @@ fun SettingsSheet(
             )
             SettingSwitchRow(
                 title = "Visible nearby",
-                subtitle = "Let devices on this network find this phone",
+                subtitle = "Let devices on this network or Tailscale find this phone",
                 checked = settings.nearbyVisible,
                 onCheckedChange = { checked -> onUpdate { it.copy(nearbyVisible = checked) } }
             )

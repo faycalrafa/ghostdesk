@@ -1,3 +1,5 @@
+#include "util/tr_proc_internal.h"
+#include <pthread.h>
 #include "tr_tailscale.h"
 
 #include <stdio.h>
@@ -6,7 +8,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-extern int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port);
+extern int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_t *out, uint16_t https_port,
+                                       const atomic_bool *stop);
 extern int tr_tailscale_serve_start_with_bin(const char *ts_bin, uint16_t local_port,
                                              uint16_t https_port, char *err_out, size_t err_cap);
 
@@ -29,6 +32,15 @@ static int write_script(const char *dir, const char *name, const char *body, cha
     }
     if (fclose(f) != 0) return -1;
     return chmod(out_path, 0700);
+}
+
+static atomic_bool g_stop;
+
+static void *stop_soon(void *arg) {
+    (void)arg;
+    usleep(200000);
+    atomic_store(&g_stop, true);
+    return NULL;
 }
 
 int main(void) {
@@ -67,7 +79,7 @@ int main(void) {
         "EOF\n";
     CHECK(write_script(tmpdir, "ts_ok_warn.sh", ok_warn_script, path, sizeof(path)) == 0);
     tr_ts_status_t st;
-    CHECK(tr_tailscale_query_with_bin(path, &st, 7443) == 0);
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443, NULL) == 0);
     CHECK(st.available);
     CHECK(st.running);
     CHECK(strcmp(st.hostname, "arch-box") == 0);
@@ -84,7 +96,7 @@ int main(void) {
         "#!/bin/sh\n"
         "echo 'not valid json'\n";
     CHECK(write_script(tmpdir, "ts_bad_json.sh", bad_json_script, path, sizeof(path)) == 0);
-    CHECK(tr_tailscale_query_with_bin(path, &st, 7443) == -1);
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443, NULL) == -1);
     CHECK(st.available);
     CHECK(strcmp(st.error, "Invalid tailscale status JSON") == 0);
     unlink(path);
@@ -95,7 +107,7 @@ int main(void) {
         "echo 'failed to connect to local tailscaled' >&2\n"
         "exit 1\n";
     CHECK(write_script(tmpdir, "ts_fail.sh", fail_script, path, sizeof(path)) == 0);
-    CHECK(tr_tailscale_query_with_bin(path, &st, 7443) == -1);
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443, NULL) == -1);
     CHECK(strcmp(st.error, "tailscale is not running") == 0);
     unlink(path);
 
@@ -103,7 +115,7 @@ int main(void) {
         "#!/bin/sh\n"
         "exit 127\n";
     CHECK(write_script(tmpdir, "ts_127.sh", notfound_script, path, sizeof(path)) == 0);
-    CHECK(tr_tailscale_query_with_bin(path, &st, 7443) == -1);
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443, NULL) == -1);
     CHECK(strcmp(st.error, "tailscale CLI not found") == 0);
     unlink(path);
 
@@ -147,6 +159,16 @@ int main(void) {
     for (size_t i = 1; i < ip_count; ++i) {
         CHECK(strcmp(ips[i], ips[i - 1]) != 0);
     }
+
+    /* A command that hangs ends as soon as nobody wants the answer any more. */
+    CHECK(write_script(tmpdir, "ts_hangs.sh", "#!/bin/sh\nexec sleep 8\n", path, sizeof(path)) == 0);
+    pthread_t stopper;
+    CHECK(pthread_create(&stopper, NULL, stop_soon, NULL) == 0);
+    int64_t start = tr_proc_monotonic_ms();
+    CHECK(tr_tailscale_query_with_bin(path, &st, 7443, &g_stop) == -1);
+    CHECK(tr_proc_monotonic_ms() - start < 1000);
+    pthread_join(stopper, NULL);
+    unlink(path);
 
     rmdir(tmpdir);
 

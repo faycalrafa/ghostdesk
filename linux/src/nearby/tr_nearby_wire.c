@@ -173,6 +173,63 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
     return json;
 }
 
+tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
+    tr_jv_t *root = parse_frame(json, len);
+    const tr_jv_t *type = root ? tr_jv_get(root, "type") : NULL;
+    tr_nearby_message_t out = jv_equals(type, "hello")   ? TR_NEARBY_MESSAGE_HELLO
+                              : jv_equals(type, "offer") ? TR_NEARBY_MESSAGE_OFFER
+                                                         : TR_NEARBY_MESSAGE_OTHER;
+    tr_json_free(root);
+    return out;
+}
+
+bool tr_nearby_hello_parse(const char *json, size_t len, bool answer, tr_nearby_hello_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    tr_jv_t *root = parse_frame(json, len);
+    if (!root) return false;
+
+    const tr_jv_t *v = tr_jv_get(root, "v");
+    const tr_jv_t *name = tr_jv_get(root, "name");
+    const tr_jv_t *device = tr_jv_get(root, "device");
+    const tr_jv_t *port = answer ? NULL : tr_jv_get(root, "port");
+    bool ok = jv_equals(tr_jv_get(root, "type"), "hello") &&
+              (answer ? name && device : tr_jv_is_int(v) && v->u.num.i == 1) &&
+              (!name || copy_text_jv(name, out->name, sizeof(out->name))) &&
+              (!device || tr_jv_is_str(device)) &&
+              (!port || (tr_jv_is_int(port) && port->u.num.i >= 1 && port->u.num.i <= UINT16_MAX));
+    if (ok && (answer || (name && device && port))) {
+        snprintf(out->device, sizeof(out->device), "%s",
+                 jv_equals(device, "phone") ? "phone" : "desktop");
+        if (port) out->port = (uint16_t)port->u.num.i;
+    } else {
+        memset(out, 0, sizeof(*out)); /* part of an introduction is none */
+    }
+    tr_json_free(root);
+    return ok;
+}
+
+char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
+    if (!hello) return NULL;
+    bool named = answer || hello->port != 0;
+    char name[sizeof(hello->name)];
+    if (named && !copy_text(hello->name, strnlen(hello->name, sizeof(hello->name)), name, sizeof(name))) {
+        return NULL;
+    }
+    tr_jb_t jb;
+    tr_jb_init(&jb, 128);
+    tr_jb_obj_begin(&jb);
+    if (!answer) tr_jb_kv_int(&jb, "v", 1);
+    tr_jb_kv_str(&jb, "type", "hello");
+    if (named) {
+        tr_jb_kv_str(&jb, "name", name);
+        tr_jb_kv_str(&jb, "device", strcmp(hello->device, "phone") == 0 ? "phone" : "desktop");
+        if (!answer) tr_jb_kv_int(&jb, "port", hello->port);
+    }
+    tr_jb_obj_end(&jb);
+    return tr_jb_take(&jb, NULL);
+}
+
 static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
                                           "hidden", "invalid", "size", "storage"};

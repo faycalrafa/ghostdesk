@@ -48,6 +48,34 @@ bool tr_nearby_is_lan(const char *sysfs, const char *name);
  * an allowed range inside one of them: whoever is behind a router may not. */
 bool tr_nearby_peer_allowed(uint32_t addr, const tr_nearby_net_t *nets, size_t count);
 
+#define TR_NEARBY_TAILNET_PEERS_MAX 64
+
+/* The Tailscale network this computer is on. */
+typedef struct {
+    uint32_t own; /* 0: none */
+    struct {
+        uint32_t addr;
+        bool is_phone;
+    } peers[TR_NEARBY_TAILNET_PEERS_MAX];
+    size_t count;
+} tr_nearby_tailnet_t;
+
+/* Is `addr` one that Tailscale hands out (100.64/10)? Proves nothing by itself. */
+bool tr_nearby_in_tailnet_range(uint32_t addr);
+
+/* Did a connection from `peer` that arrived at our address `local` come through
+ * Tailscale? `own` is this computer's address there, 0 when unknown. */
+bool tr_nearby_is_tailnet(uint32_t peer, uint32_t local, uint32_t own);
+
+/* Did this accepted connection arrive through the interface that holds the address `own`? A
+ * neighbour on Wi-Fi can send packets to our Tailscale address too. False when unknown. */
+bool tr_nearby_arrived_where(int fd, uint32_t own);
+
+#ifdef TR_NEARBY_TEST_HOOKS
+/* Another range than 100.64/10. Only while no instance runs. */
+void tr_nearby_test_tailnet_range(uint32_t net, uint32_t mask);
+#endif
+
 /* Records a request that `addr` made and nobody accepted. */
 void tr_nearby_guard_strike(tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms);
 

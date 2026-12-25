@@ -148,6 +148,61 @@ bool tr_nearby_peer_allowed(uint32_t addr, const tr_nearby_net_t *nets, size_t c
     return false;
 }
 
+/* 100.64.0.0/10, in host byte order */
+#ifdef TR_NEARBY_TEST_HOOKS
+static uint32_t g_tailnet_net = 0x64400000u, g_tailnet_mask = 0xFFC00000u;
+
+void tr_nearby_test_tailnet_range(uint32_t net, uint32_t mask) {
+    g_tailnet_net = ntohl(net);
+    g_tailnet_mask = ntohl(mask);
+}
+#else
+static const uint32_t g_tailnet_net = 0x64400000u, g_tailnet_mask = 0xFFC00000u;
+#endif
+
+bool tr_nearby_in_tailnet_range(uint32_t addr) {
+    return (ntohl(addr) & g_tailnet_mask) == g_tailnet_net;
+}
+
+bool tr_nearby_is_tailnet(uint32_t peer, uint32_t local, uint32_t own) {
+    return own != 0 && local == own && tr_nearby_in_tailnet_range(own) &&
+           tr_nearby_in_tailnet_range(peer);
+}
+
+/* The kernel notes the interface of the packet that completed an incoming connection. 0 when
+ * it does not tell. */
+static unsigned arrival_interface(int fd) {
+    char space[CMSG_SPACE(sizeof(struct in_pktinfo))] __attribute__((aligned(__alignof__(struct cmsghdr))));
+    int on = 1, off = 0;
+    socklen_t len = sizeof(space);
+    bool ok = setsockopt(fd, IPPROTO_IP, IP_PKTINFO, &on, sizeof(on)) == 0 &&
+              getsockopt(fd, IPPROTO_IP, IP_PKTOPTIONS, space, &len) == 0;
+    (void)setsockopt(fd, IPPROTO_IP, IP_PKTINFO, &off, sizeof(off));
+    struct msghdr msg = {.msg_control = space, .msg_controllen = ok ? len : 0};
+    const struct cmsghdr *c = CMSG_FIRSTHDR(&msg);
+    struct in_pktinfo info;
+    if (!c || c->cmsg_level != IPPROTO_IP || c->cmsg_type != IP_PKTINFO || c->cmsg_len < CMSG_LEN(sizeof(info))) {
+        return 0;
+    }
+    memcpy(&info, CMSG_DATA(c), sizeof(info));
+    return (unsigned)info.ipi_ifindex;
+}
+
+bool tr_nearby_arrived_where(int fd, uint32_t own) {
+    unsigned index = arrival_interface(fd);
+    struct ifaddrs *list = NULL;
+    if (index == 0 || getifaddrs(&list) != 0) return false;
+    bool found = false;
+    for (const struct ifaddrs *a = list; a && !found; a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || if_nametoindex(a->ifa_name) != index) continue;
+        uint32_t held = ipv4(a->ifa_addr);
+        /* All of 127/8 belongs to loopback, which only tests take for Tailscale. */
+        found = held == own || (is_loopback(held) && is_loopback(own));
+    }
+    freeifaddrs(list);
+    return found;
+}
+
 /* Loopback, or an address of one of the networks that count */
 static bool is_own(uint32_t addr) {
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];

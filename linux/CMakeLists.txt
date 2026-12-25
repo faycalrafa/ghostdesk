@@ -142,10 +142,13 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_guard.c
   src/nearby/tr_nearby.c
   src/nearby/tr_nearby_devices.c
+  src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_send.c
   src/nearby/tr_nearby_text.c
   src/nearby/tr_nearby_notify.c
+  src/nearby/tr_nearby_menu.c
+  src/nearby/tr_nearby_menu_files.c
   src/host/tr_host.c
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
@@ -243,7 +246,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "1.7.1")
+  set(GHOSTDESK_VERSION "1.8.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -732,6 +735,7 @@ if(BUILD_TESTING)
     tests/test_nearby_util.c
     src/nearby/tr_nearby.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_send.c
     src/nearby/tr_nearby_text.c
@@ -757,6 +761,43 @@ if(BUILD_TESTING)
   target_link_libraries(test_nearby PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_nearby COMMAND test_nearby)
 
+  add_executable(test_nearby_tailnet
+    tests/test_nearby_tailnet.c
+    tests/test_nearby_routes.c
+    tests/test_nearby_relay.c
+    tests/test_nearby_pair.c
+    tests/test_nearby_peer.c
+    tests/test_nearby_util.c
+    src/cli_nearby.c
+    src/tr_proc.c
+    src/nearby/tr_nearby.c
+    src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_tailnet.c
+    src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_send.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_tls.c
+    src/nearby/tr_nearby_guard.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_identity.c
+    src/mdns/tr_mdns.c
+    src/mdns/tr_mdns_browse.c
+    src/transfer/tr_transfer.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_nearby_tailnet PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby_tailnet PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_nearby_tailnet PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby_tailnet PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby_tailnet COMMAND test_nearby_tailnet)
+
   add_executable(test_nearby_notify
     tests/test_nearby_notify.c
     src/nearby/tr_nearby_notify.c
@@ -778,6 +819,71 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_nearby_notify PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_nearby_notify COMMAND test_nearby_notify)
+
+  add_executable(test_nearby_arrival
+    tests/test_nearby_arrival.c
+    src/nearby/tr_nearby_guard.c
+  )
+  target_include_directories(test_nearby_arrival PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_nearby_arrival PRIVATE _GNU_SOURCE)
+  target_compile_options(test_nearby_arrival PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_nearby_arrival COMMAND test_nearby_arrival)
+
+  add_executable(test_host_nearby
+    tests/test_host_nearby.c
+    src/host/tr_host_nearby.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_identity.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_host_nearby PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_host_nearby PRIVATE _GNU_SOURCE)
+  target_compile_options(test_host_nearby PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_host_nearby PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_host_nearby COMMAND test_host_nearby)
+
+  add_executable(test_nearby_menu
+    tests/test_nearby_menu.c
+    src/nearby/tr_nearby_menu.c
+    src/nearby/tr_nearby_menu_files.c
+    src/nearby/tr_nearby.c
+    src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_tailnet.c
+    src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_send.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_tls.c
+    src/nearby/tr_nearby_guard.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_identity.c
+    src/mdns/tr_mdns.c
+    src/mdns/tr_mdns_browse.c
+    src/transfer/tr_transfer.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_nearby_menu PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby_menu PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_nearby_menu PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby_menu PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby_menu COMMAND test_nearby_menu)
 
   if(GHOSTDESK_ENABLE_HUB_UI)
     add_executable(test_panel_nearby

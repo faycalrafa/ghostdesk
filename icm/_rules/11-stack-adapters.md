@@ -70,6 +70,8 @@ Canonical source for every project-specific fact.
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field, and an optional boolean `steady` that overrides it. |
 | Viewer quality | `saver` (1280×720, up to 30 fps, 2.5 Mbps) or `<resolution>-<refresh>`: `360p`, `480p`, `720p`, `1080p`, `native` with `30`, `60`, `auto`. Mbps at 30/60: 1.5/2.5, 2.5/4, 4/7, 8/14, `native` none; `auto` above 60 fps gets 1.4× the 60 value. Sent as preset `saver` or `native`, with `steady` true for 30 and 60 |
 | Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`; TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
+| Nearby hello | After the TLS handshake, instead of an offer: `{"v":1,"type":"hello","name","device":"desktop"\|"phone","port"}`; a hidden asker leaves out `name`, `device` and `port`. Answer `{"type":"hello","name","device"}`, or `refuse` (`hidden`, `limit`; 1.7 says `invalid`), 10 s in all. Finds devices on Tailscale, which carries no mDNS; always asked on port `7445` |
+| Nearby routes | `lan` first, for 2 s when a `tailnet` route remains, then `tailnet`; the `id` must match on each. `GET /api/nearby` gives `"via"`: `lan` or `tailscale` |
 | Nearby limits | 256 files, 64 KiB of file list; answer 60 s; 1 KiB per 30 s; 64 MiB spare space; 8 connections (3 per address), 3 waiting requests (1 per device and address), 64 listed devices (8 per address); 3 refusals or timeouts in 10 min block the address for 10 min |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 
@@ -79,7 +81,7 @@ Canonical source for every project-specific fact.
 |---|---|
 | Auth mechanism | Tailscale peer identity OR Direct mode bearer/session token + loopback `X-Local-Key` for local CLI |
 | Remote unlock | `POST /api/session/unlock` requires authenticated session + Origin check + rate limit (5 attempts / 60s) + PAM verify (`libpam.so.0` dlopen) + `explicit_bzero()` |
-| Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; they can only ask to send files |
+| Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; and Tailscale: a peer inside `100.64.0.0/10` whose connection uses this device's own Tailscale address, any other use of that range being refused. They can only ask who this is and ask to send files |
 | Public routes | Static `web/` viewer assets, `GET /api/status` (redacted when unauthenticated in direct mode) |
 | Irreversible actions | Release tagging/publishing, terminating isolated desktop sessions, package install |
 

@@ -8,6 +8,7 @@
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <unistd.h>
 
 #define SERVICE "_ghostdesk-share._tcp.local"
@@ -16,6 +17,7 @@
 #define DISCOVERY_TICK_MS 5000
 /* Of all listed ones, so that one computer cannot push out the others. */
 #define DEVICES_PER_ADDRESS 8
+#define MISSES_MAX 2
 
 /* ---- device list ---- */
 
@@ -24,19 +26,87 @@ static void remove_device_locked(tr_nearby_t *n, size_t i) {
     memmove(&n->devices[i], &n->devices[i + 1], (n->device_count - i) * sizeof(n->devices[0]));
 }
 
+/* False when that was its last route: then the device is gone, and others have moved up. */
+static bool drop_route_locked(tr_nearby_t *n, size_t i, int route) {
+    tr_nearby_seen_t *d = &n->devices[i];
+    d->routes[route] = (tr_nearby_route_t){0};
+    if (route == TR_NEARBY_LAN) d->claimed = false;
+    if (d->routes[TR_NEARBY_LAN].port || d->routes[TR_NEARBY_TAILNET].port) return true;
+    remove_device_locked(n, i);
+    return false;
+}
+
 static size_t device_index_locked(const tr_nearby_t *n, const char *id) {
     size_t i = 0;
     while (i < n->device_count && strcmp(n->devices[i].found.id, id) != 0) i++;
     return i;
 }
 
+static bool is_at(const tr_nearby_route_t *r, const char *ip) {
+    return r->port != 0 && strcmp(r->ip, ip) == 0;
+}
+
 /* How many devices besides the one at `index` are listed at this address. */
 static size_t others_at_locked(const tr_nearby_t *n, size_t index, const char *ip) {
     size_t count = 0;
     for (size_t i = 0; i < n->device_count; ++i) {
-        count += i != index && strcmp(n->devices[i].found.ip, ip) == 0;
+        const tr_nearby_route_t *r = n->devices[i].routes;
+        count += i != index && (is_at(&r[TR_NEARBY_LAN], ip) || is_at(&r[TR_NEARBY_TAILNET], ip));
     }
     return count;
+}
+
+static size_t copy_devices_locked(const tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
+    size_t count = n->device_count < cap ? n->device_count : cap;
+    for (size_t i = 0; i < count; ++i) {
+        const tr_mdns_found_t *f = &n->devices[i].found;
+        snprintf(out[i].id, sizeof(out[i].id), "%s", f->id);
+        snprintf(out[i].name, sizeof(out[i].name), "%s", f->name);
+        snprintf(out[i].type, sizeof(out[i].type), "%s", f->type);
+        out[i].via_tailnet = n->devices[i].routes[TR_NEARBY_LAN].port == 0;
+    }
+    return count;
+}
+
+size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
+    pthread_mutex_lock(&n->mu);
+    size_t count = copy_devices_locked(n, out, cap);
+    pthread_mutex_unlock(&n->mu);
+    return count;
+}
+
+static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b) {
+    return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 &&
+           strcmp(a->type, b->type) == 0 && a->via_tailnet == b->via_tailnet;
+}
+
+/* Unlocks, then reports the list if it is not the one reported last. */
+static void unlock_and_tell(tr_nearby_t *n) {
+    bool news = false;
+    if (n->on_devices) {
+        tr_nearby_device_t now[TR_NEARBY_DEVICES_MAX];
+        size_t count = copy_devices_locked(n, now, TR_NEARBY_DEVICES_MAX);
+        news = count != n->told_count;
+        for (size_t i = 0; i < count && !news; ++i) news = !same_device(&now[i], &n->told[i]);
+        if (news) memcpy(n->told, now, count * sizeof(now[0]));
+        n->told_count = count;
+    }
+    pthread_mutex_unlock(&n->mu);
+    if (news) n->on_devices(n->user);
+}
+
+/* The device was announced at this address. What it said of itself over Tailscale, where its
+ * key was checked, stays. */
+static void set_lan_locked(tr_nearby_seen_t *d, const tr_mdns_found_t *f, int64_t now) {
+    tr_mdns_found_t known = d->found;
+    d->found = *f;
+    if (d->routes[TR_NEARBY_TAILNET].port) {
+        memcpy(d->found.name, known.name, sizeof(known.name));
+        memcpy(d->found.type, known.type, sizeof(known.type));
+    }
+    tr_nearby_route_t *r = &d->routes[TR_NEARBY_LAN];
+    *r = (tr_nearby_route_t){.port = f->port, .seen_ms = now};
+    memcpy(r->ip, f->ip, sizeof(r->ip));
 }
 
 /* Only the address a device is listed at may change its entry. Anybody could say
@@ -44,14 +114,16 @@ static size_t others_at_locked(const tr_nearby_t *n, size_t index, const char *i
  * address silent. */
 static void believe_locked(tr_nearby_t *n, size_t i, const tr_mdns_found_t *f) {
     tr_nearby_seen_t *d = &n->devices[i];
-    if (strcmp(d->found.ip, f->ip) != 0) {
+    const tr_nearby_route_t *lan = &d->routes[TR_NEARBY_LAN];
+    if (!lan->port) {
+        if (!f->gone) set_lan_locked(d, f, tr_nearby_now_ms());
+    } else if (!is_at(lan, f->ip)) {
         d->claim = *f;
         d->claimed = true;
     } else if (f->gone) {
-        remove_device_locked(n, i);
+        (void)drop_route_locked(n, i, TR_NEARBY_LAN);
     } else {
-        d->found = *f;
-        d->seen_ms = tr_nearby_now_ms();
+        set_lan_locked(d, f, tr_nearby_now_ms());
     }
 }
 
@@ -76,23 +148,87 @@ static void on_found(void *user, const tr_mdns_found_t *f) {
     if (listed && (f->gone || welcome)) {
         believe_locked(n, i, f);
     } else if (welcome) {
-        n->devices[n->device_count++] = (tr_nearby_seen_t){.found = *f, .seen_ms = tr_nearby_now_ms()};
+        tr_nearby_seen_t *d = &n->devices[n->device_count++];
+        *d = (tr_nearby_seen_t){0};
+        set_lan_locked(d, f, tr_nearby_now_ms());
     }
-    pthread_mutex_unlock(&n->mu);
+    unlock_and_tell(n);
 }
 
-size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
-    pthread_mutex_lock(&n->mu);
-    size_t count = n->device_count < cap ? n->device_count : cap;
-    for (size_t i = 0; i < count; ++i) {
-        const tr_mdns_found_t *f = &n->devices[i].found;
-        snprintf(out[i].id, sizeof(out[i].id), "%s", f->id);
-        snprintf(out[i].name, sizeof(out[i].name), "%s", f->name);
-        snprintf(out[i].type, sizeof(out[i].type), "%s", f->type);
-    }
-    pthread_mutex_unlock(&n->mu);
-    return count;
+/* ---- Tailscale ---- */
+
+/* The device was heard at `r`. False when its present route works, as far as we know: then that
+ * one is asked soon, and stays if it answers. */
+static bool may_move_locked(tr_nearby_t *n, tr_nearby_seen_t *d, const tr_nearby_route_t *r) {
+    tr_nearby_route_t *known = &d->routes[TR_NEARBY_TAILNET];
+    if (!known->port || known->misses > 0 || (is_at(known, r->ip) && known->port == r->port)) return true;
+    if (!known->doubted) (void)eventfd_write(n->tailnet_wake_fd, 1);
+    known->doubted = true;
+    return false;
 }
+
+/* The key was checked, so what the device says of itself counts. */
+void tr_nearby_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *hello, uint32_t addr,
+                     uint16_t port, uint32_t local, bool answered) {
+    tr_nearby_route_t r = {.port = port};
+    struct in_addr in = {.s_addr = addr};
+    if (port == 0 || !inet_ntop(AF_INET, &in, r.ip, sizeof(r.ip)) || strcmp(id, n->identity.id) == 0) return;
+
+    pthread_mutex_lock(&n->mu);
+    r.seen_ms = r.asked_ms = tr_nearby_tailnet_ms(n);
+    /* Tailscale may have ended, or given us another address, since the connection began. */
+    bool current = tr_nearby_is_tailnet(addr, local, n->own_tailnet_ip);
+    /* Whoever answers there has taken the place of anybody else. */
+    for (size_t i = n->device_count; current && answered && i-- > 0;) {
+        const tr_nearby_route_t *other = &n->devices[i].routes[TR_NEARBY_TAILNET];
+        if (is_at(other, r.ip) && other->port == port && strcmp(n->devices[i].found.id, id) != 0) {
+            (void)drop_route_locked(n, i, TR_NEARBY_TAILNET);
+        }
+    }
+    size_t i = device_index_locked(n, id);
+    if (current && i < TR_NEARBY_DEVICES_MAX &&
+        others_at_locked(n, i, r.ip) < DEVICES_PER_ADDRESS) {
+        tr_nearby_seen_t *d = &n->devices[i];
+        if (i == n->device_count) {
+            n->device_count++;
+            *d = (tr_nearby_seen_t){0};
+            snprintf(d->found.id, sizeof(d->found.id), "%s", id);
+        }
+        if (may_move_locked(n, d, &r)) {
+            snprintf(d->found.name, sizeof(d->found.name), "%s", hello->name);
+            snprintf(d->found.type, sizeof(d->found.type), "%s", hello->device);
+            d->routes[TR_NEARBY_TAILNET] = r;
+        }
+    }
+    unlock_and_tell(n);
+}
+
+void tr_nearby_missed(tr_nearby_t *n, uint32_t addr, uint16_t port, int64_t asked_ms) {
+    char ip[INET_ADDRSTRLEN] = "";
+    struct in_addr in = {.s_addr = addr};
+    (void)inet_ntop(AF_INET, &in, ip, sizeof(ip));
+    pthread_mutex_lock(&n->mu);
+    for (size_t i = n->device_count; i-- > 0;) {
+        tr_nearby_route_t *r = &n->devices[i].routes[TR_NEARBY_TAILNET];
+        /* It may have introduced itself meanwhile. */
+        if (!is_at(r, ip) || r->port != port || r->seen_ms > asked_ms) continue;
+        if (++r->misses >= MISSES_MAX) (void)drop_route_locked(n, i, TR_NEARBY_TAILNET);
+    }
+    unlock_and_tell(n);
+}
+
+bool tr_nearby_set_own_tailnet(tr_nearby_t *n, uint32_t own) {
+    pthread_mutex_lock(&n->mu);
+    bool changed = n->own_tailnet_ip != own;
+    n->own_tailnet_ip = own;
+    for (size_t i = n->device_count; changed && i-- > 0;) {
+        (void)drop_route_locked(n, i, TR_NEARBY_TAILNET);
+    }
+    unlock_and_tell(n);
+    return changed;
+}
+
+/* ---- silent devices ---- */
 
 /* Checks one device that was not heard for a while, or about which another address
  * said something: a sleeping phone may miss questions and still accept connections.
@@ -105,37 +241,40 @@ static bool check_one_silent_device(tr_nearby_t *n) {
     for (size_t i = 0; i < n->device_count && !found; ++i) {
         const tr_nearby_seen_t *d = &n->devices[i];
         /* False claims must not make this computer knock without end. */
-        found = d->seen_ms <= now - DEVICE_TTL_MS ||
-                (d->claimed && now - d->checked_ms >= DISCOVERY_TICK_MS);
+        found = d->routes[TR_NEARBY_LAN].port != 0 &&
+                (d->routes[TR_NEARBY_LAN].seen_ms <= now - DEVICE_TTL_MS ||
+                 (d->claimed && now - d->checked_ms >= DISCOVERY_TICK_MS));
         if (found) dev = *d;
     }
     pthread_mutex_unlock(&n->mu);
     if (!found) return false;
 
+    const tr_nearby_route_t *tried = &dev.routes[TR_NEARBY_LAN];
     int64_t deadline = tr_nearby_now_ms() + PROBE_MS;
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, -1}};
-    bool answers =
-        tr_nearby_tcp_connect(&t, dev.found.ip, dev.found.port, deadline) == TR_NEARBY_IO_OK;
+    bool answers = tr_nearby_tcp_connect(&t, tried->ip, tried->port, deadline) == TR_NEARBY_IO_OK;
     tr_nearby_tls_close(&t, false);
 
     pthread_mutex_lock(&n->mu);
     size_t i = device_index_locked(n, dev.found.id);
-    if (i < n->device_count) {
+    if (i < n->device_count && n->devices[i].routes[TR_NEARBY_LAN].port != 0) {
         tr_nearby_seen_t *d = &n->devices[i];
-        bool heard = d->seen_ms != dev.seen_ms; /* meanwhile, from its own address */
+        tr_nearby_route_t *lan = &d->routes[TR_NEARBY_LAN];
+        bool heard = lan->seen_ms != tried->seen_ms; /* meanwhile, from its own address */
         bool moved = d->claimed && !d->claim.gone &&
                      others_at_locked(n, i, d->claim.ip) < DEVICES_PER_ADDRESS;
         d->checked_ms = tr_nearby_now_ms();
         if (answers || heard) {
             d->claimed = false;
-            if (answers) d->seen_ms = d->checked_ms;
+            if (answers) lan->seen_ms = d->checked_ms;
         } else if (moved) {
-            *d = (tr_nearby_seen_t){.found = d->claim, .seen_ms = d->checked_ms, .checked_ms = d->checked_ms};
+            d->claimed = false;
+            set_lan_locked(d, &d->claim, d->checked_ms);
         } else {
-            remove_device_locked(n, i);
+            (void)drop_route_locked(n, i, TR_NEARBY_LAN);
         }
     }
-    pthread_mutex_unlock(&n->mu);
+    unlock_and_tell(n);
     return true;
 }
 
@@ -171,7 +310,7 @@ void tr_nearby_test_idle(tr_nearby_t *n, int ms) { n->idle_ms = ms; }
 
 void tr_nearby_test_expire(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
-    for (size_t i = 0; i < n->device_count; ++i) n->devices[i].seen_ms -= DEVICE_TTL_MS;
+    for (size_t i = 0; i < n->device_count; ++i) n->devices[i].routes[TR_NEARBY_LAN].seen_ms -= DEVICE_TTL_MS;
     pthread_mutex_unlock(&n->mu);
     while (check_one_silent_device(n)) {
     }

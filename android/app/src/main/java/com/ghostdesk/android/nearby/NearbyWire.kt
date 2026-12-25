@@ -17,7 +17,10 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 const val NEARBY_FRAME_MAX = 65_536
 const val NEARBY_FILES_MAX = 256
@@ -38,8 +41,7 @@ private object WholeNumber : KSerializer<Long> {
     override fun serialize(encoder: Encoder, value: Long) = encoder.encodeLong(value)
     override fun deserialize(decoder: Decoder): Long {
         val value = (decoder as JsonDecoder).decodeJsonElement() as? JsonPrimitive
-        return value?.takeIf { !it.isString && it.content.all { c -> c in '0'..'9' } }?.content?.toLongOrNull()
-            ?: throw SerializationException("not a whole number")
+        return value?.wholeNumber() ?: throw SerializationException("not a whole number")
     }
 }
 
@@ -123,6 +125,54 @@ data class NearbyReply(
         }
     }
 }
+
+/**
+ * Asks who a device is, or answers that. [port] is where the asker can be reached; it is 0 unless the asker told
+ * its name, type and port, and then [name] and [device] are empty. An answer has both and no port.
+ */
+data class NearbyHello(val name: String = "", val device: String = "", val port: Int = 0) {
+    fun encode(answer: Boolean = false): String = buildJsonObject {
+        if (!answer) put("v", 1)
+        put("type", "hello")
+        if (answer || port != 0) {
+            put("name", cleanText(name, NEARBY_NAME_MAX))
+            put("device", if (device == "phone") "phone" else "desktop")
+            if (!answer) put("port", port)
+        }
+    }.toString()
+
+    companion object {
+        /** Whether [text] claims to be a hello; [parse] still has to agree. */
+        fun isHello(text: String): Boolean = try {
+            decode(JsonObject.serializer(), text).string("type") == "hello"
+        } catch (_: NearbyException) {
+            false
+        }
+
+        fun parse(text: String, answer: Boolean = false): NearbyHello {
+            val fields = decode(JsonObject.serializer(), text)
+            val name = fields.string("name")?.let { cleanText(it, NEARBY_NAME_MAX) }
+            val device = fields.string("device")?.let { if (it == "phone") "phone" else "desktop" }
+            val port = if (answer) null else fields.number("port")
+            if (fields.string("type") != "hello" || !answer && fields.number("v") != 1L) throw NearbyException("invalid")
+            if (port != null && port !in 1..65535) throw NearbyException("invalid")
+            if (name != null && device != null && (answer || port != null)) return NearbyHello(name, device, port?.toInt() ?: 0)
+            if (answer) throw NearbyException("invalid")
+            return NearbyHello() // part of an introduction is none
+        }
+
+        private fun JsonObject.string(key: String): String? = get(key)?.let {
+            (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: throw NearbyException("invalid")
+        }
+
+        private fun JsonObject.number(key: String): Long? = get(key)?.let {
+            (it as? JsonPrimitive)?.wholeNumber() ?: throw NearbyException("invalid")
+        }
+    }
+}
+
+private fun JsonPrimitive.wholeNumber(): Long? =
+    takeIf { !it.isString && it.content.all { c -> c in '0'..'9' } }?.content?.toLongOrNull()
 
 /** Levels of lists and objects. An offer has three; a later version may add some. */
 private const val DEPTH_MAX = 8

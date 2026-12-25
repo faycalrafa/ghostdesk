@@ -47,6 +47,6 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 **Status:** Overall direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md); its local-network pairing replaces the LAN part of TODO 1.
 
 - [x] Step 1 — find devices on Wi-Fi or a wired network and send files with accept or refuse, Linux and Android (v1.7.0, `beta`). Tried on 2026-12-24 between a Pixel 5 and a KDE computer on one Wi-Fi, both ways.
-- [ ] Step 2 — pairing from either side, trusted devices, separate permissions
-- [ ] Step 3 — Tailscale discovery, phones included
-- [ ] Step 4 — Windows host and panel
+- [x] Step 2 — Tailscale discovery, phones included, and the file manager menu `Send to GhostDesk` (v1.8.0, `beta`). Tried on 2026-12-25 between a Pixel 5 and a KDE computer over Tailscale, both ways
+- [ ] Step 3 — pairing from either side with a passkey the owner of a device chooses, trusted devices, separate permissions (1.9.0)
+- [ ] Step 4 — a drop target on the desktop itself, and the Windows host and panel

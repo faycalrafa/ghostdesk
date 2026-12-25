@@ -1,24 +1,31 @@
 #include "tr_host_internal.h"
+#include "host/tr_ota.h"
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_nearby_identity.h"
+#include "nearby/tr_nearby_menu.h"
 #include "nearby/tr_nearby_notify.h"
 #include "nearby/tr_nearby_text.h"
 #include "nearby/tr_nearby_wire.h"
 #include "transfer/tr_transfer_internal.h"
 #include "tr_settings.h"
+#include "tr_tailscale.h"
 
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <unistd.h>
 
 #define DEVICE_GONE "That device is no longer nearby."
 
 struct tr_host_nearby {
     char settings_path[PATH_MAX];
     pthread_mutex_t settings_mu; /* keeps the saved and the live visibility equal */
-    pthread_mutex_t mu;          /* guards the two pointers while starting and stopping */
+    pthread_mutex_t mu;          /* guards the pointers while starting and stopping */
     tr_nearby_t *n;
     tr_nearby_notify_t *notify;
+    tr_nearby_menu_t *menu;
 };
 
 /* ---- life cycle ---- */
@@ -30,11 +37,58 @@ static void on_change(void *user, const tr_nearby_transfer_t *t) {
     pthread_mutex_unlock(&h->mu);
 }
 
+/* Reading the list under the lock keeps an older one from replacing a newer one. */
+static void on_devices(void *user) {
+    struct tr_host_nearby *h = user;
+    tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
+    pthread_mutex_lock(&h->mu);
+    if (h->n && h->menu) {
+        tr_nearby_menu_update(h->menu, devices, tr_nearby_devices(h->n, devices, TR_NEARBY_DEVICES_MAX));
+    }
+    pthread_mutex_unlock(&h->mu);
+}
+
+static tr_nearby_menu_t *start_menu(tr_host_t *host) {
+    char self[PATH_MAX], ota[PATH_MAX] = "";
+    ssize_t len = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (len <= 0) return NULL;
+    self[len] = '\0';
+    (void)gd_ota_base_dir(ota, sizeof(ota));
+    return tr_nearby_menu_start(self, ota, host->http ? tailhttp_port(host->http) : host->cfg.port);
+}
+
 static void on_answer(void *user, const char *transfer_id, bool accept) {
     struct tr_host_nearby *h = user;
     pthread_mutex_lock(&h->mu);
     if (h->n) (void)tr_nearby_answer(h->n, transfer_id, accept);
     pthread_mutex_unlock(&h->mu);
+}
+
+static bool ipv4(const char *text, uint32_t *out) {
+    struct in_addr in;
+    if (inet_pton(AF_INET, text, &in) != 1) return false;
+    *out = in.s_addr;
+    return true;
+}
+
+/* The devices worth asking: online, and with a GhostDesk that shares files. */
+static bool on_tailnet(void *user, tr_nearby_tailnet_t *out, const atomic_bool *stop) {
+    (void)user;
+    tr_ts_status_t *ts = malloc(sizeof(*ts));
+    bool ok = ts && tr_tailscale_query_cancellable(ts, 0, stop) == 0 && ipv4(ts->ipv4, &out->own);
+    for (size_t i = 0; ok && i < ts->peer_count && out->count < TR_NEARBY_TAILNET_PEERS_MAX; ++i) {
+        const tr_ts_peer_t *p = &ts->peers[i];
+        bool is_phone = strcasecmp(p->os, "android") == 0;
+        uint32_t addr;
+        if (!p->online || (!is_phone && strcasecmp(p->os, "linux") != 0) || !ipv4(p->ipv4, &addr) ||
+            addr == out->own) {
+            continue;
+        }
+        out->peers[out->count].addr = addr;
+        out->peers[out->count++].is_phone = is_phone;
+    }
+    free(ts);
+    return ok;
 }
 
 static bool load_visible(const char *path) {
@@ -61,11 +115,14 @@ static bool set_visible(struct tr_host_nearby *h, bool visible) {
 static void destroy(struct tr_host_nearby *h) {
     pthread_mutex_lock(&h->mu);
     tr_nearby_notify_t *notify = h->notify;
+    tr_nearby_menu_t *menu = h->menu;
     h->notify = NULL;
+    h->menu = NULL;
     pthread_mutex_unlock(&h->mu);
     /* First the notifications, which may still answer; what stopping the
      * transfers reports after that goes nowhere. */
     tr_nearby_notify_stop(notify);
+    tr_nearby_menu_stop(menu);
     tr_nearby_stop(h->n);
     pthread_mutex_destroy(&h->mu);
     pthread_mutex_destroy(&h->settings_mu);
@@ -113,6 +170,8 @@ void tr_host_nearby_start(tr_host_t *host) {
         .discovery = true,
         .hidden = !load_visible(h->settings_path),
         .on_change = on_change,
+        .on_devices = on_devices,
+        .tailnet = on_tailnet,
         .user = h,
         .err = err,
         .err_cap = sizeof(err),
@@ -126,6 +185,11 @@ void tr_host_nearby_start(tr_host_t *host) {
         destroy(h);
         return;
     }
+    tr_nearby_menu_t *menu = start_menu(host);
+    pthread_mutex_lock(&h->mu);
+    h->menu = menu;
+    pthread_mutex_unlock(&h->mu);
+    on_devices(h);
     pthread_mutex_lock(&host->mu);
     host->nearby = h;
     pthread_mutex_unlock(&host->mu);
@@ -158,6 +222,10 @@ static void kv_code(tr_jb_t *jb, const char *id) {
     tr_jb_kv_str(jb, "code", code);
 }
 
+static void kv_via(tr_jb_t *jb, bool via_tailnet) {
+    tr_jb_kv_str(jb, "via", via_tailnet ? "tailscale" : "lan");
+}
+
 static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
     tr_nearby_transfer_t transfers[TR_NEARBY_TRANSFERS_MAX];
@@ -176,6 +244,7 @@ static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
         tr_jb_kv_str(&jb, "name", devices[i].name);
         tr_jb_kv_str(&jb, "type", devices[i].type);
         kv_code(&jb, devices[i].id);
+        kv_via(&jb, devices[i].via_tailnet);
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);
@@ -189,6 +258,7 @@ static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
         tr_jb_kv_str(&jb, "peerId", t->peer_id);
         tr_jb_kv_str(&jb, "type", t->peer_type);
         kv_code(&jb, t->peer_id);
+        kv_via(&jb, t->via_tailnet);
         tr_jb_kv_str(&jb, "file", t->file);
         tr_jb_kv_uint(&jb, "count", t->count);
         tr_jb_kv_uint(&jb, "total", t->total);
@@ -271,6 +341,8 @@ void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
     }
     const char *rest = req->path + strlen("/api/nearby");
     if (strcmp(req->method, "GET") == 0 && !rest[0]) {
+        /* Whoever only follows a transfer does not look for devices. */
+        if (strcmp(req->query, "follow=1") != 0) tr_nearby_looking(h->n);
         handle_list(h->n, conn);
         return;
     }

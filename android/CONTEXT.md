@@ -12,16 +12,16 @@ native clipboard bridging.
 - `ViewerController` + `ControllerState` — read one physical controller and pass its state to `window.__ghostdeskController`; its keys never act as Back.
 - `ViewerHaptics` — one-shot vibration clamped to 1-50 ms; needs the `VIBRATE` permission.
 - `HostApiClient` — `POST /api/auth`, `GET /api/status`, `POST /api/files/upload`, `POST /api/clipboard` (sends matching `Origin` header).
-- `nearby/` — nearby sharing with the same protocol as `linux/src/nearby/`: `NearbyHub` (the one entry point: state, settings, `send`, `answer`, `cancel`), `NearbyDiscovery`, `NearbyIdentity`, `NearbyTransfer`, `NearbyReceive`, `NearbyGuard`, `NearbyWatchdog`, `NearbyNames` (names and codes as people see them), `NearbyStorage`, `NearbyService`, `NearbyNotifications`.
+- `nearby/` — nearby sharing with the same protocol as `linux/src/nearby/`: `NearbyHub` (the one entry point: state, settings, `send`, `answer`, `cancel`), `NearbyDiscovery`, `NearbyTailnet` (asks saved computers on Tailscale, keeps devices that call), `NearbyIdentity`, `NearbyTransfer`, `NearbyReceive`, `NearbyGuard`, `NearbyWatchdog`, `NearbyNames` (names and codes as people see them), `NearbyStorage`, `NearbyService`, `NearbyNotifications`.
 - `ui/nearby/NearbySection` (list, prompt, transfers) and `ui/share/ShareTargetDialog` (choosing where a share goes); `ui/nearby/SafeDialog` protects both dialogs against early and covered taps.
 
 ## Invariants and gotchas
 
 - Signing: one permanent key; `verifySigningKey` in `app/build.gradle.kts` checks it against `signing-cert.sha256` (`icm/_rules/05-security-and-secrets.md` §6).
-- Unit tests: `ApkUpdaterTest`, `ControllerStateTest`, `UrlParserTest`, `ViewerHapticsTest`, `NearbyHubTest`, `NearbyScreensTest`; `NearbyPromptTest`; `NearbyInteropTest` runs through `.blocks/nearby-e2e.py --android`. `src/sharedTest` runs on the computer and on a device, `src/androidTest` on a device only.
+- Unit tests: `ApkUpdaterTest`, `ControllerStateTest`, `UrlParserTest`, `ViewerHapticsTest`, `NearbyHubTest`, `NearbyTailnetTest`, `NearbyScreensTest`; `NearbyPromptTest`; `NearbyInteropTest` runs through `.blocks/nearby-e2e.py --android`. `src/sharedTest` runs on the computer and on a device, `src/androidTest` on a device only.
 - The debug build is a separate app, `com.ghostdesk.android.debug`, so device tests never touch the real one.
 - Any app can start `MainActivity` with a share: `isOthersContent` checks every link first, and nothing is sent without a tap.
-- The nearby key lives in the Android Keystore and cannot be read out. Get settings from `NearbyHub.settings(context)`; a second `SettingsRepository` would overwrite changes.
+- The nearby key lives in the Android Keystore and cannot be read out. Get settings from `NearbyHub.settings(context)`; a second `SettingsRepository` would overwrite changes. For the same reason `MachineRepository.shared(context)` gives out the only list of saved computers.
 - The phone looks for devices only while the app is open; `Receive in the background` keeps it announced and listening. The viewer does not count as open.
 - `Context.VIBRATOR_SERVICE` is deprecated but kept because minSdk is 26.
 - The gamepad bridge has not been run on a real device.

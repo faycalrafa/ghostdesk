@@ -60,6 +60,16 @@ fun nearbySize(bytes: Long): String {
     return String.format(Locale.US, "%.1f %s", value, listOf("KB", "MB", "GB", "TB", "PB")[unit])
 }
 
+/** Follows a code when Tailscale is the way to the device, or the way its request came. */
+internal fun nearbyVia(tailnet: Boolean): String = if (tailnet) " · Tailscale" else ""
+
+/** The code of a listed device. One that is also on this network is reached there first. */
+internal fun nearbyCodeLine(device: NearbyDevice): String = device.code + nearbyVia(device.routes.all { it.tailnet })
+
+/** [nearbyRequestFacts], with the way the request came between the code and the size. */
+internal fun nearbyRequestLine(request: NearbyTransfer): String =
+    nearbyRequestFacts(request).replaceFirst(" · ", nearbyVia(request.overTailnet) + " · ")
+
 /** Before Android 12 a notification's button also works on a locked phone, so `Accept` only opens the app there. */
 internal fun nearbyAcceptOpensApp(sdk: Int): Boolean = sdk < 31
 
@@ -131,7 +141,7 @@ internal class NearbyNotifications(private val context: Context) {
     private fun files(count: Int) = if (count == 1) "1 file" else "$count files"
 
     private fun request(transfer: NearbyTransfer) {
-        val facts = nearbyRequestFacts(transfer)
+        val facts = nearbyRequestLine(transfer)
         val name = nearbyQuoted(transfer.peerName)
         val first = nearbyPlain(transfer.files.first().name)
         val more = if (transfer.files.size > 1) " and ${transfer.files.size - 1} more" else ""

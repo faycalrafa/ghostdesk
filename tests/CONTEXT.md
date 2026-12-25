@@ -9,7 +9,7 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 - `.blocks/web-shots.py` — screenshots with overflow and touch-target audit (mock host, not a real one).
 - `.blocks/nearby-e2e.py` — two real hosts find each other and exchange files in an isolated network; `--android` runs the Android code against one host.
 - `.blocks/live-fps.py` — measured frame rate per quality on a real host.
-- `fixtures/` — one recorded nearby request and test certificates (no private keys), read by the Linux and Android tests.
+- `fixtures/` — one recorded nearby request, the two forms of the nearby hello, and test certificates (no private keys), read by the Linux and Android tests.
 - `linux/`, `windows/`, `e2e/` — host HTTP contract and smoke suites.
 
 ## Invariants and gotchas

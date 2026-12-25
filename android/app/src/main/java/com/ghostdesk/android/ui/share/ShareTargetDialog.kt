@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyNameLines
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.sharedName
@@ -130,7 +131,7 @@ fun ShareTargetDialog(
                     )
                 }
                 for (device in devices) {
-                    TargetRow(nearbyIcon(device), nearbyPlain(device.name), device.code, "Send", cover.uncovered(), ready) {
+                    TargetRow(nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send", cover.uncovered(), ready) {
                         select(ShareTarget.Nearby(device))
                     }
                 }

@@ -10,8 +10,41 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
-class MachineRepository(context: Context) {
-    private val file = AtomicFile(File(context.filesDir, "machines.json"))
+/** The saved computers. There is one per process, given out by [shared]: another one could discard a save in progress. */
+class MachineRepository private constructor(private val store: Store) {
+    /** Where the list is kept. Only tests use another one than the app's own file. */
+    internal interface Store {
+        /** Null when nothing has been saved yet. */
+        fun read(): ByteArray?
+        fun write(bytes: ByteArray)
+    }
+
+    private class FileStore(context: Context) : Store {
+        private val file = AtomicFile(File(context.filesDir, "machines.json"))
+
+        override fun read(): ByteArray? = if (file.baseFile.exists()) file.readFully() else null
+
+        override fun write(bytes: ByteArray) {
+            val stream = file.startWrite()
+            try {
+                stream.write(bytes)
+                file.finishWrite(stream)
+            } catch (e: Exception) {
+                file.failWrite(stream)
+                throw e
+            }
+        }
+    }
+
+    companion object {
+        private var only: MachineRepository? = null
+
+        fun shared(context: Context): MachineRepository = shared { FileStore(context.applicationContext) }
+
+        @Synchronized
+        internal fun shared(open: () -> Store): MachineRepository = only ?: MachineRepository(open()).also { only = it }
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -90,8 +123,7 @@ class MachineRepository(context: Context) {
 
     private fun load(): List<SavedMachine> {
         return try {
-            if (!file.baseFile.exists()) return emptyList()
-            val text = file.readFully().toString(Charsets.UTF_8)
+            val text = store.read()?.toString(Charsets.UTF_8) ?: return emptyList()
             json.decodeFromString<List<SavedMachine>>(text)
                 .sortedWith(compareByDescending<SavedMachine> { it.lastConnectedMs }.thenByDescending { it.addedAtMs })
         } catch (_: Exception) {
@@ -100,16 +132,10 @@ class MachineRepository(context: Context) {
     }
 
     private fun persist(list: List<SavedMachine>) {
-        val stream = try {
-            file.startWrite()
-        } catch (_: Exception) {
-            return
-        }
         try {
-            stream.write(json.encodeToString(list).toByteArray(Charsets.UTF_8))
-            file.finishWrite(stream)
+            store.write(json.encodeToString(list).toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {
-            file.failWrite(stream)
+            // The list in memory stays right, and the next change tries again.
         }
     }
 }
