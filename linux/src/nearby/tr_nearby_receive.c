@@ -291,8 +291,12 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
     bool blocked = !trusted && tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
     pthread_mutex_unlock(&n->mu);
 
-    const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
     tr_nearby_message_t type = tr_nearby_message_type(json, len);
+    /* A friend may ask when only paired devices may, but it may not try passkeys. */
+    if (type == TR_NEARBY_MESSAGE_PAIR && !trusted && n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_PAIRED) {
+        hidden = true;
+    }
+    const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
     if (type == TR_NEARBY_MESSAGE_UNPAIR && n->trust) {
         tr_nearby_unpaired_by(n, t, init.peer_id, refusal);
         free(json);

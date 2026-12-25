@@ -4,6 +4,7 @@
 #include "mdns/tr_mdns.h"
 
 #include <arpa/inet.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
@@ -254,7 +255,10 @@ bool tr_nearby_set_who(tr_nearby_t *n, tr_nearby_who_t who) {
     pthread_mutex_lock(&n->mu);
     if (n->pair) now = n->pair->pub;
     pthread_mutex_unlock(&n->mu);
-    if (now.incoming && !tr_nearby_welcomes(n, now.peer_id)) (void)tr_nearby_pair_cancel(n, now.id);
+    if (now.incoming && (!tr_nearby_welcomes(n, now.peer_id) || /* friends may not pair */
+                         (who == TR_NEARBY_WHO_PAIRED && !tr_nearby_trusts(n, now.peer_id)))) {
+        (void)tr_nearby_pair_cancel(n, now.id);
+    }
     return true;
 }
 
@@ -265,7 +269,8 @@ bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id) {
 bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id) {
     if (!tr_nearby_visible(n)) return false;
     tr_nearby_who_t who = n->trust ? tr_nearby_trust_who(n->trust) : TR_NEARBY_WHO_EVERYONE;
-    return who == TR_NEARBY_WHO_EVERYONE || (who == TR_NEARBY_WHO_PAIRED && tr_nearby_trusts(n, peer_id));
+    return who == TR_NEARBY_WHO_EVERYONE ||
+           (who == TR_NEARBY_WHO_PAIRED && (tr_nearby_trusts(n, peer_id) || tr_nearby_is_friend(n, peer_id)));
 }
 
 const char *tr_nearby_id(const tr_nearby_t *n) { return n->identity.id; }
@@ -279,6 +284,7 @@ uint16_t tr_nearby_port(tr_nearby_t *n) {
 }
 
 static void destroy(tr_nearby_t *n) {
+    tr_nearby_friends_close(n->friends);
     if (n->listen_fd >= 0) close(n->listen_fd);
     if (n->stop_fd >= 0) close(n->stop_fd);
     if (n->wake_fd >= 0) close(n->wake_fd);
@@ -290,6 +296,15 @@ static void destroy(tr_nearby_t *n) {
     pthread_cond_destroy(&n->idle);
     pthread_mutex_destroy(&n->mu);
     free(n);
+}
+
+/* The store is in `dir`, or else beside the key, which is in the settings folder. */
+static void open_friends(tr_nearby_t *n, const char *dir, const char *identity_path) {
+    char beside[PATH_MAX] = ".";
+    const char *slash = identity_path ? strrchr(identity_path, '/') : NULL;
+    if (slash) snprintf(beside, sizeof(beside), "%.*s", (int)(slash - identity_path), identity_path);
+    n->friends = tr_nearby_friends_open(dir ? dir : beside);
+    tr_nearby_friends_prune(n);
 }
 
 tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
@@ -315,6 +330,8 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->on_access = cfg->on_access;
     n->visible = !cfg->hidden && !(n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_NOBODY);
     tr_nearby_set_name(n, cfg->display_name);
+    open_friends(n, cfg->friends_dir, cfg->identity_path);
+    (void)tr_nearby_friend_service_add(n); /* the first one, so there is room */
     n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->listen_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);

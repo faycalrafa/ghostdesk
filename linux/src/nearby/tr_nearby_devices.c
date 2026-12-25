@@ -62,11 +62,14 @@ typedef struct {
     size_t count;
     char removed[TR_NEARBY_PAIRED_MAX][TR_NEARBY_ID_LEN + 1];
     size_t removed_count;
+    tr_nearby_friend_t friends[TR_NEARBY_FRIENDS_MAX];
+    size_t friend_count;
 } names_t;
 
 static void read_names(tr_nearby_t *n, names_t *names) {
     names->count = n->trust ? tr_nearby_trust_list(n->trust, names->paired) : 0;
     names->removed_count = n->trust ? tr_nearby_trust_removed_list(n->trust, names->removed) : 0;
+    names->friend_count = tr_nearby_friends_list(n->friends, names->friends);
 }
 
 /* A paired device keeps its stored name, whatever it calls itself now. */
@@ -91,6 +94,12 @@ static bool is_removed(const names_t *names, const char *id) {
     while (i < names->removed_count && strcmp(names->removed[i], id) != 0) i++;
     return i < names->removed_count;
 }
+static bool is_befriended(const names_t *names, const char *id) {
+    size_t i = 0;
+    while (i < names->friend_count && strcmp(names->friends[i].id, id) != 0) i++;
+    return i < names->friend_count;
+}
+
 static bool mismatched_locked(const tr_nearby_t *n, const char *id) {
     size_t i = 0;
     while (i < n->candidate_count && strcmp(n->candidates[i].id, id) != 0) i++;
@@ -106,6 +115,7 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         const tr_nearby_route_t *r = n->devices[i].routes;
         out[i].via_tailnet = r[TR_NEARBY_LAN].port == 0;
         out[i].paired = is_named(names, f->id);
+        out[i].friend_ = !out[i].paired && is_befriended(names, f->id);
         snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
         snprintf(out[i].address, sizeof(out[i].address), "%s", r[TR_NEARBY_LAN].port ? r[TR_NEARBY_LAN].ip : "");
         snprintf(out[i].tailnet_address, sizeof(out[i].tailnet_address), "%s",
@@ -131,7 +141,7 @@ static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b
     return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 &&
            strcmp(a->type, b->type) == 0 && a->via_tailnet == b->via_tailnet && strcmp(a->user, b->user) == 0 &&
            strcmp(a->address, b->address) == 0 && strcmp(a->tailnet_address, b->tailnet_address) == 0 &&
-           a->mismatch == b->mismatch && a->removed == b->removed;
+           a->mismatch == b->mismatch && a->removed == b->removed && a->friend_ == b->friend_;
 }
 
 /* Unlocks, then reports the list if it is not the one reported last. */
@@ -149,6 +159,7 @@ static void unlock_and_tell(tr_nearby_t *n, const names_t *names) {
 }
 
 void tr_nearby_devices_changed(tr_nearby_t *n) {
+    tr_nearby_friends_prune(n); /* pairing or removing a device ends its friendship */
     names_t names;
     read_names(n, &names);
     pthread_mutex_lock(&n->mu);

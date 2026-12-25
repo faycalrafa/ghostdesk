@@ -2,6 +2,7 @@
 
 #include "transfer/tr_transfer.h"
 #include "tr_nearby_channel.h"
+#include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_trust.h"
 #include "tr_nearby_wire.h"
@@ -53,6 +54,7 @@ typedef struct {
     char type[8];
     bool via_tailnet; /* found over Tailscale only */
     bool paired;
+    bool friend_;             /* accepted as a friend; never when paired */
     char user[64];            /* empty when unknown */
     char address[46];         /* on the local network, or empty */
     char tailnet_address[46]; /* on Tailscale, or empty */
@@ -105,6 +107,7 @@ typedef struct {
     /* What the owner decided about others; must outlive the tr_nearby_t. Optional: without
      * it there is no pairing, and every offer is asked about. */
     tr_nearby_trust_t *trust;
+    const char *friends_dir;  /* of nearby-friends.json; NULL: that of identity_path */
     /* Called from worker threads for each new state of a pairing that people may see. May do
      * what on_change may. Optional. */
     void (*on_pairing)(void *user, const tr_nearby_pairing_t *pairing);
@@ -170,6 +173,12 @@ bool tr_nearby_unpair(tr_nearby_t *n, const char *device_id);
 /* True only when exactly one listed device has this address. */
 bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out_id[33]);
 
+/* Asks a listed device to become friends; `err` as for tr_nearby_send(). The channel `out_id`
+ * of the service `friend` closes once it is decided. */
+bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17], char *err, size_t err_cap);
+/* Ends the friendship here, with its channels, and tells the other device if it is listed.
+ * False unless a friend, and saved. */
+bool tr_nearby_friend_end(tr_nearby_t *n, const char *device_id);
 /* Asks a listed computer to let this one control it. */
 bool tr_nearby_connect(tr_nearby_t *n, const char *device_id, char out_access_id[17], char *err,
                        size_t err_cap);
@@ -319,6 +328,7 @@ struct tr_nearby {
     void (*on_devices)(void *);
     bool (*tailnet)(void *, tr_nearby_tailnet_t *, const atomic_bool *);
     tr_nearby_trust_t *trust; /* has its own lock, which is not taken while holding `mu` */
+    tr_nearby_friends_t *friends; /* likewise */
     void (*on_pairing)(void *, const tr_nearby_pairing_t *);
     void (*on_passkey_pause)(void *);
     void (*on_unpaired)(void *, const char *);

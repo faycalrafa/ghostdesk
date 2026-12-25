@@ -153,6 +153,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_service.c
+  src/nearby/tr_nearby_friends.c
   src/nearby/tr_nearby_channel.c
   src/nearby/tr_nearby_send.c
   src/nearby/tr_nearby_pair.c
@@ -852,6 +853,7 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_friends.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -905,7 +907,8 @@ if(BUILD_TESTING)
   add_executable(test_nearby_auto tests/test_nearby_auto.c ${NEARBY_SOURCES})
   add_executable(test_nearby_channel tests/test_nearby_channel.c tests/test_nearby_channel_raw.c
     ${NEARBY_SOURCES})
-  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel)
+  add_executable(test_nearby_friends tests/test_nearby_friends.c ${NEARBY_SOURCES})
+  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -934,6 +937,7 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_friends.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -985,6 +989,7 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_friends.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -1093,6 +1098,7 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_friends.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c

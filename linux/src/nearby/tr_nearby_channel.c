@@ -345,21 +345,23 @@ static bool put_out(run_t *r, short *events) {
 }
 
 /* NULL while the channel may stay. Unpairing, removing and hiding take back what was given. */
-static const char *revoked(tr_nearby_t *n, const tr_nearby_channel_t *c, bool own, bool removed) {
-    if (own && !tr_nearby_trusts(n, c->device)) return "unpaired";
+static const char *revoked(tr_nearby_t *n, const tr_nearby_channel_t *c, tr_nearby_relation_t as, bool removed) {
+    bool trusted = tr_nearby_trusts(n, c->device);
+    if (as == TR_NEARBY_OWN && !trusted) return "unpaired";
+    if (as == TR_NEARBY_FRIEND && !trusted && !tr_nearby_is_friend(n, c->device)) return "unpaired";
     if (!removed && n->trust && tr_nearby_trust_removed(n->trust, c->device)) return "unpaired";
     if (c->incoming && !tr_nearby_welcomes(n, c->device)) return "hidden";
     return NULL;
 }
 
-static void pump(tr_nearby_t *n, run_t *r, bool own, bool removed) {
+static void pump(tr_nearby_t *n, run_t *r, tr_nearby_relation_t as, bool removed) {
     tr_nearby_channel_t *c = r->c;
     int64_t silence = n->idle_ms, now = tr_nearby_now_ms(), ping = now + silence / 3, check = now;
     r->heard_ms = r->wrote_ms = now;
     while (!r->end && !closing(c)) {
         now = tr_nearby_now_ms();
         if (now >= check) {
-            const char *why = revoked(n, c, own, removed);
+            const char *why = revoked(n, c, as, removed);
             if (why) {
                 tr_nearby_channel_close(c, why);
                 break;
@@ -439,10 +441,9 @@ static void say_bye(run_t *r, const char *why) {
 void tr_nearby_channel_run(tr_nearby_t *n, tr_nearby_channel_t *c, tr_nearby_tls_t *t,
                            const tr_nearby_accepted_t *accepted) {
     run_t r = {.c = c, .t = t};
-    bool own = accepted->ask.relation == TR_NEARBY_OWN;
     t->stop_fd[1] = -1; /* from here the wake descriptor is read */
     c->service->on_open(c->service->user, c, &accepted->ask, accepted->answer_args);
-    pump(n, &r, own, accepted->removed);
+    pump(n, &r, accepted->ask.relation, accepted->removed);
 
     pthread_mutex_lock(&c->mu);
     if (!c->closing) { /* ended by the peer, the connection or the end of everything */

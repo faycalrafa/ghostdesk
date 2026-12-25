@@ -105,3 +105,17 @@
 - decided: a prompt whose `args` are 1 024 bytes or more is refused `invalid`, as on Linux.
 - decided: `NearbyServices.kt` is 352 lines (plan: ~260).
 - Found, not from this slice and not fixed: `:app:compileDebugAndroidTestKotlin` fails in `androidTest/AccountScreensTest.kt:133` (old `HubScreen` arguments).
+
+## Slice 12 — Friends on Linux
+
+Files: linux/src/nearby/tr_nearby_friends.{h,c} (new), tr_nearby.{h,c}, tr_nearby_service.c, tr_nearby_receive.c, tr_nearby_devices.c, tr_nearby_channel.c, linux/CMakeLists.txt, linux/CONTEXT.md, icm/docs/nearby-services.md.
+Tests added: linux/tests/test_nearby_friends.c.
+
+Deviations:
+- decided: the `friend` service callbacks and `friend_ask`/`friend_end` live in `tr_nearby_friends.c` (277 lines), because `tr_nearby_service.c` would pass 400.
+- decided: optional `friends_dir` in the config; NULL means the folder of the identity key (the settings folder), so the host is unchanged.
+- decided: `tr_nearby_channel.c` (not listed) also ends a friend's channel once the friendship is gone, in the 250 ms recheck.
+- decided: under `paired`, a friend's `pair` message is still answered `hidden`, and `set_who` still cancels its pairing, so friends cannot try passkeys.
+- decided: a removed device cannot become a friend (`unpaired`); a full list answers `full`.
+- decided: a friend, like a stranger, gets one waiting prompt at a time; only own devices get several.
+- decided: pairing or removal ends a friendship through `tr_nearby_devices_changed` (and at start).

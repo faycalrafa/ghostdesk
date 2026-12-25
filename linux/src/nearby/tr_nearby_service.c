@@ -43,7 +43,8 @@ bool tr_nearby_service_add(tr_nearby_t *n, const tr_nearby_service_t *service) {
 static bool removed(tr_nearby_t *n, const char *id) { return n->trust && tr_nearby_trust_removed(n->trust, id); }
 
 static tr_nearby_relation_t relation(tr_nearby_t *n, const char *id) {
-    return tr_nearby_trusts(n, id) ? TR_NEARBY_OWN : TR_NEARBY_STRANGER;
+    if (tr_nearby_trusts(n, id)) return TR_NEARBY_OWN;
+    return tr_nearby_is_friend(n, id) ? TR_NEARBY_FRIEND : TR_NEARBY_STRANGER;
 }
 
 /* ---- waiting for the owner ---- */
@@ -97,7 +98,7 @@ static bool args_text(tr_jv_t *args, char *out, size_t cap) {
     return ok;
 }
 
-/* Takes a place among the requests that wait. A stranger gets one, a paired device may have
+/* Takes a place among the requests that wait. Others get one, a paired device may have
  * several services waiting. NULL when full. */
 static tr_nearby_waiting_t *wait_place(tr_nearby_t *n, const tr_nearby_prompt_t *init, uint32_t addr) {
     int answer_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
@@ -108,7 +109,7 @@ static tr_nearby_waiting_t *wait_place(tr_nearby_t *n, const tr_nearby_prompt_t 
     for (size_t i = 0; i < TR_NEARBY_PROMPTS_MAX; ++i) {
         tr_nearby_waiting_t *other = &n->prompts[i];
         if (!other->used) w = other;
-        else if (init->relation == TR_NEARBY_STRANGER)
+        else if (init->relation != TR_NEARBY_OWN)
             busy = busy || other->addr == addr || strcmp(other->pub.peer_id, init->peer_id) == 0;
     }
     if (busy) w = NULL;
