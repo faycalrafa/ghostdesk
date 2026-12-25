@@ -49,5 +49,5 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 - [x] Step 1 — find devices on Wi-Fi or a wired network and send files with accept or refuse, Linux and Android (v1.7.0, `beta`). Tried on 2026-12-24 between a Pixel 5 and a KDE computer on one Wi-Fi, both ways.
 - [x] Step 2 — Tailscale discovery, phones included, and the file manager menu `Send to GhostDesk` (v1.8.0, `beta`). Tried on 2026-12-25 between a Pixel 5 and a KDE computer over Tailscale, both ways
 - [x] Step 3 — pairing from either side by comparing a number or typing a passkey the owner chooses; files of paired devices start without asking, and pairing never gives remote control (1.9.0, `beta`). Tested on one computer only, not yet between real devices
-- [x] One account — the same username and passkey pair devices by themselves, for files and remote control; one row per device (1.10.0, not yet released, `beta`). Not yet tried between real devices
+- [x] One account — the same username and passkey pair devices by themselves, for files and remote control; one row per device (1.10.0, `beta`). Not yet tried between real devices
 - [ ] Step 4, next — a drop target on the desktop itself, and the Windows host and panel
