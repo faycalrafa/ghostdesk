@@ -12,6 +12,9 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
+import com.ghostdesk.android.folders.DocumentsTree
+import com.ghostdesk.android.folders.FolderHost
+import com.ghostdesk.android.folders.ShareStore
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
 import com.ghostdesk.android.walkie.AndroidWalkieSound
@@ -82,6 +85,10 @@ object NearbyHub {
     lateinit var walkie: WalkieService
         private set
 
+    /** Shared folders, both directions. Only after [settings]. */
+    lateinit var folders: FolderHost
+        private set
+
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
@@ -150,6 +157,12 @@ object NearbyHub {
                 { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }
             )
             services.register(walkie)
+            folders = FolderHost(
+                services, ShareStore(File(this.context.noBackupFilesDir, "folders")),
+                { DocumentsTree(this.context, it) }, { trust.find(it) != null || friendStore.find(it) != null },
+                NearbyStorage(this.context), release = { DocumentsTree.release(this.context, it) }
+            )
+            services.register(folders)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }

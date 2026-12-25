@@ -454,3 +454,24 @@ Deviations:
 - decided: a new share starts as "Download only" with no device and the folder's name (48 characters).
 - decided: opening the tab does not end a transfer running with another device.
 - decided: `folders.js` is ~400 lines (guide ~280, cap 500); `hub.css` stays under 480, so no `files.css`.
+
+## Slice 32 — Shared folders engine on Android
+
+- Files: `android/.../folders/{ShareStore,ShareTree,FolderHost,FolderVisit}.kt` (new), `nearby/NearbyHub.kt`,
+  `nearby/NearbyChannel.kt`, `android/CONTEXT.md`.
+- Tests added: `android/app/src/test/java/com/ghostdesk/android/FolderTest.kt` (6 tests).
+- Not run: a device or the real `DocumentsContract` provider (`DocumentsTree` is untested); no screen yet.
+
+Deviations:
+- decided: `NearbyChannel` gains `backlog`, as `tr_nearby_channel_backlog()` in slice 30: without it a long file fills
+  the queue and ends the channel.
+- decided: a replacing upload moves the old file to `name (2).ext`, renames the part, then deletes the old one, since
+  `DocumentsContract` has no replacing rename; a failure puts the old file back.
+- decided: shared storage ignores case, so a name that differs only in case counts as taken (a case-only rename is
+  `exists`); a provider that changes an asked name is undone with `name`; an upload reports the name it really got.
+- decided: a move to another folder under a new name is `exists` when the old name is taken there.
+- decided: a folder list that the provider says is loading or failed is an error, so it is never taken for empty
+  before a delete.
+- decided: no own list of folders never shared: Android's picker and the granted tree are the limit (before Android 11
+  the picker may offer all of shared storage; app-private data is never reachable).
+- decided: `FolderHost.kt` (~390), `ShareTree.kt` (~395) and `FolderVisit.kt` (~400) are over the guides, under 500.

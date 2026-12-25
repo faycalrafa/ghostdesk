@@ -64,6 +64,9 @@ class NearbyChannel(
     private lateinit var writer: Thread
     private var watching: java.util.concurrent.ScheduledFuture<*>? = null
 
+    /** Bytes that wait to be written. */
+    val backlog: Int get() = synchronized(lock) { bytes }
+
     /** Queues one packet; never blocks. A [droppable] one may give way to a newer one. False when it is not queued. */
     fun send(kind: Int, data: ByteArray, droppable: Boolean = false): Boolean {
         if (kind !in 1..255 || data.size >= NearbyPacket.MAX || kind == NearbyPacket.JSON && data.size > NearbyPacket.JSON_MAX) {
