@@ -183,6 +183,9 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_access.c
   src/host/tr_host_hub.c
   src/services/gd_services.c
+  src/services/gd_chat.c
+  src/services/gd_chat_page.c
+  src/services/gd_chat_store.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -925,6 +928,30 @@ if(BUILD_TESTING)
     target_link_libraries(${t} PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
+
+  add_executable(test_chat
+    tests/test_chat.c
+    src/services/gd_services.c
+    src/services/gd_chat.c
+    src/services/gd_chat_page.c
+    src/services/gd_chat_store.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_chat PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_chat PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_chat PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_chat PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_chat COMMAND test_chat)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c

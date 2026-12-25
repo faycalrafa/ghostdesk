@@ -39,6 +39,9 @@ void tr_nearby_notify_access(tr_nearby_notify_t *n, const tr_nearby_access_t *a)
  * notices of those that are gone end. */
 void tr_nearby_notify_prompts(tr_nearby_notify_t *n, const tr_nearby_prompt_t *list, size_t count);
 
+/* A notice without buttons, such as a new chat message. Takes up to two seconds. */
+void tr_nearby_notify_text(tr_nearby_notify_t *n, const char *title, const char *body);
+
 /* Wrong passkeys pause automatic pairing. */
 void tr_nearby_notify_pause(tr_nearby_notify_t *n);
 

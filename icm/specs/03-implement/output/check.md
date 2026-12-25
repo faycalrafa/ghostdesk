@@ -14,3 +14,4 @@ slice 12: pass — full and headless builds exit 0; ctest test_nearby_friends, t
 slice 13: pass — gradlew :app:testDebugUnitTest (NearbyFriendsTest, HubDevicesTest, NearbyPromptTest) :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0
 slice 14: pass — full and headless builds exit 0; ctest test_host_hub, test_host_nearby, test_peers_auth 3/3 passed; all ctest but test_mdns passed; ASan and TSan clean on the host tests; links.py, check_caps.py exit 0
 slice 15: pass — node tests hub, i18n passed; full and headless builds exit 0; ctest test_panel_nearby 1/1 passed; minify-web.py self-test and check, links.py, check_caps.py exit 0
+slice 16: pass — full and headless builds 0 warnings; ctest test_chat|test_nearby_channel 2/2; full suite 45/46 (test_mdns fails, links none of the changed files); check_caps.py, links.py ok

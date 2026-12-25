@@ -1,5 +1,6 @@
 #include "gd_services.h"
 
+#include "gd_chat.h"
 #include "nearby/tr_nearby_identity.h"
 
 #include <openssl/crypto.h>
@@ -11,12 +12,18 @@
 
 #define SLICE_MS 200
 
+/* Weak: tests that fake the nearby engine link the registry without the features. */
+#pragma weak gd_chat_new
+#pragma weak gd_chat_serve
+#pragma weak gd_chat_devices_changed
+
 struct gd_services {
     tr_nearby_t *n;
     tr_nearby_trust_t *trust;
     gd_service_ops_t ops[GD_SERVICES_MAX]; /* never changed once others use it */
     void *self[GD_SERVICES_MAX];
     size_t count;
+    gd_chat_t *chat; /* likewise */
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
@@ -35,11 +42,13 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
     pthread_cond_init(&s->cond, &attr);
     pthread_condattr_destroy(&attr);
+    if (gd_chat_new && n && trust && (s->chat = gd_chat_new(s, trust))) gd_chat_serve(s->chat);
     return s;
 }
 
 void gd_services_free(gd_services_t *s) {
     if (!s) return;
+    s->chat = NULL;
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
@@ -77,6 +86,7 @@ void gd_services_changed(gd_services_t *s) {
     s->version++;
     pthread_cond_broadcast(&s->cond);
     pthread_mutex_unlock(&s->mu);
+    if (s->chat) gd_chat_devices_changed(s->chat); /* also how it learns of a device that appeared */
 }
 
 static int64_t now_ms(void) {

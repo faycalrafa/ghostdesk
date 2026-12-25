@@ -51,6 +51,17 @@ void tr_nearby_notify_access(tr_nearby_notify_t *n, const tr_nearby_access_t *a)
     pthread_mutex_unlock(&n->mu);
 }
 
+/* ---- what services tell ---- */
+
+/* Both are plain text from another device. Returns once notify-send did, or gave up. */
+void tr_nearby_notify_text(tr_nearby_notify_t *n, const char *title, const char *body) {
+    if (!n || atomic_load(&n->stop)) return;
+    char summary[TR_NOTIFY_NAME_CAP], safe[TR_NOTIFY_BODY_CAP];
+    tr_notify_name(title, summary);
+    tr_nearby_escape(body, safe, sizeof(safe));
+    (void)tr_notify_send(&n->stop, TR_NOTIFY_QUICK_MS, NULL, summary, safe, NULL);
+}
+
 /* ---- what services ask ---- */
 
 /* What the other device wants, after "<person> ". The arguments are only looked at, never shown. */

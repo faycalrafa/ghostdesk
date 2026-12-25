@@ -164,3 +164,19 @@ Deviations:
 - decided: a device page offers what slice 14 has for friends (ask, remove, let control without asking), as `deviceActions`; `HUB_TABS` is empty until slice 20 and later.
 - decided: the page removes control and bidirectional characters from names of other devices, besides using textContent only.
 - Checked in the browser against a mock of the API: list, device, prompt and the narrow layout.
+
+## Slice 16 — Chat service on Linux
+
+Files: linux/src/services/gd_chat.{h,c}, gd_chat_store.{h,c}, gd_chat_page.c, gd_chat_internal.h (new), gd_services.c, linux/src/nearby/tr_nearby_notify_access.c, tr_nearby_notify.h, linux/CMakeLists.txt, linux/CONTEXT.md.
+Tests added: linux/tests/test_chat.c (store, two engines; a fake notify-send so nothing reaches the desktop).
+
+Deviations:
+- decided: state and actions are in `gd_chat_page.c` with `gd_chat_internal.h`; one file would pass 500 lines.
+- decided: gd_services.c reaches chat through weak symbols, so test_host_hub and test_host_nearby, which fake the engine, stay unchanged.
+- decided: "the device appears in the list" is learnt inside `gd_services_changed()`, which the host already calls from `on_devices`.
+- decided: the notice function is declared in tr_nearby_notify.h; chat runs its own `tr_nearby_notify_t`, as services have no handle to the host's.
+- decided: "Block" wins over every relation (own and friends too), also forgets `accepted`, and stops sending to that device.
+- decided: one waiting message is in flight at a time and its `ack` brings the next, so a long backlog cannot overflow a channel's queue.
+- decided: incoming states are `new` and `read` in the history, which gives `unread` without another file.
+- decided: "the page shows that thread" means `open {id}` and a state request in the last 30 s; `open` with an empty id leaves it.
+- decided: threads also carry `blocked`, `last.text` is cut at 120 code points, and `chat.json` also holds the threads' names.
