@@ -15,6 +15,9 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.ghostdesk.android.av.ConsentActivity
+import com.ghostdesk.android.av.avNeedsConsent
+import com.ghostdesk.android.nearby.NearbyHub
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
@@ -98,6 +101,10 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         }
         guardsGhostDesk(seen, packageName)
     }
+
+    /** The request covers its notification, the activity also Android's permission dialog above it. */
+    override fun consenting(): Boolean =
+        ConsentActivity.isOpen || NearbyHub.services.prompts.value.any(::avNeedsConsent)
 
     private fun focused(): AccessibilityNodeInfo? =
         findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() } // no events, so ask afresh
@@ -252,7 +259,7 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         val at = cursor ?: return
         if (scrolling || scrollX == 0 && scrollY == 0) return
         // What waited may now be over GhostDesk.
-        if (scrollByFriend && guarded()) {
+        if (consenting() || scrollByFriend && guarded()) {
             scrollX = 0
             scrollY = 0
             return

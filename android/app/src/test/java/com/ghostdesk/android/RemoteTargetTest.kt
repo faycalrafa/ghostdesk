@@ -16,6 +16,7 @@ import com.ghostdesk.android.remote.RemoteWire
 import com.ghostdesk.android.remote.SeenWindow
 import com.ghostdesk.android.remote.guardsGhostDesk
 import com.ghostdesk.android.remote.remoteEvent
+import com.ghostdesk.android.remote.remoteMayDo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -33,6 +34,7 @@ class RemoteTargetTest {
     private var on = true
     private var locked = false
     private var guarded = false
+    private var consent = false
     private var now = 0L
 
     private val hands = object : RemoteHands {
@@ -46,6 +48,7 @@ class RemoteTargetTest {
         override fun button(i: Int, down: Boolean) { did += "button $i $down" }
         override fun scroll(dx: Int, dy: Int, own: Boolean) { did += "scroll $dx $dy" }
         override fun guarded() = guarded
+        override fun consenting() = consent
         override fun cancel() { did += "cancel" }
     }
     private val sound = RemoteSound { did += "sound ${it.name}" }
@@ -177,6 +180,30 @@ class RemoteTargetTest {
         did.clear()
         session(true).send(RemoteWire.action(RemoteAction.OK, true))
         assertEquals(listOf("OK"), did)
+    }
+
+    @Test
+    fun noControllerAnswersForTheMicrophoneOrCamera() {
+        val ok = RemoteEvent.Action(RemoteAction.OK.code, true)
+        for (own in listOf(true, false)) {
+            assertFalse(remoteMayDo(ok, own, consent = true) { false })
+            assertFalse(remoteMayDo(RemoteEvent.Button(0, false), own, consent = true) { false })
+            assertTrue(remoteMayDo(RemoteEvent.Action(RemoteAction.BACK.code, true), own, consent = true) { true })
+        }
+        assertTrue(remoteMayDo(ok, own = true, consent = false) { true })
+        assertFalse(remoteMayDo(ok, own = false, consent = false) { true })
+        assertTrue(remoteMayDo(ok, own = false, consent = false) { false })
+
+        consent = true
+        val s = session(true)
+        s.send(RemoteWire.button(0, true))
+        s.send(RemoteWire.scroll(0, 120))
+        s.send(RemoteWire.key("Enter", 0, true))
+        s.send(RemoteWire.action(RemoteAction.OK, true))
+        s.send(RemoteWire.button(0, false))
+        s.send(RemoteWire.action(RemoteAction.HOME, true))
+        s.send(RemoteWire.action(RemoteAction.VOLUME_UP, true))
+        assertEquals(listOf("cancel", "HOME", "sound VOLUME_UP"), did)
     }
 
     @Test

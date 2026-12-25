@@ -8,15 +8,17 @@ import { mountRemote } from './remote.js';
 import { mountWalkie } from './walkie.js';
 import { mountFolders } from './folders.js';
 import { mountShares } from './shares.js';
+import { mountAv } from './av.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
 
 // The tabs of a device: { id, label: i18n key, render(panel, device, state), leave() }. Each feature
-// adds its line.
+// adds its line. With `service`, the tab is shown only while the host offers that service.
 let chat = null;
 let remote = null;
 let folders = null;
+let av = null;
 const say = (text) => { $('message').textContent = text; };
 const HUB_TABS = [
   {
@@ -45,6 +47,16 @@ const HUB_TABS = [
       folders.update(device, state);
     },
     leave: () => folders?.leave(),
+  },
+  {
+    id: 'av',
+    label: 'hub.av.title',
+    service: 'av',
+    render(panel, device, state) {
+      av ??= mountAv(panel, { post: hubPost, say }, device);
+      av.update(device, state);
+    },
+    leave: () => av?.leave(),
   },
 ];
 const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
@@ -166,9 +178,10 @@ function actionControl(action, device) {
 }
 
 function renderTabs(device) {
-  $('tabs').hidden = HUB_TABS.length === 0;
-  const current = HUB_TABS.find((entry) => entry.id === tab) || HUB_TABS[0];
-  rebuild($('tabs'), JSON.stringify([current?.id, HUB_TABS.map((entry) => t(entry.label))]), () => HUB_TABS.map((entry) => {
+  const tabs = HUB_TABS.filter((entry) => !entry.service || state?.services?.[entry.service]);
+  $('tabs').hidden = tabs.length === 0;
+  const current = tabs.find((entry) => entry.id === tab) || tabs[0];
+  rebuild($('tabs'), JSON.stringify([current?.id, tabs.map((entry) => t(entry.label))]), () => tabs.map((entry) => {
     const button = element('button', 'hubButton', t(entry.label));
     button.type = 'button';
     button.role = 'tab';

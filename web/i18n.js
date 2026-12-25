@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'ee14cf1e3157';
+export const I18N_VERSION = '3317f5119841';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -357,6 +357,31 @@ const EN_DICT = {
   "hub.remote.needUinput": "{name} does not allow GhostDesk to create input devices (/dev/uinput).",
   "hub.remote.untyped": "Characters that could not be typed on {name}: {count}",
   "hub.remote.noPointer": "{name} has no pointer.",
+  "hub.av.title": "Sound & camera",
+  "hub.av.speaker": "Use as speaker",
+  "hub.av.speakerHint": "What this computer plays is heard on that device.",
+  "hub.av.mic": "Use as microphone",
+  "hub.av.micHint": "Apps on this computer can record with its microphone.",
+  "hub.av.camera": "Use as webcam",
+  "hub.av.cameraHint": "Apps on this computer can use its camera.",
+  "hub.av.computerOnly": "A computer lends its speakers only, not its microphone or camera.",
+  "hub.av.pairFirst": "Pair with this device or add it as a friend first.",
+  "hub.av.offline": "This device is offline.",
+  "hub.av.allow": "Allow it on {name}.",
+  "hub.av.choose": "Choose 'GhostDesk: {name}' as camera in your app.",
+  "hub.av.unavailable": "This does not work here or on that device.",
+  "hub.av.declined": "The request was not allowed.",
+  "hub.av.full": "That device is busy.",
+  "hub.av.ended": "It ended.",
+  "hub.av.mute": "Mute",
+  "hub.av.unmute": "Unmute",
+  "hub.av.volume": "Volume",
+  "hub.av.all": "Send all sound there",
+  "hub.av.torch": "Torch",
+  "hub.av.useFront": "Use front camera",
+  "hub.av.useBack": "Use back camera",
+  "hub.av.playing": "{name} plays sound here",
+  "hub.av.stop": "Stop",
   "hub.walkie.title": "Walkie-talkie",
   "hub.walkie.entryOn": "On",
   "hub.walkie.entryOff": "Off",

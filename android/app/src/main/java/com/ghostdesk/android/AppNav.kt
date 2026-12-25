@@ -139,6 +139,9 @@ fun AppNav(
             onFolders = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it.key.removePrefix("d:"))) }
             },
+            onSound = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.AV, it.key.removePrefix("d:"))) }
+            },
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
             }

@@ -50,6 +50,9 @@ interface RemoteHands {
     /** True while a friend could reach GhostDesk itself, see [guardsGhostDesk]. */
     fun guarded(): Boolean = false
 
+    /** True while this phone asks its owner about the microphone or camera, see [remoteMayDo]. */
+    fun consenting(): Boolean = false
+
     /** Forgets a held button without a gesture, and takes the pointer away. */
     fun cancel()
 }
@@ -177,18 +180,16 @@ class RemoteSession(
 
     /**
      * Only the owner's own devices may touch a locked phone, or a friend could try its code, and only they may work
-     * GhostDesk itself, or a friend could answer its prompts.
+     * GhostDesk itself, or a friend could answer its prompts. Consent for the microphone or camera takes a touch here.
      */
     private fun withHands(event: RemoteEvent, use: (RemoteHands) -> Unit) {
         val now = hands() ?: return need("accessibility")
-        if (!own) {
-            if (locked()) return
-            if (!friendMayAlways(event) && now.guarded()) {
-                if (event is RemoteEvent.Text) untyped(event.text.codePointCount(0, event.text.length))
-                // A button pressed outside must not end in a gesture here.
-                if (event is RemoteEvent.Button && !event.down) now.cancel()
-                return
-            }
+        if (!own && locked()) return
+        if (!remoteMayDo(event, own, now.consenting()) { now.guarded() }) {
+            if (event is RemoteEvent.Text) untyped(event.text.codePointCount(0, event.text.length))
+            // A button pressed outside must not end in a gesture here.
+            if (event is RemoteEvent.Button && !event.down) now.cancel()
+            return
         }
         use(now)
     }

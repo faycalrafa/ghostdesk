@@ -254,3 +254,23 @@ h2 { font-size: var(--text-md); }
   .hubLayout .hubDetail { display: block; border-inline-start: 1px solid var(--border-hairline); }
   .hubBack { display: none; }
 }
+
+/* Sound & camera: one card for each thing another device can lend. */
+.av { display: flex; flex-direction: column; gap: var(--space-3); }
+.avCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+.avCard[hidden], .avCard-on[hidden], .avRow[hidden], .avVolume[hidden] { display: none; }
+.avCard-on { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.avRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.avVolume { flex: 1; min-width: 0; min-height: var(--control-h); accent-color: var(--cta-bg); }
+.avCard-on > .avRow { align-self: stretch; }
+.avGhost { width: var(--control-h); height: var(--control-h); }
+.avHint { color: var(--text-muted); font-size: var(--text-sm); }
+.avNote:empty { display: none; }

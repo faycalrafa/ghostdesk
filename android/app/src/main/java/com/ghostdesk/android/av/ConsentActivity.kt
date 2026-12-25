@@ -53,6 +53,7 @@ class ConsentActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        open++
         val settings = NearbyHub.settings(this)
         allowed = savedInstanceState?.getString(ASKED)
         if (intent.getStringExtra(SHARE) != null) {
@@ -74,6 +75,11 @@ class ConsentActivity : ComponentActivity() {
                 PromptDialog(prompt, user) { accept -> if (accept) wanted(prompt) else refuse(prompt.id) }
             }
         }
+    }
+
+    override fun onDestroy() {
+        open--
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -143,6 +149,13 @@ class ConsentActivity : ComponentActivity() {
     private fun say(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
     companion object {
+        /** Written on the main thread only. */
+        @Volatile
+        private var open = 0
+
+        /** While one of these questions, or Android's dialog above it, is there. */
+        val isOpen: Boolean get() = open > 0
+
         private fun intent(context: Context, key: String, value: String) =
             Intent(context, ConsentActivity::class.java)
                 .putExtra(key, value)

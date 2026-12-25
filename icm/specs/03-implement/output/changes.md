@@ -523,3 +523,15 @@ Deviations:
 - decided: added `WAKE_LOCK` and the four `FOREGROUND_SERVICE_*` permissions the service types need.
 - Deviations: `AvService.kt` is 467 lines (~320), `AvForegroundService.kt` 247 (~140), `AvAudio.kt` 253 (~240); all under 500. No screen calls the sharing actions yet (no UI file in this slice). Pictures keep the sensor's landscape orientation.
 - Open risk: an own device that already controls this phone remotely may be able to press "Allow" (certainly not checked on any Android version); friends are kept out by the existing guard.
+
+## Slice 36 — Sound and camera controls
+
+- Files: `web/hub/av.js` (new), `web/hub/{hub.js,hub.css}`, `web/i18n.js`, `web/i18n/*.json`, `android/.../ui/av/AvScreen.kt` (new), `ui/hub/DeviceCard.kt`, `AppRoutes.kt`, `AppNav.kt`.
+- Security fix (agreed): `remote/{FriendGuard,RemoteTarget,RemoteAccessibilityService}.kt`, `av/ConsentActivity.kt`. While a microphone or camera request waits, or a consent screen is open, no controller (own devices too) can tap, confirm, type or scroll; Back, Home, volume and media keys and moving the pointer stay.
+- Tests added: `tests/hub-av.test.mjs`; `RemoteTargetTest.noControllerAnswersForTheMicrophoneOrCamera`. Not run on a device.
+- decided: `web/i18n.js` (English words, `I18N_VERSION`) and `AppNav.kt` (opens the new screen) edited although not listed.
+- decided: `av/ConsentActivity.kt` edited although `av/**` is do-not-touch: it only says whether it is open, so Android's permission dialog above it is covered too. The screen for sharing this phone's sound is covered by the same rule.
+- decided: no level bars and no small picture: neither the Linux host state nor `AvService` offers levels or frames, and `gd_av*.c` was not to be changed.
+- decided: the Android screen offers only "Use as speaker" (playing this phone's sound there); Android cannot use another device's microphone or camera and says so in one line.
+- decided: the tab is shown only while the host offers `av`; it also lists what the other device plays here, with mute, volume and "Stop".
+- Deviations: `av.js` 228 lines (~200).

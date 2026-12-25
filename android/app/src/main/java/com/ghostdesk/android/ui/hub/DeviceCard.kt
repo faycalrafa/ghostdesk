@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderShared
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -73,7 +74,8 @@ data class HubActions(
     val onEndFriend: (() -> Unit)? = null,
     val onChat: (() -> Unit)? = null,
     val onRemote: (() -> Unit)? = null,
-    val onFolders: (() -> Unit)? = null
+    val onFolders: (() -> Unit)? = null,
+    val onSound: (() -> Unit)? = null
 )
 
 fun hubIcon(item: HubItem): ImageVector = if (item.computer) Icons.Outlined.Computer else Icons.Outlined.Smartphone
@@ -191,6 +193,7 @@ private fun CardMenu(name: String, actions: HubActions) {
         Triple("Chat", Icons.Outlined.ChatBubbleOutline, actions.onChat),
         Triple("Send files", Icons.Outlined.UploadFile, actions.onSendFiles),
         Triple("Shared folders", Icons.Outlined.FolderShared, actions.onFolders),
+        Triple("Sound & camera", Icons.Outlined.Headphones, actions.onSound),
         Triple("Paste to clipboard", Icons.Outlined.ContentPaste, actions.onPaste),
         Triple("Pair again", Icons.Outlined.Link, actions.onPairAgain),
         Triple("Add friend", Icons.Outlined.PersonAdd, actions.onAddFriend),

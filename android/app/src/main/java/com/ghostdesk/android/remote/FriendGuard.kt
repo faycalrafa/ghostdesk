@@ -1,6 +1,7 @@
 package com.ghostdesk.android.remote
 
-/* A friend must not work GhostDesk's own screens: it could answer the owner's prompts and give itself rights. */
+/* A friend must not work GhostDesk's own screens: it could answer the owner's prompts and give itself rights.
+ * No controller, the owner's own devices included, may answer for the microphone or camera. */
 
 /** One window on the screen. [tall] and [namesUs] matter only for Android's own surfaces. */
 data class SeenWindow(
@@ -32,3 +33,10 @@ fun friendMayAlways(event: RemoteEvent): Boolean = when (event) {
     is RemoteEvent.Move, RemoteEvent.Pad, RemoteEvent.Ignored -> true
     is RemoteEvent.Button, is RemoteEvent.Scroll, is RemoteEvent.Text -> false
 }
+
+/**
+ * Whether a controller may do [event]. While this phone asks about its microphone or camera ([consent]), only a touch
+ * on the phone answers: the question, its notification and Android's own dialog. [guarded] is asked about friends only.
+ */
+fun remoteMayDo(event: RemoteEvent, own: Boolean, consent: Boolean, guarded: () -> Boolean): Boolean =
+    friendMayAlways(event) || !consent && (own || !guarded())
