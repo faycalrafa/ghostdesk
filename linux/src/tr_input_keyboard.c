@@ -365,6 +365,34 @@ bool tr_input_set_magnify_ctrl_locked(struct tr_input *in, bool active) {
     return true;
 }
 
+uint32_t tr_input_dom_keycode(const char *dom_code) { return dom_code_to_evdev(dom_code); }
+
+bool tr_input_lookup_char(tr_input_t *in, uint32_t cp, uint32_t *evdev, uint32_t *mods) {
+    *evdev = 0u;
+    *mods = 0u;
+    if (!in) {
+        return false;
+    }
+    /* Shift, Control, Alt, Super and AltGr: the modifiers a plain keyboard can hold. */
+    const uint32_t holdable = TR_XKB_MOD_SHIFT | TR_XKB_MOD_CTRL | TR_XKB_MOD_MOD1 | TR_XKB_MOD_MOD4 | (1u << 7);
+    bool direct = false;
+    pthread_mutex_lock(&in->lock);
+    tr_input_sync_events_locked(in, false, true);
+    tr_xkb_char_key_t mapped;
+    if (tr_xkb_lookup_char(&in->xkb, cp, &mapped)) {
+        direct = mapped.group == in->active_group && mapped.evdev_keycode >= 1u && mapped.evdev_keycode <= 248u &&
+                 (mapped.mods_mask & ~holdable) == 0u;
+        if (direct) {
+            *evdev = mapped.evdev_keycode;
+            *mods = mapped.mods_mask;
+        } else if (in->vkbd && in->display) {
+            *evdev = mapped.evdev_keycode;
+        }
+    }
+    pthread_mutex_unlock(&in->lock);
+    return direct;
+}
+
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods) {
     if (!in || !dom_code) {
         return;

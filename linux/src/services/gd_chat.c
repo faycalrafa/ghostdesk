@@ -112,10 +112,15 @@ static void load(gd_chat_t *c) {
         char id[GD_CHAT_ID_LEN + 1];
         if (strlen(e->d_name) != GD_CHAT_ID_LEN + 6 || strcmp(e->d_name + GD_CHAT_ID_LEN, ".jsonl") != 0) continue;
         snprintf(id, sizeof(id), "%.32s", e->d_name);
-        thread_t *t = gd_chat_id_ok(id) ? gd_chat_thread_of(c, id) : NULL;
-        if (t) snprintf(t->name, sizeof(t->name), "%s", tr_jv_str(tr_jv_get(tr_jv_get(root, "names"), id), ""));
+        if (gd_chat_id_ok(id)) (void)gd_chat_thread_of(c, id);
     }
     if (d) closedir(d);
+    /* A device blocked before it ever wrote has no history, and must still be listed. */
+    for (size_t i = 0; i < c->blocked.count; ++i) (void)gd_chat_thread_of(c, c->blocked.id[i]);
+    for (size_t i = 0; i < c->count; ++i) {
+        thread_t *t = c->threads[i];
+        snprintf(t->name, sizeof(t->name), "%s", tr_jv_str(tr_jv_get(tr_jv_get(root, "names"), t->log.device), ""));
+    }
     tr_json_free(root);
 }
 

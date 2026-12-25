@@ -186,6 +186,9 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat.c
   src/services/gd_chat_page.c
   src/services/gd_chat_store.c
+  src/services/gd_remote.c
+  src/services/gd_remote_page.c
+  src/services/gd_remote_wire.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -224,6 +227,7 @@ set(TR_LINUX_SOURCES
   src/tr_input_keyboard.c
   src/input/tr_input_outputs.c
   src/input/tr_gamepad.c
+  src/input/tr_uinput_remote.c
   src/input/tr_input_portal.c
   src/input/tr_input_xkb.c
   src/input/tr_input_hypr.c
@@ -952,6 +956,32 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_chat PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_chat COMMAND test_chat)
+
+  # The test fakes the input devices and the keyboard layout: nothing reaches this desktop.
+  add_executable(test_remote_wire
+    tests/test_remote_wire.c
+    src/services/gd_services.c
+    src/services/gd_remote.c
+    src/services/gd_remote_page.c
+    src/services/gd_remote_wire.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_remote_wire PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_remote_wire PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+  target_compile_options(test_remote_wire PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_remote_wire PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_remote_wire COMMAND test_remote_wire)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c

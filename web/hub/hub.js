@@ -179,6 +179,7 @@ function renderPrompt() {
   $('promptTitle').textContent = prompt.service === 'friend'
     ? t('hub.promptFriend', { name })
     : t('hub.promptService', { service, name });
+  $('refuse').textContent = t(prompt.service === 'chat' ? 'hub.chat.block' : 'hub.refuse');
   $('promptInfo').textContent = [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })]
     .filter(Boolean).join(' · ');
   if (prompt.id !== promptId) {

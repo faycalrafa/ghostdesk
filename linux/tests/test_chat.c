@@ -259,6 +259,59 @@ static void test_stranger(void) {
     stop_side(&g_b);
 }
 
+static int answer_page(side_t *s, const char *id, bool accept) {
+    char json[96], err[128] = "";
+    snprintf(json, sizeof(json), "{\"id\":\"%s\",\"accept\":%s}", id, accept ? "true" : "false");
+    tr_jv_t *body = tr_json_parse(json, strlen(json));
+    int status = gd_services_prompt(s->services, body, err, sizeof(err));
+    tr_json_free(body);
+    return status;
+}
+
+static bool listed_blocked(side_t *s, const char *id) {
+    tr_jv_t *root;
+    const tr_jv_t *t = tr_jv_at(tr_jv_get(chat_state(s, &root), "threads"), 0);
+    bool yes = strcmp(tr_jv_str(tr_jv_get(t, "id"), ""), id) == 0 && tr_jv_bool(tr_jv_get(t, "blocked"), false) &&
+               tr_jv_str(tr_jv_get(t, "name"), "")[0];
+    tr_json_free(root);
+    return yes;
+}
+
+/* "Block" on a stranger's request is remembered, also after a restart. */
+static void test_block_stranger(void) {
+    g_a.name = "xa";
+    g_b.name = "xb";
+    start_side(&g_a);
+    start_side(&g_b);
+    char a[33], b[33];
+    snprintf(a, sizeof(a), "%s", tr_nearby_id(g_a.n));
+    snprintf(b, sizeof(b), "%s", tr_nearby_id(g_b.n));
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "send", b, "hello") == 200 && act(&g_a, "open", b, NULL) == 200);
+    tr_nearby_prompt_t p;
+    WAIT(tr_nearby_prompts(g_b.n, &p, 1) == 1);
+    assert(answer_page(&g_b, p.id, false) == 200);
+    assert(listed_blocked(&g_b, a));
+    usleep(500 * 1000);
+    assert(act(&g_a, "send", b, "again") == 200);
+    usleep(500 * 1000);
+    assert(tr_nearby_prompts(g_b.n, &p, 1) == 0 && count(&g_a, "waiting") == 2);
+    stop_side(&g_b);
+    start_side(&g_b);
+    assert(listed_blocked(&g_b, a));
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "send", b, "still?") == 200);
+    usleep(500 * 1000);
+    assert(tr_nearby_prompts(g_b.n, &p, 1) == 0);
+    assert(act(&g_b, "unblock", a, NULL) == 200);
+    assert(act(&g_a, "send", b, "now?") == 200);
+    WAIT(tr_nearby_prompts(g_b.n, &p, 1) == 1);
+    assert(answer_page(&g_b, p.id, true) == 200);
+    WAIT(count(&g_a, "delivered") == 4);
+    stop_side(&g_a);
+    stop_side(&g_b);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-chat-XXXXXX");
@@ -278,6 +331,7 @@ int main(void) {
     test_delivery();
     test_repeat();
     test_stranger();
+    test_block_stranger();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

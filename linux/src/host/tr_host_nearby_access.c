@@ -76,8 +76,10 @@ void tr_host_nearby_on_prompts(void *user) {
 }
 
 void tr_host_nearby_on_prompt_answer(void *user, const char *prompt_id, bool accept) {
-    tr_nearby_t *n = engine(user);
-    if (n) (void)tr_nearby_prompt_answer(n, prompt_id, accept);
+    struct tr_host_nearby *h = user;
+    tr_nearby_t *n = engine(h);
+    if (h->services) (void)gd_services_answer(h->services, prompt_id, accept);
+    else if (n) (void)tr_nearby_prompt_answer(n, prompt_id, accept);
 }
 
 /* ---- what is listed ---- */

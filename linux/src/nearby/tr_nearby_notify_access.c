@@ -99,7 +99,8 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
     }
     (void)tr_nearby_code(p->peer_id, code);
     snprintf(body, sizeof(body), "Device code %s%s", code, tr_notify_lookalike(s, p->peer_id, p->user));
-    tr_notify_ask(s, "allow=Allow", "refuse=Refuse", summary, body, out);
+    tr_notify_ask(s, "allow=Allow", strcmp(p->service, "chat") == 0 ? "refuse=Block" : "refuse=Refuse", summary,
+                  body, out);
     if (!actions->prompt_answer) return;
     if (strcmp(out, "allow") == 0) actions->prompt_answer(actions->user, p->id, true);
     if (strcmp(out, "refuse") == 0) actions->prompt_answer(actions->user, p->id, false);

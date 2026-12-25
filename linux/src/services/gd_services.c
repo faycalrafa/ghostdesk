@@ -1,6 +1,7 @@
 #include "gd_services.h"
 
 #include "gd_chat.h"
+#include "gd_remote.h"
 #include "nearby/tr_nearby_identity.h"
 
 #include <openssl/crypto.h>
@@ -16,6 +17,10 @@
 #pragma weak gd_chat_new
 #pragma weak gd_chat_serve
 #pragma weak gd_chat_devices_changed
+#pragma weak gd_chat_block
+#pragma weak gd_remote_new
+#pragma weak gd_remote_serve
+#pragma weak gd_remote_revoke
 
 struct gd_services {
     tr_nearby_t *n;
@@ -24,6 +29,7 @@ struct gd_services {
     void *self[GD_SERVICES_MAX];
     size_t count;
     gd_chat_t *chat; /* likewise */
+    gd_remote_t *remote;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
@@ -43,12 +49,14 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     pthread_cond_init(&s->cond, &attr);
     pthread_condattr_destroy(&attr);
     if (gd_chat_new && n && trust && (s->chat = gd_chat_new(s, trust))) gd_chat_serve(s->chat);
+    if (gd_remote_new && n && trust && (s->remote = gd_remote_new(s, trust))) gd_remote_serve(s->remote);
     return s;
 }
 
 void gd_services_free(gd_services_t *s) {
     if (!s) return;
     s->chat = NULL;
+    s->remote = NULL;
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
@@ -230,11 +238,25 @@ static int fail(int status, const char *why, char *err, size_t cap) {
     return status;
 }
 
+bool gd_services_answer(gd_services_t *s, const char *prompt_id, bool accept) {
+    tr_nearby_prompt_t list[TR_NEARBY_PROMPTS_MAX];
+    size_t count = tr_nearby_prompts(s->n, list, TR_NEARBY_PROMPTS_MAX), i = 0;
+    while (i < count && strcmp(list[i].id, prompt_id) != 0) ++i;
+    if (!tr_nearby_prompt_answer(s->n, prompt_id, accept)) return false;
+    /* "Block" is the no of a chat request: it holds for the next ones too. */
+    if (!accept && i < count && s->chat && strcmp(list[i].service, "chat") == 0 &&
+        list[i].relation == TR_NEARBY_STRANGER) {
+        gd_chat_block(s->chat, list[i].peer_id, list[i].name);
+        gd_services_changed(s);
+    }
+    return true;
+}
+
 int gd_services_prompt(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap) {
     const char *id = whole(tr_jv_get(body, "id"));
     const tr_jv_t *accept = tr_jv_get(body, "accept");
     if (!id[0] || !tr_jv_is_bool(accept)) return fail(400, "Invalid request.", err, err_cap);
-    if (!tr_nearby_prompt_answer(s->n, id, tr_jv_bool(accept, false))) {
+    if (!gd_services_answer(s, id, tr_jv_bool(accept, false))) {
         return fail(404, "That request has ended.", err, err_cap);
     }
     gd_services_changed(s);
@@ -258,6 +280,7 @@ int gd_services_friend(gd_services_t *s, const tr_jv_t *body, char *err, size_t 
         if (!tr_nearby_friends_set_remote(friends, id, tr_jv_bool(on, false))) {
             return fail(503, "This setting could not be saved.", err, err_cap);
         }
+        if (!tr_jv_bool(on, false) && s->remote) gd_remote_revoke(s->remote, id);
     } else {
         return fail(400, "Invalid request.", err, err_cap);
     }

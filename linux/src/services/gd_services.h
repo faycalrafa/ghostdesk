@@ -42,6 +42,9 @@ bool gd_services_wait(gd_services_t *s, uint64_t since, int timeout_ms, bool (*s
 /* The whole state object. */
 void gd_services_state(gd_services_t *s, tr_jb_t *jb);
 
+/* The owner's answer to a waiting request, from the page or a notification. False unless it
+ * still waits. */
+bool gd_services_answer(gd_services_t *s, const char *prompt_id, bool accept);
 /* These return the HTTP status, with a sentence in `err` unless 200. */
 int gd_services_prompt(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap);
 int gd_services_friend(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap);

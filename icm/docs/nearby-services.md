@@ -62,6 +62,12 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 | `0x15` key | down 0/1, modifiers (1 Shift, 2 Ctrl, 4 Alt, 8 Meta), DOM code in ASCII, at most 24 bytes |
 | `0x20`, `0x21`, `0x22` | the whole gamepad message of the viewer, first byte included, byte order as there |
 
+- Scroll is positive to the right and downwards, as in browsers.
+- The page of this computer (C3): `remote/open {id,use?}`, `remote/events {id,packets}` (at most 64 base64
+  strings, each the kind byte and then the payload, so a gamepad's first byte is there twice),
+  `remote/close {id}`, and `remote/stop {id}` to end a device that controls this computer. State:
+  `{"unavailable"?,"controllers":[{"id","name"}],"sessions":[{"id","state":"opening"|"open"|"closed","why",
+  "text","pointer","nav","gamepad","need","untyped"}]}`.
 - From the target: `{"t":"need","what":"accessibility"|"bluetooth"|"uinput"}`, `{"t":"untyped","count"}`.
 - Moves, scrolls and gamepad states are droppable; the rest is not. Anything held is released 1 s after the
   last packet that holds it was repeated, and when the channel ends. Senders repeat held states every 250 ms.

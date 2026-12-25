@@ -59,6 +59,12 @@ void tr_input_magnify(tr_input_t *in, tr_magnify_phase_t phase,
 void tr_input_key(tr_input_t *in, const char *dom_code, bool down, uint8_t mods);
 void tr_input_text(tr_input_t *in, const char *utf8_text);
 void tr_input_release_all(tr_input_t *in);
+/* The evdev key of a DOM `code`, or 0. */
+uint32_t tr_input_dom_keycode(const char *dom_code);
+/* The key of a character in the active layout, for a keyboard of its own: true with `evdev` and
+ * the modifiers to hold (XKB bits). Else false, with `evdev` not 0 when tr_input_text() can
+ * still type it, as for another layout group. */
+bool tr_input_lookup_char(tr_input_t *in, uint32_t cp, uint32_t *evdev, uint32_t *mods);
 
 /* Keep Hyprland / hypridle awake while a viewer session is active. */
 void tr_input_set_idle_inhibit(tr_input_t *in, bool active);

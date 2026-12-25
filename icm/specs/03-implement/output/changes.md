@@ -211,3 +211,23 @@ Deviations:
 - decided: chat channels stay open as on Linux, so an open one keeps the foreground service running after the app is left.
 - ChatService.kt is 282 lines (planned about 230).
 - Not run: emulator or device; the screens and notifications are only compiled.
+
+## Slice 19 — Remote target on Linux
+
+Files: linux/src/input/tr_uinput_remote.{h,c}, linux/src/services/gd_remote{.h,.c,_wire.h,_wire.c} (new), linux/src/tr_input_keyboard.c, linux/include/tr_input.h, linux/src/services/gd_services.c, linux/CMakeLists.txt, linux/CONTEXT.md, icm/docs/nearby-services.md.
+Tests added: linux/tests/test_remote_wire.c (packets, held state, two devices with faked keyboard, mouse, pad and layout), tests/fixtures/remote-packets.json.
+
+Deviations:
+- decided: turning a friend's `remote` off releases everything at once and closes that friend's sessions with `permission` (`gd_remote_revoke`); a friend is checked again in `on_open`, so a change between `judge` and opening cannot slip through.
+- decided: the page's part is in gd_remote_page.c with gd_remote_internal.h; one file would pass 500 lines. gd_services.h/.c also gained `gd_services_answer`.
+- decided: a second new call, `tr_input_dom_keycode`, maps DOM codes, so 0x15 keys go through the uinput keyboard.
+- decided: `tr_input_lookup_char` returns false with `evdev` not 0 when `tr_input_text()` can still type the character, else 0 (counted as untyped).
+- decided: C5 scroll is positive right and down; the device also sends whole REL_WHEEL/REL_HWHEEL notches for programs that read only those.
+- decided: an event of `events` is base64 of kind byte and payload; state shape and a `stop {id}` action are in C5 (a way to stop where notifications have no buttons).
+- decided: the "Stop" notice uses `tr_notify_send` through the module's internal header; the notify files gained no API.
+- decided: at most 4 devices control at once (`full`).
+- Not run: the real uinput device, layout lookup and notification button; no input was sent to this desktop.
+
+Agreed fix, "Block" on a stranger's chat request (Linux follow-up of slice 18). Files: gd_services.{h,c}, gd_chat.{h,c}, gd_chat_page.c, host/tr_host_nearby_access.c, nearby/tr_nearby_notify_access.c, web/hub/hub.js, linux/tests/test_chat.c.
+- decided: Linux showed "Refuse" for a chat request, so the button of the page and of the notification now says "Block" (as on Android) and stores the block; a timeout or a dismissed notice stores nothing.
+- decided: chat.json's blocked devices are listed after a restart even without history, so they can be unblocked.

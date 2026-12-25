@@ -115,6 +115,15 @@ static int set_blocked(gd_chat_t *c, const char *id, bool on, char *err, size_t 
     return 200;
 }
 
+void gd_chat_block(gd_chat_t *c, const char *id, const char *name) {
+    char err[64];
+    pthread_mutex_lock(&c->mu);
+    thread_t *t = gd_chat_thread_of(c, id);
+    if (t && !t->name[0]) snprintf(t->name, sizeof(t->name), "%s", name);
+    if (set_blocked(c, id, true, err, sizeof(err)) != 200) fprintf(stderr, "Chat: %s\n", err);
+    pthread_mutex_unlock(&c->mu);
+}
+
 int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_chat_t *c = self;
     (void)out;
