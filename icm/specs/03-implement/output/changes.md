@@ -180,3 +180,19 @@ Deviations:
 - decided: incoming states are `new` and `read` in the history, which gives `unread` without another file.
 - decided: "the page shows that thread" means `open {id}` and a state request in the last 30 s; `open` with an empty id leaves it.
 - decided: threads also carry `blocked`, `last.text` is cut at 120 code points, and `chat.json` also holds the threads' names.
+
+## Slice 17 — Chat page on Linux
+
+Files: web/hub/chat.js, chat-model.js (new), hub.js, hub.css, web/i18n.js, web/i18n/*.json.
+Tests added: tests/hub-chat.test.mjs.
+
+Deviations:
+- decided: English `hub.chat.*` strings live in web/i18n.js, so it changed too, with its I18N_VERSION.
+- decided: `mountChat(root, api)` returns `{ update, leave }`; hub.js calls `leave` when the tab or device goes.
+- decided: a hidden page leaves its thread (`open` with an empty id) so that messages notify again; it reopens on focus, on return, or when the host has no open thread.
+- decided: threads of devices no longer in the list are shown as offline strangers (history and unblock stay reachable); the code line is left out for them.
+- decided: the unread badge is per device in the list, with the total (blocked left out) in the window title.
+- decided: clearing a history asks for confirmation first.
+- decided: addresses end at control, invisible and reorder characters, and links are isolated left to right.
+- minify-web.py needed no change: it bundles hub/hub.js with its imports (no esbuild on this machine, so the bundle step did not run here).
+- Checked in the browser against a mock of the API: thread, send by Enter, link, markup shown as text, offline line, badges.

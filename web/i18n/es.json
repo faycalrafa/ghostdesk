@@ -302,5 +302,20 @@
   "hub.service.walkie": "el walkie-talkie",
   "hub.service.folder": "las carpetas compartidas",
   "hub.service.av": "el sonido y la cámara",
-  "hub.service.cast": "la emisión"
+  "hub.service.cast": "la emisión",
+  "hub.chat.title": "Chat",
+  "hub.chat.placeholder": "Mensaje",
+  "hub.chat.send": "Enviar",
+  "hub.chat.waiting": "En espera",
+  "hub.chat.delivered": "Entregado",
+  "hub.chat.hello": "Saluda a {name}.",
+  "hub.chat.later": "Se enviará cuando {name} vuelva.",
+  "hub.chat.more": "Más",
+  "hub.chat.clear": "Borrar historial",
+  "hub.chat.clearConfirm": "¿Borrar esta conversación en este equipo?",
+  "hub.chat.block": "Bloquear",
+  "hub.chat.unblock": "Desbloquear",
+  "hub.chat.blocked": "Has bloqueado este dispositivo.",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "Sin leer: {count}"
 }

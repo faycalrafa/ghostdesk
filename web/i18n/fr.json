@@ -302,5 +302,20 @@
   "hub.service.walkie": "le talkie-walkie",
   "hub.service.folder": "les dossiers partagés",
   "hub.service.av": "le son et la caméra",
-  "hub.service.cast": "la diffusion"
+  "hub.service.cast": "la diffusion",
+  "hub.chat.title": "Discussion",
+  "hub.chat.placeholder": "Message",
+  "hub.chat.send": "Envoyer",
+  "hub.chat.waiting": "En attente",
+  "hub.chat.delivered": "Distribué",
+  "hub.chat.hello": "Dites bonjour à {name}.",
+  "hub.chat.later": "Sera envoyé au retour de {name}.",
+  "hub.chat.more": "Plus",
+  "hub.chat.clear": "Effacer l’historique",
+  "hub.chat.clearConfirm": "Effacer cette conversation sur cet ordinateur ?",
+  "hub.chat.block": "Bloquer",
+  "hub.chat.unblock": "Débloquer",
+  "hub.chat.blocked": "Vous avez bloqué cet appareil.",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "Non lus : {count}"
 }

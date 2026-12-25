@@ -302,5 +302,20 @@
   "hub.service.walkie": "トランシーバー",
   "hub.service.folder": "共有フォルダ",
   "hub.service.av": "サウンドとカメラ",
-  "hub.service.cast": "キャスト"
+  "hub.service.cast": "キャスト",
+  "hub.chat.title": "チャット",
+  "hub.chat.placeholder": "メッセージ",
+  "hub.chat.send": "送信",
+  "hub.chat.waiting": "送信待ち",
+  "hub.chat.delivered": "配信済み",
+  "hub.chat.hello": "{name} にあいさつしましょう。",
+  "hub.chat.later": "{name} が戻ったら送信されます。",
+  "hub.chat.more": "その他",
+  "hub.chat.clear": "履歴を消去",
+  "hub.chat.clearConfirm": "このコンピューターからこの会話を消去しますか？",
+  "hub.chat.block": "ブロック",
+  "hub.chat.unblock": "ブロックを解除",
+  "hub.chat.blocked": "このデバイスをブロックしています。",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "未読 {count} 件"
 }

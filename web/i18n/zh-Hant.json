@@ -302,5 +302,20 @@
   "hub.service.walkie": "對講機",
   "hub.service.folder": "共用資料夾",
   "hub.service.av": "聲音與攝影機",
-  "hub.service.cast": "投放"
+  "hub.service.cast": "投放",
+  "hub.chat.title": "聊天",
+  "hub.chat.placeholder": "訊息",
+  "hub.chat.send": "傳送",
+  "hub.chat.waiting": "等待中",
+  "hub.chat.delivered": "已送達",
+  "hub.chat.hello": "向 {name} 打聲招呼吧。",
+  "hub.chat.later": "{name} 回來後傳送。",
+  "hub.chat.more": "更多",
+  "hub.chat.clear": "清除紀錄",
+  "hub.chat.clearConfirm": "要在這台電腦上清除此對話嗎？",
+  "hub.chat.block": "封鎖",
+  "hub.chat.unblock": "解除封鎖",
+  "hub.chat.blocked": "你已封鎖此裝置。",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "{count} 則未讀"
 }

@@ -1,4 +1,4 @@
-export const I18N_VERSION = '2fecb88f5268';
+export const I18N_VERSION = '5cac65fb8bf1';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -323,6 +323,21 @@ const EN_DICT = {
   "hub.service.folder": "shared folders",
   "hub.service.av": "sound and camera",
   "hub.service.cast": "casting",
+  "hub.chat.title": "Chat",
+  "hub.chat.placeholder": "Message",
+  "hub.chat.send": "Send",
+  "hub.chat.waiting": "Waiting",
+  "hub.chat.delivered": "Delivered",
+  "hub.chat.hello": "Say hello to {name}.",
+  "hub.chat.later": "Sent when {name} is back.",
+  "hub.chat.more": "More",
+  "hub.chat.clear": "Clear history",
+  "hub.chat.clearConfirm": "Clear this conversation on this computer?",
+  "hub.chat.block": "Block",
+  "hub.chat.unblock": "Unblock",
+  "hub.chat.blocked": "You blocked this device.",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "{count} unread",
 };
 
 const packs = Object.create(null);

@@ -302,5 +302,20 @@
   "hub.service.walkie": "对讲机",
   "hub.service.folder": "共享文件夹",
   "hub.service.av": "声音和摄像头",
-  "hub.service.cast": "投屏"
+  "hub.service.cast": "投屏",
+  "hub.chat.title": "聊天",
+  "hub.chat.placeholder": "消息",
+  "hub.chat.send": "发送",
+  "hub.chat.waiting": "等待中",
+  "hub.chat.delivered": "已送达",
+  "hub.chat.hello": "向 {name} 打个招呼吧。",
+  "hub.chat.later": "{name} 回来后发送。",
+  "hub.chat.more": "更多",
+  "hub.chat.clear": "清除记录",
+  "hub.chat.clearConfirm": "要在这台电脑上清除此对话吗？",
+  "hub.chat.block": "屏蔽",
+  "hub.chat.unblock": "取消屏蔽",
+  "hub.chat.blocked": "你已屏蔽此设备。",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "{count} 条未读"
 }

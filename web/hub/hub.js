@@ -3,11 +3,25 @@
 
 import { applyDomI18n, initLanguage, onLanguageChange, t } from '../i18n.js';
 import { setGhost } from '../ghost.js';
+import { mountChat } from './chat.js';
+import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
 
-// The tabs of a device: { id, label: i18n key, render(panel, device, state) }. Each feature adds its line.
-const HUB_TABS = [];
+// The tabs of a device: { id, label: i18n key, render(panel, device, state), leave() }. Each feature
+// adds its line.
+let chat = null;
+const HUB_TABS = [
+  {
+    id: 'chat',
+    label: 'hub.chat.title',
+    render(panel, device, state) {
+      chat ??= mountChat(panel, { post: hubPost, say: (text) => { $('message').textContent = text; } });
+      chat.update(device, state);
+    },
+    leave: () => chat?.leave(),
+  },
+];
 const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
 const SETTLE_MS = 500; // a request that has just appeared takes no click
 
@@ -16,6 +30,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let problem = null; // 'offline' or 'forbidden'
 let tab = '';
+let shownTab = null;
 let promptId = '';
 let promptAt = 0;
 
@@ -65,12 +80,20 @@ function renderNotice() {
 
 function renderList(devices) {
   const chosen = chosenId();
-  rebuild($('devices'), JSON.stringify([devices, chosen, t('hub.online'), t('hub.own')]), () => devices.map((d) => {
+  const threads = state?.services?.chat?.threads ?? [];
+  const unread = new Map(threads.filter((th) => !th.blocked && th.unread).map((th) => [th.id, th.unread]));
+  const total = unreadTotal(threads);
+  document.title = total ? `(${total}) GhostDesk` : 'GhostDesk';
+  const signature = JSON.stringify([devices, chosen, [...unread], t('hub.online'), t('hub.own')]);
+  rebuild($('devices'), signature, () => devices.map((d) => {
     const button = element('button', 'hubDevice');
     button.type = 'button';
     button.dataset.key = d.id;
     if (d.id === chosen) button.setAttribute('aria-current', 'true');
     button.append(element('span', '', shownName(d.name)), element('small', '', about(d)));
+    if (unread.has(d.id)) {
+      button.append(element('strong', 'chatBadge', t('hub.chat.unread', { count: unread.get(d.id) })));
+    }
     button.addEventListener('click', () => {
       location.hash = `device=${encodeURIComponent(d.id)}`;
       $('deviceName').focus();
@@ -117,6 +140,8 @@ function renderTabs(device) {
     });
     return button;
   }));
+  if (shownTab !== current) shownTab?.leave?.();
+  shownTab = current;
   current?.render($('panel'), device, state);
 }
 
@@ -127,9 +152,14 @@ function renderDevice(devices) {
   $('choose').hidden = Boolean(device);
   $('choose').textContent = t(id && state ? 'hub.gone' : 'hub.choose');
   $('device').hidden = !device;
-  if (!device) return;
+  if (!device) {
+    shownTab?.leave?.();
+    shownTab = null;
+    return;
+  }
   $('deviceName').textContent = shownName(device.name);
-  $('deviceInfo').textContent = `${about(device)} · ${t('hub.code', { code: device.code })}`;
+  $('deviceInfo').textContent = [about(device), device.code && t('hub.code', { code: device.code })]
+    .filter(Boolean).join(' · ');
   renderTabs(device);
   const actions = deviceActions(device);
   rebuild($('actions'), JSON.stringify([device.id, actions, device.remote, t('hub.letControl')]),
@@ -165,7 +195,7 @@ function answer(accept) {
 }
 
 function render() {
-  const devices = sortDevices(state?.devices);
+  const devices = sortDevices(withThreads(state?.devices, state?.services?.chat?.threads));
   $('self').textContent = state ? t('hub.self', { code: state.self.code, name: state.self.name }) : '';
   renderNotice();
   renderList(devices);

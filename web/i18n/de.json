@@ -302,5 +302,20 @@
   "hub.service.walkie": "Walkie-Talkie",
   "hub.service.folder": "freigegebene Ordner",
   "hub.service.av": "Ton und Kamera",
-  "hub.service.cast": "Übertragung"
+  "hub.service.cast": "Übertragung",
+  "hub.chat.title": "Chat",
+  "hub.chat.placeholder": "Nachricht",
+  "hub.chat.send": "Senden",
+  "hub.chat.waiting": "Wartet",
+  "hub.chat.delivered": "Zugestellt",
+  "hub.chat.hello": "Sag {name} Hallo.",
+  "hub.chat.later": "Wird gesendet, wenn {name} zurück ist.",
+  "hub.chat.more": "Mehr",
+  "hub.chat.clear": "Verlauf löschen",
+  "hub.chat.clearConfirm": "Diese Unterhaltung auf diesem Computer löschen?",
+  "hub.chat.block": "Blockieren",
+  "hub.chat.unblock": "Blockierung aufheben",
+  "hub.chat.blocked": "Du hast dieses Gerät blockiert.",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "{count} ungelesen"
 }

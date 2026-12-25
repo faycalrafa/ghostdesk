@@ -302,5 +302,20 @@
   "hub.service.walkie": "무전기",
   "hub.service.folder": "공유 폴더",
   "hub.service.av": "소리와 카메라",
-  "hub.service.cast": "캐스트"
+  "hub.service.cast": "캐스트",
+  "hub.chat.title": "채팅",
+  "hub.chat.placeholder": "메시지",
+  "hub.chat.send": "보내기",
+  "hub.chat.waiting": "대기 중",
+  "hub.chat.delivered": "전달됨",
+  "hub.chat.hello": "{name}에게 인사해 보세요.",
+  "hub.chat.later": "{name}이(가) 돌아오면 전송됩니다.",
+  "hub.chat.more": "더보기",
+  "hub.chat.clear": "기록 지우기",
+  "hub.chat.clearConfirm": "이 컴퓨터에서 이 대화를 지울까요?",
+  "hub.chat.block": "차단",
+  "hub.chat.unblock": "차단 해제",
+  "hub.chat.blocked": "이 기기를 차단했습니다.",
+  "hub.chat.count": "{count} / {max}",
+  "hub.chat.unread": "읽지 않음 {count}개"
 }
