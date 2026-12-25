@@ -26,6 +26,7 @@ import com.ghostdesk.android.theme.applyThemedSystemBars
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
+import com.ghostdesk.android.ui.walkie.WalkieKeys
 
 class MainActivity : ComponentActivity() {
     private val viewModel: HubViewModel by viewModels()
@@ -94,9 +95,17 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(SHARE_WAITS, viewModel.share.value != null)
     }
 
-    /** A paired controller and the volume keys belong to the other device while its remote is on the screen. */
+    /**
+     * A paired controller and the volume keys belong to the other device while its remote is on the screen; the
+     * volume-down key is the talk key while the walkie-talkie asks for it.
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (RemoteKeys.padKey?.invoke(event) == true) return true
+        val talk = WalkieKeys.talk
+        if (talk != null && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.repeatCount == 0) talk(event.action == KeyEvent.ACTION_DOWN)
+            return true
+        }
         val send = RemoteKeys.volume ?: return super.dispatchKeyEvent(event)
         val action = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> RemoteAction.VOLUME_UP

@@ -85,7 +85,7 @@ verification passes.
 - [x] Slice 26 — Walkie-talkie service on Linux
 - [x] Slice 27 — Walkie-talkie page on Linux
 - [x] Slice 28 — Walkie-talkie service on Android
-- [ ] Slice 29 — Walkie-talkie screen on Android
+- [x] Slice 29 — Walkie-talkie screen on Android
 
 **Shared folders**
 

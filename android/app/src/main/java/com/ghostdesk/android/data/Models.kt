@@ -54,7 +54,9 @@ data class AppSettings(
     /** The walkie-talkie is switched on. */
     val walkieOn: Boolean = false,
     /** What the walkie-talkie calls this phone; empty: the device name. */
-    val callsign: String = ""
+    val callsign: String = "",
+    /** The volume-down key is the talk key while the walkie-talkie screen is open. */
+    val walkieVolumeKey: Boolean = false
 )
 
 sealed interface MachineStatus {

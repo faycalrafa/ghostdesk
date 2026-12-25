@@ -66,6 +66,8 @@ import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.NearbyTransferCard
+import com.ghostdesk.android.ui.walkie.WalkieEntry
+import com.ghostdesk.android.walkie.WalkieState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +92,10 @@ fun HubScreen(
     onOpenDownloads: () -> Unit,
     unreadChats: Int = 0,
     onOpenChats: () -> Unit = {},
-    onOpenBluetooth: () -> Unit = {}
+    onOpenBluetooth: () -> Unit = {},
+    walkie: WalkieState = WalkieState(),
+    onOpenWalkie: () -> Unit = {},
+    onScanWalkie: () -> Unit = {}
 ) {
     var menu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -197,6 +202,7 @@ fun HubScreen(
             }
         }
     ) { padding ->
+        val onAir = walkie.found.takeIf { walkie.on }.orEmpty().map { "d:${it.device}" }.toSet()
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -232,6 +238,7 @@ fun HubScreen(
                             modifier = Modifier.padding(horizontal = 4.dp)
                         )
                     }
+                    WalkieEntry(walkie, onOpenWalkie, onScanWalkie)
                     if (groups.isEmpty()) {
                         EmptyHubState(
                             modifier = Modifier
@@ -252,7 +259,7 @@ fun HubScreen(
                     )
                 }
                 items(group.items, key = { it.key }) { item ->
-                    DeviceCard(item, item.machine?.let { statuses[it.id] }, item.key in waiting, actionsFor(item))
+                    DeviceCard(item, item.machine?.let { statuses[it.id] }, item.key in waiting, actionsFor(item), item.key in onAir)
                 }
             }
             item(key = "empty-nearby") {

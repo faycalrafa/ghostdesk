@@ -398,3 +398,21 @@ Deviations:
 - For slice 29: `NearbyHub.walkie` has `state`, `mic()` (ask for the permission when `ASK`), `setOn`,
   `setCallsign`, `create`, `join`, `leave`, `talk`, `invite`, `kick`, `scan` (repeat while the screen is open).
 - Not run: a device, the real microphone and speaker.
+
+## Slice 29 — Walkie-talkie screen on Android
+
+- Files: `android/.../ui/walkie/{WalkieScreen,WalkieParts}.kt`, `theme/RadioTokens.kt` (new);
+  `ui/hub/{HubScreen,DeviceCard}.kt`, `AppRoutes.kt`, `AppNav.kt`, `MainActivity.kt`, `data/Models.kt`,
+  `icm/_rules/14-mascot.md`.
+- Tests added: none (the slice names none).
+
+Deviations:
+- decided: `AppNav.kt` is edited too, to pass the walkie-talkie state and the way to the screen to the hub.
+- decided: `MainActivity.kt` is edited too, or the volume-down key cannot be the talk key; it is taken only while the
+  screen is open, in a channel, with the setting on.
+- decided: `data/Models.kt` gets `walkieVolumeKey` (default off); its switch is on the walkie-talkie screen.
+- decided: a radio mark means "has a channel open" (all a device tells); the hub looks for channels while it is on
+  screen, resumed, and the walkie-talkie is on.
+- decided: a refused or ended talk also ends the TalkBack "double tap on" state.
+- decided: no callsign editor and no kick button, as on the Linux page; `WalkieScreen.kt` is ~430 lines.
+- Not run: a device; the look, the gesture, the vibrations and the volume key are untested.

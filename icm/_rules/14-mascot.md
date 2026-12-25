@@ -20,5 +20,7 @@ same change as the app that introduces it.
 | Empty chat | `CALM` |
 | Talking | `TALKING` |
 | Listening | `LISTENING` |
+| Walkie-talkie off | `SLEEP` |
+| No channel in reach | `SEARCHING` |
 | Casting | `CASTING` |
 | TV idle | `SLEEP` |

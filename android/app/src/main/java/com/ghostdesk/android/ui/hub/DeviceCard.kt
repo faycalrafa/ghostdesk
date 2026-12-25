@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.UploadFile
@@ -104,7 +105,11 @@ internal fun hubStatus(item: HubItem, status: MachineStatus?, waiting: Boolean):
 
 /** A saved computer, a device, or both. */
 @Composable
-fun DeviceCard(item: HubItem, status: MachineStatus?, waiting: Boolean, actions: HubActions) {
+fun DeviceCard(
+    item: HubItem, status: MachineStatus?, waiting: Boolean, actions: HubActions,
+    /** It has a walkie-talkie channel open. */
+    radio: Boolean = false
+) {
     val tokens = LocalAppTokens.current
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val dot: Color = when {
@@ -162,6 +167,12 @@ fun DeviceCard(item: HubItem, status: MachineStatus?, waiting: Boolean, actions:
                         maxLines = 3, overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            if (radio) {
+                Icon(
+                    Icons.Outlined.SettingsInputAntenna, contentDescription = "Walkie-talkie channel open",
+                    tint = dim, modifier = Modifier.padding(start = 8.dp).size(18.dp)
+                )
             }
             CardMenu(item.name, actions)
         }

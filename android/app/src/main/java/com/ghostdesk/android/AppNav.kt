@@ -61,6 +61,7 @@ fun AppNav(
 
     val stack = rememberRouteStack()
     val chats by NearbyHub.chat.threads.collectAsState()
+    val walkie by NearbyHub.walkie.state.collectAsState()
     fun back() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
@@ -192,7 +193,10 @@ fun AppNav(
                 },
                 unreadChats = chats.filterNot { it.blocked }.sumOf { it.unread },
                 onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
-                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) }
+                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                walkie = walkie,
+                onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                onScanWalkie = NearbyHub.walkie::scan
             )
         }
         AppRoute.Logs -> {

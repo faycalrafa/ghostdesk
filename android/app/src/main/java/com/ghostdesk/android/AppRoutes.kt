@@ -15,9 +15,10 @@ import com.ghostdesk.android.nearby.NEARBY_CHAT_ACTION
 import com.ghostdesk.android.ui.chat.ChatListScreen
 import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
+import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE }
 
 internal sealed interface AppRoute {
     data object Hub : AppRoute
@@ -70,5 +71,6 @@ internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppR
         FeatureRoutes.CHATS -> ChatListScreen(onBack, onOpen = { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it)) })
         FeatureRoutes.CHAT -> ChatScreen(route.id, onBack)
         FeatureRoutes.REMOTE -> RemoteScreen(route.id.ifEmpty { null }, onBack)
+        FeatureRoutes.WALKIE -> WalkieScreen(onBack)
     }
 }
