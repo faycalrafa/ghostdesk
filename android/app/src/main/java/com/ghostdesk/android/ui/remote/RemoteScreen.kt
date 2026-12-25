@@ -3,6 +3,7 @@ package com.ghostdesk.android.ui.remote
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,7 @@ private const val UINPUT_COMMAND =
         "sudo tee /etc/udev/rules.d/60-ghostdesk-uinput.rules && sudo modprobe uinput && " +
         "sudo udevadm control --reload && sudo udevadm trigger --sysname-match=uinput"
 
-private enum class RemoteTab(val title: String) { REMOTE("Remote"), TRACKPAD("Trackpad"), KEYBOARD("Keyboard") }
+private enum class RemoteTab(val title: String) { REMOTE("Remote"), TRACKPAD("Trackpad"), KEYBOARD("Keyboard"), GAMEPAD("Gamepad") }
 
 /** Controls the device [id]. The connection lasts as long as the screen is on view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,10 +93,16 @@ fun RemoteScreen(id: String, onBack: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
+    var tab by rememberSaveable(id) { mutableStateOf(RemoteTab.REMOTE) }
+    val shown = output?.state?.collectAsState()?.value
+    // The pad takes the whole screen, unless there is something to tell instead.
+    val whole = tab == RemoteTab.GAMEPAD && shown?.phase == RemotePhase.OPEN && shown.gamepad && shown.need != "uinput"
+    BackHandler(enabled = whole) { tab = RemoteTab.REMOTE }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (!whole) TopAppBar(
                 modifier = Modifier.panelEdge(atTop = false),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -119,7 +126,7 @@ fun RemoteScreen(id: String, onBack: () -> Unit) {
                     RemotePhase.CONNECTING -> GhostState(
                         GhostMood.WORKING, "Connecting", "Waiting for $name…", Modifier.padding(24.dp)
                     )
-                    RemotePhase.OPEN -> Controls(current, state, name)
+                    RemotePhase.OPEN -> Controls(current, state, name, tab, whole) { tab = it }
                     RemotePhase.CLOSED -> Closed(state.why, name, desktop, retry)
                 }
             }
@@ -161,8 +168,9 @@ private fun UinputCommand() {
 }
 
 @Composable
-private fun Controls(output: RemoteOutput, state: RemoteState, name: String) {
-    var tab by rememberSaveable { mutableStateOf(RemoteTab.REMOTE) }
+private fun Controls(
+    output: RemoteOutput, state: RemoteState, name: String, tab: RemoteTab, whole: Boolean, onTab: (RemoteTab) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presser = remember(output) { RemotePresser(scope, output) { ViewerHaptics(context).vibrate(10) } }
@@ -173,10 +181,11 @@ private fun Controls(output: RemoteOutput, state: RemoteState, name: String) {
             presser.releaseAll()
         }
     }
+    if (whole) return GamepadPane(output) { onTab(RemoteTab.REMOTE) }
     Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
             for (entry in RemoteTab.entries) {
-                Tab(selected = entry == tab, onClick = { presser.releaseAll(); tab = entry }, text = { Text(entry.title) })
+                Tab(selected = entry == tab, onClick = { presser.releaseAll(); onTab(entry) }, text = { Text(entry.title) })
             }
         }
         val notes = listOfNotNull(
@@ -188,7 +197,8 @@ private fun Controls(output: RemoteOutput, state: RemoteState, name: String) {
             },
             if (state.untyped > 0) "Characters that could not be typed on $name: ${state.untyped}" else null,
             if (tab == RemoteTab.TRACKPAD && !state.pointer) "$name has no pointer." else null,
-            if (tab == RemoteTab.KEYBOARD && !state.text) "$name does not take typed text." else null
+            if (tab == RemoteTab.KEYBOARD && !state.text) "$name does not take typed text." else null,
+            if (tab == RemoteTab.GAMEPAD && !state.gamepad) "$name does not take a game controller." else null
         )
         for (note in notes) {
             Text(
@@ -202,6 +212,7 @@ private fun Controls(output: RemoteOutput, state: RemoteState, name: String) {
                 RemoteTab.REMOTE -> RemotePad(presser)
                 RemoteTab.TRACKPAD -> TrackpadPane(output)
                 RemoteTab.KEYBOARD -> TypingPane(output)
+                RemoteTab.GAMEPAD -> Unit // drawn over the whole screen, see above
             }
         }
     }

@@ -20,3 +20,4 @@ slice 18: pass — gradlew :app:testDebugUnitTest (ChatTest 4, NearbyChannelTest
 slice 19: pass — full and headless builds exit 0; ctest test_remote_wire|test_gamepad|test_input_xkb 3/3; also test_chat and the host and nearby tests passed, ASan clean on test_remote_wire; node hub and i18n 11/11; links.py, check_caps.py ok
 slice 20: pass — node tests hub-remote, i18n 8/8; hub and gamepad tests, minify-web.py --check, links.py, check_caps.py ok; hub-shots no errors; after the memmove guard both builds exit 0, ctest test_chat 1/1
 slice 21: pass — gradlew :app:testDebugUnitTest --tests RemoteWireTest :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0
+slice 22: pass — gradlew :app:testDebugUnitTest --tests GamepadStateTest, ControllerStateTest :app:assembleDebug exit 0; screen not run on a device

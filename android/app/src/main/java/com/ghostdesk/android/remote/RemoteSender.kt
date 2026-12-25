@@ -1,5 +1,7 @@
 package com.ghostdesk.android.remote
 
+import android.view.KeyEvent
+import android.view.MotionEvent
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyPacket
@@ -58,9 +60,13 @@ interface RemoteOutput {
     fun close()
 }
 
-/** The phone's own volume keys, while a remote screen takes them. Main thread. */
+/** The phone's own volume keys and paired controllers, while a remote screen takes them. Main thread. */
 object RemoteKeys {
     var volume: ((RemoteAction, Boolean) -> Unit)? = null
+
+    /** True from these means the event was a controller's and went to the other device. */
+    var padKey: ((KeyEvent) -> Boolean)? = null
+    var padMotion: ((MotionEvent) -> Boolean)? = null
 }
 
 /** The service `remote` of this phone. It only asks for now: nobody is let in to control it. */

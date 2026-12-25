@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,8 +94,9 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(SHARE_WAITS, viewModel.share.value != null)
     }
 
-    /** The volume keys belong to the other device while its remote is on the screen. */
+    /** A paired controller and the volume keys belong to the other device while its remote is on the screen. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (RemoteKeys.padKey?.invoke(event) == true) return true
         val send = RemoteKeys.volume ?: return super.dispatchKeyEvent(event)
         val action = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> RemoteAction.VOLUME_UP
@@ -104,6 +106,9 @@ class MainActivity : ComponentActivity() {
         if (event.repeatCount == 0) send(action, event.action == KeyEvent.ACTION_DOWN)
         return true
     }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        RemoteKeys.padMotion?.invoke(event) == true || super.dispatchGenericMotionEvent(event)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

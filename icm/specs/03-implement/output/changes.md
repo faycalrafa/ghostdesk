@@ -266,3 +266,14 @@ Deviations:
 - decided: a held arrow or volume key is repeated as release and press, so that every kind of target sees each repeat; Home is sent once.
 - decided: the screen connects when it opens and again each time it comes back into view; leaving it or the app closes the channel.
 - Not run: emulator or device; the screens are only compiled.
+
+## Slice 22 — Gamepad without a picture
+
+- Files: `ui/remote/GamepadPane.kt`, `ui/remote/GamepadParts.kt`, `remote/GamepadState.kt` (new);
+  `ui/remote/RemoteScreen.kt`, `MainActivity.kt`, `remote/RemoteSender.kt`, `data/Models.kt`, `AndroidManifest.xml`.
+- Tests added: `GamepadStateTest.kt`.
+- decided: added `AppSettings.gamepadType` in `data/Models.kt` (the slice names it but does not list the file).
+- decided: `MainActivity` handles orientation and controller configuration changes itself (`AndroidManifest.xml`),
+  so that turning sideways or connecting a controller does not rebuild it and drop the connection.
+- decided: the hooks for controller keys and motion sit beside the volume hook in `RemoteKeys` (`RemoteSender.kt`).
+- decided: the pane keeps the `use:"remote"` channel; states are paced by the pane (`GamepadPacer`).

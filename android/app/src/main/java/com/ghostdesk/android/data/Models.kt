@@ -48,7 +48,9 @@ data class AppSettings(
     val receiveInBackground: Boolean = false,
     val who: NearbyWho = NearbyWho.EVERYONE,
     /** The owner was asked for a username and passkey, or has set them. */
-    val setupDone: Boolean = false
+    val setupDone: Boolean = false,
+    /** The labels of the on-screen gamepad and the kind it asks for: 1 Xbox, 2 PlayStation. */
+    val gamepadType: Int = 1
 )
 
 sealed interface MachineStatus {
