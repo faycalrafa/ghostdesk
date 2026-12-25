@@ -75,6 +75,9 @@ typedef struct {
     char file[256]; /* first file */
     char more[32];  /* " and 3 more", or empty */
     char detail[96];
+    char code[20];  /* of a device */
+    bool tailscale; /* a device reached over Tailscale only */
+    bool paired;    /* of a device */
     char heading[64]; /* of a request: what is asked, without any name */
     char size[24];    /* of a request */
     int percent; /* of a transfer that is moving, otherwise -1 */
@@ -86,6 +89,38 @@ typedef struct {
     bool ok;
     char text[192]; /* "Pixel 5: The other device refused." */
 } tr_panel_nearby_ended_t;
+
+typedef enum {
+    TR_PANEL_WHO_EVERYONE,
+    TR_PANEL_WHO_PAIRED,
+    TR_PANEL_WHO_NOBODY,
+} tr_panel_who_t;
+
+#define TR_PANEL_PAIRED_MAX 64
+typedef struct {
+    char id[33];
+    char code[20];
+    char name[64];
+} tr_panel_paired_t;
+
+typedef struct {
+    char id[17];
+    char peer_id[33];
+    char code[20];
+    char name[64];
+    char state[12]; /* a tr_nearby_pair_state_name() */
+    char number[8]; /* "123 456" */
+    char reason[16];
+    bool incoming;
+} tr_panel_pairing_t;
+
+typedef enum {
+    TR_PANEL_SHEET_NONE,
+    TR_PANEL_SHEET_SETTINGS,
+    TR_PANEL_SHEET_PAIR,
+    TR_PANEL_SHEET_PEER_PASSKEY,
+    TR_PANEL_SHEET_OWN_PASSKEY,
+} tr_panel_sheet_t;
 
 typedef struct {
     char hostname[128];
@@ -137,7 +172,8 @@ typedef struct {
 
     /* Nearby sharing: requests first, then transfers, then devices */
     bool nearby_available;
-    bool nearby_visible;
+    tr_panel_who_t nearby_who;
+    bool nearby_passkey; /* one is set */
     char nearby_code[20]; /* this computer's own, to compare with the other screen */
     tr_panel_nearby_row_t nearby[24];
     size_t nearby_count;
@@ -146,6 +182,25 @@ typedef struct {
     char nearby_followed[TR_PANEL_NEARBY_ENDED_MAX][17]; /* transfers whose end is still to be shown */
     int64_t nearby_moved_ms;                             /* when rows last changed place */
     char nearby_drop_id[33];                             /* device under dragged files */
+    tr_panel_paired_t nearby_paired[TR_PANEL_PAIRED_MAX];
+    size_t nearby_paired_count;
+    tr_panel_pairing_t nearby_pairing; /* the host's latest; without `id` when there was none */
+
+    /* What the open sheet shows (tr_panel_pairing.c) */
+    struct {
+        tr_panel_sheet_t sheet;
+        tr_panel_pairing_t with;
+        bool by_passkey;
+        bool followed;      /* the host has said once what its last pairing was */
+        char dismissed[17]; /* pairing whose sheet was left, or that is no news */
+        int64_t moved_ms;   /* when the sheet last changed by itself */
+        size_t top;         /* first paired device in view */
+        char removing[33];  /* what is asked about: a device, or "passkey" */
+        bool can_type;
+        bool again;   /* the new passkey is typed for the second time */
+        size_t typed; /* characters */
+        char error[320];
+    } pair;
 
     uint8_t qr_buf[MINIQR_BUF_LEN];
     bool qr_valid;

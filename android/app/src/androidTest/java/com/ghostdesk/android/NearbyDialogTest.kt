@@ -5,23 +5,35 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputType
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.nearby.NearbyFile
+import com.ghostdesk.android.nearby.NearbyPairState
+import com.ghostdesk.android.nearby.NearbyPairing
 import com.ghostdesk.android.nearby.NearbyTransfer
+import com.ghostdesk.android.nearby.NearbyVerifier
+import com.ghostdesk.android.nearby.nearbyPasskeyHash
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
+import com.ghostdesk.android.ui.nearby.PairingDialog
+import com.ghostdesk.android.ui.nearby.PasskeyDialog
+import com.ghostdesk.android.ui.nearby.PasskeyPrompt
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -30,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,7 +93,7 @@ class NearbyDialogTest {
     /** A tap as Android would report it while another app's window lies above. */
     private fun tap(at: Rect, flags: Int = 0) {
         instrumentation.runOnMainSync {
-            val window = WindowInspector.getGlobalWindowViews().last(View::hasWindowFocus)
+            val window = window()
             val corner = IntArray(2).also(window::getLocationOnScreen)
             val down = SystemClock.uptimeMillis()
             for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
@@ -122,6 +135,112 @@ class NearbyDialogTest {
         assertNull(find("3F2A"))
         tap(await("Accept"))
         assertEquals(listOf(true), answers)
+    }
+
+    private val pairing = NearbyPairing(
+        "1", "0123456789abcdef".repeat(2), "Number 654 321", "desktop", true, NearbyPairState.COMPARE, "123 456"
+    )
+
+    @Test
+    fun aNumberIsConfirmedOnlyByAnUncoveredTap() {
+        assumeTrue(Build.VERSION.SDK_INT >= 29)
+        val taps = CopyOnWriteArrayList<String>()
+        val now = mutableStateOf(pairing)
+        show { PairingDialog(now.value, false, { taps += "match" }, { taps += "passkey" }, { taps += "leave" }) }
+        tap(await("They match"))
+        assertEquals("too early", emptyList<String>(), taps)
+        Thread.sleep(1_000)
+        for (flags in listOf(COVERED, PARTLY, COVERED or PARTLY)) {
+            tap(await("They match"), flags)
+            assertEquals("flags $flags", emptyList<String>(), taps)
+        }
+        assertNotNull(find("123 456"))
+        assertNotNull(find("Code 0123-4567-89AB-CDEF"))
+        assertNull("asked by the other device", find("Use their passkey"))
+        val match = await("They match")
+        tap(match)
+        tap(match)
+        assertEquals("a double tap counts once", listOf("match"), taps)
+
+        instrumentation.runOnMainSync { now.value = pairing.copy(state = NearbyPairState.FAILED, reason = "timeout") }
+        await("Pairing was not confirmed in time.")
+        assertNull(find("They match"))
+        val leave = await("Close")
+        tap(leave)
+        assertEquals("just changed", listOf("match"), taps)
+        Thread.sleep(1_000)
+        tap(await("Close"))
+        assertEquals(listOf("match", "leave"), taps)
+    }
+
+    @Test
+    fun whoeverPairedByPasskeyCanBeRemovedAtOnce() {
+        val taps = CopyOnWriteArrayList<String>()
+        val paired = pairing.copy(state = NearbyPairState.PAIRED, number = "")
+        show { PairingDialog(paired, false, {}, {}, { taps += "leave" }, true) { taps += "remove" } }
+        await("Files between the two devices now start without asking.")
+        assertNotNull(find("Code 0123-4567-89AB-CDEF"))
+        Thread.sleep(1_000)
+        val remove = await("Remove")
+        tap(remove)
+        tap(remove)
+        await("Remove this device? It can pair again with your passkey. Change that too to keep it out.")
+        Thread.sleep(1_000)
+        assertNotNull(find("Keep"))
+        assertEquals(emptyList<String>(), taps)
+        tap(await("Remove"))
+        assertEquals(listOf("remove"), taps)
+    }
+
+    private fun window() = WindowInspector.getGlobalWindowViews().last(View::hasWindowFocus)
+
+    @Test
+    fun aNewPasskeyIsTypedTwiceAndStaysHidden() {
+        assumeTrue(Build.VERSION.SDK_INT >= 29)
+        val passkeys = CopyOnWriteArrayList<String>()
+        show { PasskeyDialog(PasskeyPrompt.Own, false, null, false, { passkeys += it }, {}) }
+        fun enter(text: String, button: String) {
+            Thread.sleep(1_000)
+            if (text.isNotEmpty()) instrumentation.sendStringSync(text)
+            Thread.sleep(300)
+            assertNull("only dots", text.takeIf { it.isNotEmpty() }?.let(::find))
+            tap(await(button))
+        }
+        await("6 to 64 characters")
+        enter("short", "Next")
+        await("A passkey needs 6 to 64 characters.")
+        instrumentation.runOnMainSync {
+            val flags = (window().layoutParams as WindowManager.LayoutParams).flags
+            assertTrue("not in screenshots", flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            val info = EditorInfo()
+            assertNotNull("a field has the focus", window().findFocus()?.onCreateInputConnection(info))
+            assertTrue("not learned", info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+            assertEquals(InputType.TYPE_TEXT_VARIATION_PASSWORD, info.inputType and InputType.TYPE_MASK_VARIATION)
+        }
+        enter("er one", "Next") // after what was typed before
+        await("Type the same passkey once more.")
+        enter("something else", "Set passkey")
+        await("The two passkeys differ. Start again.")
+        assertEquals(emptyList<String>(), passkeys)
+        enter("shorter one", "Next")
+        await("Type the same passkey once more.")
+        enter("shorter one", "Set passkey")
+        assertEquals(listOf("shorter one"), passkeys)
+    }
+
+    /** The other device waits ten seconds for this. */
+    @Test
+    fun aPasskeyIsDerivedInTime() {
+        val salt = ByteArray(16) { it.toByte() }
+        fun measure(what: String, work: () -> Unit) {
+            val start = SystemClock.elapsedRealtime()
+            work()
+            val ms = SystemClock.elapsedRealtime() - start
+            Log.i("NearbyTiming", "$what: $ms ms")
+            assertTrue("$what took $ms ms", ms < 8_000)
+        }
+        repeat(3) { measure("deriving from a passkey") { nearbyPasskeyHash("a passkey to measure", salt) } }
+        measure("setting a passkey") { NearbyVerifier.make("a passkey to measure", salt) }
     }
 
     @Test

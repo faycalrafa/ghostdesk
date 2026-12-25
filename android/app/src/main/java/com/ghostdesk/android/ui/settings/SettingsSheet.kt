@@ -54,10 +54,13 @@ import com.ghostdesk.android.data.ApkUpdater
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.data.TransferStateStore
+import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.ui.nearby.PairedDevices
+import com.ghostdesk.android.ui.nearby.WhoChoice
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +68,11 @@ import kotlinx.coroutines.launch
 fun SettingsSheet(
     settings: AppSettings,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    hasPasskey: Boolean,
+    onSetPasskey: () -> Unit,
+    onRemovePasskey: () -> Unit,
+    pairedDevices: List<NearbyPaired>,
+    onUnpair: (String) -> Unit,
     onOpenLogs: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -154,12 +162,8 @@ fun SettingsSheet(
                     }
                 }
             )
-            SettingSwitchRow(
-                title = "Visible nearby",
-                subtitle = "Let devices on this network or Tailscale find this phone",
-                checked = settings.nearbyVisible,
-                onCheckedChange = { checked -> onUpdate { it.copy(nearbyVisible = checked) } }
-            )
+            WhoChoice(settings.who, onChoose = { who -> onUpdate { it.copy(who = who) } })
+            PairedDevices(hasPasskey, onSetPasskey, onRemovePasskey, pairedDevices, onUnpair)
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 

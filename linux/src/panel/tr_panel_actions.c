@@ -1,6 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_peer_actions.h"
 #include "tr_panel_nearby.h"
+#include "tr_panel_pairing.h"
 #include "host/tr_ota.h"
 #include "host/tr_update.h"
 #include "tr_proc.h"
@@ -770,7 +771,11 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_LAUNCH_LOGIN:
         action_toggle_launch_at_login(p);
         break;
-    case TR_HIT_NEARBY_VISIBLE:
+    case TR_HIT_PAIRING_BUTTON:
+        tr_panel_pairing_click(p, hit.peer_index);
+        break;
+    case TR_HIT_NEARBY_SETTINGS:
+    case TR_HIT_NEARBY_PAIR:
     case TR_HIT_NEARBY_ACCEPT:
     case TR_HIT_NEARBY_REFUSE:
     case TR_HIT_NEARBY_CANCEL:

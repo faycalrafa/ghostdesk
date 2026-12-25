@@ -82,6 +82,28 @@ void tr_nearby_guard_strike(tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms)
 /* True for ten minutes after the third strike within ten minutes. */
 bool tr_nearby_guard_blocked(const tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms);
 
+/* A pause for everybody, whatever their address: a stranger on the network can have many. */
+#define TR_NEARBY_PAUSE_TRIES 5
+
+/* Zero-initialised is ready to use. Not locked: the owner does that. */
+typedef struct {
+    int64_t failed[TR_NEARBY_PAUSE_TRIES]; /* within the window, oldest first */
+    int failed_count;
+    int running;
+    int64_t until;  /* end of the last pause */
+    int64_t length; /* of that one; 0: there was none */
+} tr_nearby_pause_t;
+
+#define TR_NEARBY_PAUSE_LONGEST_MS (24 * 60 * 60 * 1000)
+
+/* An attempt starts. False, and then nothing to end, during a pause, or when the attempts still running could exceed that. */
+bool tr_nearby_pause_begin(tr_nearby_pause_t *p, int64_t now_ms);
+/* True when this failure, the fifth within ten minutes, starts a pause. That lasts ten minutes,
+ * or twice as long as one that ended less than a day ago, but at most `longest_ms`. */
+bool tr_nearby_pause_end(tr_nearby_pause_t *p, bool failed, int64_t now_ms, int64_t longest_ms);
+/* Forgets every failure and pause. Attempts that run go on. */
+void tr_nearby_pause_forget(tr_nearby_pause_t *p);
+
 /* Address of the interface that reaches the local network; empty when offline.
  * `cap` must hold an IPv4 address as text. */
 void tr_nearby_local_address(char *out, size_t cap);

@@ -7,14 +7,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import java.io.File
+
+private val json = Json {
+    ignoreUnknownKeys = true
+    prettyPrint = true
+}
+
+/** Up to 1.8 the file had `nearbyVisible` in place of `who`. A damaged file must not open this phone to everyone. */
+internal fun parseSettings(text: String): AppSettings = try {
+    val fields = json.parseToJsonElement(text).jsonObject
+    val settings = json.decodeFromJsonElement<AppSettings>(fields)
+    val hidden = (fields["nearbyVisible"] as? JsonPrimitive)?.booleanOrNull == false
+    if ("who" !in fields && hidden) settings.copy(who = NearbyWho.NOBODY) else settings
+} catch (_: Exception) {
+    AppSettings(who = NearbyWho.NOBODY)
+}
 
 class SettingsRepository(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "settings.json"))
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-    }
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -29,10 +44,9 @@ class SettingsRepository(context: Context) {
     private fun load(): AppSettings {
         return try {
             if (!file.baseFile.exists()) return AppSettings()
-            val text = file.readFully().toString(Charsets.UTF_8)
-            json.decodeFromString<AppSettings>(text)
+            parseSettings(file.readFully().toString(Charsets.UTF_8))
         } catch (_: Exception) {
-            AppSettings()
+            AppSettings(who = NearbyWho.NOBODY)
         }
     }
 

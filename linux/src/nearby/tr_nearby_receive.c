@@ -14,7 +14,8 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-/* Of the eight connections, so that one device leaves room for others. */
+/* Of the eight connections, so that one device leaves room for others. It gets no more by
+ * pushing others out. */
 #define CONNS_PER_ADDRESS 3
 /* A sender that brings less than this within the idle limit counts as idle. */
 #define PROGRESS_MIN 1024
@@ -180,11 +181,23 @@ static void release_conn(tr_nearby_t *n, tr_nearby_conn_t *c) {
     pthread_mutex_unlock(&n->mu);
 }
 
-/* Runs an offer that passed every check, up to the last message. */
+/* From now on this connection keeps its place. False when another one has it already. */
+static bool keep_place(tr_nearby_t *n, tr_nearby_conn_t *c) {
+    pthread_mutex_lock(&n->mu);
+    c->settled = true;
+    bool ok = !c->leaving;
+    pthread_mutex_unlock(&n->mu);
+    return ok;
+}
+
+/* Runs an offer that passed every check, up to the last message. `direct`: without asking. */
 static void run_request(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t,
-                        tr_nearby_entry_t *e, const tr_nearby_offer_t *offer) {
-    tr_nearby_transfer_announce(n, e);
-    outcome_t out = wait_for_answer(n, e, t);
+                        tr_nearby_entry_t *e, const tr_nearby_offer_t *offer, bool direct) {
+    outcome_t out = {TR_NEARBY_ACTIVE, NULL};
+    if (!direct) {
+        tr_nearby_transfer_announce(n, e);
+        out = wait_for_answer(n, e, t);
+    }
     /* A withdrawn request counts too, or repeating it would never be stopped. */
     bool strike = out.state != TR_NEARBY_ACTIVE;
     if (strike) {
@@ -247,19 +260,30 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
     }
     tr_nearby_transfer_t init = {.incoming = true, .via_tailnet = tr_nearby_in_tailnet_range(c->addr)};
     if (!tr_nearby_tls_peer_id(t, init.peer_id)) return;
+    if (tr_nearby_trusts(n, init.peer_id) && !keep_place(n, c)) return;
     char *json = NULL;
     size_t len = 0;
     tr_nearby_io_t io = tr_nearby_frame_read(t, &json, &len, tr_nearby_now_ms() + TR_NEARBY_OFFER_MS);
     if (io != TR_NEARBY_IO_OK && io != TR_NEARBY_IO_BAD) return;
+    if (!keep_place(n, c)) {
+        free(json);
+        return;
+    }
 
+    bool trusted = tr_nearby_trusts(n, init.peer_id);
+    bool hidden = !tr_nearby_welcomes(n, init.peer_id);
     pthread_mutex_lock(&n->mu);
-    bool hidden = !n->visible;
-    bool blocked = tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
+    bool blocked = !trusted && tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
     pthread_mutex_unlock(&n->mu);
 
     const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
-    if (tr_nearby_message_type(json, len) == TR_NEARBY_MESSAGE_HELLO) {
-        answer_hello(n, c, t, init.peer_id, json, len, refusal, hello_deadline);
+    tr_nearby_message_t type = tr_nearby_message_type(json, len);
+    if (type == TR_NEARBY_MESSAGE_HELLO || (type == TR_NEARBY_MESSAGE_PAIR && n->trust)) {
+        if (type == TR_NEARBY_MESSAGE_HELLO) {
+            answer_hello(n, c, t, init.peer_id, json, len, refusal, hello_deadline);
+        } else {
+            tr_nearby_pair_asked(n, t, init.peer_id, c->addr, json, len, refusal);
+        }
         free(json);
         return;
     }
@@ -270,7 +294,7 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
         /* nothing else matters */
     } else if (!json || !tr_nearby_offer_parse(json, len, &offer)) {
         refusal = "invalid";
-    } else if (tr_nearby_request_busy(n, init.peer_id, c->addr)) {
+    } else if (!trusted && tr_nearby_request_busy(n, init.peer_id, c->addr)) {
         refusal = "busy";
     } else if (!(refusal = space_problem(offer.total))) {
         snprintf(init.peer_name, sizeof(init.peer_name), "%s", offer.name);
@@ -278,13 +302,14 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
         snprintf(init.file, sizeof(init.file), "%s", offer.files[0].name);
         init.count = offer.count;
         init.total = offer.total;
+        if (trusted) init.state = TR_NEARBY_ACTIVE; /* nobody is asked */
         e = tr_nearby_transfer_add(n, &init, c->addr); /* checks again: others ran meanwhile */
         if (!e) refusal = "busy";
     }
     free(json);
     if (e) {
         t->stop_fd[1] = e->stop_fd;
-        run_request(n, c, t, e, &offer);
+        run_request(n, c, t, e, &offer, trusted);
     } else {
         refuse(t, refusal, TR_NEARBY_HANDSHAKE_MS);
     }
@@ -296,27 +321,37 @@ static void *conn_main(void *arg) {
     tr_nearby_t *n = c->owner;
     tr_nearby_tls_t t = {.fd = c->fd, .stop_fd = {n->stop_fd, -1}};
     handle(n, c, &t);
+    (void)keep_place(n, c); /* or claim_conn() could shut down a descriptor that is another one by then */
     tr_nearby_tls_close(&t, false);
     release_conn(n, c);
     tr_nearby_worker_done(n);
     return NULL;
 }
 
-/* NULL when all connections are taken, or too many by this address. */
+/* NULL when too many connections are taken by this address, or all by such that keep their place.
+ * Otherwise the oldest one that has not said anything yet gives way: silence must not keep
+ * others out. */
 static tr_nearby_conn_t *claim_conn(tr_nearby_t *n, int fd, uint32_t addr) {
-    tr_nearby_conn_t *slot = NULL;
-    int same = 0;
+    tr_nearby_conn_t *slot = NULL, *oldest = NULL;
+    int same = 0, taken = 0;
     pthread_mutex_lock(&n->mu);
-    for (size_t i = 0; i < TR_NEARBY_CONNS_MAX; ++i) {
+    for (size_t i = 0; i < TR_NEARBY_CONN_SLOTS; ++i) {
         tr_nearby_conn_t *c = &n->conns[i];
         if (!c->used) {
             slot = c;
-        } else if (c->addr == addr) {
-            same++;
+        } else if (!c->leaving) {
+            taken++;
+            same += c->addr == addr;
+            if (!c->settled && (!oldest || c->seq < oldest->seq)) oldest = c;
         }
     }
-    if (same >= CONNS_PER_ADDRESS) slot = NULL;
-    if (slot) *slot = (tr_nearby_conn_t){.owner = n, .used = true, .fd = fd, .addr = addr};
+    bool full = taken >= TR_NEARBY_CONNS_MAX;
+    if (same >= CONNS_PER_ADDRESS || (full && !oldest)) slot = NULL;
+    if (slot && full) {
+        oldest->leaving = true;
+        (void)shutdown(oldest->fd, SHUT_RDWR); /* wakes its thread, which closes it */
+    }
+    if (slot) *slot = (tr_nearby_conn_t){.owner = n, .used = true, .fd = fd, .addr = addr, .seq = ++n->next_conn};
     pthread_mutex_unlock(&n->mu);
     return slot;
 }

@@ -2,7 +2,15 @@ package com.ghostdesk.android.ui.nearby
 
 import android.os.Build
 import android.view.MotionEvent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +24,20 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.nearby.NearbyTransfer
+import com.ghostdesk.android.nearby.nearbyCode
+import com.ghostdesk.android.nearby.nearbyFileLines
+import com.ghostdesk.android.nearby.nearbyQuoted
+import com.ghostdesk.android.nearby.nearbyRequestTitle
+import com.ghostdesk.android.nearby.nearbySize
+import com.ghostdesk.android.nearby.nearbyVia
+import com.ghostdesk.android.theme.CodeTextStyle
+import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.theme.hairlineBorder
 import kotlinx.coroutines.delay
 
 /** How long a dialog ignores taps, which were meant for what it covers. */
@@ -74,4 +94,74 @@ internal class DialogCover {
         if (touch.actionMasked == MotionEvent.ACTION_DOWN) covered = partly
         partly // taken, so the button never sees it
     }
+}
+
+/** A stranger's request. It leaves only through its buttons, or when it ends by itself. */
+@Composable
+fun NearbyRequestDialog(request: NearbyTransfer, onAnswer: (accept: Boolean) -> Unit) {
+    // Also after an answer, so that the second tap of two never reaches the next request.
+    var ready by rememberSettled(request.id)
+    val cover = remember { DialogCover() }
+    fun answer(accept: Boolean) {
+        ready = false
+        onAnswer(accept)
+    }
+    AlertDialog(
+        modifier = Modifier.dialogHairline(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shape = MaterialTheme.shapes.extraLarge,
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        onDismissRequest = {},
+        title = {
+            Text(
+                text = nearbyRequestTitle(request.files.size),
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Code ${nearbyCode(request.peerId).orEmpty()}${nearbyVia(request.overTailnet)}",
+                        style = CodeTextStyle,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "The code must match the one on the sending device. Anyone can use any name.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                cover.Notice()
+                // Above the names, which a small screen may cut off.
+                Text(
+                    text = "Total ${nearbySize(request.total)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FileLines(listOf(nearbyQuoted(request.peerName)) + nearbyFileLines(request.files))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = { answer(false) },
+                enabled = ready,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small,
+                border = hairlineBorder()
+            ) { Text("Refuse") }
+        },
+        confirmButton = {
+            Button(
+                onClick = { answer(true) },
+                enabled = ready,
+                modifier = cover.uncovered().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small
+            ) { Text("Accept") }
+        }
+    )
 }

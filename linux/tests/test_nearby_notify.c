@@ -33,7 +33,7 @@ static const char k_fake[] =
     "exec sleep 30\n";
 
 static char g_dir[64], g_log[65536];
-static atomic_int g_accepted, g_refused;
+static atomic_int g_accepted, g_refused, g_cancelled, g_matched, g_differed, g_unpaired;
 
 static const char *in_dir(const char *leaf) {
     static char path[128];
@@ -58,13 +58,32 @@ static void clear(void) {
     unlink(in_dir("log"));
     unlink(in_dir("click"));
     unlink(in_dir("old"));
-    g_accepted = g_refused = 0;
+    g_accepted = g_refused = g_cancelled = g_matched = g_differed = g_unpaired = 0;
 }
 
 static void on_answer(void *user, const char *id, bool accept) {
     assert(user == g_dir && strcmp(id, "00000000000000aa") == 0);
     atomic_fetch_add(accept ? &g_accepted : &g_refused, 1);
 }
+
+static void on_cancel(void *user, const char *id) {
+    assert(user == g_dir && strcmp(id, "00000000000000aa") == 0);
+    atomic_fetch_add(&g_cancelled, 1);
+}
+
+static void on_pair_answer(void *user, const char *id, bool match) {
+    assert(user == g_dir && strcmp(id, "00000000000000ee") == 0);
+    atomic_fetch_add(match ? &g_matched : &g_differed, 1);
+}
+
+static atomic_bool g_again; /* there is a passkey */
+static bool on_unpair(void *user, const char *id) {
+    assert(user == g_dir && strcmp(id, "0123456789abcdef0123456789abcdef") == 0);
+    atomic_fetch_add(&g_unpaired, 1);
+    return g_again;
+}
+
+static const tr_nearby_notify_actions_t k_actions = {on_answer, on_cancel, on_pair_answer, on_unpair, g_dir};
 
 static tr_nearby_transfer_t incoming(void) {
     return (tr_nearby_transfer_t){.id = "00000000000000aa", .incoming = true, .peer_name = "-<Bob>",
@@ -185,7 +204,7 @@ static void test_text(void) {
 static void test_accept(void) {
     clear();
     put("click", "accept\n", 0600);
-    tr_nearby_notify_t *n = tr_nearby_notify_start("/the/folder", on_answer, g_dir);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/the/folder", &k_actions);
     assert(n);
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
@@ -213,7 +232,7 @@ static void test_accept(void) {
 /* Answered in the panel: the prompt ends and the next notice replaces it. */
 static void test_answered_elsewhere(void) {
     clear();
-    tr_nearby_notify_t *n = tr_nearby_notify_start("/", on_answer, g_dir);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
     tr_nearby_transfer_t t = incoming(), other = incoming();
     snprintf(other.id, sizeof(other.id), "00000000000000bb");
     tr_nearby_notify_change(n, &t);
@@ -235,7 +254,7 @@ static void test_answered_elsewhere(void) {
 static void test_refuse_and_stop(void) {
     clear();
     put("click", "refuse\n", 0600);
-    tr_nearby_notify_t *n = tr_nearby_notify_start("/", on_answer, g_dir);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
     WAIT(g_refused == 1);
@@ -264,7 +283,7 @@ static void test_refuse_and_stop(void) {
 static void test_old_notify_send(void) {
     clear();
     put("old", "", 0600);
-    tr_nearby_notify_t *n = tr_nearby_notify_start("/", on_answer, g_dir);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
     WAIT(logged("notify-send|-a|GhostDesk" PROMPT));
@@ -281,7 +300,7 @@ static void test_old_notify_send(void) {
 static void test_faked_facts(void) {
     clear();
     put("click", "refuse\n", 0600);
-    tr_nearby_notify_t *n = tr_nearby_notify_start("/", on_answer, g_dir);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
     tr_nearby_transfer_t t = incoming();
     snprintf(t.file, sizeof(t.file), "%s", FAKE);
     snprintf(t.peer_name, sizeof(t.peer_name), "Code 3F2A-91BC-44D0-E857 \u2028\u202E\" · Mum");
@@ -290,6 +309,159 @@ static void test_faked_facts(void) {
     WAIT(g_refused == 1);
     assert(logged("|--|A nearby device wants to send 1 file|Code 0123-4567-89AB-CDEF · 2.0 MB · \"Code … ' · Mum\" · " FAKE_SHOWN "\n"));
     tr_nearby_notify_stop(n);
+}
+
+/* ---- direct transfers and pairing ---- */
+
+static int count(const char *text) {
+    int n = 0;
+    (void)logged(text);
+    for (const char *p = g_log; (p = strstr(p, text)); ++p) n++;
+    return n;
+}
+
+static void test_direct(void) {
+    clear();
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
+    tr_nearby_transfer_t t = incoming();
+    t.state = TR_NEARBY_ACTIVE;
+    t.done = 500000;
+    int64_t before = now_ms();
+    tr_nearby_notify_change(n, &t); /* never waited, so this comes from a paired device */
+    WAIT(logged("|-t|60000|-r|41|-h|int:value:25|-A|cancel=Cancel|--|Receiving 3 files from -&lt;Bob&gt;|25% · 500.0 KB of 2.0 MB\n"));
+    assert(now_ms() - before < 900);
+    /* The button stays while nothing moves, and follows what does. */
+    WAIT(count("cancel=Cancel") >= 2);
+    t.done = 1000000;
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("int:value:50|-A|cancel=Cancel"));
+    put("click", "cancel\n", 0600);
+    WAIT(g_cancelled == 1);
+    unlink(in_dir("click"));
+    tr_nearby_notify_change(n, &t); /* progress that was on its way does not bring it back */
+    int shown = count("Receiving");
+    t.state = TR_NEARBY_CANCELLED;
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("|--|Files from -&lt;Bob&gt; were not received|The transfer was cancelled."));
+    assert(count("Receiving") == shown);
+
+    /* A result ends the wait for a click and takes its place. */
+    clear();
+    t.state = TR_NEARBY_ACTIVE;
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("cancel=Cancel"));
+    t.state = TR_NEARBY_DONE;
+    before = now_ms();
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("|-r|41|-A|open=Open folder|--|Received 3 files from"));
+    assert(now_ms() - before < 1500);
+    tr_nearby_notify_stop(n);
+    assert(g_cancelled == 0);
+
+    /* No service that understands buttons: no endless attempts either. */
+    clear();
+    put("old", "", 0600);
+    put("click", "x\n", 0600);
+    n = tr_nearby_notify_start("/", &k_actions);
+    t.state = TR_NEARBY_ACTIVE;
+    tr_nearby_notify_change(n, &t);
+    WAIT(logged("cancel=Cancel"));
+    usleep(300000);
+    assert(count("notify-send|") == 2 && g_cancelled == 0);
+    tr_nearby_notify_stop(n);
+}
+
+static tr_nearby_pairing_t pairing(void) {
+    return (tr_nearby_pairing_t){.id = "00000000000000ee", .peer_id = "0123456789abcdef0123456789abcdef",
+                                 .peer_name = "<Bob> Code 3F2A-91BC-44D0-E857\"", .peer_type = "phone",
+                                 .incoming = true, .state = TR_NEARBY_PAIR_COMPARE, .number = "012 345"};
+}
+
+#define COMPARE "|-r|41|-A|match=They match|-A|refuse=Refuse|--|Pair with a nearby device?|" \
+                "Number 012 345 · Code 0123-4567-89AB-CDEF · \"&lt;Bob&gt; Code …'\"\n"
+
+static void test_pairing(void) {
+    clear();
+    put("click", "match\n", 0600);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
+    tr_nearby_pairing_t p = pairing();
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(g_matched == 1);
+    assert(logged(COMPARE));
+    p.state = TR_NEARBY_PAIR_CONFIRMED;
+    tr_nearby_notify_pairing(n, &p);
+    usleep(100000);
+    assert(!logged("Waiting for"));
+    put("click", "remove\n", 0600);
+    p.state = TR_NEARBY_PAIR_PAIRED;
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(g_unpaired == 1);
+    assert(logged("|-A|remove=Remove|--|&lt;Bob&gt; Code …\" is now paired|Code 0123-4567-89AB-CDEF · "));
+    usleep(100000);
+    assert(!logged("no longer paired"));
+
+    /* Removing alone does not keep out somebody who knows the passkey. */
+    clear();
+    put("click", "remove\n", 0600);
+    g_again = true;
+    p.number[0] = '\0';
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(logged("|--|&lt;Bob&gt; Code …\" is no longer paired|It can pair again with your passkey. Change that too to keep it out.\n"));
+    assert(g_unpaired == 1);
+    g_again = false;
+
+    /* Each pause is told once. */
+    clear();
+    for (int i = 1; i <= 2; ++i) {
+        tr_nearby_notify_pause(n);
+        WAIT(count("|--|Nearby sharing|Someone typed a wrong passkey several times. Pairing by passkey is paused.\n") == i);
+        usleep(100000);
+    }
+    tr_nearby_notify_pause(NULL);
+
+    /* Refused with the button: nothing to tell. */
+    clear();
+    put("click", "refuse\n", 0600);
+    p = pairing();
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(g_differed == 1);
+    p.state = TR_NEARBY_PAIR_FAILED;
+    snprintf(p.reason, sizeof(p.reason), "declined");
+    tr_nearby_notify_pairing(n, &p);
+    usleep(100000);
+    assert(!logged("Not paired"));
+
+    /* Confirmed elsewhere, then refused by the other owner */
+    clear();
+    p = pairing();
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(logged("match=They match"));
+    p.state = TR_NEARBY_PAIR_CONFIRMED;
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(logged("|-r|41|--|Pair with a nearby device?|Confirmed here. Waiting for the other device."));
+    p.state = TR_NEARBY_PAIR_FAILED;
+    snprintf(p.reason, sizeof(p.reason), "declined");
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(logged("|-r|41|--|Not paired with &lt;Bob&gt; Code …\"|Pairing was refused."));
+
+    /* Our own request failed before there was a number: whoever asked sees that already. */
+    clear();
+    p.incoming = false;
+    p.state = TR_NEARBY_PAIR_CONNECTING;
+    tr_nearby_notify_pairing(n, &p);
+    p.state = TR_NEARBY_PAIR_FAILED;
+    tr_nearby_notify_pairing(n, &p);
+    usleep(100000);
+    assert(!logged("notify-send"));
+
+    /* Stopping with a number on screen */
+    p = pairing();
+    tr_nearby_notify_pairing(n, &p);
+    WAIT(logged("match=They match"));
+    int64_t before = now_ms();
+    tr_nearby_notify_stop(n);
+    assert(now_ms() - before < 1000 && g_matched == 0 && g_differed == 0 && g_unpaired == 0);
+    tr_nearby_notify_pairing(NULL, &p);
 }
 
 int main(void) {
@@ -310,6 +482,8 @@ int main(void) {
     test_answered_elsewhere();
     test_refuse_and_stop();
     test_old_notify_send();
+    test_direct();
+    test_pairing();
 
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_dir);

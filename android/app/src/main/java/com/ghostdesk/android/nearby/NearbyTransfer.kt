@@ -21,7 +21,11 @@ private const val FIRST_ROUTE_MS = 2_000L
 class NearbyWaits(
     val handshake: Long = HANDSHAKE_MS, val offer: Long = 10_000, val answer: Long = 60_000, val reply: Long = 70_000,
     /** In which at least 1 KiB must arrive. */
-    val idle: Long = 30_000
+    val idle: Long = 30_000,
+    /** For one message of a pairing. */
+    val step: Long = 10_000,
+    /** For the other device's own request, when both owners asked at once. */
+    val crossing: Long = 5_000
 )
 
 enum class NearbyState { ACTIVE, DONE, REFUSED, FAILED, CANCELLED }
@@ -41,7 +45,9 @@ data class NearbyTransfer(
     val state: NearbyState? = null,
     val reason: String = "",
     /** It arrived through Tailscale. */
-    val overTailnet: Boolean = false
+    val overTailnet: Boolean = false,
+    /** From a paired device, so nobody was asked. */
+    val direct: Boolean = false
 ) {
     val total: Long get() = files.sumOf { it.size }
     val finished: Boolean get() = state != null && state != NearbyState.ACTIVE
@@ -72,6 +78,12 @@ class NearbyTicket {
         socket?.let { if (orderly) NearbyWatchdog.closeSoon(it) else it.closeQuietly() }
     }
 
+    /** The connection stands: from now on cancelling leaves a moment to say goodbye. */
+    @Synchronized
+    internal fun connected() {
+        orderly = true
+    }
+
     /** The answer so far. With [last], none can be given any more. */
     internal fun take(last: Boolean): Answer {
         if (last) answer.compareAndSet(Answer.NONE, Answer.CLOSED)
@@ -91,12 +103,14 @@ class NearbyTicket {
 interface NearbyEvents {
     /** Someone asks to send. Answer through [ticket], now or later. */
     fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {}
+    /** A paired device sends. Comes instead of [onRequest], and nobody is asked. */
+    fun onDirect(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {}
     /** A device told where it can be reached. Only possible instead of a request. */
     fun onHello(peerId: String, hello: NearbyHello) {}
     fun onActive() {}
     fun onProgress(bytes: Long) {}
 
-    /** Only after [onRequest] or when sending. The connection may stay open a moment longer. */
+    /** Only after [onRequest] or [onDirect], or when sending. The connection may stay open a moment longer. */
     fun onEnd(result: NearbyResult) {}
 }
 
@@ -140,7 +154,7 @@ fun sendFiles(
     return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
 }
 
-private fun reach(
+internal fun reach(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
 ): NearbyLink {

@@ -12,3 +12,4 @@ Index:
 - web-shots: screenshot viewer screens with mock data; report overflow and small touch targets. `python3 .blocks/web-shots.py --out <dir> --sizes 412x915 --states menu,control`
 - live-fps: run a built host on a test port and measure its encoded fps per quality, still and moving screen. `python3 .blocks/live-fps.py --bin linux/build-full/ghostdesk`
 - nearby-e2e: run two built hosts in an isolated network and check nearby sharing end to end; `--android` checks the Android code against one host. `python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli [--android]`
+- pairing-vectors: recompute the pairing test vectors without the C or Kotlin code, check the RFC 5054 group, compare with the fixture; `--write` replaces it. `python3 .blocks/pairing-vectors.py`

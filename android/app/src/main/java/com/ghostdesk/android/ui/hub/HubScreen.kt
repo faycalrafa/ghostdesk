@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
@@ -97,6 +98,9 @@ fun HubScreen(
     nearbyTransfers: List<NearbyTransfer>,
     ownCode: String,
     onSendNearby: (NearbyDevice) -> Unit,
+    onPairNearby: (NearbyDevice) -> Unit,
+    /** Saved computers that are nearby and not paired. They have no row of their own in that section. */
+    pairable: Map<String, NearbyDevice>,
     onCancelNearby: (String) -> Unit,
     onDismissNearby: (String) -> Unit,
     onOpenDownloads: () -> Unit
@@ -236,12 +240,13 @@ fun HubScreen(
                     onClick = { onConnect(machine) },
                     onShareFile = { onShareFile(machine) },
                     onPasteClipboard = { onPasteClipboard(machine) },
+                    onPair = pairable[machine.id]?.let { device -> { onPairNearby(device) } },
                     onEdit = { onEdit(machine) },
                     onDelete = { onDelete(machine) }
                 )
             }
             item(key = "nearby") {
-                NearbySection(devices = nearbyDevices, ownCode = ownCode, onSend = onSendNearby)
+                NearbySection(devices = nearbyDevices, ownCode = ownCode, onPair = onPairNearby, onSend = onSendNearby)
             }
         }
     }
@@ -362,6 +367,7 @@ private fun MachineCard(
     onClick: () -> Unit,
     onShareFile: () -> Unit,
     onPasteClipboard: () -> Unit,
+    onPair: (() -> Unit)?,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -443,6 +449,13 @@ private fun MachineCard(
                         leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
                         onClick = { menuExpanded = false; onPasteClipboard() }
                     )
+                    if (onPair != null) {
+                        DropdownMenuItem(
+                            text = { Text("Pair for nearby sharing") },
+                            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                            onClick = { menuExpanded = false; onPair() }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Edit") },
                         leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },

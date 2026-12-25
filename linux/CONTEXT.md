@@ -9,15 +9,15 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 - HTTP API: served via `src/tailhttp/` and `src/host/` (see `icm/_rules/11-stack-adapters.md`).
 - `GET /api/status` reports `gamepad: {available, reason}` (`reason`: empty, `missing` or `permission`).
 - `src/input/tr_gamepad.{h,c}`: virtual Xbox and PlayStation pads over `uinput`, fed by data channel messages `0x20` connect, `0x21` state (17 bytes), `0x22` disconnect (`src/host/tr_host_media.c`).
-- `src/nearby/`: nearby sharing. `tr_nearby.h` is its interface; messages (`_wire`), device key (`_identity`), TLS (`_tls`), limits (`_guard`), device list with its routes (`_devices`), search on Tailscale (`_tailnet`), `_receive`, `_send`, notifications (`_notify`), file manager menu (`_menu`).
-- `src/mdns/tr_mdns_browse.{h,c}` finds other devices; `src/host/tr_host_nearby.c` serves `/api/nearby*`; `src/cli_nearby.c` holds both commands; `src/panel/tr_panel_nearby*.c` and `tr_panel_drop.c` the panel's list, prompt and drop.
+- `src/nearby/`: nearby sharing. `tr_nearby.h` is its interface; messages (`_wire`), device key (`_identity`), TLS (`_tls`), limits (`_guard`), device list with its routes (`_devices`), search on Tailscale (`_tailnet`), `_receive`, `_send`, notifications (`_notify*`), file manager menu (`_menu`). Pairing: steps (`_pair`), messages (`_wire_pair`), the compared number (`_number`), the passkey (`_srp`), paired devices and settings (`_trust`).
+- `src/mdns/tr_mdns_browse.{h,c}` finds other devices; `src/host/tr_host_nearby*.c` serves `/api/nearby*`; `src/cli_nearby*.c` holds both commands; in `src/panel/`, `tr_panel_nearby*.c` and `tr_panel_drop.c` are the list, prompt and drop, `tr_panel_pairing*.c` the pairing and settings sheets, `tr_panel_typing.c` text input.
 - `packaging/60-ghostdesk-uinput.rules`: installed by both `.deb` variants; `postinst` loads `uinput` and reloads udev.
-- Tests in `tests/`, run with CTest; gamepad cases in `test_gamepad.c` and `test_host_media_wire.c`; nearby sharing in `test_nearby*.c`, `test_mdns_browse.c` and `test_panel_nearby.c`.
+- Tests in `tests/`, run with CTest; gamepad cases in `test_gamepad.c` and `test_host_media_wire.c`; nearby sharing in `test_nearby*.c`, `test_mdns_browse.c`, `test_panel_nearby.c` and `test_panel_pairing.c`.
 
 ## Data and state
 
 - Runtime config & tokens under `~/.config/ghostdesk/`.
-- `~/.config/ghostdesk/nearby-key.pem` (0600) is this computer's private key for nearby sharing: a secret that never leaves the machine. Deleting it gives the computer a new device code. `nearby.json` holds the visibility switch.
+- `~/.config/ghostdesk/nearby-key.pem` (0600) is this computer's private key for nearby sharing: a secret that never leaves the machine. Deleting it gives the computer a new device code. `nearby.json` holds who can reach this computer (`who`; damaged means `nobody`), `nearby-paired.json` the paired devices (damaged: nobody is trusted), and `nearby-passkey.json` the passkey's verifier, never the passkey. The verifier allows guessing a weak passkey, so keep it private too.
 - `src/session/` manages KDE/Wayland DPMS, lid-switch inhibit, PAM lock detection/unlock, and isolated headless Wayland sessions.
 - `src/session/tr_session_env.c`: a host without a working `WAYLAND_DISPLAY` takes it from the systemd user session and re-executes itself when idle. Never `setenv` while threads run.
 - `src/encoder/` caches preferred GPU backend (VA-API/NVENC/SW) at startup.
@@ -30,6 +30,9 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 
 - One pad per session, four at most; held controls are released after 1 s without updates and on disconnect.
 - Nearby sharing accepts strangers on port 7445, which is closed while hidden: keep it apart from remote control, and `/api/nearby*` for local callers only. It does not start with `up --direct`.
+- Pairing is for files only: it never gives a token or any `/api` access. Trust belongs to the device's key, never its name or address; a paired device that pairs again keeps its stored name.
+- Passkeys travel only in the bodies of `/api/nearby/pair` and `/passkey` on loopback. Wipe them after use and never log them; `tailhttp` and `tr_json.c` wipe request bodies, the receive buffer and parsed strings before freeing them. `src/nearby/` and the Android code must agree on every byte: `tests/fixtures/nearby-pairing.json`.
+- On screen, a pairing request never replaces another one, and buttons ignore clicks for 500 ms after a sheet changed by itself.
 - A nearby connection counts as Tailscale only when it arrives at, or leaves from, this computer's own Tailscale address (`tr_nearby_is_tailnet`); everything else from 100.64.0.0/10 is refused.
 - The file manager menu lives under `$XDG_DATA_HOME` (`~/.local/share`): `kio/servicemenus/ghostdesk-send.desktop`, and `Send to GhostDesk/` in the `scripts` folders of `nautilus` and `nemo`. Names from other devices are only labels there; commands use the device code. A test host writes it only with `XDG_DATA_HOME` set: point that at a scratch folder.
 - `test_mdns` fails while GhostDesk runs on the same machine; run it in an isolated network namespace. `scripts/build-local-deb.sh` stops at that test for the same reason.

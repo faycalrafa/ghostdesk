@@ -1,4 +1,5 @@
 #include "tr_panel_nearby.h"
+#include "tr_panel_pairing.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -267,7 +268,10 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     /* 4. My Devices Section */
     l->peers_title_y = l->share_card.y + l->share_card.h + 18.0;
     if (st && st->nearby_available) {
-        l->nearby_visible = (tr_rect_t){ ox + m + cw - 190.0, l->peers_title_y, 188.0, 20.0 };
+        l->nearby_settings = (tr_rect_t){ ox + m + cw - 238.0, l->peers_title_y - 2.0, 238.0, 22.0 };
+        if (st->nearby_code[0]) {
+            l->nearby_paired = (tr_rect_t){ ox + m + cw - 100.0, l->peers_title_y + 20.0, 100.0, (double)TR_NEARBY_CODE_H };
+        }
     }
     double peers_y = l->peers_title_y + 24.0 + (st && st->nearby_code[0] ? TR_NEARBY_CODE_H : 0);
     double peers_h = l->footer.y - 14.0 - peers_y;
@@ -328,6 +332,7 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
         l->issue_sheet_copy_btn = (tr_rect_t){ sx + sw - pad_s - copy_w, btn_y, copy_w, btn_h };
         l->issue_sheet_close_btn = (tr_rect_t){ l->issue_sheet_copy_btn.x - 8.0 - close_w, btn_y, close_w, btn_h };
     }
+    if (st) tr_panel_pairing_layout(st, l);
 }
 
 tr_rect_t tr_panel_peer_row_rect(const tr_layout_t *l, size_t idx, double scroll_y) {
@@ -390,6 +395,8 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         return h;
     }
 
+    if (st->pair.sheet != TR_PANEL_SHEET_NONE) return tr_panel_pairing_hit(l, x, y);
+
     if (st->addr_dropdown_open && st->direct_addr_count > 1) {
         if (rect_contains(l->direct_addr_menu, x, y)) {
             int idx = (int)((y - l->direct_addr_menu.y - 4.0) / 30.0);
@@ -434,8 +441,9 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
         return h;
     }
 
-    if (l->nearby_visible.w > 0.0 && rect_contains(l->nearby_visible, x, y)) {
-        h.kind = TR_HIT_NEARBY_VISIBLE;
+    if ((l->nearby_settings.w > 0.0 && rect_contains(l->nearby_settings, x, y)) ||
+        (l->nearby_paired.w > 0.0 && rect_contains(l->nearby_paired, x, y))) {
+        h.kind = TR_HIT_NEARBY_SETTINGS;
         return h;
     }
     if (rect_contains(l->peers_card, x, y) &&

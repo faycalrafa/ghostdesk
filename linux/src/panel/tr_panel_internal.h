@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tr_panel_typing.h"
 #include "tr_panel_view.h"
 
 #include <limits.h>
@@ -76,6 +77,16 @@ typedef struct {
     tr_hit_t hovered;
     tr_hit_t pressed;
     uint32_t kbd_mods;
+    uint32_t kbd_state[4]; /* depressed, latched, locked, group */
+    int keymap_fd;         /* the compositor's layout, or -1 */
+    uint32_t keymap_size;
+
+    /* A passkey being typed; wiped as soon as it is sent or given up. */
+    struct {
+        char text[257];
+        char first[257]; /* the first time a new one was typed */
+        tr_panel_typing_t *typing;
+    } passkey;
 
     /* Live Omarchy theme inotify */
     int inotify_fd;

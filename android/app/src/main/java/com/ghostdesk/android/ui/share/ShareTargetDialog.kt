@@ -131,9 +131,9 @@ fun ShareTargetDialog(
                     )
                 }
                 for (device in devices) {
-                    TargetRow(nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send", cover.uncovered(), ready) {
-                        select(ShareTarget.Nearby(device))
-                    }
+                    TargetRow(
+                        nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send", cover.uncovered(), ready, device.paired
+                    ) { select(ShareTarget.Nearby(device)) }
                 }
                 if (machines.isEmpty() && devices.isEmpty()) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))

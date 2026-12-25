@@ -1,7 +1,7 @@
 # Draft requirements — nearby devices and direct sharing
 
 Status: direction approved by the owner on 2026-12-24. Step 1 was built
-in v1.7.0 and step 2 for 1.8.0; see "Step 1 as built" and "Step 2 as built" for where they differ. The rest of this page describes the whole goal.
+in v1.7.0, step 2 in v1.8.0 and step 3 for 1.9.0; see the "as built" sections for where they differ. The rest of this page describes the whole goal.
 
 ## Goal
 
@@ -63,9 +63,8 @@ receiver accepts when not. Example: send a file to a relative's computer without
 
 1. Linux and Android: nearby list on Wi-Fi, encrypted send with accept/refuse, receiving on Android.
 2. 1.8.0: Tailscale discovery including phones, and the file manager menu.
-3. 1.9.0, next: pairing from either side with a passkey the owner of a device chooses, trusted devices and
-   separate permissions.
-4. A drop target on the desktop itself, and the Windows host and panel.
+3. 1.9.0: pairing from either side with a number or a passkey the owner of a device chooses, for files only.
+4. Next: a drop target on the desktop itself, and the Windows host and panel.
 
 Each step is its own spec, plan and release.
 
@@ -74,14 +73,12 @@ Each step is its own spec, plan and release.
 [`features.md`](features.md) describes what it does and its limits. It differs from the requirements above:
 
 - Only devices on the same Wi-Fi or wired network are accepted. Step 2 added Tailscale.
-- Nobody is trusted yet, so requirements 3, 4 and 7 wait for step 3 and every request asks. Only sending from
+- Nobody was trusted, so requirements 3, 4 and 7 waited for step 3 and every request asked. Only sending from
   the phone to a computer saved in the app starts at once, as before.
-- Visibility is on or off, without "trusted devices only".
+- Visibility was on or off, without "trusted devices only", until step 3.
 - There is no "Block" choice. Three refusals or timeouts in ten minutes block an address for ten minutes.
 - Devices are told apart by a device code of 16 digits, made from the device's key. A device that reuses a
   name with another key shows another code, without a warning.
-- Step 3 uses a passkey chosen by the owner of a device in place of the short code in requirement 3. Its spec must
-  decide how the passkey and the device codes work together.
 
 ## Step 2 as built
 
@@ -89,6 +86,15 @@ Each step is its own spec, plan and release.
 - Other people's devices on the tailnet are found too and can ask. Being on the same tailnet gives no trust.
 - Not in the requirements above: right-clicking files in Dolphin, GNOME Files or Nemo offers `Send to GhostDesk`.
   GNOME Files and Nemo were tested only through their script files, not in the real programs.
+
+## Step 3 as built
+
+- Two ways to pair: both owners compare a six-digit number and confirm it, or one types the passkey that the other device's
+  owner set. The device code still tells devices apart; pairing trusts the key behind it.
+- Pairing is only the first permission of requirement 4. Remote control keeps its own pairing by QR code and cannot be granted here.
+- A device that uses a paired device's name with another key is a stranger, without a warning. A reinstalled app has to pair again.
+- Removing a device ends its trust on this device only. There is still no "Block"; `Paired devices only` keeps strangers out.
+- Not tried between real devices yet.
 
 ## Out of scope
 

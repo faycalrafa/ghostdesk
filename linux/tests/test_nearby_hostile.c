@@ -243,15 +243,18 @@ void test_limits(void) {
     raw_close(&r);
     usleep(100000); /* the refused ones are leaving */
 
-    /* Silent connections: three from one address, eight in all. They leave room
-     * for others and never hold up stopping. */
+    /* Silent connections: three from one address, eight in all, and then the oldest gives way.
+     * They leave room for others and never hold up stopping. */
     int silent[8], closed = 0;
     for (int i = 0; i < 8; ++i) silent[i] = connect_from(5);
     for (int i = 0; i < 8; ++i) closed += closed_at_once(silent[i]);
     assert(closed == 5);
     int last[3];
     for (int i = 0; i < 3; ++i) last[i] = connect_from(6 + i);
-    assert(!closed_at_once(last[0]) && !closed_at_once(last[1]) && closed_at_once(last[2]));
+    for (int i = 0; i < 3; ++i) assert(!closed_at_once(last[i]));
+    closed = 0;
+    for (int i = 0; i < 8; ++i) closed += closed_at_once(silent[i]);
+    assert(closed == 6 && waiting() == 3);
     int64_t before = tr_nearby_now_ms();
     tr_nearby_stop(B);
     B = NULL;

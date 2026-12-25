@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_nearby.h"
+#include "tr_panel_pairing.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -319,7 +320,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     {
         tr_panel_draw_text_box(g, cr, "Devices", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
                                240.0, 20.0, &f_section, pal->fg_secondary);
-        tr_panel_nearby_draw_switch(g, cr, l, pal, st, hovered);
+        tr_panel_pairing_draw_links(g, cr, l, pal, st, hovered);
     }
 
     /* 6. Connected Devices & Peers Card */
@@ -606,6 +607,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     }
 
     /* 10. In-panel modals */
+    tr_panel_pairing_draw(g, cr, l, pal, st, hovered, pressed);
     if (st->update_sheet_open) {
         tr_panel_draw_update_sheet(g, cr, l, pal, st, hovered, pressed);
     }

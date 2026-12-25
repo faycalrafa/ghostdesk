@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_drop.h"
+#include "tr_panel_pairing.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
@@ -20,7 +21,8 @@ static bool hit_is_interactive(tr_hit_t h) {
     return h.kind != TR_HIT_NONE && h.kind != TR_HIT_HEADER_DRAG &&
            h.kind != TR_HIT_UPDATE_SHEET_CARD && h.kind != TR_HIT_UPDATE_SHEET_BACKDROP &&
            h.kind != TR_HIT_ISSUE_SHEET_CARD && h.kind != TR_HIT_ISSUE_SHEET_BACKDROP &&
-           h.kind != TR_HIT_ADDR_DROPDOWN_BACKDROP && h.kind != TR_HIT_NEARBY_ROW;
+           h.kind != TR_HIT_ADDR_DROPDOWN_BACKDROP && h.kind != TR_HIT_NEARBY_ROW &&
+           h.kind != TR_HIT_PAIRING_SHEET;
 }
 
 static bool hit_equal(tr_hit_t a, tr_hit_t b) {
@@ -458,6 +460,7 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
     (void)pointer; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
+    if (tr_panel_pairing_scroll(p, wl_fixed_to_double(value))) return;
     double delta = wl_fixed_to_double(value) * 2.2;
     double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
     double ns = p->scroll_y + delta;
@@ -489,8 +492,13 @@ static const struct wl_pointer_listener g_pointer_listener = {
 
 static void on_keyboard_keymap(void *data, struct wl_keyboard *kbd, uint32_t format,
                                int32_t fd, uint32_t size) {
-    (void)data; (void)kbd; (void)format; (void)size;
-    if (fd >= 0) close(fd);
+    (void)kbd;
+    tr_wl_panel_t *p = (tr_wl_panel_t *)data;
+    if (p->keymap_fd >= 0) close(p->keymap_fd);
+    bool usable = format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1;
+    p->keymap_fd = usable ? fd : -1; /* read once something is typed */
+    p->keymap_size = usable ? size : 0;
+    if (!usable && fd >= 0) close(fd);
 }
 
 static void on_keyboard_enter(void *data, struct wl_keyboard *kbd, uint32_t serial,
@@ -503,14 +511,17 @@ static void on_keyboard_leave(void *data, struct wl_keyboard *kbd, uint32_t seri
     (void)kbd; (void)serial; (void)surface;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     p->kbd_mods = 0;
+    tr_panel_typing_reset(p->passkey.typing);
 }
 
 static void on_keyboard_modifiers(void *data, struct wl_keyboard *kbd, uint32_t serial,
                                   uint32_t depressed, uint32_t latched, uint32_t locked,
                                   uint32_t group) {
-    (void)kbd; (void)serial; (void)latched; (void)locked; (void)group;
+    (void)kbd; (void)serial;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     p->kbd_mods = depressed;
+    memcpy(p->kbd_state, (uint32_t[]){ depressed, latched, locked, group }, sizeof(p->kbd_state));
+    tr_panel_typing_modifiers(p->passkey.typing, depressed, latched, locked, group);
 }
 
 static int keycode_to_digit(uint32_t key) {
@@ -527,6 +538,7 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+    if (tr_panel_pairing_key(p, key)) return;
 
     if (p->state.port_editing) {
         if (key == TR_KEY_ESC) {

@@ -17,6 +17,8 @@ _Static_assert(sizeof(((tr_nearby_device_t *)0)->id) == TR_NEARBY_ID_LEN + 1 &&
                    sizeof(((tr_nearby_transfer_t *)0)->peer_id) == TR_NEARBY_ID_LEN + 1 &&
                    sizeof(((tr_mdns_found_t *)0)->id) == TR_NEARBY_ID_LEN + 1,
                "room for a device id");
+_Static_assert(sizeof(((tr_nearby_paired_t *)0)->name) == sizeof(((tr_nearby_transfer_t *)0)->peer_name),
+               "room for a stored name");
 
 static void ring(int fd) {
     uint64_t one = 1;
@@ -78,16 +80,26 @@ bool tr_nearby_request_busy(tr_nearby_t *n, const char *peer_id, uint32_t addr) 
     return busy;
 }
 
+bool tr_nearby_random_id(char out[17]) {
+    unsigned char raw[8];
+    if (RAND_bytes(raw, sizeof(raw)) != 1) return false;
+    for (size_t i = 0; i < sizeof(raw); ++i) snprintf(out + i * 2, 3, "%02x", raw[i]);
+    return true;
+}
+
 tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transfer_t *init,
                                           uint32_t addr) {
-    unsigned char raw[8];
-    if (RAND_bytes(raw, sizeof(raw)) != 1) return NULL;
+    char id[17];
+    if (!tr_nearby_random_id(id)) return NULL;
+    bool asks = init->incoming && init->state == TR_NEARBY_WAITING;
+    tr_nearby_paired_t known;
+    bool paired = n->trust && tr_nearby_trust_find(n->trust, init->peer_id, &known);
     int stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     int answer_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 
     pthread_mutex_lock(&n->mu);
     tr_nearby_entry_t *e = NULL;
-    if (stop_fd >= 0 && answer_fd >= 0 && !(init->incoming && busy_locked(n, init->peer_id, addr))) {
+    if (stop_fd >= 0 && answer_fd >= 0 && !(asks && busy_locked(n, init->peer_id, addr))) {
         for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
             tr_nearby_entry_t *c = &n->transfers[i];
             if (c->seq && !c->finished) continue;
@@ -97,10 +109,8 @@ tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transf
     if (e) {
         memset(e, 0, sizeof(*e));
         e->pub = *init;
-        e->pub.state = TR_NEARBY_WAITING;
-        for (size_t i = 0; i < sizeof(raw); ++i) {
-            snprintf(e->pub.id + i * 2, 3, "%02x", raw[i]);
-        }
+        memcpy(e->pub.id, id, sizeof(id));
+        if (paired) memcpy(e->pub.peer_name, known.name, sizeof(known.name));
         e->seq = ++n->next_seq;
         e->addr = addr;
         e->stop_fd = stop_fd;
@@ -222,6 +232,31 @@ bool tr_nearby_visible(tr_nearby_t *n) {
     return visible;
 }
 
+bool tr_nearby_set_who(tr_nearby_t *n, tr_nearby_who_t who) {
+    if (!n->trust || !tr_nearby_trust_set_who(n->trust, who)) return false;
+    do { /* somebody else may choose at the same time */
+        who = tr_nearby_trust_who(n->trust);
+        tr_nearby_set_visible(n, who != TR_NEARBY_WHO_NOBODY);
+    } while (tr_nearby_trust_who(n->trust) != who);
+    /* A pairing that takes its place after this sees the choice itself. */
+    tr_nearby_pairing_t now = {0};
+    pthread_mutex_lock(&n->mu);
+    if (n->pair) now = n->pair->pub;
+    pthread_mutex_unlock(&n->mu);
+    if (now.incoming && !tr_nearby_welcomes(n, now.peer_id)) (void)tr_nearby_pair_cancel(n, now.id);
+    return true;
+}
+
+bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id) {
+    return n->trust && tr_nearby_trust_find(n->trust, peer_id, NULL);
+}
+
+bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id) {
+    if (!tr_nearby_visible(n)) return false;
+    tr_nearby_who_t who = n->trust ? tr_nearby_trust_who(n->trust) : TR_NEARBY_WHO_EVERYONE;
+    return who == TR_NEARBY_WHO_EVERYONE || (who == TR_NEARBY_WHO_PAIRED && tr_nearby_trusts(n, peer_id));
+}
+
 const char *tr_nearby_id(const tr_nearby_t *n) { return n->identity.id; }
 const char *tr_nearby_name(const tr_nearby_t *n) { return n->name; }
 
@@ -260,7 +295,10 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->on_devices = cfg->on_devices;
     n->tailnet = cfg->tailnet;
     n->user = cfg->user;
-    n->visible = !cfg->hidden;
+    n->trust = cfg->trust;
+    n->on_pairing = cfg->on_pairing;
+    n->on_passkey_pause = cfg->on_passkey_pause;
+    n->visible = !cfg->hidden && !(n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_NOBODY);
     tr_nearby_set_name(n, cfg->display_name);
     n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);

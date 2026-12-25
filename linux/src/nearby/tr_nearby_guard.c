@@ -11,6 +11,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* After a day without a pause, the next one is short again. */
+#define PAUSE_MEMORY_MS (24 * 60 * 60 * 1000)
+
 bool tr_nearby_ip_allowed(uint32_t addr) {
     static const struct {
         uint32_t net;
@@ -77,6 +80,37 @@ bool tr_nearby_guard_blocked(const tr_nearby_guard_t *g, uint32_t addr, int64_t 
     }
     return false;
 }
+
+static void forget_old_failures(tr_nearby_pause_t *p, int64_t now_ms) {
+    int kept = 0;
+    for (int i = 0; i < p->failed_count; ++i) {
+        if (now_ms - p->failed[i] < TR_NEARBY_GUARD_WINDOW_MS) p->failed[kept++] = p->failed[i];
+    }
+    p->failed_count = kept;
+}
+
+bool tr_nearby_pause_begin(tr_nearby_pause_t *p, int64_t now_ms) {
+    forget_old_failures(p, now_ms);
+    if (now_ms < p->until || p->failed_count + p->running >= TR_NEARBY_PAUSE_TRIES) return false;
+    p->running++;
+    return true;
+}
+
+bool tr_nearby_pause_end(tr_nearby_pause_t *p, bool failed, int64_t now_ms, int64_t longest_ms) {
+    p->running--;
+    if (!failed) return false;
+    forget_old_failures(p, now_ms);
+    p->failed[p->failed_count++] = now_ms; /* there is room: running ones were counted */
+    if (p->failed_count < TR_NEARBY_PAUSE_TRIES) return false;
+    bool again = p->length > 0 && now_ms - p->until < PAUSE_MEMORY_MS;
+    p->length = again ? p->length * 2 : TR_NEARBY_GUARD_WINDOW_MS;
+    if (p->length > longest_ms) p->length = longest_ms;
+    p->until = now_ms + p->length;
+    p->failed_count = 0;
+    return true;
+}
+
+void tr_nearby_pause_forget(tr_nearby_pause_t *p) { *p = (tr_nearby_pause_t){.running = p->running}; }
 
 static bool is_loopback(uint32_t addr) { return (ntohl(addr) >> 24) == 127; }
 

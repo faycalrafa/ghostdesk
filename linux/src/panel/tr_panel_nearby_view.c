@@ -56,7 +56,7 @@ tr_hit_t tr_panel_nearby_hit(const tr_panel_state_t *st, size_t index, const tr_
         if (inside(cancel, x, y)) h.kind = TR_HIT_NEARBY_CANCEL;
         break;
     case TR_PANEL_NEARBY_DEVICE:
-        h.kind = TR_HIT_NEARBY_ROW;
+        h.kind = !st->nearby[index].paired && inside(cancel, x, y) ? TR_HIT_NEARBY_PAIR : TR_HIT_NEARBY_ROW;
         break;
     case TR_PANEL_NEARBY_NONE:
         break;
@@ -139,6 +139,25 @@ static void draw_button(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, const char 
     tr_panel_draw_text_box(g, cr, label, r.x, r.y, r.w, r.h, &k_button, pal->accent_fg);
 }
 
+/* The whole code always; the rest as far as there is room. */
+static void draw_device(const tr_gfx_t *g, cairo_t *cr, const tr_panel_nearby_row_t *r, double x, double y,
+                        tr_rect_t button, size_t index, tr_hit_t hovered, tr_hit_t pressed,
+                        const tr_palette_t *pal) {
+    double w = button.x - x - 12.0, need, h;
+    char line[96];
+    int len = snprintf(line, sizeof(line), "%s%s", r->code, r->tailscale ? " · Tailscale" : "");
+    snprintf(line + len, sizeof(line) - (size_t)len, " · Drop files here");
+    tr_panel_measure_text(g, cr, line, &k_sub, 0.0, &need, &h);
+    if (need > w) line[len] = '\0';
+    tr_panel_draw_text_box(g, cr, r->name, x, y + 9.0, w, 21.0, &k_name, pal->fg);
+    tr_panel_draw_text_box(g, cr, line, x, y + 29.0, w, 18.0, &k_sub, pal->fg_secondary);
+    if (r->paired) {
+        tr_panel_draw_text_box(g, cr, "Paired", button.x, button.y, button.w, button.h, &k_button, pal->emerald_fg);
+    } else {
+        draw_button(g, cr, button, "Pair", TR_HIT_NEARBY_PAIR, index, hovered, pressed, pal);
+    }
+}
+
 void tr_panel_nearby_draw_row(const tr_gfx_t *g, cairo_t *cr, const tr_palette_t *pal,
                               const tr_panel_state_t *st, size_t index, const tr_rect_t *row,
                               bool divider, tr_hit_t hovered, tr_hit_t pressed) {
@@ -190,29 +209,14 @@ void tr_panel_nearby_draw_row(const tr_gfx_t *g, cairo_t *cr, const tr_palette_t
         draw_button(g, cr, cancel, "Cancel", TR_HIT_NEARBY_CANCEL, index, hovered, pressed, pal);
         return;
     }
+    if (r->kind == TR_PANEL_NEARBY_DEVICE) {
+        draw_device(g, cr, r, x, y, cancel, index, hovered, pressed, pal);
+        return;
+    }
     tr_panel_draw_text_box(g, cr, r->name, x, y + 9.0, right - x, 21.0, &k_name,
                            found ? pal->fg : pal->fg_secondary);
     tr_panel_draw_text_box(g, cr, r->detail, x, y + 29.0, right - x, 18.0, &k_sub,
                            found ? pal->fg_secondary : pal->fg_muted);
-}
-
-void tr_panel_nearby_draw_switch(const tr_gfx_t *g, cairo_t *cr, const tr_layout_t *l,
-                                 const tr_palette_t *pal, const tr_panel_state_t *st,
-                                 tr_hit_t hovered) {
-    static const tr_text_style_t label = {"Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL,
-                                          TR_PANGO_ALIGN_RIGHT, TR_PANGO_ELLIPSIZE_END};
-    tr_rect_t r = l->nearby_visible;
-    if (r.w <= 0.0) return;
-    bool hot = hovered.kind == TR_HIT_NEARBY_VISIBLE;
-    tr_rect_t knob = {r.x + r.w - 30.0, r.y + 2.0, 30.0, 16.0};
-    tr_panel_draw_text_box(g, cr, "Visible to nearby devices", r.x, r.y, r.w - 38.0, r.h, &label,
-                           hot ? pal->fg : pal->fg_secondary);
-    tr_panel_draw_toggle_switch(g, cr, knob, st->nearby_visible, hot, pal);
-    if (!st->nearby_code[0]) return;
-    char own[64];
-    snprintf(own, sizeof(own), "This computer's code: %s", st->nearby_code);
-    tr_panel_draw_text_box(g, cr, own, l->peers_card.x + 2.0, l->peers_title_y + 21.0, l->peers_card.w - 4.0,
-                           TR_NEARBY_CODE_H, &k_sub, pal->fg_secondary);
 }
 
 void tr_panel_draw_toast(const tr_gfx_t *g, cairo_t *cr, const tr_layout_t *l,

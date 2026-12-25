@@ -74,6 +74,7 @@ class MemoryStore(var free: Long = Long.MAX_VALUE, var problem: Exception? = nul
 /** Remembers what happened; [respond] runs when a request arrives. */
 class Recorder(private val respond: (NearbyTicket) -> Unit = {}) : NearbyEvents {
     val request = CompletableFuture<Pair<String, NearbyOffer>>()
+    val direct = CompletableFuture<Pair<String, NearbyOffer>>()
     val active = CompletableFuture<Unit>()
     val end = CompletableFuture<NearbyResult>()
 
@@ -84,6 +85,7 @@ class Recorder(private val respond: (NearbyTicket) -> Unit = {}) : NearbyEvents 
         request.complete(peerId to offer)
         respond(ticket)
     }
+    override fun onDirect(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) { direct.complete(peerId to offer) }
     override fun onActive() { active.complete(Unit) }
     override fun onProgress(bytes: Long) { this.bytes = bytes }
     override fun onEnd(result: NearbyResult) { check(end.complete(result)) { "ended twice" } }

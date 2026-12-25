@@ -318,6 +318,7 @@ void tailhttp_free_req(tailhttp_req_t *req) {
         free(req->headers[i].name);
         free(req->headers[i].value);
     }
+    if (req->body) explicit_bzero(req->body, req->body_len);
     free(req->body);
     memset(req, 0, sizeof(*req));
 }

@@ -342,6 +342,7 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
         if (n > 0) sent += (size_t)n;
         sending = n > 0;
     }
+    if (req) explicit_bzero(req, req_cap); /* the body may hold a passkey */
     free(req);
     if (!sending) {
         close(fd);

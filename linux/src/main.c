@@ -105,7 +105,7 @@ static void print_help(void) {
         "  ghostdesk update [--check] Check & install GitHub OTA update\n"
         "  ghostdesk screen <cmd>     Physical monitor DPMS: on | off | status\n"
         "  ghostdesk session <cmd>    Mode: open | virtual | new | stop-isolated | status\n"
-        "  ghostdesk nearby [cmd]     Nearby devices: list | accept | refuse | on | off\n"
+        "  ghostdesk nearby [cmd]     Nearby devices: pair | unpair | passkey | who | accept | refuse | on | off\n"
         "  ghostdesk send --to <name or code> <file>...\n"
         "                             Send files to a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY

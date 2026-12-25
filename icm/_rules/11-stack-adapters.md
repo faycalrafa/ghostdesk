@@ -63,8 +63,8 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings`; local callers only: `GET /api/nearby`, `POST /api/nearby/{send,answer,cancel,visible}` |
-| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, nearby key, preferences) |
+| Host HTTP API | `GET /api/status`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings`; local callers only: `GET /api/nearby`, `POST /api/nearby/{send,answer,cancel,visible,pair,pair-answer,unpair,who,passkey}` |
+| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, nearby key, paired devices and passkey verifier, preferences) |
 | Status `gamepad` field | `{ "available": bool, "reason": "" \| "missing" \| "permission" }` (Linux hosts) |
 | Gamepad data channel | `0x20` connect `[type 1=Xbox, 2=PlayStation]`, `0x21` state (17 bytes), `0x22` disconnect |
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field, and an optional boolean `steady` that overrides it. |
@@ -72,6 +72,9 @@ Canonical source for every project-specific fact.
 | Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`; TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
 | Nearby hello | After the TLS handshake, instead of an offer: `{"v":1,"type":"hello","name","device":"desktop"\|"phone","port"}`; a hidden asker leaves out `name`, `device` and `port`. Answer `{"type":"hello","name","device"}`, or `refuse` (`hidden`, `limit`; 1.7 says `invalid`), 10 s in all. Finds devices on Tailscale, which carries no mDNS; always asked on port `7445` |
 | Nearby routes | `lan` first, for 2 s when a `tailnet` route remains, then `tailnet`; the `id` must match on each. `GET /api/nearby` gives `"via"`: `lan` or `tailscale` |
+| Nearby pairing | First message `{"v":1,"type":"pair","name","device","method"}`. `compare`: `commit`, `nonce`, `reveal`, then a six-digit number from SHA-256 over both ids and nonces, and `confirm` from both sides. `passkey`: SRP-6a, 3072-bit group of RFC 5054, SHA-256, verifier from PBKDF2-HMAC-SHA256 (600000 rounds); `challenge`, `proof`, `paired`. 1.8 and older answer `invalid` |
+| Nearby pairing limits | 10 s per step, 60 s for people; 64 paired devices; passkey 6 to 64 code points, no control characters or loose accents (U+0300–U+036F). Five wrong passkeys in 10 min over all devices pause pairing by passkey for 10 min; five requests by number that end without the asked owner deciding pause those likewise |
+| Nearby `who` | `everyone`, `paired` or `nobody`, in `nearby.json` and Android's `settings.json`; damaged means `nobody` |
 | Nearby limits | 256 files, 64 KiB of file list; answer 60 s; 1 KiB per 30 s; 64 MiB spare space; 8 connections (3 per address), 3 waiting requests (1 per device and address), 64 listed devices (8 per address); 3 refusals or timeouts in 10 min block the address for 10 min |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 
@@ -81,7 +84,7 @@ Canonical source for every project-specific fact.
 |---|---|
 | Auth mechanism | Tailscale peer identity OR Direct mode bearer/session token + loopback `X-Local-Key` for local CLI |
 | Remote unlock | `POST /api/session/unlock` requires authenticated session + Origin check + rate limit (5 attempts / 60s) + PAM verify (`libpam.so.0` dlopen) + `explicit_bzero()` |
-| Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; and Tailscale: a peer inside `100.64.0.0/10` whose connection uses this device's own Tailscale address, any other use of that range being refused. They can only ask who this is and ask to send files |
+| Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; and Tailscale: a peer inside `100.64.0.0/10` whose connection uses this device's own Tailscale address, any other use of that range being refused. They can only ask who this is, ask to pair and ask to send files; with `paired`, strangers get none of these. Files of paired devices start without asking. Pairing never gives a token, screen, input or `/api` access |
 | Public routes | Static `web/` viewer assets, `GET /api/status` (redacted when unauthenticated in direct mode) |
 | Irreversible actions | Release tagging/publishing, terminating isolated desktop sessions, package install |
 

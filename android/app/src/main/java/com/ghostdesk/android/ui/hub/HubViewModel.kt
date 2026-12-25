@@ -19,6 +19,7 @@ import com.ghostdesk.android.nearby.NearbyIdentity
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.tailnetHost
+import com.ghostdesk.android.ui.nearby.PairingFlow
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
 import java.net.InetAddress
@@ -53,6 +54,10 @@ internal fun nearbyWithoutSaved(devices: List<NearbyDevice>, machines: List<Save
     }
 }
 
+/** The device nearby that is this saved computer, if one is known to be. */
+internal fun nearbyOf(machine: SavedMachine, devices: List<NearbyDevice>): NearbyDevice? =
+    devices.find { nearbyWithoutSaved(listOf(it), listOf(machine)).isEmpty() }
+
 /** What the Hub shows: everything running, and the newest results. The user just gave a refusal, so it is left out. */
 internal fun shownTransfers(all: List<NearbyTransfer>): List<NearbyTransfer> {
     val cards = all.filterNot { it.incoming && (it.state == null || it.reason == "declined") }
@@ -83,6 +88,8 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ownCode = MutableStateFlow("")
     val ownCode: StateFlow<String> = _ownCode.asStateFlow()
+
+    val pairing = PairingFlow(::postMessage)
 
     /** What another app shared, until it is sent or dismissed. */
     val share = MutableStateFlow<PendingShare?>(null)

@@ -19,9 +19,11 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.ui.hub.AddEditMachineDialog
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
+import com.ghostdesk.android.ui.hub.nearbyOf
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
+import com.ghostdesk.android.ui.nearby.PairingDialogs
 import com.ghostdesk.android.ui.qr.QrScannerScreen
 import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
@@ -51,6 +53,11 @@ fun AppNav(
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
     val ownCode by viewModel.ownCode.collectAsState()
     val share by viewModel.share.collectAsState()
+    val allNearby by NearbyHub.devices.collectAsState()
+    val pairedDevices by NearbyHub.pairedDevices.collectAsState()
+    val hasPasskey by NearbyHub.hasPasskey.collectAsState()
+    val pairing by viewModel.pairing.shown.collectAsState()
+    val passkeyPrompt by viewModel.pairing.prompt.collectAsState()
 
     var route by remember { mutableStateOf(AppRoute.HUB) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -103,6 +110,10 @@ fun AppNav(
                 nearbyTransfers = shownTransfers(nearbyTransfers),
                 ownCode = ownCode,
                 onSendNearby = { device -> pickFilesFor(ShareTarget.Nearby(device)) },
+                onPairNearby = { device -> viewModel.pairing.start(device)?.let(viewModel::postMessage) },
+                pairable = remember(machines, allNearby) {
+                    machines.mapNotNull { machine -> nearbyOf(machine, allNearby)?.takeIf { !it.paired }?.let { machine.id to it } }.toMap()
+                },
                 onCancelNearby = NearbyHub::cancel,
                 onDismissNearby = viewModel::dismissTransfer,
                 onOpenDownloads = {
@@ -161,6 +172,11 @@ fun AppNav(
         SettingsSheet(
             settings = settings,
             onUpdate = viewModel::updateSettings,
+            hasPasskey = hasPasskey,
+            onSetPasskey = viewModel.pairing::askOwnPasskey,
+            onRemovePasskey = viewModel.pairing::removePasskey,
+            pairedDevices = pairedDevices,
+            onUnpair = NearbyHub::unpair,
             onOpenLogs = {
                 showSettings = false
                 route = AppRoute.LOGS
@@ -184,8 +200,10 @@ fun AppNav(
         )
     }
 
-    // Last, so it lies above everything else. The oldest request comes first.
-    nearbyTransfers.lastOrNull { it.incoming && it.state == null }?.let { request ->
+    // Last, so these lie above everything else, but only one at a time: the others wait. The oldest request comes first.
+    val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }
+    PairingDialogs(viewModel.pairing, hasPasskey, free = request == null && share == null && !showAddDialog)
+    if (request != null && pairing == null && passkeyPrompt == null) {
         NearbyRequestDialog(request, onAnswer = { NearbyHub.answer(request.id, it) })
     }
 }

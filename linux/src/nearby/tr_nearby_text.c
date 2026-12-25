@@ -181,17 +181,24 @@ static size_t put_utf8(char *out, uint32_t cp) {
     return n;
 }
 
+/* Moves `text` on by one character. */
+static uint32_t next_char(const char **text) {
+    const char *p = *text;
+    unsigned char lead = (unsigned char)*p;
+    size_t n = 1;
+    while (((unsigned char)p[n] & 0xC0) == 0x80 && n < 4) n++;
+    uint32_t cp = n == 1 ? lead : lead & (0x7Fu >> n);
+    for (size_t i = 1; i < n; ++i) cp = cp << 6 | ((unsigned char)p[i] & 0x3F);
+    *text += n;
+    return cp;
+}
+
 void tr_nearby_display_name(const char *name, char *out, size_t cap) {
     uint32_t cps[TR_NEARBY_DISPLAY_CAP * 2];
     size_t count = 0, marks = 0;
     bool space = false;
     for (const char *p = name; *p && count + 2 < sizeof(cps) / sizeof(cps[0]);) {
-        unsigned char lead = (unsigned char)*p;
-        size_t n = 1;
-        while (((unsigned char)p[n] & 0xC0) == 0x80 && n < 4) n++;
-        uint32_t cp = n == 1 ? lead : lead & (0x7Fu >> n);
-        for (size_t i = 1; i < n; ++i) cp = cp << 6 | ((unsigned char)p[i] & 0x3F);
-        p += n;
+        uint32_t cp = next_char(&p);
         if (IN(cp, k_blank)) {
             space = count > 0;
             marks = 0;
@@ -291,6 +298,56 @@ const char *tr_nearby_outcome_text(bool incoming, const char *state, const char 
         }
     }
     return strcmp(state, "refused") == 0 ? "Refused." : "The transfer failed.";
+}
+
+const char *tr_nearby_pair_state_name(tr_nearby_pair_state_t state) {
+    static const char *const names[] = {"connecting", "compare", "confirmed", "paired", "failed"};
+    return (size_t)state < sizeof(names) / sizeof(names[0]) ? names[state] : "failed";
+}
+
+const char *tr_nearby_pair_failure_text(const char *reason) {
+    static const char *const texts[][2] = {
+        {"declined", "Pairing was refused."},
+        {"cancelled", "Pairing was cancelled."},
+        {"timeout", "Pairing was not confirmed in time."},
+        {"busy", "The other device is busy with another pairing. Try again shortly."},
+        {"limit", "Too many attempts failed. Try again later."},
+        {"hidden", "The other device does not accept requests from this one."},
+        {"nopasskey", "The other device has no passkey. Pair by comparing a number instead."},
+        {"passkey", "That is not the passkey of the other device."},
+        {"version", "The other device needs GhostDesk 1.9 or newer to pair."},
+        {"invalid", "The devices did not understand each other. Update GhostDesk on both."},
+        {"storage", "The pairing could not be saved. One of the devices may have too many paired devices."},
+        {"unreachable", "The other device could not be reached."},
+        {"identity", "Another device answered in its place, so nothing was paired."},
+        {"connection", "The connection was lost."},
+    };
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); ++i) {
+        if (strcmp(texts[i][0], reason) == 0) return texts[i][1];
+    }
+    return "Pairing failed.";
+}
+
+/* 1 when `b` comes after `a`, where 0 also comes after 9 as on a keyboard; -1 the other way
+ * round, 0 when they are equal; otherwise 2. */
+static int step(uint32_t a, uint32_t b) {
+    if (a == b) return 0;
+    if (b == a + 1 || (a == '9' && b == '0')) return 1;
+    return a == b + 1 || (a == '0' && b == '9') ? -1 : 2;
+}
+
+const char *tr_nearby_easy_passkey(const char *passkey) {
+    if (!passkey[0]) return NULL;
+    uint32_t before = next_char(&passkey);
+    int way = 2;
+    for (bool first = true; *passkey; first = false) {
+        uint32_t c = next_char(&passkey);
+        int now = step(before, c);
+        if (now == 2 || (!first && now != way)) return NULL;
+        way = now;
+        before = c;
+    }
+    return "This passkey is too easy to guess.";
 }
 
 void tr_nearby_size_text(uint64_t bytes, char out[24]) {

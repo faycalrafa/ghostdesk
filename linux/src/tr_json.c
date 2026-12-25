@@ -314,14 +314,28 @@ static bool parse_hex4(json_parser_t *jp, uint32_t *out) {
     return true;
 }
 
+/* Strings may hold a secret, such as a passkey: no copy is given back to the heap without being wiped. */
+static bool grow_string(char **buf, size_t len, size_t *cap, size_t ncap) {
+    char *nb = (char *)malloc(ncap);
+    if (!nb) return false;
+    memcpy(nb, *buf, len + 1); // len < cap: the text always ends in a zero
+    explicit_bzero(*buf, *cap);
+    free(*buf);
+    *buf = nb;
+    *cap = ncap;
+    return true;
+}
+
+static void free_string(char *buf, size_t cap) {
+    explicit_bzero(buf, cap);
+    free(buf);
+}
+
 static bool append_utf8(char **buf, size_t *len, size_t *cap, uint32_t cp) {
     if (*len + 5 > *cap) {
         size_t ncap = (*cap == 0) ? 64 : (*cap * 2);
         while (ncap < *len + 5) ncap *= 2;
-        char *nb = (char *)realloc(*buf, ncap);
-        if (!nb) return false;
-        *buf = nb;
-        *cap = ncap;
+        if (!grow_string(buf, *len, cap, ncap)) return false;
     }
     char *b = *buf;
     if (cp <= 0x7F) {
@@ -361,12 +375,12 @@ static bool parse_raw_string(json_parser_t *jp, char **out_s, size_t *out_len) {
             return true;
         }
         if (c < 0x20) {
-            free(buf);
+            free_string(buf, cap);
             return false;
         }
         if (c == '\\') {
             if (jp->p >= jp->end) {
-                free(buf);
+                free_string(buf, cap);
                 return false;
             }
             char esc = *jp->p++;
@@ -383,7 +397,7 @@ static bool parse_raw_string(json_parser_t *jp, char **out_s, size_t *out_len) {
             case 'u': {
                 uint32_t hi = 0;
                 if (!parse_hex4(jp, &hi)) {
-                    free(buf);
+                    free_string(buf, cap);
                     return false;
                 }
                 if (hi >= 0xD800 && hi <= 0xDBFF) {
@@ -391,7 +405,7 @@ static bool parse_raw_string(json_parser_t *jp, char **out_s, size_t *out_len) {
                         jp->p += 2;
                         uint32_t lo = 0;
                         if (!parse_hex4(jp, &lo) || lo < 0xDC00 || lo > 0xDFFF) {
-                            free(buf);
+                            free_string(buf, cap);
                             return false;
                         }
                         cp = 0x10000 + (((hi - 0xD800) << 10) | (lo - 0xDC00));
@@ -404,29 +418,25 @@ static bool parse_raw_string(json_parser_t *jp, char **out_s, size_t *out_len) {
                 break;
             }
             default:
-                free(buf);
+                free_string(buf, cap);
                 return false;
             }
             if (!append_utf8(&buf, &len, &cap, cp)) {
-                free(buf);
+                free_string(buf, cap);
                 return false;
             }
         } else {
             if (len + 2 > cap) {
-                size_t ncap = cap * 2;
-                char *nb = (char *)realloc(buf, ncap);
-                if (!nb) {
-                    free(buf);
+                if (!grow_string(&buf, len, &cap, cap * 2)) {
+                    free_string(buf, cap);
                     return false;
                 }
-                buf = nb;
-                cap = ncap;
             }
             buf[len++] = (char)c;
             buf[len] = '\0';
         }
     }
-    free(buf);
+    free_string(buf, cap);
     return false;
 }
 

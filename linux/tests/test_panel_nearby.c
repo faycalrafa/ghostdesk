@@ -1,18 +1,16 @@
+#include "test_panel_nearby.h"
 #include "panel/tr_panel_drop.h"
-#include "panel/tr_panel_nearby.h"
 
-#undef NDEBUG
-#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* ---- stand-ins for the rest of the panel ---- */
 
-static int64_t g_now = 10000;
-static int g_status = 200, g_requests;
-static const char *g_answer = "{}";
-static char g_path[64], g_body[4096];
+int64_t g_now = 10000;
+int g_status = 200, g_requests;
+const char *g_answer = "{}";
+char g_path[64], g_body[4096];
 
 int64_t tr_panel_monotonic_ms(void) { return g_now; }
 void tr_panel_show_toast(tr_wl_panel_t *p, const char *msg, int64_t ms) {
@@ -36,7 +34,7 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
     return true;
 }
 
-/* Drawing that lives beside the theme code; nothing is drawn here. */
+/* Drawing that lives beside the theme code */
 void tr_panel_fill_vgrad_rounded_rect(const tr_gfx_t *g, cairo_t *cr, double x, double y, double w, double h,
                                       double r, tr_rgba_t top, tr_rgba_t bot, tr_rgba_t stroke, double sw) {
     (void)g; (void)cr; (void)x; (void)y; (void)w; (void)h; (void)r; (void)top; (void)bot; (void)stroke; (void)sw;
@@ -48,6 +46,10 @@ void tr_panel_draw_top_specular(const tr_gfx_t *g, cairo_t *cr, double x, double
 void tr_panel_draw_primary_btn_chrome(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, double radius,
                                       tr_rgba_t bg, const tr_palette_t *pal) {
     (void)g; (void)cr; (void)r; (void)radius; (void)bg; (void)pal;
+}
+
+void tr_panel_draw_seg_control_bg(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, const tr_palette_t *pal) {
+    (void)g; (void)cr; (void)r; (void)pal;
 }
 
 /* ---- cases ---- */
@@ -82,14 +84,13 @@ static void test_uri_list(void) {
     assert(uris(many, &l));
 }
 
-#define DEVICE(id, name) "{\"id\":\"" id "\",\"name\":\"" name "\",\"type\":\"phone\",\"code\":\"AAAA-BBBB-CCCC-DDDD\"}"
 #define MOVE(id, in, state, reason, done)                                                             \
     "{\"id\":\"" id "\",\"incoming\":" in ",\"name\":\"N" id "\",\"peerId\":\"p" id "\",\"type\":\"desktop\"," \
     "\"code\":\"1111-2222-3333-4444\",\"file\":\"a.zip\",\"count\":4,\"total\":2000000,\"done\":" done       \
     ",\"state\":\"" state "\",\"reason\":\"" reason "\"}"
 #define LIST(devices, transfers) "{\"visible\":true,\"code\":\"7A15-0CE4-B296-D83F\",\"devices\":[" devices "],\"transfers\":[" transfers "]}"
 
-static tr_panel_state_t *parsed(const char *json) {
+tr_panel_state_t *parsed(const char *json) {
     static tr_panel_state_t st;
     memset(&st, 0, sizeof(st));
     assert(tr_panel_nearby_parse(json, strlen(json), &st));
@@ -101,7 +102,7 @@ static void test_rows(void) {
     tr_panel_state_t *st = parsed(LIST(DEVICE("d1", "Pixel"), MOVE("5", "true", "waiting", "", "0") ","
                                        MOVE("4", "false", "active", "", "840000") "," MOVE("3", "false", "waiting", "", "0") ","
                                        MOVE("2", "true", "refused", "declined", "0") "," MOVE("1", "true", "waiting", "", "0")));
-    assert(st->nearby_available && st->nearby_visible && st->nearby_count == 5 && st->nearby_ended_count == 1);
+    assert(st->nearby_available && st->nearby_who == TR_PANEL_WHO_EVERYONE && st->nearby_count == 5 && st->nearby_ended_count == 1);
     assert(strcmp(st->nearby_code, "7A15-0CE4-B296-D83F") == 0);
     const tr_panel_nearby_row_t *r = st->nearby;
     assert(r[0].kind == TR_PANEL_NEARBY_REQUEST && strcmp(r[0].transfer, "1") == 0);
@@ -112,7 +113,7 @@ static void test_rows(void) {
     assert(r[2].kind == TR_PANEL_NEARBY_TRANSFER && r[2].percent == -1 && strcmp(r[2].detail, "Waiting for an answer") == 0);
     assert(r[3].kind == TR_PANEL_NEARBY_TRANSFER && r[3].percent == 42 && strcmp(r[3].detail, "Sending 42% · ") == 0);
     assert(r[4].kind == TR_PANEL_NEARBY_DEVICE && strcmp(r[4].id, "d1") == 0 && r[4].is_phone);
-    assert(strcmp(r[4].detail, "AAAA-BBBB-CCCC-DDDD · Drop files here") == 0);
+    assert(strcmp(r[4].code, "AAAA-BBBB-CCCC-DDDD") == 0 && !r[4].tailscale && !r[4].paired);
     assert(tr_panel_nearby_busy(st) && tr_panel_nearby_device(st, "d1") == &r[4]);
     assert(!tr_panel_nearby_device(st, "p1") && !tr_panel_nearby_device(st, ""));
 
@@ -124,8 +125,8 @@ static void test_rows(void) {
                 "\"code\":\"AAAA-BBBB-CCCC-DDDD\",\"state\":\"waiting\"}]}");
     assert(strcmp(st->nearby[0].detail, "Code AAAA-BBBB-CCCC-DDDD") == 0);
     assert(strcmp(st->nearby[0].size, "Tailscale · 999 bytes") == 0);
-    assert(strcmp(st->nearby[1].detail, "AAAA-BBBB-CCCC-DDDD · Tailscale · Drop files here") == 0);
-    assert(strcmp(st->nearby[2].detail, "AAAA-BBBB-CCCC-DDDE · Drop files here") == 0);
+    assert(strcmp(st->nearby[1].code, "AAAA-BBBB-CCCC-DDDD") == 0 && st->nearby[1].tailscale);
+    assert(strcmp(st->nearby[2].code, "AAAA-BBBB-CCCC-DDDE") == 0 && !st->nearby[2].tailscale);
 
     /* Names that hide or reorder text, everywhere they are shown */
 #define BAD "B\u202Eo\u2028b"
@@ -153,7 +154,7 @@ static void test_rows(void) {
     for (int i = 0; i < 40; ++i) strcat(json, i ? "," DEVICE("d", "n") : DEVICE("d", "n"));
     strcat(json, "]}");
     st = parsed(json);
-    assert(st->nearby_count == 24 && !st->nearby_visible);
+    assert(st->nearby_count == 24 && st->nearby_who == TR_PANEL_WHO_NOBODY);
 
     assert(!tr_panel_nearby_parse("", 0, st) && !st->nearby_available && st->nearby_count == 0);
     assert(!tr_panel_nearby_parse("{\"error\":\"x\"}", 13, st));
@@ -192,7 +193,7 @@ static void test_outcomes(void) {
     assert(strcmp(st.nearby_followed[0], "f39") == 0 && strcmp(st.nearby_followed[15], "f24") == 0);
 }
 
-static tr_hit_t hit_at(const tr_layout_t *l, const tr_panel_state_t *st, tr_rect_t r) {
+tr_hit_t hit_at(const tr_layout_t *l, const tr_panel_state_t *st, tr_rect_t r) {
     return tr_panel_hit_test(l, st, 0.0, r.x + r.w / 2, r.y + r.h / 2);
 }
 
@@ -228,7 +229,7 @@ static void test_clicks(void) {
         row.h = 8.0;
         h = hit_at(&l, st, row);
         assert(h.kind == TR_HIT_PEER_ROW && h.peer_index == 0);
-        assert(hit_at(&l, st, l.nearby_visible).kind == TR_HIT_NEARBY_VISIBLE);
+        assert(hit_at(&l, st, l.nearby_settings).kind == TR_HIT_NEARBY_SETTINGS);
     }
 
     /* A row that has just moved does not take a click. */
@@ -252,15 +253,11 @@ static void test_clicks(void) {
     assert(strcmp(g_path, "/api/nearby/cancel") == 0 && strcmp(g_body, "{\"transfer\":\"3\"}") == 0);
     assert(strcmp(st->toast_text, "That transfer has ended.") == 0 && st->nearby_count == 3);
 
-    tr_panel_nearby_click(&p, (tr_hit_t){TR_HIT_NEARBY_VISIBLE, -1});
-    assert(st->nearby_visible);
     g_status = 200;
     g_answer = "{}";
-    tr_panel_nearby_click(&p, (tr_hit_t){TR_HIT_NEARBY_VISIBLE, -1});
-    assert(!st->nearby_visible && strcmp(g_body, "{\"visible\":false}") == 0);
     st->nearby_available = false;
     tr_panel_compute_layout(TR_PANEL_DEFAULT_W, TR_PANEL_MAX_H, st, &l);
-    assert(l.nearby_visible.w == 0.0);
+    assert(l.nearby_settings.w == 0.0 && l.nearby_paired.w == 0.0);
 }
 
 static void test_send(void) {
@@ -282,6 +279,11 @@ int main(void) {
     test_outcomes();
     test_clicks();
     test_send();
+    test_pairing();
+    test_settings();
+    test_typing();
+    test_paired_unasked();
+    test_removal_hint();
     printf("test_panel_nearby: ok\n");
     return 0;
 }

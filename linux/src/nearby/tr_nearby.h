@@ -2,6 +2,7 @@
 
 #include "transfer/tr_transfer.h"
 #include "tr_nearby_guard.h"
+#include "tr_nearby_trust.h"
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -48,7 +49,30 @@ typedef struct {
     char name[64];
     char type[8];
     bool via_tailnet; /* found over Tailscale only */
+    bool paired;
 } tr_nearby_device_t;
+
+typedef enum {
+    TR_NEARBY_PAIR_CONNECTING,
+    TR_NEARBY_PAIR_COMPARE,   /* the owner here is asked whether both screens show `number` */
+    TR_NEARBY_PAIR_CONFIRMED, /* here; the other owner has not answered yet */
+    TR_NEARBY_PAIR_PAIRED,
+    TR_NEARBY_PAIR_FAILED,
+} tr_nearby_pair_state_t;
+
+/* One attempt to pair with a device */
+typedef struct {
+    char id[17];
+    char peer_id[33];
+    char peer_name[64]; /* chosen by the peer: proves nothing, show as plain text */
+    char peer_type[8];  /* "desktop" or "phone" */
+    bool incoming;      /* false also when both owners asked each other */
+    tr_nearby_pair_state_t state;
+    char number[TR_NEARBY_NUMBER_LEN + 1]; /* "123 456"; empty with a passkey */
+    /* When failed: a contract reason, "unreachable", "identity", "connection", "cancelled"
+     * (here), or "version" (the other device is too old to pair). */
+    char reason[16];
+} tr_nearby_pairing_t;
 
 typedef struct {
     const char *identity_path;
@@ -70,6 +94,15 @@ typedef struct {
      * and then from one worker thread, and may take its time, but must return soon after
      * `stop` becomes true. Optional: without it, nothing is exchanged over Tailscale. */
     bool (*tailnet)(void *user, tr_nearby_tailnet_t *out, const atomic_bool *stop);
+    /* What the owner decided about others; must outlive the tr_nearby_t. Optional: without
+     * it there is no pairing, and every offer is asked about. */
+    tr_nearby_trust_t *trust;
+    /* Called from worker threads for each new state of a pairing that people may see. May do
+     * what on_change may. Optional. */
+    void (*on_pairing)(void *user, const tr_nearby_pairing_t *pairing);
+    /* Called once from a worker thread when wrong passkeys pause pairing by passkey. May do what
+     * on_change may. Optional. */
+    void (*on_passkey_pause)(void *user);
     void *user;
     char *err; /* optional: why starting failed */
     size_t err_cap;
@@ -84,6 +117,10 @@ void tr_nearby_stop(tr_nearby_t *n);
  * port closes and opens a moment after the call. */
 void tr_nearby_set_visible(tr_nearby_t *n, bool visible);
 bool tr_nearby_visible(tr_nearby_t *n);
+/* Stores the choice and follows it, which makes this device hidden or visible and ends the
+ * pairing of another device that it does not allow. False, with
+ * nothing changed, without a trust store or when it cannot be saved. */
+bool tr_nearby_set_who(tr_nearby_t *n, tr_nearby_who_t who);
 const char *tr_nearby_id(const tr_nearby_t *n);
 const char *tr_nearby_name(const tr_nearby_t *n);
 /* 0 while hidden */
@@ -104,6 +141,19 @@ bool tr_nearby_answer(tr_nearby_t *n, const char *transfer_id, bool accept);
 /* False when the transfer is unknown or already over. */
 bool tr_nearby_cancel(tr_nearby_t *n, const char *transfer_id);
 
+/* Why this cannot be a passkey, as a sentence to show; NULL when it can. */
+const char *tr_nearby_passkey_problem(const char *passkey);
+/* Asks a listed device to pair: by comparing a number, or by the passkey its owner set, which
+ * the caller wipes. One pairing runs at a time. On failure `err` is as for tr_nearby_send(). */
+bool tr_nearby_pair(tr_nearby_t *n, const char *device_id, const char *passkey,
+                    char out_pairing_id[17], char *err, size_t err_cap);
+/* Do the numbers match? False unless this pairing waits for that answer. */
+bool tr_nearby_pair_answer(tr_nearby_t *n, const char *pairing_id, bool match);
+/* False when the pairing is unknown or already over. */
+bool tr_nearby_pair_cancel(tr_nearby_t *n, const char *pairing_id);
+/* The present pairing, or else the last one; false when there was none. */
+bool tr_nearby_pairing(tr_nearby_t *n, tr_nearby_pairing_t *out);
+
 #ifdef TR_NEARBY_TEST_HOOKS
 void tr_nearby_test_add_device(tr_nearby_t *n, const char *id, const char *name, const char *ip,
                                uint16_t port);
@@ -118,13 +168,13 @@ void tr_nearby_test_idle(tr_nearby_t *n, int ms);
 /* Where devices on Tailscale are asked, instead of the usual port. Only while no instance
  * runs. */
 void tr_nearby_test_ask_port(uint16_t port);
-/* Moves the clock of the Tailscale search forward. */
+/* Moves the clock of the Tailscale search and of the pauses in pairing forward. */
 void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
 #endif
 
 #ifdef TR_NEARBY_INTERNAL
-/* Shared by tr_nearby.c, tr_nearby_devices.c, tr_nearby_tailnet.c, tr_nearby_receive.c
- * and tr_nearby_send.c only. */
+/* Shared by tr_nearby.c, tr_nearby_devices.c, tr_nearby_tailnet.c, tr_nearby_receive.c,
+ * tr_nearby_send.c and tr_nearby_pair*.c only. */
 
 #include "mdns/tr_mdns_browse.h"
 #include "tr_nearby_tls.h"
@@ -135,6 +185,8 @@ void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
 /* Incoming and outgoing together never exceed TR_NEARBY_TRANSFERS_MAX, so an
  * unfinished transfer always has its place in the list. */
 #define TR_NEARBY_CONNS_MAX 8
+/* With those that have lost their place and are still leaving. They never have a transfer. */
+#define TR_NEARBY_CONN_SLOTS 16
 #define TR_NEARBY_SENDS_MAX 8
 
 #define TR_NEARBY_HANDSHAKE_MS 10000
@@ -178,11 +230,28 @@ typedef struct {
     tr_mdns_found_t claim;
 } tr_nearby_seen_t;
 
+/* Where to reach a device, copied from the list */
+typedef struct {
+    char id[TR_NEARBY_ID_LEN + 1];
+    tr_nearby_route_t routes[TR_NEARBY_ROUTES];
+} tr_nearby_target_t;
+
+/* Belongs to one worker; everything but the descriptors' use is guarded by the lock. */
+typedef struct {
+    tr_nearby_pairing_t pub;
+    int answer;
+    int stop_fd;   /* readable once cancelled, or replaced by the peer's own request */
+    int answer_fd; /* readable once answered */
+} tr_nearby_pair_t;
+
 typedef struct {
     tr_nearby_t *owner;
     bool used;
     int fd;
     uint32_t addr;
+    uint64_t seq; /* smaller: older */
+    bool settled; /* its first message is complete, or it is paired: it keeps its place */
+    bool leaving; /* it gave way to another one */
 } tr_nearby_conn_t;
 
 /* A hello being sent over Tailscale */
@@ -208,6 +277,9 @@ struct tr_nearby {
     void (*on_change)(void *, const tr_nearby_transfer_t *);
     void (*on_devices)(void *);
     bool (*tailnet)(void *, tr_nearby_tailnet_t *, const atomic_bool *);
+    tr_nearby_trust_t *trust; /* has its own lock, which is not taken while holding `mu` */
+    void (*on_pairing)(void *, const tr_nearby_pairing_t *);
+    void (*on_passkey_pause)(void *);
     void *user;
     uint16_t wanted_port;
     int listen_fd; /* -1 while hidden; after starting for the listening thread only */
@@ -227,7 +299,7 @@ struct tr_nearby {
     uint32_t own_tailnet_ip; /* 0 while unknown */
     bool own_tailnet_doubted; /* a connection arrived at another address of that range */
     int64_t looked_ms;       /* a tr_nearby_tailnet_ms() time; 0: never */
-    int64_t clock_ahead_ms;  /* tests only */
+    int64_t clock_ahead_ms;  /* tests only; also for the pauses */
     tr_nearby_ask_t asks[TR_NEARBY_ASKS_MAX];
     tr_nearby_seen_t devices[TR_NEARBY_DEVICES_MAX];
     size_t device_count;
@@ -235,19 +307,44 @@ struct tr_nearby {
     size_t told_count;
     tr_nearby_entry_t transfers[TR_NEARBY_TRANSFERS_MAX];
     uint64_t next_seq;
-    tr_nearby_conn_t conns[TR_NEARBY_CONNS_MAX];
+    tr_nearby_conn_t conns[TR_NEARBY_CONN_SLOTS];
+    uint64_t next_conn;
     size_t sends;
     tr_nearby_guard_t guard;
+    tr_nearby_pair_t *pair;      /* the one that runs and may be seen; NULL: none */
+    tr_nearby_pairing_t pairing; /* what was last seen; empty id: nothing yet */
+    tr_nearby_pause_t passkey_pause, number_pause;
+    uint8_t pause_salt[TR_NEARBY_SRP_SALT_LEN]; /* of the passkey that `passkey_pause` is about */
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
 bool tr_nearby_spawn(tr_nearby_t *n, void *(*fn)(void *), void *arg);
 void tr_nearby_worker_done(tr_nearby_t *n);
 
-/* Incoming: true when `peer_id` or its address already waits, or three others do. */
+/* A new id of a transfer or pairing */
+bool tr_nearby_random_id(char out[17]);
+/* The listed device with this id, or NULL; with the lock held. */
+const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char *id);
+
+/* Is this device paired with us? */
+bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id);
+/* May this device ask us anything, and learn who we are? */
+bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id);
+
+/* Connects over the local network, or else over Tailscale. NULL when `t` is connected to the
+ * device itself; else why not, which is "" when stopped. */
+const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t,
+                            bool *via_tailnet);
+
+/* Deals with a request to pair up to closing `t`. `refusal`: a reason that applies to any
+ * message, or NULL. */
+void tr_nearby_pair_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, uint32_t addr,
+                          const char *json, size_t len, const char *refusal);
+
+/* Incoming and waiting: true when `peer_id` or its address already waits, or three others do. */
 bool tr_nearby_request_busy(tr_nearby_t *n, const char *peer_id, uint32_t addr);
-/* Fills in the id; `addr` is used when incoming. NULL when busy (incoming) or out of
- * resources. */
+/* Fills in the id; `addr` is used when incoming. `init->state` is WAITING, or ACTIVE for an
+ * offer that needs no answer. NULL when busy (incoming and waiting) or out of resources. */
 tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transfer_t *init,
                                           uint32_t addr);
 void tr_nearby_transfer_announce(tr_nearby_t *n, tr_nearby_entry_t *e);

@@ -1,60 +1,35 @@
+#define TR_NEARBY_NOTIFY_INTERNAL
 #include "tr_nearby_notify.h"
 
 #include "tr_nearby_identity.h"
-#include "tr_nearby_text.h"
 #include "tr_proc.h"
 
-#include <pthread.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-/* Room for transfers that ended while their last notice still offers a button. */
-#define SLOTS (TR_NEARBY_TRANSFERS_MAX * 2)
-#define QUICK_MS 2000
-#define PROMPT_MS 60000
-#define OPEN_MS (10 * 60 * 1000)
 #define PROGRESS_MS 1000
-#define NAME_CAP (TR_NEARBY_DISPLAY_CAP * 5)
+#define DIRECT_MS 2000 /* a button needs a notify-send that waits, so it is renewed less often */
+#define NAME_CAP TR_NOTIFY_NAME_CAP
 #define FILE_CAP NAME_CAP
-#define BODY_CAP (NAME_CAP + FILE_CAP + 160)
+#define BODY_CAP TR_NOTIFY_BODY_CAP
+#define QUICK_MS TR_NOTIFY_QUICK_MS
 
-typedef struct {
-    tr_nearby_notify_t *owner;
-    bool used;
-    bool dirty; /* `latest` was not shown yet */
-    bool busy;  /* being shown: the fields from `shown` on belong to that thread */
-    tr_nearby_transfer_t latest;
-    int64_t next_progress_ms;
-    atomic_bool answered; /* ends the prompt */
-
-    tr_nearby_transfer_t shown;
-    char notice[16]; /* id of the notification on screen, empty when none */
-    bool no_progress;
-} slot_t;
-
-struct tr_nearby_notify {
-    char downloads[4096];
-    void (*answer)(void *, const char *, bool);
-    void *user;
-    pthread_t worker;
-    atomic_bool stop;
-    pthread_mutex_t mu; /* guards the slots, apart from what is said above */
-    pthread_cond_t cond;
-    size_t busy;
-    slot_t slots[SLOTS];
-};
+typedef tr_notify_slot_t slot_t;
 
 /* ---- notify-send ---- */
 
-typedef enum { SEND_OK, SEND_REJECTED, SEND_ENDED } send_result_t;
+static int64_t now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 /* `extra` holds options. notify-send reads backslash escapes in the body, which
  * could bring back a "<" that was escaped, so each one is doubled here. */
-static send_result_t notify_send(const atomic_bool *stop, int timeout_ms, const char *const *extra,
-                                 const char *summary, const char *body, char out[16]) {
+tr_notify_result_t tr_notify_send(const atomic_bool *stop, int timeout_ms, const char *const *extra,
+                                  const char *summary, const char *body, char out[16]) {
     char safe[BODY_CAP * 2];
     size_t o = 0;
     for (; *body && o + 3 < sizeof(safe); ++body) {
@@ -72,18 +47,17 @@ static send_result_t notify_send(const atomic_bool *stop, int timeout_ms, const 
     char *text = NULL;
     int code = -1;
     if (tr_proc_capture_cancellable(argv, timeout_ms, 4096, false, stop, &text, NULL, &code) != 0) {
-        return SEND_ENDED;
+        return TR_NOTIFY_ENDED;
     }
     if (out) snprintf(out, 16, "%.*s", (int)strcspn(text, "\r\n"), text);
     free(text);
-    return code == 0 ? SEND_OK : SEND_REJECTED;
+    return code == 0 ? TR_NOTIFY_OK : TR_NOTIFY_REJECTED;
 }
 
-/* Shows a new notification and keeps its id; false when that is not possible. */
-static bool show_new(slot_t *s, const atomic_bool *stop, const char *option, const char *value,
-                     const char *summary, const char *body) {
+bool tr_notify_new(slot_t *s, const atomic_bool *stop, const char *option, const char *value,
+                   const char *summary, const char *body) {
     const char *extra[] = {"-p", option, value, NULL};
-    if (notify_send(stop, QUICK_MS, extra, summary, body, s->notice) != SEND_OK ||
+    if (tr_notify_send(stop, QUICK_MS, extra, summary, body, s->notice) != TR_NOTIFY_OK ||
         strspn(s->notice, "0123456789") != strlen(s->notice)) {
         s->notice[0] = '\0';
     }
@@ -94,8 +68,7 @@ static void files_text(const tr_nearby_transfer_t *t, char out[32]) {
     snprintf(out, 32, "%zu file%s", t->count, t->count == 1 ? "" : "s");
 }
 
-/* A name from another device, ready for a notification */
-static void name_text(const char *name, char out[NAME_CAP]) {
+void tr_notify_name(const char *name, char out[NAME_CAP]) {
     char shown[TR_NEARBY_DISPLAY_CAP];
     tr_nearby_display_name(name, shown, sizeof(shown));
     tr_nearby_escape(shown, out, NAME_CAP);
@@ -104,7 +77,7 @@ static void name_text(const char *name, char out[NAME_CAP]) {
 /* "<first file> and <n-1> more" */
 static void contents_text(const tr_nearby_transfer_t *t, char out[FILE_CAP + 32]) {
     char file[FILE_CAP];
-    name_text(t->file, file);
+    tr_notify_name(t->file, file);
     if (t->count > 1) {
         snprintf(out, FILE_CAP + 32, "%s and %zu more", file, t->count - 1);
     } else {
@@ -112,9 +85,46 @@ static void contents_text(const tr_nearby_transfer_t *t, char out[FILE_CAP + 32]
     }
 }
 
+void tr_notify_ask(slot_t *s, const char *yes, const char *no, const char *summary, const char *body,
+                   char out[16]) {
+    /* A notification outlives its notify-send. Knowing its id beforehand lets the
+     * next notice take its place when the question is answered elsewhere. */
+    out[0] = '\0';
+    if (!tr_notify_new(s, &s->answered, "-t", "60000", summary, body)) {
+        (void)tr_notify_send(&s->answered, QUICK_MS, NULL, summary, body, NULL);
+        return;
+    }
+    const char *extra[] = {"-t", "60000", "-r", s->notice, "-A", yes, "-A", no, NULL};
+    if (tr_notify_send(&s->answered, TR_NOTIFY_PROMPT_MS, extra, summary, body, out) != TR_NOTIFY_OK) {
+        out[0] = '\0';
+        return;
+    }
+    s->notice[0] = '\0'; /* clicked or closed */
+    if (atomic_load(&s->answered)) out[0] = '\0';
+}
+
+void tr_notify_end(slot_t *s, const char *button, const char *summary, const char *body, char out[16]) {
+    const atomic_bool *stop = &s->owner->stop;
+    const char *extra[5] = {NULL};
+    size_t e = 0;
+    out[0] = '\0';
+    if (s->notice[0]) {
+        extra[e++] = "-r";
+        extra[e++] = s->notice;
+    }
+    if (button) {
+        extra[e++] = "-A";
+        extra[e++] = button;
+    }
+    tr_notify_result_t r =
+        tr_notify_send(stop, button ? TR_NOTIFY_OPEN_MS : QUICK_MS, extra, summary, body, out);
+    if (r == TR_NOTIFY_REJECTED && e > 0) (void)tr_notify_send(stop, QUICK_MS, NULL, summary, body, NULL);
+    if (r != TR_NOTIFY_OK) out[0] = '\0';
+}
+
 static void show_prompt(slot_t *s) {
-    tr_nearby_notify_t *n = s->owner;
-    const tr_nearby_transfer_t *t = &s->shown;
+    const tr_nearby_notify_actions_t *actions = &s->owner->actions;
+    const tr_nearby_transfer_t *t = &s->shown.transfer;
     char contents[FILE_CAP + 32], size[24], code[TR_NEARBY_CODE_LEN + 1] = "";
     char shown[TR_NEARBY_DISPLAY_CAP], name[NAME_CAP], summary[64], body[BODY_CAP], out[16] = "";
     contents_text(t, contents);
@@ -127,24 +137,14 @@ static void show_prompt(slot_t *s) {
     snprintf(body, sizeof(body), "Code %s%s · %s · %s · %s", code,
              t->via_tailnet ? " · Tailscale" : "", size, name, contents);
 
-    /* A notification outlives its notify-send. Knowing its id beforehand lets the
-     * next notice take its place when the request is answered elsewhere. */
-    if (!show_new(s, &s->answered, "-t", "60000", summary, body)) {
-        (void)notify_send(&s->answered, QUICK_MS, NULL, summary, body, NULL);
-        return;
-    }
-    const char *extra[] = {"-t", "60000", "-r", s->notice, "-A", "accept=Accept",
-                           "-A", "refuse=Refuse", NULL};
-    if (notify_send(&s->answered, PROMPT_MS, extra, summary, body, out) != SEND_OK) return;
-    s->notice[0] = '\0'; /* clicked or closed */
-    if (atomic_load(&s->answered)) return;
-    if (strcmp(out, "accept") == 0) n->answer(n->user, t->id, true);
-    if (strcmp(out, "refuse") == 0) n->answer(n->user, t->id, false);
+    tr_notify_ask(s, "accept=Accept", "refuse=Refuse", summary, body, out);
+    if (strcmp(out, "accept") == 0) actions->answer(actions->user, t->id, true);
+    if (strcmp(out, "refuse") == 0) actions->answer(actions->user, t->id, false);
 }
 
-static void show_progress(slot_t *s, const char *name) {
-    if (s->no_progress) return;
-    const tr_nearby_transfer_t *t = &s->shown;
+/* False when no more progress should be shown. With `button`, waits a while for a click. */
+static bool show_step(slot_t *s, const char *name, const char *button, char out[16]) {
+    const tr_nearby_transfer_t *t = &s->shown.transfer;
     char files[32], done[24], total[24], hint[32], summary[NAME_CAP + 64], body[BODY_CAP];
     unsigned percent = t->total ? (unsigned)(t->done * 100 / t->total) : 100;
     files_text(t, files);
@@ -156,16 +156,48 @@ static void show_progress(slot_t *s, const char *name) {
     snprintf(body, sizeof(body), "%u%% · %s of %s", percent, done, total);
     if (!s->notice[0]) {
         /* Failing means an old notify-send, or nobody to show it: stop trying. */
-        s->no_progress = !show_new(s, &s->owner->stop, "-h", hint, summary, body);
-        return;
+        if (!tr_notify_new(s, &s->owner->stop, "-h", hint, summary, body)) return false;
+        if (!button) return true;
     }
-    const char *extra[] = {"-r", s->notice, "-h", hint, NULL};
-    (void)notify_send(&s->owner->stop, QUICK_MS, extra, summary, body, NULL);
+    if (!button) {
+        const char *extra[] = {"-r", s->notice, "-h", hint, NULL};
+        (void)tr_notify_send(&s->owner->stop, QUICK_MS, extra, summary, body, NULL);
+        return true;
+    }
+    const char *extra[] = {"-t", "60000", "-r", s->notice, "-h", hint, "-A", button, NULL};
+    int64_t began = now_ms();
+    tr_notify_result_t r = tr_notify_send(&s->answered, DIRECT_MS, extra, summary, body, out);
+    if (r == TR_NOTIFY_OK) s->notice[0] = '\0'; /* clicked or closed */
+    if (r != TR_NOTIFY_ENDED) return false;
+    out[0] = '\0';
+    /* Ended too early, it did not run at all. */
+    return atomic_load(&s->answered) || now_ms() - began >= DIRECT_MS / 2;
+}
+
+static void show_progress(slot_t *s, const char *name) {
+    char out[16] = "";
+    if (!s->quiet) s->quiet = !show_step(s, name, NULL, out);
+}
+
+/* Follows the transfer itself, so that the button is there even while nothing moves. */
+static void show_direct(slot_t *s, const char *name) {
+    tr_nearby_notify_t *n = s->owner;
+    char out[16] = "";
+    while (!s->quiet && !atomic_load(&s->answered)) {
+        s->quiet = !show_step(s, name, "cancel=Cancel", out);
+        pthread_mutex_lock(&n->mu);
+        /* How it ended is shown by another call. */
+        if (s->latest.transfer.state == TR_NEARBY_ACTIVE) {
+            s->shown = s->latest;
+            s->dirty = false;
+        }
+        pthread_mutex_unlock(&n->mu);
+    }
+    if (strcmp(out, "cancel") == 0) n->actions.cancel(n->actions.user, s->shown.transfer.id);
 }
 
 static void show_end(slot_t *s, const char *name) {
-    tr_nearby_notify_t *n = s->owner;
-    const tr_nearby_transfer_t *t = &s->shown;
+    const tr_nearby_transfer_t *t = &s->shown.transfer;
     bool done = t->state == TR_NEARBY_DONE;
     /* Refused with the button of the prompt: there is nothing to tell. */
     if (t->incoming && strcmp(t->reason, "declined") == 0 && !s->notice[0]) return;
@@ -184,40 +216,24 @@ static void show_end(slot_t *s, const char *name) {
         snprintf(body, sizeof(body), "%s", text);
     }
 
-    const char *extra[5] = {NULL};
-    size_t e = 0;
-    if (s->notice[0]) {
-        extra[e++] = "-r";
-        extra[e++] = s->notice;
-    }
-    bool offer_open = done && t->incoming;
-    if (offer_open) {
-        extra[e++] = "-A";
-        extra[e++] = "open=Open folder";
-    }
-    send_result_t r = notify_send(&n->stop, offer_open ? OPEN_MS : QUICK_MS, extra, summary, body, out);
-    if (r == SEND_REJECTED && e > 0) {
-        (void)notify_send(&n->stop, QUICK_MS, NULL, summary, body, NULL);
-    }
+    tr_notify_end(s, done && t->incoming ? "open=Open folder" : NULL, summary, body, out);
     if (strcmp(out, "open") == 0) {
-        const char *open_folder[] = {"xdg-open", n->downloads, NULL};
+        const char *open_folder[] = {"xdg-open", s->owner->downloads, NULL};
         (void)tr_proc_spawn_detached(open_folder, NULL);
     }
 }
 
 /* ---- threads ---- */
 
-static int64_t now_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+static bool is_over(const slot_t *s, const tr_notify_subject_t *x) {
+    return s->pairing ? x->pairing.state >= TR_NEARBY_PAIR_PAIRED : x->transfer.state > TR_NEARBY_ACTIVE;
 }
 
 static void release(slot_t *s) {
     tr_nearby_notify_t *n = s->owner;
     pthread_mutex_lock(&n->mu);
     s->busy = false;
-    if (s->shown.state > TR_NEARBY_ACTIVE) s->used = false;
+    if (is_over(s, &s->shown)) s->used = false;
     n->busy--;
     pthread_cond_broadcast(&n->cond);
     pthread_mutex_unlock(&n->mu);
@@ -226,24 +242,42 @@ static void release(slot_t *s) {
 static void *show(void *arg) {
     slot_t *s = arg;
     char name[NAME_CAP];
-    name_text(s->shown.peer_name, name);
-    if (s->shown.state == TR_NEARBY_WAITING) {
-        show_prompt(s);
-    } else if (s->shown.state == TR_NEARBY_ACTIVE) {
-        show_progress(s, name);
+    if (s->pairing) {
+        tr_notify_show_pairing(s);
     } else {
-        show_end(s, name);
+        tr_notify_name(s->shown.transfer.peer_name, name);
+        tr_nearby_state_t state = s->shown.transfer.state;
+        if (state == TR_NEARBY_WAITING) {
+            show_prompt(s);
+        } else if (state != TR_NEARBY_ACTIVE) {
+            show_end(s, name);
+        } else if (s->direct) {
+            show_direct(s, name);
+        } else {
+            show_progress(s, name);
+        }
     }
     release(s);
     return NULL;
 }
 
+/* Does showing this wait for a click? */
+static bool has_button(const slot_t *s) {
+    if (s->pairing) {
+        tr_nearby_pair_state_t state = s->shown.pairing.state;
+        return state == TR_NEARBY_PAIR_COMPARE || state == TR_NEARBY_PAIR_PAIRED;
+    }
+    const tr_nearby_transfer_t *t = &s->shown.transfer;
+    return t->state == TR_NEARBY_WAITING || (t->state == TR_NEARBY_DONE && t->incoming) ||
+           (t->state == TR_NEARBY_ACTIVE && s->direct && !s->quiet);
+}
+
 /* A slot with something to show; otherwise `wake` tells when to look again. */
 static slot_t *next_due(tr_nearby_notify_t *n, int64_t now, int64_t *wake) {
-    for (size_t i = 0; i < SLOTS; ++i) {
+    for (size_t i = 0; i < TR_NOTIFY_SLOTS; ++i) {
         slot_t *s = &n->slots[i];
         if (!s->used || !s->dirty || s->busy) continue;
-        if (s->latest.state != TR_NEARBY_ACTIVE || now >= s->next_progress_ms) return s;
+        if (s->pairing || s->latest.transfer.state != TR_NEARBY_ACTIVE || now >= s->next_progress_ms) return s;
         if (s->next_progress_ms < *wake) *wake = s->next_progress_ms;
     }
     return NULL;
@@ -271,10 +305,8 @@ static void *worker_main(void *arg) {
         n->busy++;
         pthread_mutex_unlock(&n->mu);
         /* Notices with buttons wait for a click, so they get their own thread. */
-        bool waits = s->shown.state == TR_NEARBY_WAITING ||
-                     (s->shown.state == TR_NEARBY_DONE && s->shown.incoming);
         pthread_t thread;
-        if (!waits) {
+        if (!has_button(s)) {
             show(s);
         } else if (pthread_create(&thread, NULL, show, s) == 0) {
             pthread_detach(thread);
@@ -287,13 +319,11 @@ static void *worker_main(void *arg) {
     return NULL;
 }
 
-tr_nearby_notify_t *tr_nearby_notify_start(const char *downloads,
-                                           void (*answer)(void *, const char *, bool), void *user) {
+tr_nearby_notify_t *tr_nearby_notify_start(const char *downloads, const tr_nearby_notify_actions_t *actions) {
     tr_nearby_notify_t *n = calloc(1, sizeof(*n));
     if (!n) return NULL;
     snprintf(n->downloads, sizeof(n->downloads), "%s", downloads);
-    n->answer = answer;
-    n->user = user;
+    n->actions = *actions;
     pthread_mutex_init(&n->mu, NULL);
     pthread_condattr_t attr;
     pthread_condattr_init(&attr);
@@ -311,7 +341,7 @@ void tr_nearby_notify_stop(tr_nearby_notify_t *n) {
     if (!n) return;
     pthread_mutex_lock(&n->mu);
     atomic_store(&n->stop, true);
-    for (size_t i = 0; i < SLOTS; ++i) atomic_store(&n->slots[i].answered, true);
+    for (size_t i = 0; i < TR_NOTIFY_SLOTS; ++i) atomic_store(&n->slots[i].answered, true);
     pthread_cond_broadcast(&n->cond);
     pthread_mutex_unlock(&n->mu);
     pthread_join(n->worker, NULL);
@@ -323,30 +353,39 @@ void tr_nearby_notify_stop(tr_nearby_notify_t *n) {
     free(n);
 }
 
+slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, bool pairing, const char *id) {
+    slot_t *s = NULL;
+    for (size_t i = 0; i < TR_NOTIFY_SLOTS; ++i) {
+        slot_t *c = &n->slots[i];
+        const char *known = c->pairing ? c->latest.pairing.id : c->latest.transfer.id;
+        if (c->used && c->pairing == pairing && strcmp(known, id) == 0) return c;
+        if (!c->used && !s) s = c;
+    }
+    if (s) {
+        memset(s, 0, sizeof(*s));
+        s->owner = n;
+        s->pairing = pairing;
+        s->used = true;
+    }
+    return s;
+}
+
 void tr_nearby_notify_change(tr_nearby_notify_t *n, const tr_nearby_transfer_t *t) {
     /* Whoever sends from here knows that an answer is awaited. */
     if (!n || (!t->incoming && t->state == TR_NEARBY_WAITING)) return;
     pthread_mutex_lock(&n->mu);
-    slot_t *s = NULL;
-    for (size_t i = 0; i < SLOTS; ++i) {
-        slot_t *c = &n->slots[i];
-        if (c->used && strcmp(c->latest.id, t->id) == 0) {
-            s = c;
-            break;
+    slot_t *s = atomic_load(&n->stop) ? NULL : tr_notify_slot_locked(n, false, t->id);
+    if (s) {
+        if (!s->latest.transfer.id[0]) {
+            s->direct = t->incoming && t->state == TR_NEARBY_ACTIVE;
+            /* Short transfers show only their result, unless nobody expects them. */
+            s->next_progress_ms = now_ms() + (s->direct ? 0 : PROGRESS_MS);
         }
-        if (!c->used && !s) s = c;
-    }
-    if (s && !atomic_load(&n->stop)) {
-        if (!s->used) {
-            memset(s, 0, sizeof(*s));
-            s->owner = n;
-            s->used = true;
-            /* Short transfers show only their result. */
-            s->next_progress_ms = now_ms() + PROGRESS_MS;
-        }
-        s->latest = *t;
+        s->latest.transfer = *t;
         s->dirty = true;
-        if (t->state != TR_NEARBY_WAITING) atomic_store(&s->answered, true);
+        if (t->state != TR_NEARBY_WAITING && !(s->direct && t->state == TR_NEARBY_ACTIVE)) {
+            atomic_store(&s->answered, true);
+        }
         pthread_cond_broadcast(&n->cond);
     }
     pthread_mutex_unlock(&n->mu);

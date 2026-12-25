@@ -1,11 +1,20 @@
 package com.ghostdesk.android.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 enum class ThemeMode {
     DARK,
     LIGHT
+}
+
+/** Which devices nearby may find this phone, send to it and pair with it. */
+@Serializable
+enum class NearbyWho {
+    @SerialName("everyone") EVERYONE,
+    @SerialName("paired") PAIRED,
+    @SerialName("nobody") NOBODY
 }
 
 @Serializable
@@ -33,7 +42,7 @@ data class AppSettings(
     val keepScreenAwake: Boolean = true,
     val autoSyncClipboard: Boolean = true,
     val receiveInBackground: Boolean = false,
-    val nearbyVisible: Boolean = true
+    val who: NearbyWho = NearbyWho.EVERYONE
 )
 
 sealed interface MachineStatus {

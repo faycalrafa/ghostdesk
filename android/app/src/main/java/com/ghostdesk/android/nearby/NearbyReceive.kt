@@ -31,6 +31,7 @@ interface NearbyStore {
 /**
  * Serves one accepted connection to the end and closes it. [visit] comes from [NearbyGuard.enter].
  * Null when nothing was asked of the user, as after a hello, which is answered with [name].
+ * [pairing] knows the paired devices, takes requests to pair, and decides together with [visible] who may ask at all.
  * Cancelling [ticket] ends it at any point. It throws nothing: whatever a
  * stranger's connection causes must not end the app.
  */
@@ -38,13 +39,13 @@ fun receiveFiles(
     socket: Socket, visit: NearbyGuard.Visit, identity: NearbyIdentity, visible: () -> Boolean,
     store: NearbyStore, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket(),
-    name: () -> String = { "" }
+    name: () -> String = { "" }, pairing: NearbyPairer? = null
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
         val helloEnd = clock() + HELLO_MS
         val link = nearbyAccept(socket, identity, clock, waits.handshake)
-        Receiving(link, visit, store, events, clock, waits, ticket, name, helloEnd).run(visible)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, helloEnd).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -58,7 +59,8 @@ fun receiveFiles(
 private class Receiving(
     private val link: NearbyLink, private val visit: NearbyGuard.Visit, private val store: NearbyStore,
     private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
-    private val ticket: NearbyTicket, private val name: () -> String, private val helloEnd: Long
+    private val ticket: NearbyTicket, private val name: () -> String, private val pairing: NearbyPairer?,
+    private val helloEnd: Long
 ) {
     private var done = 0L
 
@@ -72,6 +74,7 @@ private class Receiving(
     }
 
     private fun serve(visible: () -> Boolean): NearbyResult? {
+        if (pairing?.trusts(link.peerId) == true && !visit.settle()) return null
         link.allow(waits.offer)
         link.onTick = {
             if (ticket.cancelled) throw Stopped(cancelled)
@@ -84,9 +87,19 @@ private class Receiving(
         } catch (_: Exception) {
             return null
         }
-        val closed = if (!visible()) "hidden" else if (visit.blocked(clock())) "limit" else null
+        if (!visit.settle()) return null
+        val direct = pairing?.trusts(link.peerId) == true
+        val closed = when {
+            !visible() || pairing?.admits(link.peerId) == false -> "hidden"
+            !direct && visit.blocked(clock()) -> "limit" // an address says nothing about a known key
+            else -> null
+        }
         if (NearbyHello.isHello(text)) {
             answerHello(text, closed)
+            return null
+        }
+        if (pairing != null && NearbyPairAsk.isPair(text)) {
+            pairing.asked(link, visit, ticket, text, closed)
             return null
         }
         val offer = try {
@@ -97,19 +110,19 @@ private class Receiving(
         val refusal = when {
             closed != null -> closed
             offer == null -> "invalid"
-            !visit.ask(link.peerId) -> "busy"
+            !direct && !visit.ask(link.peerId) -> "busy"
             else -> spaceProblem(offer.total)?.also { visit.withdraw() }
         }
         if (refusal != null || offer == null) {
             close(NearbyReply.refuse(refusal ?: "invalid"))
             return null
         }
-        events.onRequest(link.peerId, offer, ticket)
-        var accepted = false
+        if (direct) events.onDirect(link.peerId, offer, ticket) else events.onRequest(link.peerId, offer, ticket)
+        var accepted = direct
         val result = try {
-            val answer = waitForAnswer()
+            val answer = if (direct) NearbyResult(NearbyState.ACTIVE) else waitForAnswer()
             accepted = answer.state == NearbyState.ACTIVE
-            visit.answered(accepted, clock())
+            if (!direct) visit.answered(accepted, clock())
             if (accepted) {
                 events.onActive()
                 save(offer.files)

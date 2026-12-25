@@ -90,26 +90,42 @@ static uint16_t open_port(tr_nearby_t *n) {
     return port;
 }
 
-/* True when a device of ours answered, whoever it is. Without Tailscale's own interface the
- * connection could end up anywhere, so nothing is said before that is checked. `own_port`: 0
- * when we do not say who asks. */
-static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, SSL_CTX *ctx, const tr_nearby_ask_t *ask,
-                      uint16_t own_port) {
-    uint32_t addr = ask->addr;
-    char ip[INET_ADDRSTRLEN], id[TR_NEARBY_ID_LEN + 1];
-    struct in_addr in = {.s_addr = addr};
-    int64_t deadline = tr_nearby_now_ms() + ASK_LIMIT_MS;
+/* Connects with the key in `ctx`; `id` receives whose key answered. Without Tailscale's own
+ * interface the connection could end up anywhere, so nothing is said before that is checked. */
+static bool meet(tr_nearby_t *n, tr_nearby_tls_t *t, SSL_CTX *ctx, const tr_nearby_ask_t *ask, int64_t deadline,
+                 char id[TR_NEARBY_ID_LEN + 1], uint32_t *local) {
+    char ip[INET_ADDRSTRLEN];
+    struct in_addr in = {.s_addr = ask->addr};
+    return inet_ntop(AF_INET, &in, ip, sizeof(ip)) &&
+           tr_nearby_tcp_connect(t, ip, ask->port, deadline) == TR_NEARBY_IO_OK &&
+           tr_nearby_through_tailnet(n, t->fd, ask->addr, local) &&
+           tr_nearby_tls_handshake(t, ctx, false, deadline) == TR_NEARBY_IO_OK &&
+           tr_nearby_tls_peer_id(t, id);
+}
+
+/* True when a device of ours answered, whoever it is. Whoever may not know us is asked with
+ * another key and never told who asks. When only paired devices may, that key also finds out
+ * who is there first. */
+static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ask_t *ask) {
+    char id[TR_NEARBY_ID_LEN + 1];
     uint32_t local;
-    if (!inet_ntop(AF_INET, &in, ip, sizeof(ip)) ||
-        tr_nearby_tcp_connect(t, ip, ask->port, deadline) != TR_NEARBY_IO_OK ||
-        !tr_nearby_through_tailnet(n, t->fd, addr, &local) ||
-        tr_nearby_tls_handshake(t, ctx, false, deadline) != TR_NEARBY_IO_OK ||
-        !tr_nearby_tls_peer_id(t, id)) {
-        return false;
+    int64_t deadline = tr_nearby_now_ms() + ASK_LIMIT_MS;
+    uint16_t own_port = open_port(n);
+    bool open = own_port && (!n->trust || tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE);
+    if (!open) {
+        SSL_CTX *once = throwaway_context(&n->identity);
+        bool met = once && meet(n, t, once, ask, deadline, id, &local);
+        SSL_CTX_free(once); /* the connection has its own reference */
+        if (!met) return false;
+        open = own_port && tr_nearby_trusts(n, id) && tr_nearby_welcomes(n, id);
+        if (open) tr_nearby_tls_close(t, false);
     }
+    if (open && !meet(n, t, n->ctx, ask, deadline, id, &local)) return false;
+
     tr_nearby_hello_t own = {.device = "desktop"}, peer;
     memcpy(own.name, n->name, sizeof(own.name));
-    own.port = open_port(n) == own_port ? own_port : 0; /* hidden meanwhile */
+    /* It may be somebody else now, or we may be hidden meanwhile. */
+    own.port = open && open_port(n) == own_port && tr_nearby_welcomes(n, id) ? own_port : 0;
     int64_t left = deadline - tr_nearby_now_ms();
     if (left <= 0 || tr_nearby_frame_write(t, tr_nearby_hello_build(&own, false), (int)left) != TR_NEARBY_IO_OK) {
         return false;
@@ -119,7 +135,7 @@ static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, SSL_CTX *ctx, const tr
     bool ok = tr_nearby_frame_read(t, &json, &len, deadline) == TR_NEARBY_IO_OK &&
               tr_nearby_hello_parse(json, len, true, &peer);
     free(json);
-    if (ok) tr_nearby_heard(n, id, &peer, addr, ask->port, local, true);
+    if (ok) tr_nearby_heard(n, id, &peer, ask->addr, ask->port, local, true);
     return ok;
 }
 
@@ -127,11 +143,8 @@ static void *ask_one(void *arg) {
     tr_nearby_ask_t *ask = arg;
     tr_nearby_t *n = ask->owner;
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, -1}};
-    uint16_t own_port = open_port(n);
-    SSL_CTX *once = own_port ? NULL : throwaway_context(&n->identity);
-    bool answered = (own_port || once) && say_hello(n, &t, once ? once : n->ctx, ask, own_port);
+    bool answered = say_hello(n, &t, ask);
     tr_nearby_tls_close(&t, false);
-    SSL_CTX_free(once);
     if (!answered) tr_nearby_missed(n, ask->addr, ask->port, ask->asked_ms);
     pthread_mutex_lock(&n->mu);
     ask->used = false;

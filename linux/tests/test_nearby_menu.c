@@ -153,12 +153,13 @@ static void test_same_names(void) {
     tr_nearby_menu_update(m, d, 1);
     WAIT(exists(NEMO "Office PC · 1111-1111-1111-AAAA · Tailscale"));
     assert(has(KDE, "\nName=Office PC · 1111-1111-1111-AAAA · Tailscale\n"));
+    d[2].paired = true; /* and so is listed first */
     tr_nearby_menu_update(m, d + 1, 2); /* the first one is gone */
     WAIT(exists(NEMO "Office PC · 2222-2222-2222-BBBB · Tailscale"));
     assert(!exists(NEMO "Office PC · 1111-1111-1111-AAAA · Tailscale") && !has(KDE, "1111"));
     assert(has(GNOME "Office PC · 2222-2222-2222-BBBB · Tailscale", " send --notify --to 2222-2222-2222-BBBB -- "));
     assert(has(KDE, "\nName=Office PC · 2222-2222-2222-BBBB · Tailscale\n"));
-    assert(has(KDE, "\nName=Office PC · … · 3333-3333-3333-CCCC\n"));
+    assert(has(KDE, "\n[Desktop Action device1]\nName=Office PC · … · 3333-3333-3333-CCCC · Paired\n"));
     tr_nearby_menu_stop(m);
 }
 

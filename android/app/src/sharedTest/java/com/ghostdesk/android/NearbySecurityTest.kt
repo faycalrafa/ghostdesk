@@ -320,7 +320,8 @@ class NearbySecurityTest {
         fourth.answered(true, 0)
         assertTrue(fifth.ask("d"))
         assertNotNull(enter(5))
-        assertNull("eight in all", enter(6))
+        assertNotNull("the oldest one that has said nothing gives way", enter(6))
+        assertFalse(first[0].settle())
         first[2].close()
         assertNotNull(enter(1))
     }

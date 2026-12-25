@@ -1,4 +1,5 @@
 #include "tr_panel_nearby.h"
+#include "tr_panel_pairing.h"
 #include "nearby/tr_nearby_text.h"
 #include "tr_json.h"
 
@@ -68,6 +69,8 @@ bool tr_panel_nearby_parse(const char *json, size_t len, tr_panel_state_t *st) {
     st->nearby_code[0] = '\0';
     st->nearby_count = 0;
     st->nearby_ended_count = 0;
+    st->nearby_paired_count = 0;
+    memset(&st->nearby_pairing, 0, sizeof(st->nearby_pairing));
     tr_jv_t *root = tr_json_parse(json, len);
     const tr_jv_t *devices = tr_jv_get(root, "devices"), *transfers = tr_jv_get(root, "transfers");
     if (!tr_jv_is_arr(devices) || !tr_jv_is_arr(transfers)) {
@@ -75,7 +78,7 @@ bool tr_panel_nearby_parse(const char *json, size_t len, tr_panel_state_t *st) {
         return false;
     }
     st->nearby_available = true;
-    st->nearby_visible = tr_jv_bool(tr_jv_get(root, "visible"), false);
+    tr_panel_pairing_parse(root, st);
     snprintf(st->nearby_code, sizeof(st->nearby_code), "%s", str(root, "code"));
 
     /* The host lists the newest first. Oldest first, a new request appears below
@@ -99,14 +102,18 @@ bool tr_panel_nearby_parse(const char *json, size_t len, tr_panel_state_t *st) {
             }
         }
     }
-    for (size_t i = 0; i < tr_jv_len(devices); ++i) {
-        const tr_jv_t *v = tr_jv_at(devices, i);
+    size_t count = tr_jv_len(devices);
+    for (size_t i = 0; i < 2 * count; ++i) { /* paired ones first */
+        const tr_jv_t *v = tr_jv_at(devices, i % count);
+        bool paired = tr_jv_bool(tr_jv_get(v, "paired"), false);
+        if (paired != (i < count)) continue;
         tr_panel_nearby_row_t *r = add_row(st, TR_PANEL_NEARBY_DEVICE, str(v, "id"));
         if (!r) break;
         copy_name(v, "name", r->name, sizeof(r->name));
         r->is_phone = strcmp(str(v, "type"), "phone") == 0;
-        snprintf(r->detail, sizeof(r->detail), "%s%s · Drop files here", str(v, "code"),
-                 over_tailscale(v) ? " · Tailscale" : "");
+        r->paired = paired;
+        r->tailscale = over_tailscale(v);
+        snprintf(r->code, sizeof(r->code), "%s", str(v, "code"));
     }
     if (st->nearby_count == 0) {
         tr_panel_nearby_row_t *r = add_row(st, TR_PANEL_NEARBY_NONE, "");
@@ -131,8 +138,9 @@ void tr_panel_nearby_fetch(tr_panel_state_t *st) {
 
 void tr_panel_nearby_preview(tr_panel_state_t *st) {
     static const char json[] =
-        "{\"visible\":true,\"code\":\"7A15-0CE4-B296-D83F\",\"devices\":["
-        "{\"id\":\"b41d77e09a52c3f8b41d77e09a52c3f8\",\"name\":\"Lina's laptop\",\"type\":\"desktop\",\"code\":\"B41D-77E0-9A52-C3F8\"}],"
+        "{\"visible\":true,\"who\":\"everyone\",\"code\":\"7A15-0CE4-B296-D83F\",\"devices\":["
+        "{\"id\":\"b41d77e09a52c3f8b41d77e09a52c3f8\",\"name\":\"Lina's laptop\",\"type\":\"desktop\",\"code\":\"B41D-77E0-9A52-C3F8\",\"paired\":true},"
+        "{\"id\":\"90ac3e51d2784b6f90ac3e51d2784b6f\",\"name\":\"Office PC\",\"type\":\"desktop\",\"code\":\"90AC-3E51-D278-4B6F\"}],"
         "\"transfers\":["
         "{\"id\":\"2\",\"incoming\":false,\"name\":\"Pixel 5\",\"peerId\":\"5c08e2f16b7a90d45c08e2f16b7a90d4\",\"type\":\"phone\","
         "\"code\":\"5C08-E2F1-6B7A-90D4\",\"file\":\"concert.mp4\",\"count\":1,\"total\":100,\"done\":42,\"state\":\"active\"},"
@@ -144,8 +152,9 @@ void tr_panel_nearby_preview(tr_panel_state_t *st) {
 
 bool tr_panel_nearby_busy(const tr_panel_state_t *st) {
     /* Requests and transfers come first. */
-    return st->nearby_count > 0 && (st->nearby[0].kind == TR_PANEL_NEARBY_REQUEST ||
-                                    st->nearby[0].kind == TR_PANEL_NEARBY_TRANSFER);
+    return tr_panel_pairing_busy(st) ||
+           (st->nearby_count > 0 && (st->nearby[0].kind == TR_PANEL_NEARBY_REQUEST ||
+                                     st->nearby[0].kind == TR_PANEL_NEARBY_TRANSFER));
 }
 
 const tr_panel_nearby_row_t *tr_panel_nearby_device(const tr_panel_state_t *st, const char *id) {
@@ -182,7 +191,8 @@ static bool rows_equal(const tr_panel_state_t *a, const tr_panel_state_t *b) {
     if (a->nearby_count != b->nearby_count) return false;
     for (size_t i = 0; i < a->nearby_count; ++i) {
         const tr_panel_nearby_row_t *x = &a->nearby[i], *y = &b->nearby[i];
-        if (x->kind != y->kind || strcmp(x->id, y->id) != 0 || strcmp(x->transfer, y->transfer) != 0) {
+        if (x->kind != y->kind || x->paired != y->paired || strcmp(x->id, y->id) != 0 ||
+            strcmp(x->transfer, y->transfer) != 0) {
             return false;
         }
     }
@@ -203,7 +213,7 @@ void tr_panel_nearby_merge(tr_panel_state_t *dst, const tr_panel_state_t *src) {
         dst->toast_until_ms = now + (e->ok ? 3000 : 6000);
     }
     dst->nearby_available = src->nearby_available;
-    dst->nearby_visible = src->nearby_visible;
+    tr_panel_pairing_merge(dst, src, now);
     memcpy(dst->nearby_code, src->nearby_code, sizeof(dst->nearby_code));
     dst->nearby_count = src->nearby_count;
     memcpy(dst->nearby, src->nearby, sizeof(dst->nearby));
@@ -214,18 +224,19 @@ void tr_panel_nearby_merge(tr_panel_state_t *dst, const tr_panel_state_t *src) {
 
 /* ---- requests to the host ---- */
 
-static bool post(uint16_t port, const char *path, tr_jb_t *body, int timeout_ms, char transfer[17],
-                 char *err, size_t err_cap) {
+bool tr_panel_nearby_post(uint16_t port, const char *path, tr_jb_t *body, int timeout_ms, const char *key,
+                          char out[17], char *err, size_t err_cap) {
     char resp[4096];
     const char *answer = NULL;
-    size_t len = 0;
+    size_t len = 0, json_len = 0;
     int status = 0;
-    char *json = tr_jb_take(body, NULL);
+    char *json = tr_jb_take(body, &json_len);
     bool ok = json && port && tr_panel_local_http_request(port, "POST", path, json, timeout_ms, resp,
                                                           sizeof(resp), &answer, &len, &status);
+    if (json) explicit_bzero(json, json_len); /* may hold a passkey */
     free(json);
     tr_jv_t *root = ok ? tr_json_parse(answer, len) : NULL;
-    if (transfer) snprintf(transfer, 17, "%s", str(root, "transfer"));
+    if (out) snprintf(out, 17, "%s", str(root, key));
     snprintf(err, err_cap, "%s",
              ok ? tr_jv_str(tr_jv_get(root, "error"), "GhostDesk could not do that.")
                 : "GhostDesk did not answer. Check that it is running.");
@@ -243,20 +254,21 @@ bool tr_panel_nearby_send(uint16_t port, const char *device_id, char *const *pat
     for (size_t i = 0; i < count; ++i) tr_jb_str(&jb, paths[i]);
     tr_jb_arr_end(&jb);
     tr_jb_obj_end(&jb);
-    return post(port, "/api/nearby/send", &jb, 5000, out_transfer, err, err_cap);
+    return tr_panel_nearby_post(port, "/api/nearby/send", &jb, 5000, "transfer", out_transfer, err, err_cap);
 }
 
-static bool post_choice(tr_wl_panel_t *p, const char *path, const char *transfer, const char *key,
-                        bool value) {
+/* `answer` is NULL where there is nothing to accept. */
+static bool post_choice(tr_wl_panel_t *p, const char *path, const char *transfer, const bool *answer) {
     if (p->cfg.fuzz_steps > 0) return true;
     char err[320];
     tr_jb_t jb;
     tr_jb_init(&jb, 128);
     tr_jb_obj_begin(&jb);
-    if (transfer) tr_jb_kv_str(&jb, "transfer", transfer);
-    if (key) tr_jb_kv_bool(&jb, key, value);
+    tr_jb_kv_str(&jb, "transfer", transfer);
+    if (answer) tr_jb_kv_bool(&jb, "accept", *answer);
     tr_jb_obj_end(&jb);
-    bool ok = post(p->state.host_running ? p->state.host_port : 0, path, &jb, 1500, NULL, err, sizeof(err));
+    bool ok = tr_panel_nearby_post(p->state.host_running ? p->state.host_port : 0, path, &jb, 1500, NULL, NULL, err,
+                                   sizeof(err));
     if (!ok) tr_panel_show_toast(p, err, 4000);
     tr_panel_invalidate_refresh(p);
     tr_panel_start_refresh_async(p);
@@ -265,10 +277,8 @@ static bool post_choice(tr_wl_panel_t *p, const char *path, const char *transfer
 
 void tr_panel_nearby_click(tr_wl_panel_t *p, tr_hit_t hit) {
     tr_panel_state_t *st = &p->state;
-    if (hit.kind == TR_HIT_NEARBY_VISIBLE) {
-        bool visible = !st->nearby_visible;
-        if (post_choice(p, "/api/nearby/visible", NULL, "visible", visible)) st->nearby_visible = visible;
-        p->dirty = true;
+    if (hit.kind == TR_HIT_NEARBY_SETTINGS) {
+        tr_panel_pairing_open_settings(p);
         return;
     }
     int64_t now = tr_panel_monotonic_ms();
@@ -277,10 +287,14 @@ void tr_panel_nearby_click(tr_wl_panel_t *p, tr_hit_t hit) {
         return;
     }
     tr_panel_nearby_row_t *r = &st->nearby[hit.peer_index];
+    if (hit.kind == TR_HIT_NEARBY_PAIR) {
+        if (r->kind == TR_PANEL_NEARBY_DEVICE && !r->paired) tr_panel_pairing_start(p, r);
+        return;
+    }
     bool accept = hit.kind == TR_HIT_NEARBY_ACCEPT, cancel = hit.kind == TR_HIT_NEARBY_CANCEL;
     if (r->kind != (cancel ? TR_PANEL_NEARBY_TRANSFER : TR_PANEL_NEARBY_REQUEST)) return;
     if (!post_choice(p, cancel ? "/api/nearby/cancel" : "/api/nearby/answer", r->transfer,
-                     cancel ? NULL : "accept", accept)) {
+                     cancel ? NULL : &accept)) {
         return;
     }
     /* Show the choice at once; the refresh brings the rest. */

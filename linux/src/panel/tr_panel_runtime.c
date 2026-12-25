@@ -255,7 +255,7 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         }
         break;
     case 8:
-        if ((r & 96U) == 0) fuzz_click_rect(p, p->layout.nearby_visible);
+        if ((r & 96U) == 0) fuzz_click_rect(p, p->layout.nearby_settings);
         fuzz_click_rect(p, (r & 16U) ? p->layout.footer_version : p->layout.launch_login_hit);
         break;
     default: {

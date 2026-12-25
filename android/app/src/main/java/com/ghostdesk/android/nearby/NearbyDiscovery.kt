@@ -35,7 +35,9 @@ data class NearbyRoute(val address: InetAddress, val port: Int, val tailnet: Boo
  * Another device, on this network or on Tailscale. [name] is what it calls itself and proves nothing; [code] does.
  * [routes] holds at least one, the local network before Tailscale.
  */
-data class NearbyDevice(val id: String, val name: String, val type: String, val routes: List<NearbyRoute>) {
+data class NearbyDevice(
+    val id: String, val name: String, val type: String, val routes: List<NearbyRoute>, val paired: Boolean = false
+) {
     constructor(id: String, name: String, type: String, address: InetAddress, port: Int) :
         this(id, name, type, listOf(NearbyRoute(address, port)))
 

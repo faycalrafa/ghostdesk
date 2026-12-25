@@ -26,6 +26,10 @@ void tr_nearby_quoted_name(const char *name, char *out, size_t cap);
  * nothing the sender chose comes before its code. */
 void tr_nearby_heading(int64_t count, char out[64]);
 
+/* Every request to pair starts with this, for the same reason; then come the number, the code
+ * and the quoted name. */
+#define TR_NEARBY_PAIR_HEADING "Pair with a nearby device?"
+
 /* Makes text from another device harmless where markup is understood. Cut at a
  * whole character when `cap` is too small; five times the length always fits. */
 void tr_nearby_escape(const char *text, char *out, size_t cap);
@@ -36,6 +40,22 @@ const char *tr_nearby_state_name(tr_nearby_state_t state);
 /* How a finished transfer ended, as a sentence for people. `state` is a
  * tr_nearby_state_name(), `reason` the transfer's reason. Never NULL. */
 const char *tr_nearby_outcome_text(bool incoming, const char *state, const char *reason);
+
+/* "connecting", "compare", "confirmed", "paired" or "failed" */
+const char *tr_nearby_pair_state_name(tr_nearby_pair_state_t state);
+
+/* Why pairing failed, as a sentence for people. Never NULL. */
+const char *tr_nearby_pair_failure_text(const char *reason);
+
+/* After removing a device while a passkey is set: the owner may believe that this keeps it out. */
+#define TR_NEARBY_REMOVED_HINT "It can pair again with your passkey. Change that too to keep it out."
+
+/* Said once when wrong passkeys pause pairing by passkey. */
+#define TR_NEARBY_PAUSE_TEXT "Someone typed a wrong passkey several times. Pairing by passkey is paused."
+
+/* Why this must not become this device's passkey, as a sentence to show, when it is among the
+ * first that anybody would try; otherwise NULL. Comes after tr_nearby_passkey_problem(). */
+const char *tr_nearby_easy_passkey(const char *passkey);
 
 /* "512 bytes", "1.5 MB" */
 void tr_nearby_size_text(uint64_t bytes, char out[24]);

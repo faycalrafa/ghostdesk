@@ -52,22 +52,31 @@ class NearbyGuard(
     }
 
     private val histories = HashMap<InetAddress, History>()
-    private val visits = mutableSetOf<Visit>()
+
+    /** Oldest first. */
+    private val visits = LinkedHashSet<Visit>()
 
     /**
      * Null when [address] is elsewhere, or too many connections are open. Close the visit with the connection.
      * [local] is this device's end of it, which tells Tailscale from other networks with such addresses.
+     * When all are open, the oldest one that has not said anything yet gives way: [drop] must close the connection then.
      */
-    fun enter(address: InetAddress, local: InetAddress? = null): Visit? {
+    fun enter(address: InetAddress, local: InetAddress? = null, drop: () -> Unit = {}): Visit? {
         val near = if (isTailnetAddress(address)) isOverTailnet(address, local, ownTailnet()) else isNearbyAddress(address, subnets())
-        return if (near) admit(address) else null
+        if (!near) return null
+        val (visit, victim) = admit(address, drop)
+        victim?.drop?.invoke()
+        return visit
     }
 
+    /** The new visit, if any, and the one that gives way to it. */
     @Synchronized
-    private fun admit(address: InetAddress): Visit? {
-        // Without the second limit one device could take every connection.
-        val full = visits.size >= VISITS_MAX || visits.count { it.address == address } >= VISITS_PER_ADDRESS
-        return if (full) null else Visit(address).also(visits::add)
+    private fun admit(address: InetAddress, drop: () -> Unit): Pair<Visit?, Visit?> {
+        // One device could take every connection, or push all others out.
+        if (visits.count { it.address == address } >= VISITS_PER_ADDRESS) return null to null
+        val victim = if (visits.size < VISITS_MAX) null else visits.firstOrNull { !it.settled } ?: return null to null
+        victim?.let(visits::remove)
+        return Visit(address, drop).also(visits::add) to victim
     }
 
     @Synchronized
@@ -95,8 +104,19 @@ class NearbyGuard(
     }
 
     /** One open connection. */
-    inner class Visit internal constructor(internal val address: InetAddress) : Closeable {
+    inner class Visit internal constructor(internal val address: InetAddress, internal val drop: () -> Unit) : Closeable {
         private var waitingFor: String? = null
+        internal var settled = false
+            private set
+
+        /**
+         * The first message is complete, or the device is a paired one: from now on this visit keeps its place. False when
+         * another one has it already.
+         */
+        internal fun settle(): Boolean = synchronized(this@NearbyGuard) {
+            settled = true
+            this in visits
+        }
 
         internal fun blocked(now: Long) = blocked(address, now)
 
@@ -114,6 +134,9 @@ class NearbyGuard(
             if (!accepted) strike(address, now)
         }
 
+        /** A request to pair that its owner did not agree to, or a wrong passkey. */
+        internal fun strike(now: Long) = strike(address, now)
+
         internal fun withdraw() = synchronized(this@NearbyGuard) { waitingFor = null }
 
         override fun close() {
@@ -127,6 +150,58 @@ class NearbyGuard(
         const val WAITING_MAX = 3
         const val HISTORIES_MAX = 64
         const val STRIKES_MAX = 3
-        const val WINDOW_MS = 10 * 60 * 1000L
     }
 }
+
+/**
+ * Counts failed attempts to pair over all addresses, as anybody can have many: five in ten minutes pause them for ten,
+ * or for twice as long as a pause that ended less than a day ago, but at most for [longest]. One that still runs counts
+ * as failed, or many at once would get more tries.
+ */
+internal class NearbyPause(private val longest: Long = WINDOW_MS) {
+    private val failed = ArrayDeque<Long>()
+    private var running = 0
+    private var until = 0L
+
+    /** Of the last pause; 0 when there was none. */
+    private var length = 0L
+    private var secret: Any? = null
+
+    /**
+     * False during a pause. Otherwise [end] must follow. [about] is the passkey's verifier: with a new one everything
+     * starts anew, as what was tried before says nothing about it.
+     */
+    @Synchronized
+    fun begin(now: Long, about: Any? = null): Boolean {
+        if (about !== secret) {
+            secret = about
+            failed.clear()
+            length = 0
+        }
+        failed.removeAll { now - it >= WINDOW_MS }
+        if (length > 0 && now < until || failed.size + running >= ATTEMPTS_MAX) return false
+        running++
+        return true
+    }
+
+    /** True when this failure starts a pause. */
+    @Synchronized
+    fun end(failure: Boolean, now: Long): Boolean {
+        running--
+        if (!failure) return false
+        failed.removeAll { now - it >= WINDOW_MS }
+        failed.add(now)
+        if (failed.size < ATTEMPTS_MAX) return false
+        failed.clear()
+        length = minOf(longest, if (length > 0 && now - until < DAY_MS) length * 2 else WINDOW_MS)
+        until = now + length
+        return true
+    }
+
+    private companion object {
+        const val ATTEMPTS_MAX = 5
+    }
+}
+
+private const val WINDOW_MS = 10 * 60 * 1000L
+internal const val DAY_MS = 24 * 60 * 60 * 1000L

@@ -217,7 +217,7 @@ static void track(tr_wl_panel_t *p, wl_fixed_t sx, wl_fixed_t sy, bool force) {
     double pad = (double)p->state.shadow_pad;
     tr_hit_t h = tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, wl_fixed_to_double(sx) - pad,
                                    wl_fixed_to_double(sy) - pad);
-    bool on_device = p->drop.drag && p->drop.drag_files && h.kind == TR_HIT_NEARBY_ROW;
+    bool on_device = p->drop.drag && p->drop.drag_files && (h.kind == TR_HIT_NEARBY_ROW || h.kind == TR_HIT_NEARBY_PAIR);
     set_target(p, on_device ? p->state.nearby[h.peer_index].id : "", force);
 }
 

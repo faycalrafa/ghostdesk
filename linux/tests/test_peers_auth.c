@@ -182,6 +182,9 @@ int main(void) {
     char settings_path[512];
     snprintf(settings_path, sizeof(settings_path), "%s/settings.json", dir);
     assert(setenv("GHOSTDESK_SETTINGS_PATH", settings_path, 1) == 0);
+    char cache_path[512]; /* or the user's own would get the peer below */
+    snprintf(cache_path, sizeof(cache_path), "%s/wol-cache.json", dir);
+    assert(setenv("GHOSTDESK_WOL_CACHE_PATH", cache_path, 1) == 0);
 
     tr_wol_cached_peer_t cached;
     memset(&cached, 0, sizeof(cached));

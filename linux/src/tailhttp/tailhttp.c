@@ -16,10 +16,16 @@ static bool accum_chunk(const uint8_t *data, size_t len, void *userdata) {
         size_t ncap = a->cap ? a->cap * 2 : 4096;
         while (ncap < a->len + len + 1) ncap *= 2;
         if (ncap > TAILHTTP_MAX_BODY_BYTES + 1) ncap = TAILHTTP_MAX_BODY_BYTES + 1;
-        char *nb = (char *)realloc(a->buf, ncap);
+        // Not realloc: a body may hold a secret, and the old block is wiped before it is given back.
+        char *nb = (char *)malloc(ncap);
         if (!nb) {
             a->overflow = true;
             return false;
+        }
+        if (a->buf) {
+            memcpy(nb, a->buf, a->len);
+            explicit_bzero(a->buf, a->cap);
+            free(a->buf);
         }
         a->buf = nb;
         a->cap = ncap;
@@ -104,6 +110,7 @@ static void *conn_worker(void *arg) {
             } else {
                 body_accum_t acc = {0};
                 if (tailhttp_stream_body(conn, accum_chunk, &acc) != 0) {
+                    if (acc.buf) explicit_bzero(acc.buf, acc.cap);
                     free(acc.buf);
                     conn->keep_alive = false;
                     tailhttp_send_error(conn, acc.overflow ? 413 : 400,
@@ -124,6 +131,7 @@ static void *conn_worker(void *arg) {
             }
         }
         tailhttp_free_req(&req);
+        explicit_bzero(conn->rx_buf, conn->rx_pos); // what this request read, which may hold a secret
 
         if (!body_ok || !conn->keep_alive || !conn->body_complete || conn->send_failed) {
             break;
@@ -134,6 +142,7 @@ static void *conn_worker(void *arg) {
         shutdown(conn->fd, SHUT_WR);
     }
     close(conn->fd);
+    explicit_bzero(conn->rx_buf, conn->rx_cap);
     free(conn->rx_buf);
     free(conn);
     atomic_fetch_sub(&srv->active_conns, 1);

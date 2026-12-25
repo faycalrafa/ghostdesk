@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyIdentity
@@ -78,7 +79,7 @@ class NearbyHubDeviceTest {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         }
         val settings = NearbyHub.settings(context)
-        settings.update { it.copy(receiveInBackground = false, nearbyVisible = true) }
+        settings.update { it.copy(receiveInBackground = false, who = NearbyWho.EVERYONE) }
         val id = NearbyIdentity.load().id
         val name = "nearby-test-${System.nanoTime()}"
         val content = ByteArray(3_000_000) { (it * 31).toByte() }
@@ -108,9 +109,9 @@ class NearbyHubDeviceTest {
             soon("refused") { NearbyHub.transfers.value.count { it.state == NearbyState.REFUSED } == 2 }
             assertEquals(2, saved(name).size)
 
-            settings.update { it.copy(nearbyVisible = false) }
+            settings.update { it.copy(who = NearbyWho.NOBODY) }
             soon("hidden, with a closed port") { !NearbyHub.visible.value && !connects() }
-            settings.update { it.copy(nearbyVisible = true) }
+            settings.update { it.copy(who = NearbyWho.EVERYONE) }
             soon("visible again") { NearbyHub.visible.value && connects() }
 
             settings.update { it.copy(receiveInBackground = true) }

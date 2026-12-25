@@ -239,11 +239,14 @@ typedef enum {
     TR_HIT_FOOTER_VERSION,
     TR_HIT_FOOTER_UPDATE,
     TR_HIT_LAUNCH_LOGIN,
-    TR_HIT_NEARBY_VISIBLE,
+    TR_HIT_NEARBY_SETTINGS,
     TR_HIT_NEARBY_ROW,    /* peer_index >= 0: a device files can be dropped on */
     TR_HIT_NEARBY_ACCEPT, /* peer_index >= 0 */
     TR_HIT_NEARBY_REFUSE, /* peer_index >= 0 */
     TR_HIT_NEARBY_CANCEL, /* peer_index >= 0 */
+    TR_HIT_NEARBY_PAIR,   /* peer_index >= 0 */
+    TR_HIT_PAIRING_SHEET,  /* between the buttons */
+    TR_HIT_PAIRING_BUTTON, /* peer_index: a TR_PAIR_BTN_ (tr_panel_pairing.h) */
     TR_HIT_PEER_ACTION, /* peer_index >= 0 */
     TR_HIT_PEER_NAME,   /* peer_index >= 0 */
     TR_HIT_PEER_ROW,    /* peer_index >= 0 */
@@ -257,6 +260,13 @@ typedef struct {
     tr_hit_kind_t kind;
     int peer_index;
 } tr_hit_t;
+
+typedef struct {
+    tr_rect_t r;
+    const char *label;
+    int id; /* a TR_PAIR_BTN_ */
+    enum { TR_SHEET_BTN_PLAIN, TR_SHEET_BTN_PRIMARY, TR_SHEET_BTN_CHOICE, TR_SHEET_BTN_CHOSEN } style;
+} tr_sheet_btn_t;
 
 typedef struct {
     int width;
@@ -289,7 +299,8 @@ typedef struct {
     tr_rect_t direct_qr;
 
     double peers_title_y;
-    tr_rect_t nearby_visible; /* label and switch */
+    tr_rect_t nearby_settings; /* who can reach this computer */
+    tr_rect_t nearby_paired;   /* opens the same sheet */
     tr_rect_t peers_card;
 
     tr_rect_t footer;
@@ -304,6 +315,11 @@ typedef struct {
     tr_rect_t issue_sheet_card;
     tr_rect_t issue_sheet_copy_btn;
     tr_rect_t issue_sheet_close_btn;
+
+    tr_rect_t pairing_card;
+    tr_sheet_btn_t pairing_btns[20];
+    size_t pairing_btn_count;
+    size_t pairing_rows; /* paired devices in view */
 } tr_layout_t;
 
 typedef struct {

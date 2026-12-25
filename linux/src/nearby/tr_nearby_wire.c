@@ -1,6 +1,5 @@
+#define TR_NEARBY_WIRE_INTERNAL
 #include "tr_nearby_wire.h"
-
-#include "tr_json.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +33,7 @@ static size_t utf8_seq(const unsigned char *s, size_t n) {
 
 /* Copies 1 to cap-1 bytes of UTF-8, with each control character (C0, DEL, C1,
  * and an escaped NUL) replaced by '_'. The result never grows. */
-static bool copy_text(const char *src, size_t len, char *dst, size_t cap) {
+bool tr_nearby_wire_text(const char *src, size_t len, char *dst, size_t cap) {
     if (len == 0 || len >= cap) return false;
     const unsigned char *s = (const unsigned char *)src;
     size_t o = 0;
@@ -56,11 +55,11 @@ static bool copy_text(const char *src, size_t len, char *dst, size_t cap) {
 }
 
 static bool copy_text_jv(const tr_jv_t *v, char *dst, size_t cap) {
-    return tr_jv_is_str(v) && copy_text(v->u.str.s, v->u.str.len, dst, cap);
+    return tr_jv_is_str(v) && tr_nearby_wire_text(v->u.str.s, v->u.str.len, dst, cap);
 }
 
 /* Compares the whole string, so an escaped NUL cannot hide a suffix. */
-static bool jv_equals(const tr_jv_t *v, const char *want) {
+bool tr_nearby_wire_is(const tr_jv_t *v, const char *want) {
     size_t n = strlen(want);
     return tr_jv_is_str(v) && v->u.str.len == n && memcmp(v->u.str.s, want, n) == 0;
 }
@@ -71,7 +70,7 @@ static bool add_size(uint64_t *total, uint64_t size) {
     return true;
 }
 
-static tr_jv_t *parse_frame(const char *json, size_t len) {
+tr_jv_t *tr_nearby_wire_parse(const char *json, size_t len) {
     if (!json || len == 0 || len > TR_NEARBY_FRAME_MAX) return NULL;
     tr_jv_t *root = tr_json_parse(json, len);
     if (root && !tr_jv_is_obj(root)) {
@@ -106,19 +105,19 @@ static bool parse_files(const tr_jv_t *files, tr_nearby_offer_t *out) {
 bool tr_nearby_offer_parse(const char *json, size_t len, tr_nearby_offer_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
-    tr_jv_t *root = parse_frame(json, len);
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
     if (!root) return false;
 
     const tr_jv_t *v = tr_jv_get(root, "v");
     const tr_jv_t *device = tr_jv_get(root, "device");
     bool ok = tr_jv_is_int(v) && v->u.num.i == 1 &&
-              jv_equals(tr_jv_get(root, "type"), "offer") &&
+              tr_nearby_wire_is(tr_jv_get(root, "type"), "offer") &&
               copy_text_jv(tr_jv_get(root, "name"), out->name, sizeof(out->name)) &&
               tr_jv_is_str(device) &&
               parse_files(tr_jv_get(root, "files"), out);
     if (ok) {
         snprintf(out->device, sizeof(out->device), "%s",
-                 jv_equals(device, "phone") ? "phone" : "desktop");
+                 tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
     } else {
         tr_nearby_offer_free(out);
     }
@@ -137,7 +136,7 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
         return NULL;
     }
     char text[256];
-    if (!copy_text(offer->name, strnlen(offer->name, sizeof(offer->name)), text,
+    if (!tr_nearby_wire_text(offer->name, strnlen(offer->name, sizeof(offer->name)), text,
                    sizeof(offer->name))) {
         return NULL;
     }
@@ -153,7 +152,7 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
     for (size_t i = 0; i < offer->count; ++i) {
         const tr_nearby_file_t *f = &offer->files[i];
         if (!add_size(&total, f->size) ||
-            !copy_text(f->name, strnlen(f->name, sizeof(f->name)), text, sizeof(text))) {
+            !tr_nearby_wire_text(f->name, strnlen(f->name, sizeof(f->name)), text, sizeof(text))) {
             tr_jb_free(&jb);
             return NULL;
         }
@@ -174,10 +173,11 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
 }
 
 tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
-    tr_jv_t *root = parse_frame(json, len);
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
     const tr_jv_t *type = root ? tr_jv_get(root, "type") : NULL;
-    tr_nearby_message_t out = jv_equals(type, "hello")   ? TR_NEARBY_MESSAGE_HELLO
-                              : jv_equals(type, "offer") ? TR_NEARBY_MESSAGE_OFFER
+    tr_nearby_message_t out = tr_nearby_wire_is(type, "hello")   ? TR_NEARBY_MESSAGE_HELLO
+                              : tr_nearby_wire_is(type, "offer") ? TR_NEARBY_MESSAGE_OFFER
+                              : tr_nearby_wire_is(type, "pair")  ? TR_NEARBY_MESSAGE_PAIR
                                                          : TR_NEARBY_MESSAGE_OTHER;
     tr_json_free(root);
     return out;
@@ -186,21 +186,21 @@ tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
 bool tr_nearby_hello_parse(const char *json, size_t len, bool answer, tr_nearby_hello_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
-    tr_jv_t *root = parse_frame(json, len);
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
     if (!root) return false;
 
     const tr_jv_t *v = tr_jv_get(root, "v");
     const tr_jv_t *name = tr_jv_get(root, "name");
     const tr_jv_t *device = tr_jv_get(root, "device");
     const tr_jv_t *port = answer ? NULL : tr_jv_get(root, "port");
-    bool ok = jv_equals(tr_jv_get(root, "type"), "hello") &&
+    bool ok = tr_nearby_wire_is(tr_jv_get(root, "type"), "hello") &&
               (answer ? name && device : tr_jv_is_int(v) && v->u.num.i == 1) &&
               (!name || copy_text_jv(name, out->name, sizeof(out->name))) &&
               (!device || tr_jv_is_str(device)) &&
               (!port || (tr_jv_is_int(port) && port->u.num.i >= 1 && port->u.num.i <= UINT16_MAX));
     if (ok && (answer || (name && device && port))) {
         snprintf(out->device, sizeof(out->device), "%s",
-                 jv_equals(device, "phone") ? "phone" : "desktop");
+                 tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
         if (port) out->port = (uint16_t)port->u.num.i;
     } else {
         memset(out, 0, sizeof(*out)); /* part of an introduction is none */
@@ -213,7 +213,7 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
     if (!hello) return NULL;
     bool named = answer || hello->port != 0;
     char name[sizeof(hello->name)];
-    if (named && !copy_text(hello->name, strnlen(hello->name, sizeof(hello->name)), name, sizeof(name))) {
+    if (named && !tr_nearby_wire_text(hello->name, strnlen(hello->name, sizeof(hello->name)), name, sizeof(name))) {
         return NULL;
     }
     tr_jb_t jb;
@@ -232,7 +232,8 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
 
 static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
-                                          "hidden", "invalid", "size", "storage"};
+                                          "hidden", "invalid", "size", "storage",
+                                          "nopasskey", "passkey"};
     for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
         if (strcmp(reason, reasons[i]) == 0) return reasons[i];
     }
@@ -242,13 +243,13 @@ static const char *known_reason(const char *reason) {
 bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
-    tr_jv_t *root = parse_frame(json, len);
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
     if (!root) return false;
 
     static const char *const types[] = {"accept", "refuse", "done", "error"};
     const tr_jv_t *type = tr_jv_get(root, "type");
     for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); ++i) {
-        if (jv_equals(type, types[i])) snprintf(out->type, sizeof(out->type), "%s", types[i]);
+        if (tr_nearby_wire_is(type, types[i])) snprintf(out->type, sizeof(out->type), "%s", types[i]);
     }
     bool ok = out->type[0] != '\0';
     if (strcmp(out->type, "done") == 0) {

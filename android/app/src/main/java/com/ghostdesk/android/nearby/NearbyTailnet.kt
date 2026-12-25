@@ -103,11 +103,12 @@ internal fun throwawayIdentity(): NearbyIdentity {
 /**
  * Asks who listens at [host], which is looked up here: never call this on the main thread or the hub's worker.
  * [allowed] gets both ends of the connection before anything is said. Throws when no device of ours answers in time.
- * A [hello] that does not say who asks comes with a throwaway key, as [identity] would tell.
+ * A [hello] that does not say who asks comes with a throwaway key, as [identity] would tell. [onPeer] gets the id of whoever
+ * is there before anything is said.
  */
 internal fun askHello(
     host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, clock: () -> Long = ::nearbyClock,
-    allowed: (peer: InetAddress, local: InetAddress) -> Boolean
+    onPeer: (String) -> Unit = {}, allowed: (peer: InetAddress, local: InetAddress) -> Boolean
 ): NearbyDevice {
     val saved = host.endsWith(".ts.net")
     val address = InetAddress.getAllByName(host).firstOrNull { !saved || isTailnetAddress(it) } ?: throw NearbyException("unreachable")
@@ -124,6 +125,7 @@ internal fun askHello(
         tls.soTimeout = 100
         val link = NearbyLink(plain, tls, watchdog)
         link.onTick = { if (link.late) throw NearbyException("connection") }
+        onPeer(link.peerId)
         writeFrame(link.output, hello.encode())
         val answer = NearbyHello.parse(readFrame(link.input), answer = true)
         return NearbyDevice(link.peerId, answer.name, answer.device, listOf(NearbyRoute(address, port, tailnet = true, host = host)))
@@ -133,12 +135,33 @@ internal fun askHello(
     }
 }
 
-/** One entry per device, sorted by name. A name told over Tailscale came with the device's key, so it wins over an announced one. */
-internal fun mergedDevices(network: List<NearbyDevice>, tailnet: List<NearbyDevice>): List<NearbyDevice> {
+/**
+ * [askHello] that says [hello] only to a device that is [paired]. Others are asked without telling who asks. One that takes only
+ * paired devices refuses that first question, but its key has told who it is.
+ */
+internal fun askHelloIfPaired(
+    host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, paired: (String) -> Boolean,
+    allowed: (peer: InetAddress, local: InetAddress) -> Boolean
+): NearbyDevice {
+    var id = ""
+    val asStranger = runCatching { askHello(host, port, identity, NearbyHello(), onPeer = { id = it }, allowed = allowed) }
+    if (hello.port == 0 || !paired(id)) return asStranger.getOrThrow()
+    return askHello(host, port, identity, hello, onPeer = { if (it != id) throw NearbyException("identity") }, allowed = allowed)
+}
+
+/**
+ * One entry per device, paired ones first, then by name. A name told over Tailscale came with the device's key, so it wins over
+ * an announced one; a paired device keeps the name that it was paired under.
+ */
+internal fun mergedDevices(
+    network: List<NearbyDevice>, tailnet: List<NearbyDevice>, paired: List<NearbyPaired> = emptyList()
+): List<NearbyDevice> {
+    val stored = paired.associateBy { it.id }
     val other = tailnet.associateBy { it.id }
     val both = network.map { near -> other[near.id]?.let { it.copy(routes = near.routes + it.routes) } ?: near }
     return (both + tailnet.filter { far -> network.none { it.id == far.id } })
-        .sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
+        .map { device -> stored[device.id]?.let { device.copy(name = it.name, paired = true) } ?: device }
+        .sortedWith(compareBy({ !it.paired }, { it.name.lowercase() }, { it.id }))
 }
 
 /**

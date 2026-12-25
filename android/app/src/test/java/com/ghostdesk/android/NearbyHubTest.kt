@@ -1,15 +1,23 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.data.AppSettings
+import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.data.parseSettings
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFile
 import com.ghostdesk.android.nearby.NearbyNeeds
+import com.ghostdesk.android.nearby.NearbyPairState
+import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.NearbyPairing
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbySubnet
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.announcedDevice
+import com.ghostdesk.android.nearby.mergedDevices
 import com.ghostdesk.android.nearby.nearbyFileLines
 import com.ghostdesk.android.nearby.nearbyOutcome
+import com.ghostdesk.android.nearby.nearbyPairingFacts
+import com.ghostdesk.android.nearby.nearbyPairingFailure
 import com.ghostdesk.android.nearby.nearbySavedName
 import com.ghostdesk.android.nearby.nearbySize
 import com.ghostdesk.android.nearby.sentName
@@ -88,8 +96,44 @@ class NearbyHubTest {
         check(NearbyNeeds(service = true, settings = background), run = true, visible = true, browse = false, startService = false)
         // Only finishing a transfer after the app was left.
         check(NearbyNeeds(service = true, busy = true), run = true, visible = false, browse = false, startService = false)
-        val hidden = background.copy(nearbyVisible = false)
+        val hidden = background.copy(who = NearbyWho.NOBODY)
         check(NearbyNeeds(1, true, settings = hidden), run = true, visible = false, browse = true, startService = false)
+    }
+
+    @Test
+    fun aPairingEndsWithTheScreenUnlessItWaitsInANotification() {
+        val background = AppSettings(receiveInBackground = true)
+        val own = NearbyPairing("1", id, "Zoé", "desktop", false, NearbyPairState.COMPARE)
+        val theirs = own.copy(incoming = true)
+        fun allowed(needs: NearbyNeeds) = needs.allows(own) to needs.allows(theirs)
+        assertEquals(true to true, allowed(NearbyNeeds(1)))
+        assertEquals(false to false, allowed(NearbyNeeds(service = true, busy = true)))
+        assertEquals(false to true, allowed(NearbyNeeds(service = true, settings = background)))
+        assertEquals("hidden", true to false, allowed(NearbyNeeds(1, settings = AppSettings(who = NearbyWho.NOBODY))))
+    }
+
+    @Test
+    fun oldSettingsKeepTheirMeaning() {
+        assertEquals(NearbyWho.EVERYONE, parseSettings("{}").who)
+        assertEquals(NearbyWho.EVERYONE, parseSettings("""{"nearbyVisible":true}""").who)
+        assertEquals(AppSettings(who = NearbyWho.NOBODY, receiveInBackground = true), parseSettings("""{"nearbyVisible":false,"receiveInBackground":true}"""))
+        assertEquals("the new one wins", NearbyWho.PAIRED, parseSettings("""{"nearbyVisible":false,"who":"paired"}""").who)
+        for (damaged in listOf("", "damaged", "[]", """{"who":"other"}""")) assertEquals(NearbyWho.NOBODY, parseSettings(damaged).who)
+    }
+
+    @Test
+    fun pairedDevicesComeFirstUnderTheirStoredName() {
+        val near = listOf(NearbyDevice("a", "Alma", "phone", home, 1), NearbyDevice("z", "GhostDesk", "phone", home, 2))
+        val merged = mergedDevices(near, emptyList(), listOf(NearbyPaired("z", "Zoé", "phone", 1), NearbyPaired("absent", "X", "phone", 1)))
+        assertEquals(listOf("Zoé" to true, "Alma" to false), merged.map { it.name to it.paired })
+    }
+
+    @Test
+    fun pairingTexts() {
+        val asked = NearbyPairing("1", id, "a\" · Number 111 111", "phone", true, NearbyPairState.COMPARE, "123 456")
+        assertEquals(listOf("Number 123 456", "Code 0123-4567-89AB-CDEF", "\"a' · Number 111 111\""), nearbyPairingFacts(asked))
+        assertEquals("Pairing was refused.", nearbyPairingFailure("declined"))
+        assertEquals("Pairing failed.", nearbyPairingFailure("new"))
     }
 
     @Test

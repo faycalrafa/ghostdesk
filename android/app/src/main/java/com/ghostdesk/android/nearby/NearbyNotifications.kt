@@ -22,6 +22,8 @@ private const val TRANSFERS = "ghostdesk_nearby_transfers"
 private const val REQUEST_ID = 4202
 private const val PROGRESS_ID = 4203
 private const val RESULT_ID = 4204
+private const val PAIRED_ID = 4205
+private const val PAUSE_ID = 4206
 private const val PROGRESS_EVERY_MS = 500L
 
 /** How a transfer ended, in the words of the desktop. */
@@ -145,11 +147,6 @@ internal class NearbyNotifications(private val context: Context) {
         val name = nearbyQuoted(transfer.peerName)
         val first = nearbyPlain(transfer.files.first().name)
         val more = if (transfer.files.size > 1) " and ${transfer.files.size - 1} more" else ""
-        val acceptIntent = if (nearbyAcceptOpensApp(Build.VERSION.SDK_INT)) activity(Intent(context, MainActivity::class.java))
-        else action(NearbyActionReceiver.ACCEPT, transfer.id)
-        val accept = NotificationCompat.Action.Builder(0, "Accept", acceptIntent)
-            .setAuthenticationRequired(true) // not from the lock screen
-            .build()
         val notification = builder(REQUESTS, android.R.drawable.stat_sys_download)
             .setContentTitle(nearbyRequestTitle(transfer.files.size))
             .setContentText("$facts · $name · $first$more")
@@ -157,16 +154,77 @@ internal class NearbyNotifications(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setTimeoutAfter(60_000)
-            .addAction(accept)
+            .addAction(agree("Accept", NearbyActionReceiver.ACCEPT, transfer.id))
             .addAction(0, "Refuse", action(NearbyActionReceiver.REFUSE, transfer.id))
             .build()
         manager?.notify(transfer.id, REQUEST_ID, notification)
     }
 
-    /** Short transfers show only their result. */
+    /** A button that lets another device in: not from the lock screen. */
+    private fun agree(text: String, name: String, id: String): NotificationCompat.Action {
+        val opensApp = nearbyAcceptOpensApp(Build.VERSION.SDK_INT)
+        val intent = if (opensApp) activity(Intent(context, MainActivity::class.java)) else action(name, id)
+        return NotificationCompat.Action.Builder(0, text, intent).setAuthenticationRequired(true).build()
+    }
+
+    /** Only a pairing that another device started: whoever started one here is looking at it. */
+    fun show(pairing: NearbyPairing) = attempt {
+        if (!pairing.incoming) return@attempt
+        if (pairing.state == NearbyPairState.COMPARE) askToPair(pairing) else removeRequest(pairing.id)
+        if (pairing.state == NearbyPairState.PAIRED) paired(pairing)
+    }
+
+    private fun askToPair(pairing: NearbyPairing) {
+        val facts = nearbyPairingFacts(pairing)
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_download_done)
+            .setContentTitle(NEARBY_PAIR_TITLE)
+            .setContentText(facts.joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(facts.joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setTimeoutAfter(60_000)
+            .addAction(agree("They match", NearbyActionReceiver.MATCH, pairing.id))
+            .addAction(0, "Refuse", action(NearbyActionReceiver.MISMATCH, pairing.id))
+            .build()
+        manager?.notify(pairing.id, REQUEST_ID, notification)
+    }
+
+    private fun paired(pairing: NearbyPairing) {
+        val text = "Code ${pairing.code}. Its files are received without asking."
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_download_done)
+            .setContentTitle("${nearbyPlain(pairing.name)} is now paired")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .addAction(0, "Remove", action(NearbyActionReceiver.UNPAIR, pairing.peerId))
+            .build()
+        manager?.notify(pairing.peerId, PAIRED_ID, notification)
+    }
+
+    /** Takes the notice away, or with [hint] replaces it by what the owner should know. */
+    fun removePaired(device: NearbyPaired, hint: Boolean) = attempt {
+        if (hint) note(device.id, PAIRED_ID, "${nearbyPlain(device.name)} is no longer paired", NEARBY_REMOVED_HINT)
+        else manager?.cancel(device.id, PAIRED_ID)
+    }
+
+    fun showPause() = attempt { note(null, PAUSE_ID, "Nearby sharing", NEARBY_PAUSE_TEXT) }
+
+    private fun note(tag: String?, id: Int, title: String, text: String) {
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        manager?.notify(tag, id, notification)
+    }
+
+    /** Short transfers show only their result, unless nobody was asked: then it can be cancelled from the start. */
     private fun progress(transfer: NearbyTransfer) {
         val now = SystemClock.elapsedRealtime()
-        if (now < next.getOrPut(transfer.id) { now + PROGRESS_EVERY_MS }) return
+        if (now < next.getOrPut(transfer.id) { if (transfer.direct) now else now + PROGRESS_EVERY_MS }) return
         next[transfer.id] = now + PROGRESS_EVERY_MS
         val percent = if (transfer.total > 0) (transfer.done * 100.0 / transfer.total).toInt() else 100
         val icon = if (transfer.incoming) android.R.drawable.stat_sys_download else android.R.drawable.stat_sys_upload

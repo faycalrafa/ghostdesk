@@ -7,13 +7,11 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import com.ghostdesk.android.data.AppLog
-import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.MachineRepository
+import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
-import java.io.IOException
+import java.io.File
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -29,30 +27,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private const val PORT = 7445
 private const val TRANSFERS_MAX = 16
 private const val PROGRESS_MS = 200L
 private const val TAG = "Nearby"
-
-/** What decides which parts of [NearbyHub] run. */
-internal data class NearbyNeeds(
-    /** Started activities. Two overlap while the screen turns. */
-    val activities: Int = 0,
-    val service: Boolean = false,
-    /** A transfer is [NearbyTransfer.running]. */
-    val busy: Boolean = false,
-    val settings: AppSettings = AppSettings()
-) {
-    val app: Boolean get() = activities > 0
-    val run: Boolean get() = app || service
-
-    /** Found by others, and open to requests. The service may also run only to finish a transfer. */
-    val visible: Boolean get() = settings.nearbyVisible && (app || service && settings.receiveInBackground)
-    val browse: Boolean get() = app
-
-    /** Android lets only an app on screen start the service, so this waits for that. */
-    val startService: Boolean get() = app && !service && (settings.receiveInBackground || busy)
-}
 
 /**
  * Nearby sharing, once per process. It runs while an activity is started or [NearbyService] runs.
@@ -66,13 +43,12 @@ object NearbyHub {
     }
     private val guard = NearbyGuard({ ownTailnetAddress(context) }) { nearbySubnets(context) }
     private val tickets = ConcurrentHashMap<String, NearbyTicket>()
-
-    /** Of every open incoming connection, also before it has asked anything. */
-    private val incoming = ConcurrentHashMap.newKeySet<NearbyTicket>()
+    private val listener = NearbyListener({ socket -> socket.inetAddress?.let { guard.enter(it, socket.localAddress, socket::closeQuietly) } }, ::serve)
 
     private val deviceList = MutableStateFlow(emptyList<NearbyDevice>())
     private val transferList = MutableStateFlow(emptyList<NearbyTransfer>())
     private val visibleNow = MutableStateFlow(false)
+    private val pairingNow = MutableStateFlow<NearbyPairing?>(null)
 
     /** Filled only while the app is open. */
     val devices: StateFlow<List<NearbyDevice>> = deviceList.asStateFlow()
@@ -83,19 +59,25 @@ object NearbyHub {
     /** Whether other devices can find this phone and ask it right now. */
     val visible: StateFlow<Boolean> = visibleNow.asStateFlow()
 
+    /** The pairing that runs, or the last one. */
+    val pairing: StateFlow<NearbyPairing?> = pairingNow.asStateFlow()
+
+    /** Also the absent ones. Like [hasPasskey] and everything about pairing, only after [settings]. */
+    val pairedDevices: StateFlow<List<NearbyPaired>> get() = trust.devices
+    val hasPasskey: StateFlow<Boolean> get() = trust.hasPasskey
+
     private lateinit var context: Context
     private lateinit var repository: SettingsRepository
     private lateinit var notifications: NearbyNotifications
     private lateinit var discovery: NearbyDiscovery
     private lateinit var tailnet: NearbyTailnet
+    private lateinit var trust: NearbyTrust
+    private lateinit var pairer: NearbyPairer
 
     // Only on the worker.
     private var needs = NearbyNeeds()
     private var onNetwork = emptyList<NearbyDevice>()
     private var onTailnet = emptyList<NearbyDevice>()
-
-    @Volatile // written only on the worker
-    private var listener: ServerSocket? = null
 
     private val identity by lazy { NearbyIdentity.load() } // tried again after a failure
 
@@ -106,12 +88,19 @@ object NearbyHub {
             this.context = context.applicationContext
             repository = SettingsRepository(this.context)
             notifications = NearbyNotifications(this.context)
+            trust = NearbyTrust(File(this.context.noBackupFilesDir, "nearby"))
+            pairer = NearbyPairer(
+                { identity }, trust, { repository.settings.value.who }, ::ownName,
+                { device, ticket ->
+                    reach(device, { ownTailnetAddress(this.context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits())
+                }, SystemClock::elapsedRealtime, onPause = { notifications.showPause() }
+            ) { pairingNow.value = it; notifications.show(it) }
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
-            CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()).launch {
-                repository.settings.collect { change() }
-            }
+            val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
+            scope.launch { repository.settings.collect { change() } }
+            scope.launch { trust.devices.collect { mergeDevices() } }
         }
         return repository
     }
@@ -161,38 +150,39 @@ object NearbyHub {
             return stop()
         }
         // An open port would tell others that this phone is here, so it is closed while hidden.
-        if (!needs.visible) closeListener() else if (listener == null) listener = listen()
-        val port = listener?.localPort
+        if (needs.visible) listener.open() else listener.close()
+        val port = listener.port
         visibleNow.value = port != null
-        discovery.announce(id, ownName(), port)
+        pairer.cancel { !needs.allows(it) }
+        pairer.cancelUnwelcome()
+        // The announcement reaches everybody, so with paired devices only it tells no name; those know it.
+        discovery.announce(id, if (needs.settings.who == NearbyWho.EVERYONE) ownName() else "GhostDesk", port)
         discovery.browse(needs.browse, id)
         tailnet.browse(needs.browse, id)
     }
 
     private fun stop() {
         visibleNow.value = false
-        closeListener()
-        (tickets.values + incoming).forEach { it.cancel() }
+        listener.close()
+        tickets.values.forEach { it.cancel() }
+        pairer.cancel { true }
+        listener.cancelAll()
         discovery.announce("", "", null)
         discovery.browse(false, "")
         tailnet.browse(false, "")
     }
 
     private fun mergeDevices() {
-        deviceList.value = mergedDevices(onNetwork, onTailnet)
+        deviceList.value = mergedDevices(onNetwork, onTailnet, trust.devices.value)
     }
 
-    /** While hidden, this phone does not say who asks, not even by its key. */
+    /** While hidden, this phone does not say who asks, not even by its key; with paired devices only, just to those. */
     private fun askWho(host: String, port: Int, own: InetAddress): NearbyDevice {
-        val open = listener?.takeIf { visibleNow.value }?.localPort
-        return askHello(host, port, identity, if (open == null) NearbyHello() else NearbyHello(ownName(), "phone", open)) { peer, local ->
-            isOverTailnet(peer, local, own)
-        }
-    }
-
-    private fun closeListener() {
-        listener?.close()
-        listener = null
+        val open = listener.port?.takeIf { visibleNow.value }
+        val hello = if (open == null) NearbyHello() else NearbyHello(ownName(), "phone", open)
+        val allowed = { peer: InetAddress, local: InetAddress -> isOverTailnet(peer, local, own) }
+        if (repository.settings.value.who == NearbyWho.EVERYONE) return askHello(host, port, identity, hello, allowed = allowed)
+        return askHelloIfPaired(host, port, identity, hello, pairer::trusts, allowed)
     }
 
     /** What the owner called this phone, or else its model. */
@@ -201,54 +191,11 @@ object NearbyHub {
 
     /* ---- receiving ---- */
 
-    private fun listen(): ServerSocket? {
-        for (port in listOf(PORT, 0)) {
-            val socket = ServerSocket()
-            try {
-                socket.reuseAddress = true
-                socket.bind(InetSocketAddress(port))
-                thread(name = "nearby-listen", isDaemon = true) { acceptFrom(socket) }
-                return socket
-            } catch (e: IOException) {
-                socket.close()
-                AppLog.w(TAG, "Port $port cannot be opened: $e")
-            }
-        }
-        return null
-    }
-
-    private fun acceptFrom(listener: ServerSocket) {
-        while (!listener.isClosed) {
-            val socket = try {
-                listener.accept()
-            } catch (_: IOException) {
-                // Closed, or out of descriptors for a moment.
-                if (!listener.isClosed) Thread.sleep(200)
-                continue
-            }
-            val visit = socket.inetAddress?.let { guard.enter(it, socket.localAddress) }
-            if (visit == null) {
-                runCatching { socket.close() }
-                continue
-            }
-            thread(name = "nearby-receive", isDaemon = true) {
-                val ticket = NearbyTicket()
-                incoming += ticket
-                if (listener.isClosed) ticket.cancel() // stopped before it was in the list
-                try {
-                    receiveFiles(
-                        socket, visit, identity, visibleNow::value, NearbyStorage(context), Tracker(from = socket),
-                        SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName
-                    )
-                } catch (e: Throwable) { // nothing a stranger sends may end the app
-                    AppLog.e(TAG, "Receiving failed: $e")
-                } finally {
-                    incoming -= ticket
-                    visit.close()
-                    socket.closeQuietly()
-                }
-            }
-        }
+    private fun serve(socket: Socket, visit: NearbyGuard.Visit, ticket: NearbyTicket) {
+        receiveFiles(
+            socket, visit, identity, visibleNow::value, NearbyStorage(context), Tracker(from = socket),
+            SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer
+        )
     }
 
     /** Keeps one transfer in [transfers] and in the notifications up to date. */
@@ -264,6 +211,13 @@ object NearbyHub {
         override fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {
             id = add(NearbyTransfer(newId(), true, peerId, offer.name, offer.files, overTailnet = overTailnet), ticket)
             // Hidden or stopped since the check: nobody would see this request.
+            if (!visibleNow.value) ticket.cancel()
+        }
+
+        override fun onDirect(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {
+            val name = trust.find(peerId)?.name ?: offer.name
+            val transfer = NearbyTransfer(newId(), true, peerId, name, offer.files, 0, NearbyState.ACTIVE, overTailnet = overTailnet, direct = true)
+            id = add(transfer, ticket)
             if (!visibleNow.value) ticket.cancel()
         }
 
@@ -327,6 +281,31 @@ object NearbyHub {
 
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = transferList.update { list -> list.filterNot { it.id == id && it.finished } }
+
+    /* ---- pairing ---- */
+
+    /**
+     * Starts pairing with [device], by its [passkey] or by comparing a number. Returns what is wrong when it cannot start;
+     * otherwise [pairing] tells how it goes.
+     */
+    fun pair(device: NearbyDevice, passkey: String? = null): String? = pairer.start(device, passkey)
+
+    /** Whether the numbers [match]. False when that pairing has ended or was answered. */
+    fun answerPairing(id: String, match: Boolean): Boolean = pairer.answer(id, match)
+    fun cancelPairing(id: String) = worker.execute { pairer.cancel { it.id == id } }
+
+    /** With [tell], a notification says when that device can pair again by passkey. */
+    fun unpair(id: String, tell: Boolean = false) = worker.execute {
+        val device = trust.find(id)
+        if (device != null && trust.remove(id)) notifications.removePaired(device, hint = tell && trust.hasPasskey.value)
+    }
+
+    /** Null removes the passkey. [done] gets what is wrong, or null, on another thread: this takes a moment. */
+    fun setPasskey(passkey: String?, done: (String?) -> Unit) {
+        thread(name = "nearby-passkey", isDaemon = true) {
+            done(passkey?.let(::nearbyNewPasskeyProblem) ?: if (trust.setPasskey(passkey)) null else "The passkey could not be saved.")
+        }
+    }
 
     private fun newId() = UUID.randomUUID().toString()
 

@@ -23,7 +23,7 @@
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
-- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses, with no pairing. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses. Pair two devices once, by comparing a number or typing a passkey you choose, and their files start without asking; pairing never gives access to the screen or input. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
 - **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 
@@ -50,7 +50,11 @@ ghostdesk code [--raw]               # Print session code (SSH-friendly)
 ghostdesk qr                         # Terminal QR code + session code (great over SSH)
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
-ghostdesk nearby [accept|refuse <transfer> | on | off]   # Nearby devices and requests
+ghostdesk nearby [accept|refuse <request>]   # Nearby devices and requests
+ghostdesk nearby pair <name or code> [--passkey]        # Files of a paired device start at once
+ghostdesk nearby unpair <name or code>
+ghostdesk nearby passkey set|remove                     # Passkey that lets others pair with this computer
+ghostdesk nearby who everyone|paired|nobody             # Who can reach this computer
 ghostdesk send --to <name or code> <file>...            # Send files to a nearby device
 ghostdesk stop
 ```

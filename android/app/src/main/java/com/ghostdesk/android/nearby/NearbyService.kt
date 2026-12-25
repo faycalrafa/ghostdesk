@@ -127,6 +127,15 @@ class NearbyActionReceiver : BroadcastReceiver() {
                 NearbyNotifications(context).removeRequest(id) // also when its request is long gone
             }
             CANCEL -> NearbyHub.cancel(id)
+            MATCH, MISMATCH -> {
+                NearbyHub.settings(context)
+                NearbyHub.answerPairing(id, intent.action == MATCH)
+                NearbyNotifications(context).removeRequest(id)
+            }
+            UNPAIR -> {
+                NearbyHub.settings(context)
+                NearbyHub.unpair(id, tell = true)
+            }
         }
     }
 
@@ -135,5 +144,8 @@ class NearbyActionReceiver : BroadcastReceiver() {
         const val ACCEPT = "com.ghostdesk.android.nearby.ACCEPT"
         const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"
         const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
+        const val MATCH = "com.ghostdesk.android.nearby.MATCH"
+        const val MISMATCH = "com.ghostdesk.android.nearby.MISMATCH"
+        const val UNPAIR = "com.ghostdesk.android.nearby.UNPAIR"
     }
 }

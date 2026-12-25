@@ -33,7 +33,7 @@ class NearbyException(val reason: String, cause: Throwable? = null) : Exception(
 
 private val json = Json { ignoreUnknownKeys = true }
 private val reasons =
-    setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage")
+    setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage", "nopasskey", "passkey")
 
 /** Only digits: kotlinx alone would also take `"5"` and `5e0`, which other devices refuse. */
 private object WholeNumber : KSerializer<Long> {
@@ -143,11 +143,7 @@ data class NearbyHello(val name: String = "", val device: String = "", val port:
 
     companion object {
         /** Whether [text] claims to be a hello; [parse] still has to agree. */
-        fun isHello(text: String): Boolean = try {
-            decode(JsonObject.serializer(), text).string("type") == "hello"
-        } catch (_: NearbyException) {
-            false
-        }
+        fun isHello(text: String): Boolean = messageType(text) == "hello"
 
         fun parse(text: String, answer: Boolean = false): NearbyHello {
             val fields = decode(JsonObject.serializer(), text)
@@ -160,15 +156,22 @@ data class NearbyHello(val name: String = "", val device: String = "", val port:
             if (answer) throw NearbyException("invalid")
             return NearbyHello() // part of an introduction is none
         }
-
-        private fun JsonObject.string(key: String): String? = get(key)?.let {
-            (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: throw NearbyException("invalid")
-        }
-
-        private fun JsonObject.number(key: String): Long? = get(key)?.let {
-            (it as? JsonPrimitive)?.wholeNumber() ?: throw NearbyException("invalid")
-        }
     }
+}
+
+/** What kind of message [text] claims to be; null when it is none at all. */
+internal fun messageType(text: String): String? = try {
+    decode(JsonObject.serializer(), text).string("type")
+} catch (_: NearbyException) {
+    null
+}
+
+internal fun JsonObject.string(key: String): String? = get(key)?.let {
+    (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: throw NearbyException("invalid")
+}
+
+internal fun JsonObject.number(key: String): Long? = get(key)?.let {
+    (it as? JsonPrimitive)?.wholeNumber() ?: throw NearbyException("invalid")
 }
 
 private fun JsonPrimitive.wholeNumber(): Long? =
@@ -194,7 +197,7 @@ private fun tooDeep(text: String): Boolean {
     return false
 }
 
-private fun <T> decode(serializer: KSerializer<T>, text: String): T = try {
+internal fun <T> decode(serializer: KSerializer<T>, text: String): T = try {
     if (tooDeep(text)) throw NearbyException("invalid")
     json.decodeFromString(serializer, text)
 } catch (e: IllegalArgumentException) { // SerializationException is one
@@ -231,7 +234,7 @@ private fun readExactly(input: InputStream, count: Int): ByteArray {
 }
 
 /** [text] with control characters replaced; refused when empty, too long or not valid Unicode. */
-private fun cleanText(text: String, maxBytes: Int): String {
+internal fun cleanText(text: String, maxBytes: Int): String {
     val size = try {
         Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(text)).remaining()
     } catch (e: CharacterCodingException) {

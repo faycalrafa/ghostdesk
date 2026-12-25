@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 // The viewer would cover a share or a request that needs an answer.
-                val asked = viewModel.share.value != null || NearbyHub.transfers.value.any { it.incoming && it.state == null }
+                val asked = viewModel.share.value != null || NearbyHub.transfers.value.any { it.incoming && it.state == null } ||
+                    NearbyHub.pairing.value?.finished == false
                 if (!autoConnectDone && !asked && settings.autoReconnectLast) {
                     val last = machines.firstOrNull { it.lastConnectedMs > 0L }
                     if (last != null) {

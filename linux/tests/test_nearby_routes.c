@@ -154,13 +154,17 @@ static void test_silent_peers(void) {
     }
     search(A);
     WAIT(asking() == 4);
-    int called = 0;
-    /* On a busy computer the calls come a little later. */
+    int calls[6], called = 0;
+    /* On a busy computer the calls come a little later. None ends here before all are counted,
+     * as the next peer would then be asked. */
     for (int round = 0; round < 20 && called < 4; ++round) {
         SETTLE();
-        for (int i = 0; i < 6; ++i) called += callers(fds[i]);
+        for (int i = 0; i < 6; ++i) {
+            for (int c; called < 6 && (c = accept(fds[i], NULL, NULL)) >= 0;) calls[called++] = c;
+        }
     }
-    assert(called == 4);
+    assert(called == 4 && asking() == 4);
+    for (int i = 0; i < called; ++i) close(calls[i]);
     int64_t before = tr_nearby_now_ms();
     end(0);
     assert(tr_nearby_now_ms() - before < 1000);

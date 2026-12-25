@@ -1,9 +1,7 @@
 #include "tr_host_internal.h"
+#include "tr_host_nearby_internal.h"
 #include "host/tr_ota.h"
-#include "nearby/tr_nearby.h"
 #include "nearby/tr_nearby_identity.h"
-#include "nearby/tr_nearby_menu.h"
-#include "nearby/tr_nearby_notify.h"
 #include "nearby/tr_nearby_text.h"
 #include "nearby/tr_nearby_wire.h"
 #include "transfer/tr_transfer_internal.h"
@@ -17,17 +15,6 @@
 #include <strings.h>
 #include <unistd.h>
 
-#define DEVICE_GONE "That device is no longer nearby."
-
-struct tr_host_nearby {
-    char settings_path[PATH_MAX];
-    pthread_mutex_t settings_mu; /* keeps the saved and the live visibility equal */
-    pthread_mutex_t mu;          /* guards the pointers while starting and stopping */
-    tr_nearby_t *n;
-    tr_nearby_notify_t *notify;
-    tr_nearby_menu_t *menu;
-};
-
 /* ---- life cycle ---- */
 
 static void on_change(void *user, const tr_nearby_transfer_t *t) {
@@ -38,8 +25,7 @@ static void on_change(void *user, const tr_nearby_transfer_t *t) {
 }
 
 /* Reading the list under the lock keeps an older one from replacing a newer one. */
-static void on_devices(void *user) {
-    struct tr_host_nearby *h = user;
+void tr_host_nearby_refresh(struct tr_host_nearby *h) {
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
     pthread_mutex_lock(&h->mu);
     if (h->n && h->menu) {
@@ -47,6 +33,8 @@ static void on_devices(void *user) {
     }
     pthread_mutex_unlock(&h->mu);
 }
+
+static void on_devices(void *user) { tr_host_nearby_refresh(user); }
 
 static tr_nearby_menu_t *start_menu(tr_host_t *host) {
     char self[PATH_MAX], ota[PATH_MAX] = "";
@@ -61,6 +49,13 @@ static void on_answer(void *user, const char *transfer_id, bool accept) {
     struct tr_host_nearby *h = user;
     pthread_mutex_lock(&h->mu);
     if (h->n) (void)tr_nearby_answer(h->n, transfer_id, accept);
+    pthread_mutex_unlock(&h->mu);
+}
+
+static void on_cancel(void *user, const char *transfer_id) {
+    struct tr_host_nearby *h = user;
+    pthread_mutex_lock(&h->mu);
+    if (h->n) (void)tr_nearby_cancel(h->n, transfer_id);
     pthread_mutex_unlock(&h->mu);
 }
 
@@ -91,27 +86,6 @@ static bool on_tailnet(void *user, tr_nearby_tailnet_t *out, const atomic_bool *
     return ok;
 }
 
-static bool load_visible(const char *path) {
-    char buf[1024];
-    FILE *f = fopen(path, "re");
-    if (!f) return true;
-    size_t len = fread(buf, 1, sizeof(buf), f);
-    fclose(f);
-    tr_jv_t *root = tr_json_parse(buf, len);
-    bool visible = tr_jv_bool(tr_jv_get(root, "visible"), true);
-    tr_json_free(root);
-    return visible;
-}
-
-static bool set_visible(struct tr_host_nearby *h, bool visible) {
-    const char *json = visible ? "{\"visible\":true}\n" : "{\"visible\":false}\n";
-    pthread_mutex_lock(&h->settings_mu);
-    bool ok = tr_settings_write_atomic_0600(h->settings_path, json, strlen(json));
-    if (ok) tr_nearby_set_visible(h->n, visible);
-    pthread_mutex_unlock(&h->settings_mu);
-    return ok;
-}
-
 static void destroy(struct tr_host_nearby *h) {
     pthread_mutex_lock(&h->mu);
     tr_nearby_notify_t *notify = h->notify;
@@ -124,8 +98,8 @@ static void destroy(struct tr_host_nearby *h) {
     tr_nearby_notify_stop(notify);
     tr_nearby_menu_stop(menu);
     tr_nearby_stop(h->n);
+    tr_nearby_trust_close(h->trust);
     pthread_mutex_destroy(&h->mu);
-    pthread_mutex_destroy(&h->settings_mu);
     free(h);
 }
 
@@ -147,31 +121,37 @@ void tr_host_nearby_start(tr_host_t *host) {
     if (host->cfg.direct_mode) return;
     char dir[PATH_MAX], key[PATH_MAX], downloads[PATH_MAX], name[128], err[128] = "";
     struct tr_host_nearby *h = calloc(1, sizeof(*h));
-    if (!h || !tr_settings_config_dir(dir, sizeof(dir))) {
+    /* Without it, nobody would know whether this device should be hidden. */
+    if (!h || !tr_settings_config_dir(dir, sizeof(dir)) || !(h->trust = tr_nearby_trust_open(dir))) {
         fprintf(stderr, "[nearby] unavailable: no settings folder\n");
         free(h);
         return;
     }
     pthread_mutex_init(&h->mu, NULL);
-    pthread_mutex_init(&h->settings_mu, NULL);
-    snprintf(h->settings_path, sizeof(h->settings_path), "%s/nearby.json", dir);
     snprintf(key, sizeof(key), "%s/nearby-key.pem", dir);
     tr_transfer_resolve_user_dir("XDG_DOWNLOAD_DIR", "Downloads", downloads, sizeof(downloads));
     pthread_mutex_lock(&host->mu);
     snprintf(name, sizeof(name), "%s", host->hostname);
     pthread_mutex_unlock(&host->mu);
 
-    h->notify = tr_nearby_notify_start(downloads, on_answer, h);
+    const tr_nearby_notify_actions_t actions = {.answer = on_answer,
+                                                .cancel = on_cancel,
+                                                .pair_answer = tr_host_nearby_on_pair_answer,
+                                                .unpair = tr_host_nearby_on_unpair,
+                                                .user = h};
+    h->notify = tr_nearby_notify_start(downloads, &actions);
     tr_nearby_config_t cfg = {
         .identity_path = key,
         .display_name = name,
         .port = TR_NEARBY_DEFAULT_PORT,
         .transfer = host->transfer,
         .discovery = true,
-        .hidden = !load_visible(h->settings_path),
         .on_change = on_change,
         .on_devices = on_devices,
         .tailnet = on_tailnet,
+        .trust = h->trust,
+        .on_pairing = tr_host_nearby_on_pairing,
+        .on_passkey_pause = tr_host_nearby_on_passkey_pause,
         .user = h,
         .err = err,
         .err_cap = sizeof(err),
@@ -205,7 +185,7 @@ void tr_host_nearby_stop(tr_host_t *host) {
 
 /* ---- routes ---- */
 
-static void send_built(tailhttp_conn_t *conn, tr_jb_t *jb) {
+void tr_host_nearby_send_built(tailhttp_conn_t *conn, tr_jb_t *jb) {
     size_t len = 0;
     char *json = tr_jb_take(jb, &len);
     if (json) {
@@ -216,7 +196,9 @@ static void send_built(tailhttp_conn_t *conn, tr_jb_t *jb) {
     free(json);
 }
 
-static void kv_code(tr_jb_t *jb, const char *id) {
+void tr_host_nearby_send_ok(tailhttp_conn_t *conn) { tailhttp_send_json(conn, 200, "{}", 2, NULL); }
+
+void tr_host_nearby_kv_code(tr_jb_t *jb, const char *id) {
     char code[TR_NEARBY_CODE_LEN + 1] = "";
     (void)tr_nearby_code(id, code);
     tr_jb_kv_str(jb, "code", code);
@@ -226,7 +208,8 @@ static void kv_via(tr_jb_t *jb, bool via_tailnet) {
     tr_jb_kv_str(jb, "via", via_tailnet ? "tailscale" : "lan");
 }
 
-static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
+static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
+    tr_nearby_t *n = h->n;
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
     tr_nearby_transfer_t transfers[TR_NEARBY_TRANSFERS_MAX];
     size_t device_count = tr_nearby_devices(n, devices, TR_NEARBY_DEVICES_MAX);
@@ -236,15 +219,17 @@ static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
     tr_jb_obj_begin(&jb);
     tr_jb_kv_bool(&jb, "visible", tr_nearby_visible(n));
     tr_jb_kv_str(&jb, "name", tr_nearby_name(n));
-    kv_code(&jb, tr_nearby_id(n));
+    tr_host_nearby_kv_code(&jb, tr_nearby_id(n));
+    tr_host_nearby_list_pairing(h, &jb);
     tr_jb_kv_arr_begin(&jb, "devices");
     for (size_t i = 0; i < device_count; ++i) {
         tr_jb_obj_begin(&jb);
         tr_jb_kv_str(&jb, "id", devices[i].id);
         tr_jb_kv_str(&jb, "name", devices[i].name);
         tr_jb_kv_str(&jb, "type", devices[i].type);
-        kv_code(&jb, devices[i].id);
+        tr_host_nearby_kv_code(&jb, devices[i].id);
         kv_via(&jb, devices[i].via_tailnet);
+        tr_jb_kv_bool(&jb, "paired", tr_nearby_trust_find(h->trust, devices[i].id, NULL));
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);
@@ -257,7 +242,7 @@ static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
         tr_jb_kv_str(&jb, "name", t->peer_name);
         tr_jb_kv_str(&jb, "peerId", t->peer_id);
         tr_jb_kv_str(&jb, "type", t->peer_type);
-        kv_code(&jb, t->peer_id);
+        tr_host_nearby_kv_code(&jb, t->peer_id);
         kv_via(&jb, t->via_tailnet);
         tr_jb_kv_str(&jb, "file", t->file);
         tr_jb_kv_uint(&jb, "count", t->count);
@@ -269,7 +254,7 @@ static void handle_list(tr_nearby_t *n, tailhttp_conn_t *conn) {
     }
     tr_jb_arr_end(&jb);
     tr_jb_obj_end(&jb);
-    send_built(conn, &jb);
+    tr_host_nearby_send_built(conn, &jb);
 }
 
 static void handle_send(tr_nearby_t *n, tailhttp_conn_t *conn, const tr_jv_t *body) {
@@ -288,7 +273,7 @@ static void handle_send(tr_nearby_t *n, tailhttp_conn_t *conn, const tr_jv_t *bo
     }
     char transfer[17], err[320];
     if (!tr_nearby_send(n, id, paths, count, transfer, err, sizeof(err))) {
-        tailhttp_send_error(conn, strcmp(err, DEVICE_GONE) == 0 ? 404 : 400, err, NULL, false);
+        tailhttp_send_error(conn, strcmp(err, TR_HOST_NEARBY_GONE) == 0 ? 404 : 400, err, NULL, false);
         return;
     }
     tr_jb_t jb;
@@ -296,7 +281,7 @@ static void handle_send(tr_nearby_t *n, tailhttp_conn_t *conn, const tr_jv_t *bo
     tr_jb_obj_begin(&jb);
     tr_jb_kv_str(&jb, "transfer", transfer);
     tr_jb_obj_end(&jb);
-    send_built(conn, &jb);
+    tr_host_nearby_send_built(conn, &jb);
 }
 
 static void handle_action(struct tr_host_nearby *h, tailhttp_conn_t *conn, const char *action,
@@ -309,7 +294,10 @@ static void handle_action(struct tr_host_nearby *h, tailhttp_conn_t *conn, const
     } else if (strcmp(action, "cancel") == 0) {
         ok = tr_nearby_cancel(h->n, transfer);
     } else if (strcmp(action, "visible") == 0 && tr_jv_is_bool(visible)) {
-        if (!set_visible(h, tr_jv_bool(visible, true))) {
+        /* Showing a device that only paired ones may see does not show it to everybody. */
+        bool show = tr_jv_bool(visible, true);
+        if (show != tr_nearby_visible(h->n) &&
+            !tr_nearby_set_who(h->n, show ? TR_NEARBY_WHO_EVERYONE : TR_NEARBY_WHO_NOBODY)) {
             tailhttp_send_error(conn, 500, "This setting could not be saved.", NULL, false);
             return;
         }
@@ -319,7 +307,7 @@ static void handle_action(struct tr_host_nearby *h, tailhttp_conn_t *conn, const
         return;
     }
     if (ok) {
-        tailhttp_send_json(conn, 200, "{}", 2, NULL);
+        tr_host_nearby_send_ok(conn);
     } else {
         tailhttp_send_error(conn, 404, "That transfer has ended.", NULL, false);
     }
@@ -343,7 +331,7 @@ void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
     if (strcmp(req->method, "GET") == 0 && !rest[0]) {
         /* Whoever only follows a transfer does not look for devices. */
         if (strcmp(req->query, "follow=1") != 0) tr_nearby_looking(h->n);
-        handle_list(h->n, conn);
+        handle_list(h, conn);
         return;
     }
     static const char *const actions[] = {"send", "answer", "cancel", "visible"};
@@ -358,6 +346,9 @@ void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
             handle_action(h, conn, actions[i], body);
         }
         tr_json_free(body);
+        return;
+    }
+    if (strcmp(req->method, "POST") == 0 && rest[0] == '/' && tr_host_nearby_pair_route(h, conn, req, rest + 1)) {
         return;
     }
     tailhttp_send_error(conn, 404, "Endpoint not implemented", NULL, false);

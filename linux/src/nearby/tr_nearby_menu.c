@@ -57,12 +57,14 @@ static void file_name(const char *label, char out[LABEL_CAP]) {
  * that is away would otherwise get its files. It also keeps any two entries apart. */
 static size_t make_entries(const tr_nearby_device_t *devices, size_t count, entry_t *out) {
     size_t n = 0;
-    for (size_t i = 0; i < count; ++i) {
+    for (size_t i = 0; i < 2 * count; ++i) { /* paired ones first */
+        const tr_nearby_device_t *d = &devices[i % count];
         entry_t *e = &out[n];
-        if (!tr_nearby_code(devices[i].id, e->code)) continue;
+        if (d->paired != (i < count) || !tr_nearby_code(d->id, e->code)) continue;
         char name[TR_NEARBY_DISPLAY_CAP];
-        tr_nearby_display_name(devices[i].name, name, sizeof(name));
-        snprintf(e->label, sizeof(e->label), "%s · %s%s", name, e->code, devices[i].via_tailnet ? " · Tailscale" : "");
+        tr_nearby_display_name(d->name, name, sizeof(name));
+        snprintf(e->label, sizeof(e->label), "%s · %s%s%s", name, e->code, d->paired ? " · Paired" : "",
+                 d->via_tailnet ? " · Tailscale" : "");
         n++;
     }
     if (n > 0) return n;
