@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
@@ -27,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,8 +71,7 @@ fun HubScreen(
     waiting: Set<String>,
     actionsFor: (HubItem) -> HubActions,
     onCancelTransfer: () -> Unit,
-    onScanQr: () -> Unit,
-    onAddManual: () -> Unit,
+    onAddByLink: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     nearbyTransfers: List<NearbyTransfer>,
@@ -135,13 +132,6 @@ fun HubScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = onAddManual) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = "Add manually",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
@@ -154,15 +144,15 @@ fun HubScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onScanQr,
+                onClick = onAddByLink,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 elevation = flatFabElevation(),
                 shape = MaterialTheme.shapes.medium
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.QrCodeScanner,
-                    contentDescription = "Scan QR code"
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = "Add by link"
                 )
             }
         }
@@ -207,8 +197,7 @@ fun HubScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 40.dp),
-                            onScanQr = onScanQr,
-                            onAddManual = onAddManual
+                            onAddByLink = onAddByLink
                         )
                     }
                 }
@@ -298,8 +287,7 @@ private fun TransferProgressCard(
 @Composable
 private fun EmptyHubState(
     modifier: Modifier,
-    onScanQr: () -> Unit,
-    onAddManual: () -> Unit
+    onAddByLink: () -> Unit
 ) {
     GhostState(
         GhostMood.SEARCHING,
@@ -307,15 +295,10 @@ private fun EmptyHubState(
         "Open GhostDesk on another device in this network. It appears here by itself.",
         modifier
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onScanQr, shape = MaterialTheme.shapes.small) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Scan QR")
-            }
-            OutlinedButton(onClick = onAddManual, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
-                Text("Add manually")
-            }
+        Button(onClick = onAddByLink, shape = MaterialTheme.shapes.small) {
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Add by link")
         }
     }
 }

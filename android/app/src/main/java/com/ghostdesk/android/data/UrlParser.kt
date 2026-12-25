@@ -14,7 +14,7 @@ object UrlParser {
     private val TOKEN_QUERY_KEYS = setOf("token", "code", "auth", "t")
 
     /**
-     * Parses a QR code payload or manually entered host string into a normalized base URL
+     * Parses a pasted link or manually entered host string into a normalized base URL
      * and optional direct-access token.
      *
      * Supports:

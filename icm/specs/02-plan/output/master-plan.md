@@ -52,7 +52,7 @@ verification passes.
 **No QR**
 
 - [x] Slice 7 — Remove QR on Linux
-- [ ] Slice 8 — Remove QR on Android
+- [x] Slice 8 — Remove QR on Android
 
 **Foundation: channels, friends, local page**
 

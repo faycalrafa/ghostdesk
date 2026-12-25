@@ -275,43 +275,6 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun handleQrPayload(raw: String, onPaired: (SavedMachine) -> Unit) {
-        val parsed = UrlParser.parse(raw)
-        if (parsed == null) {
-            _message.value = "QR code is not a valid GhostDesk URL"
-            return
-        }
-        val saved = machineRepo.upsert(
-            name = parsed.suggestedName,
-            baseUrl = parsed.baseUrl,
-            token = parsed.token
-        )
-        viewModelScope.launch {
-            _statuses.update { it + (saved.id to MachineStatus.Checking) }
-            if (saved.token.isNotBlank()) {
-                val auth = apiClient.authenticate(saved.baseUrl, saved.token)
-                if (auth is AuthResult.Failure) {
-                    _message.value = "Auth failed: ${auth.message}"
-                }
-            }
-            val status = apiClient.probeStatus(saved.baseUrl, saved.token)
-            _statuses.update { it + (saved.id to status) }
-            val finalMachine = if (status is MachineStatus.Online) {
-                machineRepo.upsert(
-                    name = status.name.ifBlank { saved.name },
-                    baseUrl = saved.baseUrl,
-                    token = saved.token,
-                    platform = status.platform,
-                    deviceType = status.deviceType,
-                    existingId = saved.id
-                )
-            } else {
-                saved
-            }
-            onPaired(finalMachine)
-        }
-    }
-
     fun deleteMachine(id: String) {
         machineRepo.delete(id)
         _statuses.update { it - id }

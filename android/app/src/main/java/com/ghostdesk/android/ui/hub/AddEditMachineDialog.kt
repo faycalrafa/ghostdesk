@@ -1,5 +1,6 @@
 package com.ghostdesk.android.ui.hub
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +17,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ghostdesk.android.data.ParsedHostUrl
 import com.ghostdesk.android.data.SavedMachine
+import com.ghostdesk.android.data.UrlParser
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.dialogHairline
+
+/** A pasted text is a link only if it is one word with a dot, colon or slash: the parser takes any word as a host. */
+private fun pastedLink(text: String): ParsedHostUrl? {
+    val word = text.trim()
+    if (word.any { it.isWhitespace() } || word.none { it in ".:/" }) return null
+    return UrlParser.parse(word)
+}
 
 @Composable
 fun AddEditMachineDialog(
@@ -32,6 +43,19 @@ fun AddEditMachineDialog(
     var url by remember(initial) { mutableStateOf(initial?.baseUrl ?: "") }
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
     var token by remember(initial) { mutableStateOf(initial?.token ?: "") }
+    var badLink by remember(initial) { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    // The clipboard is read only on this tap. A token never stays beside another link's address.
+    fun pasteLink() {
+        val item = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)
+        val link = pastedLink((item?.text ?: item?.uri?.toString())?.toString().orEmpty())
+        badLink = link == null
+        if (link != null) {
+            url = link.baseUrl
+            token = link.token
+        }
+    }
 
     AlertDialog(
         modifier = Modifier.dialogHairline(),
@@ -49,10 +73,17 @@ fun AddEditMachineDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = url,
-                    onValueChange = { url = it },
+                    onValueChange = {
+                        url = it
+                        badLink = false
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Host URL or IP:port") },
                     placeholder = { Text("http://192.168.1.50:7444") },
+                    isError = badLink,
+                    supportingText = if (badLink) {
+                        { Text("This is not a GhostDesk link.") }
+                    } else null,
                     textStyle = CodeTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
@@ -61,6 +92,9 @@ fun AddEditMachineDialog(
                         capitalization = KeyboardCapitalization.None
                     )
                 )
+                TextButton(onClick = ::pasteLink, shape = MaterialTheme.shapes.small) {
+                    Text("Paste link")
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -76,7 +110,7 @@ fun AddEditMachineDialog(
                     onValueChange = { token = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Access token (optional)") },
-                    placeholder = { Text("From QR code or Direct panel") },
+                    placeholder = { Text("From the link or Direct panel") },
                     textStyle = CodeTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,

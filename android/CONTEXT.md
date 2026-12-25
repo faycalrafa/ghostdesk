@@ -6,8 +6,7 @@ native clipboard bridging.
 
 ## Public interfaces
 
-- `MainActivity` — host Hub, settings sheet, QR navigation, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver.
-- `QrScannerScreen` — CameraX + offline ZXing QR scanner parsing `/T/<code>`, `/t/<code>`, `?token=`, and bare host URLs.
+- `MainActivity` — host Hub, settings sheet, and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` share receiver.
 - `ViewerActivity` + `ViewerClipboardBridge` — fullscreen WebView with `tr_auth` cookie pre-seeding, `onShowFileChooser`, `DownloadManager`, and `window.GhostDeskAndroid` (`readClipboard`, `writeClipboardText`, `openHosts`, `gamepadSupported`, `vibrate`).
 - `ViewerController` + `ControllerState` — read one physical controller and pass its state to `window.__ghostdeskController`; its keys never act as Back.
 - `ViewerHaptics` — one-shot vibration clamped to 1-50 ms; needs the `VIBRATE` permission.

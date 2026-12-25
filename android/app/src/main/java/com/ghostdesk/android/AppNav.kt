@@ -28,7 +28,6 @@ import com.ghostdesk.android.ui.hub.StrangerSheet
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
-import com.ghostdesk.android.ui.qr.QrScannerScreen
 import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -36,7 +35,6 @@ import com.ghostdesk.android.ui.viewer.ViewerActivity
 
 private enum class AppRoute {
     HUB,
-    QR_SCANNER,
     LOGS
 }
 
@@ -159,8 +157,7 @@ fun AppNav(
                 waiting = pending.map { it.key }.toSet(),
                 actionsFor = ::itemActions,
                 onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
-                onScanQr = { route = AppRoute.QR_SCANNER },
-                onAddManual = {
+                onAddByLink = {
                     editingMachine = null
                     showAddDialog = true
                 },
@@ -173,22 +170,6 @@ fun AppNav(
                 onOpenDownloads = {
                     runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
                         .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                }
-            )
-        }
-        AppRoute.QR_SCANNER -> {
-            QrScannerScreen(
-                onBack = { route = AppRoute.HUB },
-                onManualEntry = {
-                    route = AppRoute.HUB
-                    editingMachine = null
-                    showAddDialog = true
-                },
-                onQrDecoded = { payload ->
-                    route = AppRoute.HUB
-                    viewModel.handleQrPayload(payload) { saved ->
-                        onLaunchViewer(saved)
-                    }
                 }
             )
         }

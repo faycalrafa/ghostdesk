@@ -62,3 +62,11 @@
 - decided: `tr_panel_events.c` and `linux/README.md` had nothing named QR and are unchanged; `tr_panel_runtime.c` (the click fuzzer) is the listed file that changed for it.
 - decided: foreground `up` still prints the link only on a terminal, so the code is not added to service logs.
 - Left for slice 44: `icm/docs/features.md` still describes the terminal QR code; `--no-qr` stays in two `.blocks`.
+
+## Slice 8 — Remove QR on Android
+
+- Deleted: `ui/qr/QrScannerScreen.kt`. Edited: `AppNav.kt`, `ui/hub/{HubScreen,HubViewModel,AddEditMachineDialog}.kt`, `data/UrlParser.kt` (comment), `app/build.gradle.kts`, `gradle/libs.versions.toml`, `AndroidManifest.xml`, `android/CONTEXT.md`.
+- Tests added: none. `UrlParserTest` passes unchanged. The dialog was not seen on a screen (no phone or emulator used).
+- decided: `handleQrPayload` is deleted, not renamed to `openLink`: the scanner was its only caller, and the dialog saves through `saveFromInput`.
+- decided: a pasted text is a link only if it is one word with `.`, `:` or `/` that `UrlParser` accepts (it takes any single word as a host). The parsing rules are unchanged.
+- decided: a pasted link replaces the token field, also with nothing, so a token is never sent to another host. The error shows under the address field.
