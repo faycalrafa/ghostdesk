@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'd8303f83d883';
+export const I18N_VERSION = '2fecb88f5268';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -291,6 +291,38 @@ const EN_DICT = {
   'gp.physicalInUse': 'Using your connected controller',
   'gp.physicalLost': 'Controller disconnected. The on-screen one is back.',
   'gp.physicalChoose': 'Controller found. Open the controller menu to choose how it works.',
+  "hub.devices": "Devices",
+  "hub.self": "This computer: {name} · {code}",
+  "hub.none": "No devices found nearby.",
+  "hub.choose": "Choose a device.",
+  "hub.gone": "This device is no longer here.",
+  "hub.back": "Back",
+  "hub.tabs": "Features",
+  "hub.own": "Your device",
+  "hub.friend": "Friend",
+  "hub.stranger": "Not one of your devices",
+  "hub.online": "Online",
+  "hub.offline": "Offline",
+  "hub.phone": "Phone",
+  "hub.computer": "Computer",
+  "hub.code": "Code {code}",
+  "hub.addFriend": "Ask to be friends",
+  "hub.endFriend": "Remove friend",
+  "hub.letControl": "Let this friend control this computer without asking",
+  "hub.asked": "Request sent.",
+  "hub.failed": "This did not work.",
+  "hub.lost": "GhostDesk is not answering. Trying again…",
+  "hub.reopen": "Open this page again from the GhostDesk panel.",
+  "hub.allow": "Allow",
+  "hub.refuse": "Refuse",
+  "hub.promptFriend": "{name} wants to be friends",
+  "hub.promptService": "{name} asks to use {service}",
+  "hub.service.chat": "chat",
+  "hub.service.remote": "remote control",
+  "hub.service.walkie": "the walkie-talkie",
+  "hub.service.folder": "shared folders",
+  "hub.service.av": "sound and camera",
+  "hub.service.cast": "casting",
 };
 
 const packs = Object.create(null);

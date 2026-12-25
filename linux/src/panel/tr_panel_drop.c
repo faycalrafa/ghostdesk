@@ -220,7 +220,7 @@ static void track(tr_wl_panel_t *p, wl_fixed_t sx, wl_fixed_t sy, bool force) {
                                    wl_fixed_to_double(sy) - pad);
     /* The whole row of a device takes files, its button included. */
     bool on_device = p->drop.drag && p->drop.drag_files && (h.kind == TR_HIT_NEARBY_ROW || h.kind == TR_HIT_NEARBY_PAIR ||
-                     h.kind == TR_HIT_NEARBY_CONNECT || h.kind == TR_HIT_NEARBY_CANCEL ||
+                     h.kind == TR_HIT_NEARBY_CONNECT || h.kind == TR_HIT_NEARBY_CANCEL || h.kind == TR_HIT_NEARBY_MORE ||
                      h.kind == TR_HIT_SESSION_DISCONNECT);
     const char *device = on_device ? tr_panel_rows_device_at(&p->layout, &p->state, p->scroll_y,
                                                              wl_fixed_to_double(sy) - pad)

@@ -150,3 +150,17 @@ Deviations:
 - decided: a waiting request looks every 200 ms whether the host stops, so shutdown does not wait 25 s.
 - `gd_services.c` is 267 lines (plan: ~150).
 - Open for slice 19: switching a friend's `remote` off does not end a running control session.
+
+## Slice 15 — Local hub page and panel entry
+
+Files: web/hub/{index.html,hub.css,hub.js,hub-api.js,hub-model.js} (new), web/i18n.js, web/i18n/*.json, web/CONTEXT.md, linux/src/panel/tr_panel_hub.{h,c} (new), tr_panel_view.h, tr_panel_rows_view.c, tr_panel_nearby.c, tr_panel_internal.h, tr_panel_actions.c, tr_panel_drop.c, tr_panel_wayland.c, linux/CMakeLists.txt, scripts/minify-web.py, icm/_rules/11-stack-adapters.md.
+Tests added: tests/hub.test.mjs; ⋯ button hit, ticket URL and failure toast in linux/tests/test_panel_rows.c.
+
+Deviations:
+- decided: English `hub.*` strings live in web/i18n.js, so it changed too, with its I18N_VERSION.
+- decided: minify-web.py bundled app.js and then removed the root modules the hub imports; it now bundles hub/hub.js first. build-deb.sh and the OTA step copy web/ whole, so they are unchanged.
+- decided: the ticket worker is in new tr_panel_hub.{h,c} (tr_panel_nearby.c would pass 470 lines); it is joined on the panel's loop, which needed tr_panel_internal.h, tr_panel_wayland.c and CMakeLists.txt.
+- decided: the new hit kind also needed its case in tr_panel_actions.c and tr_panel_drop.c (a drag over ⋯ keeps the device as target).
+- decided: a device page offers what slice 14 has for friends (ask, remove, let control without asking), as `deviceActions`; `HUB_TABS` is empty until slice 20 and later.
+- decided: the page removes control and bidirectional characters from names of other devices, besides using textContent only.
+- Checked in the browser against a mock of the API: list, device, prompt and the narrow layout.

@@ -1,0 +1,200 @@
+// The local hub page: the device list, one device, and the requests that wait for an answer.
+// Everything that comes from another device is set with textContent only.
+
+import { applyDomI18n, initLanguage, onLanguageChange, t } from '../i18n.js';
+import { setGhost } from '../ghost.js';
+import { hubPost, hubState } from './hub-api.js';
+import { deviceActions, shownName, sortDevices } from './hub-model.js';
+
+// The tabs of a device: { id, label: i18n key, render(panel, device, state) }. Each feature adds its line.
+const HUB_TABS = [];
+const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
+const SETTLE_MS = 500; // a request that has just appeared takes no click
+
+const $ = (id) => document.getElementById(id);
+
+let state = null;
+let problem = null; // 'offline' or 'forbidden'
+let tab = '';
+let promptId = '';
+let promptAt = 0;
+
+function chosenId() {
+  return new URLSearchParams(location.hash.slice(1)).get('device') || '';
+}
+
+function element(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function about(device) {
+  return [t(`hub.${device.relation}`), t(device.type === 'phone' ? 'hub.phone' : 'hub.computer'),
+    t(device.online ? 'hub.online' : 'hub.offline')].join(' · ');
+}
+
+// Rebuilds a part only when what it shows has changed, and keeps the keyboard where it was.
+function rebuild(container, signature, build) {
+  if (container.dataset.shown === signature) return;
+  container.dataset.shown = signature;
+  const key = container.contains(document.activeElement) ? document.activeElement.dataset.key : '';
+  container.replaceChildren(...build());
+  if (key) container.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+
+async function send(path, body, done) {
+  $('message').textContent = '';
+  try {
+    await hubPost(path, body);
+    if (done) $('message').textContent = t(done);
+  } catch (error) {
+    $('message').textContent = error.message || t('hub.failed');
+    $('actions').dataset.shown = ''; // a switch shows again what is true
+    render();
+  }
+}
+
+function renderNotice() {
+  $('notice').hidden = !problem;
+  if (!problem) return;
+  setGhost($('noticeGhost'), 'offline');
+  $('noticeText').textContent = t(problem === 'forbidden' ? 'hub.reopen' : 'hub.lost');
+}
+
+function renderList(devices) {
+  const chosen = chosenId();
+  rebuild($('devices'), JSON.stringify([devices, chosen, t('hub.online'), t('hub.own')]), () => devices.map((d) => {
+    const button = element('button', 'hubDevice');
+    button.type = 'button';
+    button.dataset.key = d.id;
+    if (d.id === chosen) button.setAttribute('aria-current', 'true');
+    button.append(element('span', '', shownName(d.name)), element('small', '', about(d)));
+    button.addEventListener('click', () => {
+      location.hash = `device=${encodeURIComponent(d.id)}`;
+      $('deviceName').focus();
+    });
+    const item = element('li');
+    item.append(button);
+    return item;
+  }));
+  $('empty').hidden = !state || devices.length > 0;
+  if (!$('empty').hidden) setGhost($('emptyGhost'), 'searching');
+}
+
+function actionControl(action, device) {
+  if (action === 'friend-remote') {
+    const label = element('label', 'hubSwitch');
+    const box = element('input');
+    box.type = 'checkbox';
+    box.checked = Boolean(device.remote);
+    box.dataset.key = action;
+    box.addEventListener('change', () => send('friend', { id: device.id, op: 'remote', on: box.checked }));
+    label.append(box, element('span', '', t('hub.letControl')));
+    return label;
+  }
+  const ask = action === 'friend-ask';
+  const button = element('button', 'hubButton', t(ask ? 'hub.addFriend' : 'hub.endFriend'));
+  button.type = 'button';
+  button.dataset.key = action;
+  button.addEventListener('click', () => send('friend', { id: device.id, op: ask ? 'ask' : 'end' }, ask ? 'hub.asked' : ''));
+  return button;
+}
+
+function renderTabs(device) {
+  $('tabs').hidden = HUB_TABS.length === 0;
+  const current = HUB_TABS.find((entry) => entry.id === tab) || HUB_TABS[0];
+  rebuild($('tabs'), JSON.stringify([current?.id, HUB_TABS.map((entry) => t(entry.label))]), () => HUB_TABS.map((entry) => {
+    const button = element('button', 'hubButton', t(entry.label));
+    button.type = 'button';
+    button.role = 'tab';
+    button.dataset.key = entry.id;
+    button.setAttribute('aria-selected', String(entry === current));
+    button.addEventListener('click', () => {
+      tab = entry.id;
+      render();
+    });
+    return button;
+  }));
+  current?.render($('panel'), device, state);
+}
+
+function renderDevice(devices) {
+  const id = chosenId();
+  const device = devices.find((d) => d.id === id);
+  $('layout').classList.toggle('chosen', Boolean(id));
+  $('choose').hidden = Boolean(device);
+  $('choose').textContent = t(id && state ? 'hub.gone' : 'hub.choose');
+  $('device').hidden = !device;
+  if (!device) return;
+  $('deviceName').textContent = shownName(device.name);
+  $('deviceInfo').textContent = `${about(device)} · ${t('hub.code', { code: device.code })}`;
+  renderTabs(device);
+  const actions = deviceActions(device);
+  rebuild($('actions'), JSON.stringify([device.id, actions, device.remote, t('hub.letControl')]),
+    () => actions.map((action) => actionControl(action, device)));
+}
+
+function renderPrompt() {
+  const dialog = $('prompt');
+  const prompt = problem ? undefined : state?.prompts?.[0];
+  if (!prompt) {
+    promptId = '';
+    if (dialog.open) dialog.close();
+    return;
+  }
+  const service = SERVICES.includes(prompt.service) ? t(`hub.service.${prompt.service}`) : prompt.service;
+  const name = shownName(prompt.name);
+  $('promptTitle').textContent = prompt.service === 'friend'
+    ? t('hub.promptFriend', { name })
+    : t('hub.promptService', { service, name });
+  $('promptInfo').textContent = [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })]
+    .filter(Boolean).join(' · ');
+  if (prompt.id !== promptId) {
+    promptId = prompt.id;
+    promptAt = performance.now();
+    if (!dialog.open) dialog.showModal();
+    $('refuse').focus();
+  }
+}
+
+function answer(accept) {
+  if (!promptId || performance.now() - promptAt < SETTLE_MS) return;
+  send('prompt', { id: promptId, accept });
+}
+
+function render() {
+  const devices = sortDevices(state?.devices);
+  $('self').textContent = state ? t('hub.self', { code: state.self.code, name: state.self.name }) : '';
+  renderNotice();
+  renderList(devices);
+  renderDevice(devices);
+  renderPrompt();
+}
+
+$('allow').addEventListener('click', () => answer(true));
+$('refuse').addEventListener('click', () => answer(false));
+$('back').addEventListener('click', () => { location.hash = ''; });
+// A request is answered with a button; it does not go away with Escape.
+$('prompt').addEventListener('cancel', (event) => event.preventDefault());
+$('prompt').addEventListener('close', () => {
+  if (promptId && !$('prompt').open) $('prompt').showModal();
+});
+window.addEventListener('hashchange', () => {
+  tab = '';
+  $('message').textContent = '';
+  render();
+});
+
+onLanguageChange(() => {
+  applyDomI18n();
+  render();
+});
+initLanguage();
+render();
+hubState((update) => {
+  problem = update.error || null;
+  if (update.state) state = update.state;
+  render();
+});

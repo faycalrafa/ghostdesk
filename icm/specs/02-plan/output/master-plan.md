@@ -62,7 +62,7 @@ verification passes.
 - [x] Slice 12 — Friends on Linux
 - [x] Slice 13 — Friends on Android
 - [x] Slice 14 — Local hub API on Linux
-- [ ] Slice 15 — Local hub page and panel entry
+- [x] Slice 15 — Local hub page and panel entry
 
 **Chat**
 

@@ -249,6 +249,7 @@ typedef enum {
     TR_HIT_NEARBY_CONNECT,       /* peer_index >= 0 */
     TR_HIT_NEARBY_ACCESS_ALLOW,  /* peer_index >= 0 */
     TR_HIT_NEARBY_ACCESS_REFUSE, /* peer_index >= 0 */
+    TR_HIT_NEARBY_MORE,          /* peer_index >= 0: the device's page */
     TR_HIT_PAIRING_SHEET,  /* between the buttons */
     TR_HIT_PAIRING_BUTTON, /* peer_index: a TR_ACCOUNT_BTN_ (tr_panel_account.h) */
     TR_HIT_PEER_ACTION, /* peer_index >= 0 */

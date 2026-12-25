@@ -50,6 +50,20 @@ static button_t button_of(const tr_panel_state_t *st, const tr_panel_row_t *row)
     return (button_t){d->paired ? "Connect" : "Ask to connect", TR_HIT_NEARBY_CONNECT, row->nearby};
 }
 
+/* The button of a device's page, at the right of its row; the other button makes room. */
+static tr_rect_t more_rect(const tr_rect_t *r) {
+    tr_rect_t m = tr_panel_peer_action_btn_rect(r);
+    m.x += m.w - 28.0;
+    m.w = 28.0;
+    return m;
+}
+
+static tr_rect_t row_button_rect(const tr_panel_row_t *row, const tr_rect_t *r) {
+    tr_rect_t btn = tr_panel_peer_action_btn_rect(r);
+    if (row->nearby >= 0) btn.x -= 36.0;
+    return btn;
+}
+
 /* ---- hits ---- */
 
 static tr_hit_t peer_hit(const tr_panel_state_t *st, const tr_panel_row_t *row, const tr_rect_t *r, double x,
@@ -91,7 +105,8 @@ tr_hit_t tr_panel_rows_hit(const tr_layout_t *l, const tr_panel_state_t *st, dou
         case TR_PANEL_ROW_SESSION:
         case TR_PANEL_ROW_TRANSFER: {
             button_t b = button_of(st, row);
-            tr_rect_t btn = tr_panel_peer_action_btn_rect(&r);
+            tr_rect_t btn = row_button_rect(row, &r);
+            if (row->nearby >= 0 && inside(more_rect(&r), x, y)) return (tr_hit_t){TR_HIT_NEARBY_MORE, row->nearby};
             if (b.label && b.kind != TR_HIT_NONE && inside(btn, x, y)) return (tr_hit_t){b.kind, b.index};
             return row->kind == TR_PANEL_ROW_DEVICE ? (tr_hit_t){TR_HIT_NEARBY_ROW, row->nearby} : none;
         }
@@ -184,8 +199,9 @@ static void draw_device(const draw_t *d, const tr_panel_row_t *row, const tr_rec
                               s ? pal->emerald : pal->accent_icon);
 
     button_t b = button_of(st, row);
-    tr_rect_t btn = tr_panel_peer_action_btn_rect(r);
-    double x = r->x + TEXT_X, w = (b.label ? btn.x - 12.0 : r->x + r->w - PAD) - x;
+    tr_rect_t btn = row_button_rect(row, r);
+    double right = b.label ? btn.x - 12.0 : dev ? more_rect(r).x - 12.0 : r->x + r->w - PAD;
+    double x = r->x + TEXT_X, w = right - x;
     const char *name = dev ? dev->name : row->label[0] ? row->label : move ? move->name : "";
     bool bar = !s && move && move->percent >= 0;
     tr_panel_draw_text_box(d->g, d->cr, name, x, r->y + (bar ? 5.0 : 9.0), w, 20.0, &k_name, pal->fg);
@@ -214,6 +230,7 @@ static void draw_device(const draw_t *d, const tr_panel_row_t *row, const tr_rec
                   pal->fg_secondary);
     }
     if (b.label) draw_button(d, btn, b.label, b.kind == TR_HIT_NONE, b.kind, b.index);
+    if (dev) draw_button(d, more_rect(r), "⋯", false, TR_HIT_NEARBY_MORE, row->nearby);
 }
 
 static void offline_line(const tr_panel_peer_t *peer, char *out, size_t cap) {

@@ -1,7 +1,9 @@
 #include "test_panel_nearby.h"
+#include "panel/tr_panel_hub.h"
 
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 /* One row per device */
 
@@ -11,6 +13,7 @@ static tr_wl_panel_t g_p;
 #define ID "5c08e2f16b7a90d45c08e2f16b7a90d4"
 #define OTHER "b41d77e09a52c3f8b41d77e09a52c3f8"
 #define ADDRESS "100.101.2.3"
+#define TICKET "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 /* A device that is ours or somebody's, a phone or a computer */
 static int device(char *out, size_t cap, const char *id, const char *name, const char *user, bool phone, bool paired) {
@@ -74,7 +77,20 @@ static tr_hit_t button_of_row(const tr_panel_row_t *row) {
     static tr_layout_t l;
     tr_panel_compute_layout(TR_PANEL_DEFAULT_W, TR_PANEL_MAX_H, ST, &l);
     tr_rect_t r = tr_panel_row_rect(&l, ST, (size_t)(row - ST->rows), 0.0);
-    return hit_at(&l, ST, tr_panel_peer_action_btn_rect(&r));
+    tr_rect_t btn = tr_panel_peer_action_btn_rect(&r);
+    if (row->nearby >= 0) btn.x -= 36.0; /* the ⋯ button stands at the right */
+    return hit_at(&l, ST, btn);
+}
+
+/* The 28 px at the right of a row, where a device has its ⋯ button */
+static tr_hit_t more_of_row(const tr_panel_row_t *row) {
+    static tr_layout_t l;
+    tr_panel_compute_layout(TR_PANEL_DEFAULT_W, TR_PANEL_MAX_H, ST, &l);
+    tr_rect_t r = tr_panel_row_rect(&l, ST, (size_t)(row - ST->rows), 0.0);
+    tr_rect_t btn = tr_panel_peer_action_btn_rect(&r);
+    btn.x += btn.w - 28.0;
+    btn.w = 28.0;
+    return hit_at(&l, ST, btn);
 }
 
 /* The owner's screenshot: a phone that controls this computer was listed twice. */
@@ -116,6 +132,7 @@ void test_combinations(void) {
                                      : TR_HIT_NEARBY_CONNECT;
         tr_hit_t got = button_of_row(row);
         assert(got.kind == want);
+        assert(more_of_row(row).kind == TR_HIT_NEARBY_MORE && more_of_row(row).peer_index == row->nearby);
 
         /* Files can be dropped anywhere on its row. */
         tr_layout_t l;
@@ -204,9 +221,28 @@ void test_row_clicks(void) {
     char d[512];
     device(d, sizeof(d), ID, "Studio", "Faycal", false, true);
     hears(d, "", "");
-    g_answer = "{\"access\":\"a1\"}";
     g_now += 1000;
     g_opened = 0;
+
+    /* ⋯ asks for a ticket on a worker and opens the device's page with it. */
+    g_answer = "{\"ticket\":\"" TICKET "\"}";
+    tr_panel_nearby_click(&g_p, more_of_row(first()));
+    for (int i = 0; i < 2000 && g_p.hub_job; ++i) {
+        usleep(1000);
+        tr_panel_hub_poll(&g_p);
+    }
+    assert(strcmp(g_path, "/api/hub/ticket") == 0 && g_opened == 1);
+    assert(strcmp(g_url, "http://127.0.0.1:7442/hub/enter/" TICKET "#device=" ID) == 0);
+    g_answer = "{}";
+    tr_panel_nearby_click(&g_p, more_of_row(first()));
+    for (int i = 0; i < 2000 && g_p.hub_job; ++i) {
+        usleep(1000);
+        tr_panel_hub_poll(&g_p);
+    }
+    assert(g_opened == 1 && strcmp(ST->toast_text, "The page could not be opened.") == 0);
+    g_opened = 0;
+
+    g_answer = "{\"access\":\"a1\"}";
     tr_panel_nearby_click(&g_p, button_of_row(first()));
     assert(strcmp(g_path, "/api/nearby/connect") == 0 && strcmp(g_body, "{\"id\":\"" ID "\"}") == 0);
     assert(button_of_row(first()).kind == TR_HIT_NEARBY_ROW && tr_panel_nearby_busy(ST)); /* Asking… */

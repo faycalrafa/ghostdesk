@@ -253,6 +253,7 @@ if(GHOSTDESK_ENABLE_HUB_UI)
     src/panel/tr_panel_browser.c
     src/panel/tr_panel_peer_actions.c
     src/panel/tr_panel_nearby.c
+    src/panel/tr_panel_hub.c
     src/panel/tr_panel_nearby_view.c
     src/panel/tr_panel_account.c
     src/panel/tr_panel_account_state.c
@@ -1177,6 +1178,7 @@ if(BUILD_TESTING)
       tests/test_panel_account.c
       tests/test_panel_rows.c
       src/panel/tr_panel_nearby.c
+      src/panel/tr_panel_hub.c
       src/panel/tr_panel_nearby_view.c
       src/panel/tr_panel_account.c
       src/panel/tr_panel_account_state.c

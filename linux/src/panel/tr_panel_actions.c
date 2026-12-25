@@ -781,6 +781,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
     case TR_HIT_NEARBY_CONNECT:
     case TR_HIT_NEARBY_ACCESS_ALLOW:
     case TR_HIT_NEARBY_ACCESS_REFUSE:
+    case TR_HIT_NEARBY_MORE:
         tr_panel_nearby_click(p, hit);
         break;
     case TR_HIT_PEER_NAME:

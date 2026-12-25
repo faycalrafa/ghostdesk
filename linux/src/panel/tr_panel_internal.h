@@ -187,6 +187,7 @@ typedef struct {
         bool term_ok;
         char cli[32];
     } pending_ai_fix;
+    struct tr_panel_hub_job *hub_job; /* the hub page being opened, tr_panel_hub.h */
 } tr_wl_panel_t;
 
 void tr_panel_start_peer_probe_async(tr_wl_panel_t *p);

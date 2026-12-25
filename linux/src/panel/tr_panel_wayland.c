@@ -1,4 +1,5 @@
 /* cap-exception: core module exceeding 500 lines */
+#include "tr_panel_hub.h"
 #include "tr_panel_drop.h"
 #define TR_PANEL_GHOST_TICK
 #include "tr_panel_ghost.h"
@@ -693,6 +694,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
         tr_panel_poll_update_result(&p);
         tr_panel_poll_autostart_result(&p);
         tr_panel_drop_poll(&p);
+        tr_panel_hub_poll(&p);
 
         /* Harvest async peer probe results & kick periodic discovery */
         tr_panel_poll_peer_probe_result(&p);
@@ -805,6 +807,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
 cleanup:
     tr_panel_account_end(&p);
     tr_panel_drop_detach(&p);
+    tr_panel_hub_stop(&p);
     tr_panel_ghost_stop();
     tr_panel_cleanup_pending_clips(&p);
     tr_panel_cleanup_refresh(&p);

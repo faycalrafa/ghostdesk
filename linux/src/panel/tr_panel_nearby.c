@@ -1,5 +1,6 @@
 #include "tr_panel_nearby.h"
 #include "tr_panel_account.h"
+#include "tr_panel_hub.h"
 #include "tr_panel_peer_actions.h"
 #include "tr_panel_rows.h"
 #include "nearby/tr_nearby_text.h"
@@ -395,6 +396,10 @@ void tr_panel_nearby_click(tr_wl_panel_t *p, tr_hit_t hit) {
         return;
     }
     tr_panel_nearby_row_t *r = &st->nearby[hit.peer_index];
+    if (hit.kind == TR_HIT_NEARBY_MORE) {
+        if (p->cfg.fuzz_steps == 0 && r->kind == TR_PANEL_NEARBY_DEVICE) tr_panel_hub_open(p, r->id);
+        return;
+    }
     if (hit.kind == TR_HIT_NEARBY_PAIR) {
         if (p->cfg.fuzz_steps == 0 && r->kind == TR_PANEL_NEARBY_DEVICE && r->removed) {
             (void)post_device(p, "/api/nearby/pair", r->id, "pairing", st->pair_again);
