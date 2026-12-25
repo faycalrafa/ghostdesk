@@ -28,6 +28,7 @@ import com.ghostdesk.android.ui.hub.StrangerSheet
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
+import com.ghostdesk.android.ui.nearby.PromptDialog
 import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -60,6 +61,7 @@ fun AppNav(
     val ownCode by viewModel.ownCode.collectAsState()
     val share by viewModel.share.collectAsState()
     val pairedDevices by NearbyHub.pairedDevices.collectAsState()
+    val prompts by NearbyHub.services.prompts.collectAsState()
 
     var route by remember { mutableStateOf(AppRoute.HUB) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -82,6 +84,14 @@ fun AppNav(
         viewModel.pickTarget = target
         filePickerLauncher.launch(arrayOf("*/*"))
     }
+
+    fun addFriendOf(item: HubItem): (() -> Unit)? =
+        item.device?.takeIf { !item.own && !item.friend && !item.removed }?.let { device ->
+            {
+                val problem = NearbyHub.addFriend(device, viewModel::postMessage)
+                viewModel.postMessage(problem ?: "Asked ${item.name} to be friends")
+            }
+        }
 
     fun itemActions(item: HubItem): HubActions {
         val device = item.device
@@ -118,7 +128,9 @@ fun AppNav(
                     showAddDialog = true
                 }
             },
-            onRemove = machine?.let { { viewModel.deleteMachine(it.id) } }
+            onRemove = machine?.let { { viewModel.deleteMachine(it.id) } },
+            onAddFriend = addFriendOf(item),
+            onEndFriend = item.takeIf { it.friend }?.let { { NearbyHub.endFriend(it.key.removePrefix("d:")) } }
         )
     }
 
@@ -237,7 +249,8 @@ fun AppNav(
             onDismiss = {
                 strangerKey = null
                 viewModel.connect.cancel(item.key)
-            }
+            },
+            onAddFriend = addFriendOf(item)?.let { add -> { strangerKey = null; add() } }
         )
     }
 
@@ -259,6 +272,10 @@ fun AppNav(
     val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }
     if (request != null) {
         NearbyRequestDialog(request, onAnswer = { NearbyHub.answer(request.id, it) })
+    } else {
+        prompts.firstOrNull()?.let { prompt ->
+            PromptDialog(prompt, account, onAnswer = { NearbyHub.answer(prompt.id, it) })
+        }
     }
 }
 

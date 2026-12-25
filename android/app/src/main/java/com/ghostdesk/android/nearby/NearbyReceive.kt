@@ -89,8 +89,10 @@ private class Receiving(
         }
         if (!visit.settle()) return null
         val direct = pairing?.trusts(link.peerId) == true
+        // A friend may ask when only paired devices may, but it may not try passkeys.
+        val unpairedOnly = pairing?.admits(link.peerId) == false
         val closed = when {
-            !visible() || pairing?.admits(link.peerId) == false -> "hidden"
+            !visible() || unpairedOnly && services?.welcomes(link.peerId) != true -> "hidden"
             !direct && visit.blocked(clock()) -> "limit" // an address says nothing about a known key
             else -> null
         }
@@ -103,7 +105,7 @@ private class Receiving(
             return null
         }
         if (pairing != null && NearbyPairAsk.isPair(text)) {
-            pairing.asked(link, visit, ticket, text, closed)
+            pairing.asked(link, visit, ticket, text, if (unpairedOnly) "hidden" else closed)
             return null
         }
         if (services != null && messageType(text) == "service") {

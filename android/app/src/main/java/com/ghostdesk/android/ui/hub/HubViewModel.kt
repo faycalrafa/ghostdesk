@@ -59,9 +59,12 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     val message: StateFlow<String?> = _message.asStateFlow()
 
     val groups: StateFlow<List<HubGroup>> =
-        combine(machines, NearbyHub.devices, NearbyHub.pairedDevices, NearbyHub.account, ::hubGroups).stateIn(
+        combine(machines, NearbyHub.devices, NearbyHub.pairedDevices, NearbyHub.account, NearbyHub.friends, ::hubGroups).stateIn(
             viewModelScope, SharingStarted.Eagerly,
-            hubGroups(machines.value, NearbyHub.devices.value, NearbyHub.pairedDevices.value, NearbyHub.account.value)
+            hubGroups(
+                machines.value, NearbyHub.devices.value, NearbyHub.pairedDevices.value, NearbyHub.account.value,
+                NearbyHub.friends.value
+            )
         )
     val nearbyTransfers: StateFlow<List<NearbyTransfer>> = NearbyHub.transfers
 

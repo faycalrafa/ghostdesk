@@ -11,3 +11,4 @@ slice 9: pass — full and headless builds exit 0; ctest test_nearby_wire, test_
 slice 10: pass — full and headless builds exit 0; ctest test_nearby_channel, test_nearby_access, test_nearby 3/3 passed; ASan and TSan clean
 slice 11: pass — gradlew :app:testDebugUnitTest (NearbyServiceWireTest, NearbyChannelTest, NearbyTest) :app:assembleDebug exit 0; all unit tests exit 0; links.py, check_caps.py, check_icm.py exit 0
 slice 12: pass — full and headless builds exit 0; ctest test_nearby_friends, test_nearby_trust, test_nearby_access, test_nearby_channel 4/4 passed; links.py, check_caps.py exit 0
+slice 13: pass — gradlew :app:testDebugUnitTest (NearbyFriendsTest, HubDevicesTest, NearbyPromptTest) :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0

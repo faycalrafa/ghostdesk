@@ -2,6 +2,7 @@ package com.ghostdesk.android.ui.hub
 
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbySameUser
@@ -12,6 +13,7 @@ import java.net.URI
 /* What is one device, decided in one place for the hub and for the share dialog. */
 
 internal const val HUB_OWN = "My devices"
+internal const val HUB_FRIENDS = "Friends"
 internal const val HUB_OTHER = "Other devices"
 internal const val HUB_SAVED = "Saved computers"
 
@@ -33,18 +35,22 @@ data class HubItem(
     /** Uses the own username but is not paired: it must not pass for an own device. */
     val lookalike: Boolean = false,
     /** As claimed, or as stored for a paired device; empty when there is none. */
-    val user: String = ""
+    val user: String = "",
+    /** Accepted as a friend. Never [own]: it still has to ask. */
+    val friend: Boolean = false
 )
 
 /** Every device id and every saved computer appears exactly once. */
 internal fun hubGroups(
-    machines: List<SavedMachine>, devices: List<NearbyDevice>, paired: List<NearbyPaired>, ownUser: String?
+    machines: List<SavedMachine>, devices: List<NearbyDevice>, paired: List<NearbyPaired>, ownUser: String?,
+    friends: List<NearbyFriend> = emptyList()
 ): List<HubGroup> {
     val nearby = devices.distinctBy { it.id }
     val stored = paired.associateBy { it.id }
-    val ids = (nearby.map { it.id } + paired.map { it.id }).distinct()
+    val befriended = friends.filter { it.id !in stored }.associateBy { it.id }
+    val ids = (nearby.map { it.id } + paired.map { it.id } + befriended.keys).distinct()
     val present = nearby.associateBy { it.id }
-    fun computer(id: String) = (present[id]?.type ?: stored[id]?.type) != "phone"
+    fun computer(id: String) = (present[id]?.type ?: stored[id]?.type ?: befriended[id]?.type) != "phone"
 
     val joined = mutableMapOf<String, SavedMachine>()
     val taken = mutableSetOf<String>()
@@ -64,18 +70,21 @@ internal fun hubGroups(
         val device = present[id]
         val known = stored[id]
         val machine = joined[id]
+        val friend = befriended[id]
         HubItem(
-            key = "d:$id", name = machine?.name ?: nearbyPlain(known?.name ?: device?.name.orEmpty()),
+            key = "d:$id", name = machine?.name ?: nearbyPlain(known?.name ?: friend?.name ?: device?.name.orEmpty()),
             machine = machine, device = device, own = known != null, computer = computer(id),
             mismatch = device?.mismatch == true, removed = device?.removed == true,
-            user = known?.user?.ifEmpty { null } ?: device?.user.orEmpty(),
+            user = known?.user?.ifEmpty { null } ?: device?.user?.ifEmpty { null } ?: friend?.user.orEmpty(),
+            friend = friend != null,
             lookalike = known == null && nearbySameUser(device?.user, ownUser)
         )
     }
-    val mine = items.filter { it.own || nearbySameUser(it.user, ownUser) }
-    val rest = items - mine.toSet()
+    val mine = items.filter { it.own || !it.friend && nearbySameUser(it.user, ownUser) }
+    val theirs = items.filter { it.friend }
+    val rest = items - mine.toSet() - theirs.toSet()
     val users = rest.filter { it.user.isNotEmpty() }.groupBy { folded(it.user) }.toSortedMap()
-    return listOf(HubGroup(HUB_OWN, mine)).plus(users.values.map { HubGroup(nearbyPlain(it.first().user), it) })
+    return listOf(HubGroup(HUB_OWN, mine), HubGroup(HUB_FRIENDS, theirs)).plus(users.values.map { HubGroup(nearbyPlain(it.first().user), it) })
         .plus(HubGroup(HUB_OTHER, rest.filter { it.user.isEmpty() }))
         .plus(HubGroup(HUB_SAVED, machines.filter { it.id !in taken }.map { HubItem("m:${it.id}", it.name, machine = it) }))
         .filter { it.items.isNotEmpty() }

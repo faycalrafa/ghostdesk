@@ -19,8 +19,11 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -28,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +50,7 @@ import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
+import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.ltr
 
@@ -58,7 +63,10 @@ data class HubActions(
     val onPaste: (() -> Unit)? = null,
     val onPairAgain: (() -> Unit)? = null,
     val onEdit: (() -> Unit)? = null,
-    val onRemove: (() -> Unit)? = null
+    val onRemove: (() -> Unit)? = null,
+    val onAddFriend: (() -> Unit)? = null,
+    /** Asked about first. */
+    val onEndFriend: (() -> Unit)? = null
 )
 
 fun hubIcon(item: HubItem): ImageVector = if (item.computer) Icons.Outlined.Computer else Icons.Outlined.Smartphone
@@ -74,6 +82,7 @@ internal fun hubStatus(item: HubItem, status: MachineStatus?, waiting: Boolean):
         item.lookalike -> NEARBY_OWN_USER_WARNING
         item.own && device == null -> "Offline"
         item.own -> "Ready"
+        item.friend && machine == null -> if (device == null) "Offline" else "Friend"
         device != null && machine == null -> "Files need their OK"
         else -> {
             val text = when (status) {
@@ -96,7 +105,7 @@ fun DeviceCard(item: HubItem, status: MachineStatus?, waiting: Boolean, actions:
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val dot: Color = when {
         item.removed || item.mismatch || item.lookalike -> tokens.warning
-        item.own -> if (item.device != null) tokens.success else dim
+        item.own || item.friend && item.machine == null -> if (item.device != null) tokens.success else dim
         status is MachineStatus.Online -> tokens.success
         status is MachineStatus.AuthRequired -> tokens.warning
         status is MachineStatus.Offline -> tokens.danger
@@ -159,13 +168,33 @@ fun DeviceCard(item: HubItem, status: MachineStatus?, waiting: Boolean, actions:
 private fun CardMenu(name: String, actions: HubActions) {
     val tokens = LocalAppTokens.current
     var expanded by remember { mutableStateOf(false) }
+    var ending by remember { mutableStateOf(false) }
     val entries = listOf(
         Triple("Send files", Icons.Outlined.UploadFile, actions.onSendFiles),
         Triple("Paste to clipboard", Icons.Outlined.ContentPaste, actions.onPaste),
         Triple("Pair again", Icons.Outlined.Link, actions.onPairAgain),
+        Triple("Add friend", Icons.Outlined.PersonAdd, actions.onAddFriend),
+        Triple("End friendship", Icons.Outlined.PersonRemove, actions.onEndFriend?.let { { ending = true } }),
         Triple("Edit", Icons.Outlined.Edit, actions.onEdit),
         Triple("Remove", Icons.Outlined.DeleteOutline, actions.onRemove)
     )
+    if (ending) {
+        AlertDialog(
+            onDismissRequest = { ending = false },
+            modifier = Modifier.dialogHairline(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("End friendship with $name?") },
+            text = { Text("It will have to ask again to be your friend.") },
+            dismissButton = { TextButton(onClick = { ending = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { ending = false; actions.onEndFriend?.invoke() }) {
+                    Text("End friendship", color = tokens.danger)
+                }
+            }
+        )
+    }
     if (entries.all { it.third == null }) return
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -178,7 +207,7 @@ private fun CardMenu(name: String, actions: HubActions) {
         ) {
             for ((text, icon, action) in entries) {
                 if (action == null) continue
-                val color = if (text == "Remove") tokens.danger else MaterialTheme.colorScheme.onSurface
+                val color = if (text == "Remove" || text == "End friendship") tokens.danger else MaterialTheme.colorScheme.onSurface
                 DropdownMenuItem(
                     text = { Text(text, color = color) },
                     leadingIcon = { Icon(icon, contentDescription = null, tint = color) },

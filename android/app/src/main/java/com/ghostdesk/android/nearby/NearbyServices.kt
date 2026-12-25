@@ -64,7 +64,8 @@ class NearbyServices(
     /** Whether other devices can ask right now. */
     private val visible: () -> Boolean,
     private val clock: () -> Long = ::nearbyClock, private val waits: NearbyWaits = NearbyWaits(),
-    private val idleMs: Long = NEARBY_IDLE_MS
+    private val idleMs: Long = NEARBY_IDLE_MS,
+    private val friend: (String) -> Boolean = { false }
 ) {
     /** A place among the channels, from before the connection stands. */
     private class Slot(val device: String, val ticket: NearbyTicket, val incoming: Boolean) {
@@ -139,7 +140,14 @@ class NearbyServices(
         promptsNow.value = waiting.filter { it.answer == null && it.dropped == null }.map { it.prompt }
     }
 
-    private fun relation(id: String) = if (paired(id) != null) NearbyRelation.OWN else NearbyRelation.STRANGER
+    private fun relation(id: String) = when {
+        paired(id) != null -> NearbyRelation.OWN
+        friend(id) -> NearbyRelation.FRIEND
+        else -> NearbyRelation.STRANGER
+    }
+
+    /** Whether the owner's choice lets [id] ask, as a friend may where a stranger may not. */
+    internal fun welcomes(id: String): Boolean = admits(id)
 
     private fun reserve(device: String, ticket: NearbyTicket, incoming: Boolean): Slot? = synchronized(slots) {
         if (slots.size >= CHANNELS_MAX || slots.count { it.device == device } >= CHANNELS_PER_DEVICE) null
@@ -219,8 +227,8 @@ class NearbyServices(
         if (ask.args.toString().toByteArray().size >= PROMPT_ARGS_MAX) return "invalid"
         val w = Waiting(NearbyPrompt(UUID.randomUUID().toString(), service, ask), visit.address)
         synchronized(slots) {
-            val stranger = ask.relation == NearbyRelation.STRANGER
-            val taken = stranger && waiting.any { it.address == w.address || it.prompt.peer.id == ask.id }
+            val other = ask.relation != NearbyRelation.OWN
+            val taken = other && waiting.any { it.address == w.address || it.prompt.peer.id == ask.id }
             if (taken || waiting.size >= PROMPTS_MAX) return "busy"
             waiting.add(w)
             publish()
@@ -264,6 +272,8 @@ class NearbyServices(
         val channel = NearbyChannel(link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock) {
             when {
                 own && paired(ask.id) == null || !wasRemoved && removed(ask.id) -> "unpaired"
+                // A friendship that ended takes back what it gave; pairing instead keeps it.
+                ask.relation == NearbyRelation.FRIEND && paired(ask.id) == null && !friend(ask.id) -> "unpaired"
                 slot.incoming && !admits(ask.id) -> "hidden"
                 else -> null
             }

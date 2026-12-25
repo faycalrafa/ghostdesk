@@ -66,6 +66,9 @@ object NearbyHub {
     lateinit var services: NearbyServices
         private set
 
+    /** Also the absent ones. Only after [settings]. */
+    val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
+
     /** Also the absent ones. Like [account] and everything about pairing, only after [settings]. */
     val pairedDevices: StateFlow<List<NearbyPaired>> get() = trust.devices
 
@@ -79,12 +82,14 @@ object NearbyHub {
     private lateinit var tailnet: NearbyTailnet
     private lateinit var trust: NearbyTrust
     private lateinit var pairer: NearbyPairer
+    private lateinit var friendStore: NearbyFriends
 
     // Only on the worker.
     private var needs = NearbyNeeds()
     private var onNetwork = emptyList<NearbyDevice>()
     private var onTailnet = emptyList<NearbyDevice>()
     private var nextLook: ScheduledFuture<*>? = null
+    private var notified = emptySet<String>()
 
     private val identity by lazy { NearbyIdentity.load() } // tried again after a failure
 
@@ -104,19 +109,26 @@ object NearbyHub {
                 }, SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
                 onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing
             )
+            friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"))
             services = NearbyServices(
                 ::ownName, { pairer.user() },
                 { device, ticket, used ->
                     reach(device, { ownTailnetAddress(this.context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), used)
-                }, trust::find, trust::removed, pairer::admits, visibleNow::value, SystemClock::elapsedRealtime
+                }, trust::find, trust::removed,
+                { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && friendStore.find(it) != null },
+                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null }
+            )
+            services.register(
+                NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice)
             )
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }
-            scope.launch { trust.devices.collect { mergeDevices() } }
-            scope.launch { trust.removedDevices.collect { mergeDevices() } }
+            scope.launch { trust.devices.collect { pruneFriends(); mergeDevices() } }
+            scope.launch { trust.removedDevices.collect { pruneFriends(); mergeDevices() } }
+            scope.launch { services.prompts.collect { showPrompts() } }
             scope.launch { trust.user.collect { change() } }
             scope.launch { services.busy.collect { change() } }
         }
@@ -155,6 +167,7 @@ object NearbyHub {
                     account = trust.user.value != null
                 )
                 refresh()
+                showPrompts()
             } catch (e: Exception) {
                 AppLog.e(TAG, "Nearby sharing failed: $e")
             }
@@ -194,6 +207,18 @@ object NearbyHub {
         discovery.announce("", "", null)
         discovery.browse(false, "")
         tailnet.browse(false, "")
+    }
+
+    /** Pairing or removing a device ends its friendship. */
+    private fun pruneFriends() = friendStore.prune { trust.find(it) != null || trust.removed(it) }
+
+    /** Without the app on screen a request waits in a notification. Only on the worker. */
+    private fun showPrompts() {
+        val waiting = if (needs.app) emptyList() else services.prompts.value
+        val ids = waiting.map { it.id }.toSet()
+        (notified - ids).forEach(notifications::removeRequest)
+        waiting.filter { it.id !in notified }.forEach { notifications.showPrompt(it, trust.user.value) }
+        notified = ids
     }
 
     private fun mergeDevices() {
@@ -272,8 +297,9 @@ object NearbyHub {
         return null
     }
 
-    /** False when the request has already ended or been answered. */
-    fun answer(id: String, accept: Boolean): Boolean = kept.ticket(id)?.answer(accept) == true
+    /** Of a transfer or of a service. False when the request has already ended or been answered. */
+    fun answer(id: String, accept: Boolean): Boolean =
+        kept.ticket(id)?.answer(accept) == true || ::services.isInitialized && services.answer(id, accept)
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
     fun cancel(id: String): Unit = kept.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit
@@ -322,6 +348,29 @@ object NearbyHub {
         if (trust.find(id) == null || !trust.block(id)) return@execute
         notifications.removePaired(id)
         deviceList.value.find { it.id == id }?.let(::tellUnpaired)
+    }
+
+    /* ---- friends ---- */
+
+    /**
+     * Asks [device] to be friends. Returns what is wrong when nothing can be started; [refused] gets, on another thread,
+     * why it did not happen.
+     */
+    fun addFriend(device: NearbyDevice, refused: (String) -> Unit): String? = when {
+        trust.find(device.id) != null -> "That is already one of your devices."
+        trust.removed(device.id) -> "You removed that device. Allow it again first."
+        friendStore.full(device.id) -> "You already have $NEARBY_FRIENDS_MAX friends. Remove one and try again."
+        else -> services.open(device, NEARBY_FRIEND, nearbyFriendArgs("ask")) { channel, why ->
+            if (channel == null) refused(nearbyFriendRefusal(nearbyPlain(device.name), why))
+        }
+    }
+
+    /** Ends the friendship and its channels. */
+    fun endFriend(id: String) = worker.execute {
+        if (!friendStore.remove(id)) return@execute
+        services.dropDevice(id)
+        // Best effort: an unreachable device keeps us, and is a stranger here.
+        deviceList.value.find { it.id == id }?.let { services.open(it, NEARBY_FRIEND, nearbyFriendArgs("end")) }
     }
 
     /* ---- control ---- */

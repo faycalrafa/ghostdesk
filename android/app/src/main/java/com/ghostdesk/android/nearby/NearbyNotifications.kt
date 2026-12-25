@@ -15,6 +15,7 @@ import com.ghostdesk.android.MainActivity
 import com.ghostdesk.android.data.AppLog
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.JsonPrimitive
 
 private const val READY = "ghostdesk_nearby_ready"
 private const val REQUESTS = "ghostdesk_nearby_requests"
@@ -74,6 +75,29 @@ internal fun nearbyRequestLine(request: NearbyTransfer): String =
 
 /** Before Android 12 a notification's button also works on a locked phone, so `Accept` only opens the app there. */
 internal fun nearbyAcceptOpensApp(sdk: Int): Boolean = sdk < 31
+
+/** What a service asks the owner, after the name of who asks. */
+internal fun nearbyPromptSentence(prompt: NearbyPrompt): String {
+    val mode = (prompt.peer.args["mode"] as? JsonPrimitive)?.content.orEmpty()
+    return when (prompt.service) {
+        NEARBY_FRIEND -> "wants to be friends"
+        "chat" -> "wants to chat"
+        "remote" -> "wants to control this device"
+        "walkie" -> "wants to talk with you"
+        "cast" -> "wants to cast to this device"
+        "av" -> when (mode) {
+            "speaker" -> "wants to use this device as a speaker"
+            "mic" -> "wants to use this device's microphone"
+            "camera" -> "wants to use this device as a webcam"
+            else -> "wants to use this device's sound or camera"
+        }
+        else -> "wants to connect"
+    }
+}
+
+/** The two answers, the one that lets in first. */
+internal fun nearbyPromptButtons(service: String): Pair<String, String> =
+    if (service == "chat") "Accept" to "Block" else "Allow" to "Refuse"
 
 /** Names in here come from strangers: they are only ever passed on as plain text. */
 internal class NearbyNotifications(private val context: Context) {
@@ -136,6 +160,28 @@ internal class NearbyNotifications(private val context: Context) {
                 result(transfer)
             }
         }
+    }
+
+    /** A service asks. It shares the id of a transfer's request, so [removeRequest] takes it away too. */
+    fun showPrompt(prompt: NearbyPrompt, ownUser: String?) = attempt {
+        val peer = prompt.peer
+        val title = "${nearbyPerson(peer.user, peer.name)} ${nearbyPromptSentence(prompt)}"
+        val body = listOfNotNull(
+            "Device code ${nearbyCode(peer.id).orEmpty()}${nearbyVia(peer.overTailnet)}",
+            NEARBY_OWN_USER_WARNING.takeIf { peer.relation != NearbyRelation.OWN && nearbySameUser(peer.user, ownUser) }
+        )
+        val (yes, no) = nearbyPromptButtons(prompt.service)
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(body.joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setTimeoutAfter(60_000)
+            .addAction(agree(yes, NearbyActionReceiver.ACCEPT, prompt.id))
+            .addAction(0, no, action(NearbyActionReceiver.REFUSE, prompt.id))
+            .build()
+        manager?.notify(prompt.id, REQUEST_ID, notification)
     }
 
     fun removeRequest(id: String) = attempt { manager?.cancel(id, REQUEST_ID) }

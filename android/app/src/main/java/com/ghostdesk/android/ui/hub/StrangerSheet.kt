@@ -29,7 +29,8 @@ import com.ghostdesk.android.theme.hairlineBorder
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StrangerSheet(
-    item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit
+    item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit,
+    onAddFriend: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -37,12 +38,13 @@ fun StrangerSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         shape = MaterialTheme.shapes.extraLarge
-    ) { StrangerContent(item, waiting, onSendFiles, onAsk, onCancel) }
+    ) { StrangerContent(item, waiting, onSendFiles, onAsk, onAddFriend, onCancel) }
 }
 
 @Composable
 internal fun StrangerContent(
-    item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onCancel: () -> Unit
+    item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onAddFriend: (() -> Unit)? = null,
+    onCancel: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -73,6 +75,11 @@ internal fun StrangerContent(
             Button(onClick = onSendFiles, modifier = button, shape = MaterialTheme.shapes.small) { Text("Send files") }
             OutlinedButton(onClick = onAsk, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
                 Text("Ask to connect")
+            }
+            if (onAddFriend != null) {
+                OutlinedButton(onClick = onAddFriend, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
+                    Text("Add friend")
+                }
             }
         }
     }

@@ -119,3 +119,16 @@ Deviations:
 - decided: a removed device cannot become a friend (`unpaired`); a full list answers `full`.
 - decided: a friend, like a stranger, gets one waiting prompt at a time; only own devices get several.
 - decided: pairing or removal ends a friendship through `tr_nearby_devices_changed` (and at start).
+
+## Slice 13 — Friends on Android
+
+Files: android nearby/NearbyFriends.kt and ui/nearby/PromptDialog.kt (new), nearby/NearbyServices.kt, NearbyReceive.kt, NearbyHub.kt, NearbyNotifications.kt, ui/hub/HubDevices.kt, HubViewModel.kt, DeviceCard.kt, StrangerSheet.kt, AppNav.kt, androidTest/AccountScreensTest.kt, android/CONTEXT.md.
+Tests added: sharedTest NearbyFriendsTest.kt.
+
+Deviations:
+- decided: `HubViewModel.kt` (not listed) passes the friends to `hubGroups`.
+- decided: a friend under `paired` is let in by the `admits` that `NearbyHub` gives the services, as `NearbyPairer` stays untouched; its `pair` message is still answered `hidden`.
+- decided: prompt notifications reuse the Accept and Refuse actions and the request notification id, so `NearbyService.kt` is unchanged; `NearbyHub.answer` also answers prompts.
+- decided: a friend that claims the own username is listed under "Friends", not "My devices"; an absent friend shows "Offline".
+- decided: removed devices get no "Add friend"; the prompt also warns when a stranger or friend uses the own username.
+- Fixed (agreed): the old `HubScreen` call in `AccountScreensTest.kt`.
