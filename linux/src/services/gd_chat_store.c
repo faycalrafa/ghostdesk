@@ -77,6 +77,7 @@ static bool path_of(const char *dir, const char *device, char *out, size_t cap) 
 }
 
 static void drop_oldest(gd_chat_log_t *log, size_t n) {
+    if (!n) return; /* an empty log has no array to move */
     for (size_t i = 0; i < n; ++i) free(log->msg[i].text);
     memmove(log->msg, log->msg + n, (log->count - n) * sizeof(*log->msg));
     log->count -= n;

@@ -4,6 +4,7 @@
 import { applyDomI18n, initLanguage, onLanguageChange, t } from '../i18n.js';
 import { setGhost } from '../ghost.js';
 import { mountChat } from './chat.js';
+import { mountRemote } from './remote.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
@@ -11,12 +12,23 @@ import { deviceActions, shownName, sortDevices } from './hub-model.js';
 // The tabs of a device: { id, label: i18n key, render(panel, device, state), leave() }. Each feature
 // adds its line.
 let chat = null;
+let remote = null;
+const say = (text) => { $('message').textContent = text; };
 const HUB_TABS = [
+  {
+    id: 'remote',
+    label: 'hub.remote.title',
+    render(panel, device, state) {
+      remote ??= mountRemote(panel, { post: hubPost, say }, device);
+      remote.update(device, state);
+    },
+    leave: () => remote?.leave(),
+  },
   {
     id: 'chat',
     label: 'hub.chat.title',
     render(panel, device, state) {
-      chat ??= mountChat(panel, { post: hubPost, say: (text) => { $('message').textContent = text; } });
+      chat ??= mountChat(panel, { post: hubPost, say });
       chat.update(device, state);
     },
     leave: () => chat?.leave(),

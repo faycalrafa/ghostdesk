@@ -73,7 +73,7 @@ verification passes.
 **Remote and gamepad**
 
 - [x] Slice 19 — Remote target on Linux
-- [ ] Slice 20 — Remote page on Linux
+- [x] Slice 20 — Remote page on Linux
 - [ ] Slice 21 — Remote, trackpad, keyboard on Android
 - [ ] Slice 22 — Gamepad without a picture
 - [ ] Slice 23 — Android as remote target

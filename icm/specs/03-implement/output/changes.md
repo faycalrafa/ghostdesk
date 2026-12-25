@@ -231,3 +231,22 @@ Deviations:
 Agreed fix, "Block" on a stranger's chat request (Linux follow-up of slice 18). Files: gd_services.{h,c}, gd_chat.{h,c}, gd_chat_page.c, host/tr_host_nearby_access.c, nearby/tr_nearby_notify_access.c, web/hub/hub.js, linux/tests/test_chat.c.
 - decided: Linux showed "Refuse" for a chat request, so the button of the page and of the notification now says "Block" (as on Android) and stores the block; a timeout or a dismissed notice stores nothing.
 - decided: chat.json's blocked devices are listed after a restart even without history, so they can be unblocked.
+
+## Slice 20 — Remote page on Linux
+
+Files: web/hub/remote{,-pad,-wire}.js and remote.css (new), web/hub/hub.js, web/hub/index.html, web/i18n.js, web/i18n/*.json (42 `hub.remote.*` strings), .blocks/i18n-add.py, .blocks/hub-shots.py, .blocks/INDEX.md.
+Tests added: tests/hub-remote.test.mjs (fixture bytes, batching, held repeat, pointer speed, keys).
+
+Deviations:
+- decided: the channel opens on a "Connect" button, not by selecting the device, so browsing the list never prompts or notifies another device; after leaving, Connect again.
+- decided: English strings and `I18N_VERSION` are in web/i18n.js (not listed), added with the new block i18n-add; the page was checked with the new block hub-shots.
+- decided: `hub.remote.title` names both the hub tab and its first view.
+- decided: two fingers moving up scroll down, as on a touch screen; a mouse wheel over the trackpad scrolls too.
+- decided: Escape leaves the typing field instead of being sent, so the keyboard is not trapped there.
+- decided: Enter (and Space outside the remote) on a focused button presses that button; Home is sent once, not repeated.
+- decided: the page shows "Stop" for a device that controls this computer (`remote/stop`).
+- remote.js is 350 lines (planned about 240).
+- No service or host file changed; web/hub/*.js is bundled by scripts/minify-web.py as before. esbuild is not installed here, so the bundled form was not run.
+- Not run: a real target device or controller; the page was driven against a mock hub API.
+
+Agreed fix (UBSan): `drop_oldest` in linux/src/services/gd_chat_store.c passed a null array to memmove for an empty log; it now returns when there is nothing to drop.

@@ -15,3 +15,5 @@ Index:
 - pairing-vectors: recompute the passkey and account test vectors without the C or Kotlin code, check the RFC 5054 group, compare with the fixture; `--write` replaces it. `python3 .blocks/pairing-vectors.py`
 - panel-shots: render the Linux panel's list and sheets to PNGs without a window. `python3 .blocks/panel-shots.py --build linux/build-full --out <dir>`
 - android-shots: run the screen tests on a throwaway emulator and take hub, setup and request pictures; never touches a phone. Build the debug and androidTest apks first. `python3 .blocks/android-shots.py --out <dir>`
+- i18n-add: add viewer strings (English and the eight packs) from one JSON file and set I18N_VERSION. `python3 .blocks/i18n-add.py --data strings.json --after hub.chat.unread`
+- hub-shots: open the local hub page over a mock API in headless Chrome; report errors, overflow, small remote buttons and posts. `python3 .blocks/hub-shots.py --out <dir> --state state.json --steps steps.json`
