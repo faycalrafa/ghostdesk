@@ -102,7 +102,7 @@ verification passes.
 
 **Casting**
 
-- [ ] Slice 37 — Cast source on Linux
+- [x] Slice 37 — Cast source on Linux
 - [ ] Slice 38 — Cast control and browser player
 - [ ] Slice 39 — Cast page in the hub
 - [ ] Slice 40 — Cast source on Android

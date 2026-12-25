@@ -35,3 +35,4 @@ slice 33: pass — gradlew :app:testDebugUnitTest --tests FolderTest :app:assemb
 slice 34: pass — both linux builds exit 0; ctest test_av and test_jitter 2/2 passed (test_av also 10 repeats); full suite without mdns 51/51; check_caps.py, links.py, check_icm.py ok; no real camera, loopback or sound tried
 - Slice 35: pass — `gradlew :app:testDebugUnitTest --tests com.ghostdesk.android.AvTest :app:assembleDebug` exit 0 (all unit tests too)
 - Slice 36: pass — node hub-av, i18n 7/7; `gradlew :app:testDebugUnitTest --tests com.ghostdesk.android.AvTest :app:assembleDebug` exit 0; RemoteTargetTest, minify-web.py --check, check_caps.py, links.py ok; not run on a device
+- Slice 37: pass — both linux builds exit 0; ctest test_cast_relay 1/1 passed (also 20 repeats, ASan/UBSan, TSan); check_caps.py, links.py, check_icm.py ok; loopback only

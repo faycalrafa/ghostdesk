@@ -535,3 +535,16 @@ Deviations:
 - decided: the Android screen offers only "Use as speaker" (playing this phone's sound there); Android cannot use another device's microphone or camera and says so in one line.
 - decided: the tab is shown only while the host offers `av`; it also lists what the other device plays here, with mute, volume and "Stop".
 - Deviations: `av.js` 228 lines (~200).
+
+## Slice 37 — Cast source on Linux
+
+- Files: `linux/src/services/gd_cast_{cache,source,net,hls,http}.{c,h}` (new), `linux/src/util/tr_curl.h`, `linux/CMakeLists.txt`, `icm/_rules/11-stack-adapters.md`.
+- Tests added: `linux/tests/test_cast_relay.c`, `test_cast_upstream.{c,h}` (loopback only; also run under ASan/UBSan and TSan, clean). Real yt-dlp, a real receiver and a real remote server were not tried.
+- decided: split the address rules and the request into `gd_cast_net.{c,h}` and the test servers into `test_cast_upstream.{c,h}` to stay under 500 lines; `gd_cast_source.c` (423), `gd_cast_http.c` (414) exceed the slice's rough sizes.
+- decided: redirects are followed by hand so each one is checked; no proxy from the environment is used (it would hide the address connected to).
+- decided: also refused: unspecified, multicast, reserved, local NAT64. Also private: 100.64/10 (Tailscale), 198.18/15, this computer's own addresses and its local networks (global IPv6 too). Mapped, NAT64 and 6to4 forms count as their IPv4 address.
+- decided: "names a private host" = a private literal address, a one-word ASCII name, or `.local .lan .home .home.arpa .internal .ts.net`; `%` in a host is refused.
+- decided: downloads from servers without ranges use their own unlinked files, at most 512 MiB together (besides the 512 MiB of blocks), 8 playlist parts kept; a longer video from such a server stops there. Temporary files are in `/var/tmp`.
+- decided: the server streams through `tailhttp_internal.h`; "4 connections each" is 4 requests at once; a state post needs `Origin` equal to `http://<Host>` and at most 1 KiB.
+- decided: a local playlist file is refused; `#EXT-X-DATERANGE` and `#EXT-X-CONTENT-STEERING` lines are dropped (they name addresses without `URI=`); non-http addresses become `r/0` (404).
+- Open risk: `yt-dlp` makes its own requests, which these address rules do not cover; only the address it prints is checked.

@@ -108,7 +108,7 @@ Canonical source for every project-specific fact.
 | Item | Value |
 |---|---|
 | Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
-| Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442`; nearby sharing TCP `7445` (another free port when taken) and mDNS UDP `5353`, both to be allowed in a firewall |
+| Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442`; nearby sharing TCP `7445` (another free port when taken) and mDNS UDP `5353`, both to be allowed in a firewall; while casting a temporary HTTP server on a free TCP port, to be allowed in a firewall for the local network only |
 | Default branch | `main` |
 | Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |

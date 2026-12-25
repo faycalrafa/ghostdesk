@@ -205,6 +205,11 @@ set(TR_LINUX_SOURCES
   src/services/gd_av_page.c
   src/services/gd_av_sink.c
   src/services/gd_vcam.c
+  src/services/gd_cast_cache.c
+  src/services/gd_cast_source.c
+  src/services/gd_cast_hls.c
+  src/services/gd_cast_http.c
+  src/services/gd_cast_net.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -1082,6 +1087,31 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_share_fs PRIVATE tailhttp OpenSSL::Crypto pthread)
   add_test(NAME test_share_fs COMMAND test_share_fs)
+
+  # Loopback stands for the servers and the receivers; nothing leaves this computer.
+  add_executable(test_cast_relay
+    tests/test_cast_relay.c
+    tests/test_cast_upstream.c
+    src/services/gd_cast_cache.c
+    src/services/gd_cast_source.c
+    src/services/gd_cast_hls.c
+    src/services/gd_cast_http.c
+    src/services/gd_cast_net.c
+    src/util/tr_curl.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c)
+  target_include_directories(test_cast_relay PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_cast_relay PRIVATE _GNU_SOURCE GD_CAST_TEST_HOOKS)
+  target_compile_options(test_cast_relay PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_cast_relay PRIVATE tailhttp dl pthread)
+  add_test(NAME test_cast_relay COMMAND test_cast_relay)
 
   # Everything stays in temporary folders: HOME, settings and Downloads are all there.
   add_executable(test_share
