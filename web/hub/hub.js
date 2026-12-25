@@ -5,6 +5,7 @@ import { applyDomI18n, initLanguage, onLanguageChange, t } from '../i18n.js';
 import { setGhost } from '../ghost.js';
 import { mountChat } from './chat.js';
 import { mountRemote } from './remote.js';
+import { mountWalkie } from './walkie.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
@@ -39,6 +40,7 @@ const SETTLE_MS = 500; // a request that has just appeared takes no click
 
 const $ = (id) => document.getElementById(id);
 
+let walkie = null;
 let state = null;
 let problem = null; // 'offline' or 'forbidden'
 let tab = '';
@@ -48,6 +50,10 @@ let promptAt = 0;
 
 function chosenId() {
   return new URLSearchParams(location.hash.slice(1)).get('device') || '';
+}
+
+function walkieChosen() {
+  return new URLSearchParams(location.hash.slice(1)).has('walkie');
 }
 
 function element(tag, className, text) {
@@ -157,11 +163,35 @@ function renderTabs(device) {
   current?.render($('panel'), device, state);
 }
 
+// The walkie-talkie has its entry above the list, and takes the place of a device.
+function renderWalkie() {
+  const service = state?.services?.walkie;
+  const open = Boolean(service) && walkieChosen();
+  const entry = $('walkieEntry');
+  entry.hidden = !service;
+  if (service) {
+    const status = service.channel ? shownName(service.channel.name)
+      : t(service.on ? 'hub.walkie.entryOn' : 'hub.walkie.entryOff');
+    rebuild(entry, JSON.stringify([t('hub.walkie.title'), status]),
+      () => [element('span', '', t('hub.walkie.title')), element('small', '', status)]);
+  }
+  if (open) entry.setAttribute('aria-current', 'true');
+  else entry.removeAttribute('aria-current');
+  $('walkie').hidden = !open;
+  $('detail').setAttribute('aria-labelledby', open ? 'walkieTitle' : 'deviceName');
+  if (open) {
+    walkie ??= mountWalkie($('walkie'), { post: hubPost, say });
+    walkie.update(state);
+  } else {
+    walkie?.leave();
+  }
+}
+
 function renderDevice(devices) {
   const id = chosenId();
   const device = devices.find((d) => d.id === id);
-  $('layout').classList.toggle('chosen', Boolean(id));
-  $('choose').hidden = Boolean(device);
+  $('layout').classList.toggle('chosen', Boolean(id) || walkieChosen());
+  $('choose').hidden = Boolean(device) || walkieChosen();
   $('choose').textContent = t(id && state ? 'hub.gone' : 'hub.choose');
   $('device').hidden = !device;
   if (!device) {
@@ -212,12 +242,17 @@ function render() {
   $('self').textContent = state ? t('hub.self', { code: state.self.code, name: state.self.name }) : '';
   renderNotice();
   renderList(devices);
+  renderWalkie();
   renderDevice(devices);
   renderPrompt();
 }
 
 $('allow').addEventListener('click', () => answer(true));
 $('refuse').addEventListener('click', () => answer(false));
+$('walkieEntry').addEventListener('click', () => {
+  location.hash = 'walkie';
+  $('walkieTitle')?.focus();
+});
 $('back').addEventListener('click', () => { location.hash = ''; });
 // A request is answered with a button; it does not go away with Escape.
 $('prompt').addEventListener('cancel', (event) => event.preventDefault());

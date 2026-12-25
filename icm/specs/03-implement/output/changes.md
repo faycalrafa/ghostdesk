@@ -366,3 +366,15 @@ Deviations:
 - decided: at most 4 invitations wait at once; the desktop notification of one stays the generic "wants to talk
   with you" (arguments are never shown there), the channel name is in the prompt's `args` for the page.
 - Not run: the real microphone and speakers.
+
+## Slice 27 — Walkie-talkie page on Linux
+
+- Files: `web/hub/walkie{,-model}.js`, `web/hub/walkie.css` (new); `web/hub/hub.js`, `web/hub/index.html`,
+  `web/i18n.js`, `web/i18n/*.json`. `minify-web.py` needed no change (hub.js bundles the new modules).
+- Tests added: `tests/hub-walkie.test.mjs`.
+
+Deviations:
+- decided: `web/i18n.js` is edited too (English strings and `I18N_VERSION`, through `.blocks/i18n-add.py`).
+- decided: talk on and off are posted one after the other; a closing page also sends off with `keepalive`.
+- decided: a click without a pointer (screen reader, Enter) starts the talk and the next one ends it.
+- decided: the page shows no callsign editor and no kick button (not asked); `walkie.js` is ~330 lines.
