@@ -191,7 +191,8 @@ fun AppNav(
                         .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
                 },
                 unreadChats = chats.filterNot { it.blocked }.sumOf { it.unread },
-                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) }
+                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
+                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) }
             )
         }
         AppRoute.Logs -> {

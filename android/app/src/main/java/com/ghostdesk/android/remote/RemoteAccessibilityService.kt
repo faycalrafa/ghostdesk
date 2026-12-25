@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
@@ -24,7 +26,8 @@ private const val NOTCH_DP = 96f
 
 /**
  * Presses, taps and types for a device that controls this phone. It does nothing by itself: only [RemoteSession], for
- * an open channel, calls it. It listens to no events, keeps nothing and logs nothing.
+ * an open channel, calls it. It reads no events (window changes are asked for only so that [guarded] sees the screen as
+ * it is), keeps nothing and logs nothing.
  */
 class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     private val main = Handler(Looper.getMainLooper())
@@ -39,6 +42,7 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     private var scrollX = 0
     private var scrollY = 0
     private var scrolling = false
+    private var scrollByFriend = false
 
     override fun onServiceConnected() {
         cursor = RemoteCursor(this)
@@ -75,6 +79,24 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
             task.cancel(false)
             otherwise
         }
+    }
+
+    override fun guarded(): Boolean = onMain(true) {
+        if (Build.VERSION.SDK_INT >= 33) clearCache()
+        val label = applicationInfo.loadLabel(packageManager).toString()
+        val least = 64 * resources.displayMetrics.density // taller than a status bar, whose icons name their apps
+        val bounds = Rect()
+        val seen = windows.map { window ->
+            val root = window.root
+            val pkg = root?.packageName?.toString()
+            window.getBoundsInScreen(bounds)
+            SeenWindow(
+                pkg, window.isActive, window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
+                bounds.height() > least,
+                pkg != null && isSystemSurface(pkg) && root.findAccessibilityNodeInfosByText(label).isNotEmpty()
+            )
+        }
+        guardsGhostDesk(seen, packageName)
     }
 
     private fun focused(): AccessibilityNodeInfo? =
@@ -218,7 +240,8 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         }
     }
 
-    override fun scroll(dx: Int, dy: Int) = onMain(Unit) {
+    override fun scroll(dx: Int, dy: Int, own: Boolean) = onMain(Unit) {
+        scrollByFriend = !own
         scrollX = (scrollX + dx).coerceIn(-1200, 1200)
         scrollY = (scrollY + dy).coerceIn(-1200, 1200)
         swipe()
@@ -228,6 +251,12 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     private fun swipe() {
         val at = cursor ?: return
         if (scrolling || scrollX == 0 && scrollY == 0) return
+        // What waited may now be over GhostDesk.
+        if (scrollByFriend && guarded()) {
+            scrollX = 0
+            scrollY = 0
+            return
+        }
         at.show()
         val step = NOTCH_DP * resources.displayMetrics.density / 120f
         val (width, height) = at.screen()

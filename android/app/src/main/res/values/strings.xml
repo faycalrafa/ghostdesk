@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">GhostDesk</string>
     <string name="remote_accessibility_label">GhostDesk remote control</string>
-    <string name="remote_accessibility_description">Lets your own devices and the friends you allow press, tap and type on this device while they control it. It acts only during such a connection, reads only the field being typed into, and keeps nothing.</string>
+    <string name="remote_accessibility_description">Lets your own devices and the friends you allow press, tap and type on this device while they control it. It acts only during such a connection, reads only the field being typed into and, for a friend, which apps are on screen, and keeps nothing. Friends cannot tap or type in GhostDesk itself.</string>
 </resources>

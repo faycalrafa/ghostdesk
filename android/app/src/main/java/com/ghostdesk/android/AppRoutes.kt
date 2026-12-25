@@ -69,6 +69,6 @@ internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppR
     when (route.route) {
         FeatureRoutes.CHATS -> ChatListScreen(onBack, onOpen = { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it)) })
         FeatureRoutes.CHAT -> ChatScreen(route.id, onBack)
-        FeatureRoutes.REMOTE -> RemoteScreen(route.id, onBack)
+        FeatureRoutes.REMOTE -> RemoteScreen(route.id.ifEmpty { null }, onBack)
     }
 }

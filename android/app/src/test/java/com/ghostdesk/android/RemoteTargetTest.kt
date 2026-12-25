@@ -13,6 +13,8 @@ import com.ghostdesk.android.remote.RemoteSession
 import com.ghostdesk.android.remote.RemoteSound
 import com.ghostdesk.android.remote.RemoteTarget
 import com.ghostdesk.android.remote.RemoteWire
+import com.ghostdesk.android.remote.SeenWindow
+import com.ghostdesk.android.remote.guardsGhostDesk
 import com.ghostdesk.android.remote.remoteEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -30,6 +32,7 @@ class RemoteTargetTest {
     private val told = mutableListOf<String>()
     private var on = true
     private var locked = false
+    private var guarded = false
     private var now = 0L
 
     private val hands = object : RemoteHands {
@@ -41,7 +44,8 @@ class RemoteTargetTest {
         }
         override fun move(dx: Int, dy: Int) { did += "move $dx $dy" }
         override fun button(i: Int, down: Boolean) { did += "button $i $down" }
-        override fun scroll(dx: Int, dy: Int) { did += "scroll $dx $dy" }
+        override fun scroll(dx: Int, dy: Int, own: Boolean) { did += "scroll $dx $dy" }
+        override fun guarded() = guarded
         override fun cancel() { did += "cancel" }
     }
     private val sound = RemoteSound { did += "sound ${it.name}" }
@@ -132,6 +136,45 @@ class RemoteTargetTest {
         locked = true
         session(false).send(RemoteWire.action(RemoteAction.OK, true))
         assertTrue(did.isEmpty())
+        session(true).send(RemoteWire.action(RemoteAction.OK, true))
+        assertEquals(listOf("OK"), did)
+    }
+
+    @Test
+    fun ghostDeskIsSeenInItsWindowsAndWhereAndroidNamesIt() {
+        val own = "com.ghostdesk.android"
+        fun sees(vararg w: SeenWindow) = guardsGhostDesk(w.toList(), own)
+        assertTrue(sees())
+        assertTrue(sees(SeenWindow("other"), SeenWindow(own)))
+        assertTrue(sees(SeenWindow(null, active = true)))
+        assertTrue(sees(SeenWindow("com.android.settings", namesUs = true)))
+        assertTrue(sees(SeenWindow("com.android.systemui", namesUs = true)))
+        assertFalse(sees(SeenWindow("com.android.systemui", tall = false, namesUs = true))) // status bar icon
+        assertFalse(sees(SeenWindow("com.android.settings"), SeenWindow(null)))
+        assertFalse(sees(SeenWindow("com.launcher", namesUs = true), SeenWindow(own, overlay = true)))
+    }
+
+    @Test
+    fun aFriendCannotWorkGhostDeskItself() {
+        guarded = true
+        val s = session(false)
+        s.send(RemoteWire.button(0, true))
+        s.send(RemoteWire.button(2, true))
+        s.send(RemoteWire.scroll(0, 120))
+        s.send(RemoteWire.text("hi").first())
+        for (code in listOf("Enter", "Tab", "Backspace", "ArrowDown")) s.send(RemoteWire.key(code, 0, true))
+        for (a in listOf(RemoteAction.OK, RemoteAction.UP, RemoteAction.RECENT)) s.send(RemoteWire.action(a, true))
+        assertTrue(did.isEmpty())
+        assertEquals(listOf("""{"t":"untyped","count":2}"""), told)
+        s.send(RemoteWire.move(1, 1))
+        s.send(RemoteWire.action(RemoteAction.BACK, true))
+        s.send(RemoteWire.action(RemoteAction.HOME, true))
+        s.send(RemoteWire.action(RemoteAction.VOLUME_DOWN, true))
+        s.send(RemoteWire.action(RemoteAction.NEXT, true))
+        s.send(RemoteWire.key("Escape", 0, true))
+        s.send(RemoteWire.button(0, false))
+        assertEquals(listOf("move 1 1", "BACK", "HOME", "sound VOLUME_DOWN", "sound NEXT", "key Escape", "cancel"), did)
+        did.clear()
         session(true).send(RemoteWire.action(RemoteAction.OK, true))
         assertEquals(listOf("OK"), did)
     }

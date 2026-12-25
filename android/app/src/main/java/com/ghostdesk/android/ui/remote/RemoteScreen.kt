@@ -20,6 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -64,29 +67,39 @@ private const val UINPUT_COMMAND =
 
 private enum class RemoteTab(val title: String) { REMOTE("Remote"), TRACKPAD("Trackpad"), KEYBOARD("Keyboard"), GAMEPAD("Gamepad") }
 
-/** Controls the device [id]. The connection lasts as long as the screen is on view. */
+private const val OTHER_LAYOUT = "The other device decides the keyboard layout. Keys are sent as on a US keyboard."
+
+/**
+ * Controls the device [id] over Wi-Fi or Bluetooth; without an id, any device over Bluetooth. The connection lasts
+ * as long as the screen is on view.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RemoteScreen(id: String, onBack: () -> Unit) {
+fun RemoteScreen(id: String?, onBack: () -> Unit) {
     val devices by NearbyHub.devices.collectAsState()
     val paired by NearbyHub.pairedDevices.collectAsState()
     val friends by NearbyHub.friends.collectAsState()
     val device = devices.find { it.id == id }
     var known by remember(id) { mutableStateOf(device) }
     SideEffect { if (device != null) known = device }
-    val name = paired.find { it.id == id }?.name ?: known?.name ?: friends.find { it.id == id }?.name ?: "The device"
+    val wifiName = paired.find { it.id == id }?.name ?: known?.name ?: friends.find { it.id == id }?.name ?: "The device"
     val desktop = known?.type != "phone"
 
     var attempt by remember(id) { mutableIntStateOf(0) }
-    var output by remember(id) { mutableStateOf<RemoteOutput?>(null) }
-    LifecycleStartEffect(id, known != null, attempt) {
-        val made = known?.let { RemoteNetworkOutput(NearbyHub.services, it) }
-        output = made
+    var bluetooth by rememberSaveable(id) { mutableStateOf(id == null) }
+    var network by remember(id) { mutableStateOf<RemoteOutput?>(null) }
+    LifecycleStartEffect(id, known != null, attempt, bluetooth) {
+        val made = known?.takeUnless { bluetooth }?.let { RemoteNetworkOutput(NearbyHub.services, it) }
+        network = made
         onStopOrDispose {
             made?.close()
-            output = null
+            network = null
         }
     }
+    val setup = rememberBluetooth(bluetooth)
+    val host = setup.remote?.link?.collectAsState()?.value?.host.orEmpty()
+    val output = if (bluetooth) setup.remote else network
+    val name = if (!bluetooth) wifiName else host.ifEmpty { if (id == null) "Bluetooth remote" else wifiName }
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -112,24 +125,44 @@ fun RemoteScreen(id: String, onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            val current = output
-            val retry = @Composable { Button(onClick = { attempt++ }) { Text("Try again") } }
-            if (current == null) {
-                GhostState(GhostMood.OFFLINE, "Offline", "$name is not nearby.", Modifier.padding(24.dp), retry)
-            } else {
-                val state by current.state.collectAsState()
-                when (state.phase) {
-                    RemotePhase.CONNECTING -> GhostState(
-                        GhostMood.WORKING, "Connecting", "Waiting for $name…", Modifier.padding(24.dp)
-                    )
-                    RemotePhase.OPEN -> Controls(current, state, name, tab, whole) { tab = it }
-                    RemotePhase.CLOSED -> Closed(state.why, name, desktop, retry)
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            if (id != null && !whole) WayChoice(bluetooth) { bluetooth = it }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val current = output
+                val state = current?.state?.collectAsState()?.value
+                val retry = @Composable { Button(onClick = { attempt++ }) { Text("Try again") } }
+                // A phone takes a game controller only over Bluetooth.
+                val select: (RemoteTab) -> Unit = {
+                    if (it == RemoteTab.GAMEPAD && it != tab && !desktop) bluetooth = true
+                    tab = it
+                }
+                if (bluetooth && (current == null || state?.phase != RemotePhase.OPEN)) {
+                    BluetoothPane(setup)
+                } else if (current == null || state == null) {
+                    GhostState(GhostMood.OFFLINE, "Offline", "$name is not nearby.", Modifier.padding(24.dp), retry)
+                } else {
+                    when (state.phase) {
+                        RemotePhase.CONNECTING -> GhostState(
+                            GhostMood.WORKING, "Connecting", "Waiting for $name…", Modifier.padding(24.dp)
+                        )
+                        RemotePhase.OPEN -> Controls(current, state, name, bluetooth, tab, whole, select)
+                        RemotePhase.CLOSED -> Closed(state.why, name, desktop, retry)
+                    }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WayChoice(bluetooth: Boolean, onChoose: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        for ((i, title) in listOf("Wi-Fi", "Bluetooth").withIndex()) {
+            SegmentedButton(
+                selected = bluetooth == (i == 1), onClick = { onChoose(i == 1) },
+                shape = SegmentedButtonDefaults.itemShape(i, 2)
+            ) { Text(title) }
         }
     }
 }
@@ -169,7 +202,8 @@ private fun UinputCommand() {
 
 @Composable
 private fun Controls(
-    output: RemoteOutput, state: RemoteState, name: String, tab: RemoteTab, whole: Boolean, onTab: (RemoteTab) -> Unit
+    output: RemoteOutput, state: RemoteState, name: String, bluetooth: Boolean, tab: RemoteTab, whole: Boolean,
+    onTab: (RemoteTab) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -195,7 +229,12 @@ private fun Controls(
                 "uinput" -> "$name does not allow GhostDesk to create input devices (/dev/uinput)."
                 else -> null
             },
-            if (state.untyped > 0) "Characters that could not be typed on $name: ${state.untyped}" else null,
+            when {
+                state.untyped == 0L -> null
+                bluetooth -> "This character needs the Wi-Fi remote."
+                else -> "Characters that could not be typed on $name: ${state.untyped}"
+            },
+            if (bluetooth && tab == RemoteTab.KEYBOARD) OTHER_LAYOUT else null,
             if (tab == RemoteTab.TRACKPAD && !state.pointer) "$name has no pointer." else null,
             if (tab == RemoteTab.KEYBOARD && !state.text) "$name does not take typed text." else null,
             if (tab == RemoteTab.GAMEPAD && !state.gamepad) "$name does not take a game controller." else null

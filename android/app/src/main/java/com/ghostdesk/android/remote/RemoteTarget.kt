@@ -45,7 +45,10 @@ interface RemoteHands {
     fun text(s: String, own: Boolean): Int
     fun move(dx: Int, dy: Int)
     fun button(i: Int, down: Boolean)
-    fun scroll(dx: Int, dy: Int)
+    fun scroll(dx: Int, dy: Int, own: Boolean)
+
+    /** True while a friend could reach GhostDesk itself, see [guardsGhostDesk]. */
+    fun guarded(): Boolean = false
 
     /** Forgets a held button without a gesture, and takes the pointer away. */
     fun cancel()
@@ -122,22 +125,19 @@ class RemoteSession(
         expire()
         when (event) {
             is RemoteEvent.Action -> action(event)
-            is RemoteEvent.Move -> withHands { it.move(event.dx, event.dy) }
-            is RemoteEvent.Scroll -> withHands { it.scroll(event.dx, event.dy) }
+            is RemoteEvent.Move -> withHands(event) { it.move(event.dx, event.dy) }
+            is RemoteEvent.Scroll -> withHands(event) { it.scroll(event.dx, event.dy, own) }
             is RemoteEvent.Button -> {
                 val name = "b${event.i}"
                 val changed = if (event.down) held.put(name, clock()) == null else held.remove(name) != null
-                if (changed) withHands { it.button(event.i, event.down) }
+                if (changed) withHands(event) { it.button(event.i, event.down) }
             }
-            is RemoteEvent.Text -> withHands { hands ->
-                val untyped = hands.text(event.text, own)
-                if (untyped > 0) tell(buildJsonObject { put("t", "untyped"); put("count", untyped) })
-            }
+            is RemoteEvent.Text -> withHands(event) { untyped(it.text(event.text, own)) }
             is RemoteEvent.Key -> {
                 val name = "k${event.domCode}"
                 val pressed = if (event.down) held.put(name, clock()) == null else false.also { held.remove(name) }
                 // Shortcuts have no meaning here.
-                if (pressed && event.mods and RemoteWire.SHIFT.inv() == 0) withHands { it.key(event.domCode, own) }
+                if (pressed && event.mods and RemoteWire.SHIFT.inv() == 0) withHands(event) { it.key(event.domCode, own) }
             }
             RemoteEvent.Pad -> need("bluetooth")
             RemoteEvent.Ignored -> Unit
@@ -171,14 +171,30 @@ class RemoteSession(
             RemoteAction.NEXT, RemoteAction.PREVIOUS, RemoteAction.STOP, RemoteAction.FORWARD,
             RemoteAction.REWIND -> sound.press(a)
             RemoteAction.MENU, RemoteAction.POWER -> Unit
-            else -> withHands { it.action(a) }
+            else -> withHands(event) { it.action(a) }
         }
     }
 
-    /** Only the owner's own devices may touch a locked phone, or a friend could try its code. */
-    private fun withHands(use: (RemoteHands) -> Unit) {
+    /**
+     * Only the owner's own devices may touch a locked phone, or a friend could try its code, and only they may work
+     * GhostDesk itself, or a friend could answer its prompts.
+     */
+    private fun withHands(event: RemoteEvent, use: (RemoteHands) -> Unit) {
         val now = hands() ?: return need("accessibility")
-        if (own || !locked()) use(now)
+        if (!own) {
+            if (locked()) return
+            if (!friendMayAlways(event) && now.guarded()) {
+                if (event is RemoteEvent.Text) untyped(event.text.codePointCount(0, event.text.length))
+                // A button pressed outside must not end in a gesture here.
+                if (event is RemoteEvent.Button && !event.down) now.cancel()
+                return
+            }
+        }
+        use(now)
+    }
+
+    private fun untyped(count: Int) {
+        if (count > 0) tell(buildJsonObject { put("t", "untyped"); put("count", count) })
     }
 
     private fun need(what: String) {

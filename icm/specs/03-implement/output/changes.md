@@ -304,3 +304,26 @@ Deviations:
 - `RemoteTarget.kt` is 346 lines (planned about 180).
 - Not run: emulator or device. Gestures, text insertion, the pointer, the notification and the settings section are
   only compiled. If notifications are not allowed, no "controls this device" notice shows (as on Linux, best effort).
+
+## Slice 24 — Phone as Bluetooth controller
+
+- Files: `remote/{HidReports,BluetoothRemote,HidKeymap}.kt`, `ui/remote/BluetoothPane.kt`, `HidReportsTest.kt` (new);
+  `ui/remote/RemoteScreen.kt`, `ui/hub/HubScreen.kt`, `AndroidManifest.xml`; `android/CONTEXT.md`,
+  `icm/_rules/11-stack-adapters.md`.
+- Security fix (Android remote target, agreed): `remote/FriendGuard.kt` (new), `RemoteTarget.kt`,
+  `RemoteAccessibilityService.kt`, `res/xml/remote_accessibility.xml`, `strings.xml`, `RemoteTargetTest.kt`.
+- Tests added: `HidReportsTest.kt`; two cases in `RemoteTargetTest.kt`.
+
+Deviations:
+- decided: while a GhostDesk window or dialog is on screen, or Android's settings, installer, permission or system UI
+  window that names GhostDesk (so also its notifications with Allow or Accept), a friend's taps, drags, scrolling,
+  text, arrows, OK, Enter, Tab and recent apps are dropped; pointer movement, Back, Home, Escape, volume and media
+  keys stay. The service now asks for the window list and for window-change events (not read) to keep it current.
+- decided: `AppNav.kt` and `AppRoutes.kt` (not listed) open the Bluetooth screen from the hub; the "top menu" is a
+  new overflow menu; `RemoteScreen(id = null)` is that screen.
+- decided: the Gamepad tab of an Android target switches the screen to Bluetooth and it stays chosen until the owner
+  switches back.
+- decided: gamepad triggers are also sent as buttons 9 and 10; `menu` over Bluetooth is consumer 0x40, `recent` and
+  `power` do nothing.
+- Not run: emulator or device. Bluetooth pairing, the reports on a real host and the friend guard on real windows are
+  only compiled and unit-tested.

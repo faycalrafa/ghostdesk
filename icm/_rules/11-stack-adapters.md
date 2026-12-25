@@ -82,6 +82,7 @@ Canonical source for every project-specific fact.
 | Nearby pairing limits | 10 s per step, 60 s for people; 64 paired and 64 removed devices. Five wrong passkeys in 10 min over all devices pause pairing for 10 min, doubled within a day up to 24 h |
 | Nearby files | `who` (`everyone`, `paired`, `nobody`; damaged means `nobody`) and `setupDone` in `nearby.json`, Android in `settings.json`; `nearby-account.json` and `nearby-devices.json`, Android `account.json` and `devices.json` in `noBackupFilesDir/nearby`; 0600, atomic. The 1.9 files are never read and are deleted once an account is saved |
 | Nearby limits | 256 files, 64 KiB of file list; answer 60 s; 1 KiB per 30 s; 64 MiB spare space; 8 connections (3 per address), 3 waiting requests (1 per device and address), 64 listed devices (8 per address); 3 refusals or timeouts in 10 min block the address for 10 min |
+| Android Bluetooth HID | "GhostDesk Remote", `SUBCLASS1_COMBO`, US keyboard layout. Report ids: 1 keyboard (8 bytes), 2 mouse (7), 3 consumer control (2), 4 gamepad (13) |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 
 ## Security and tenancy
