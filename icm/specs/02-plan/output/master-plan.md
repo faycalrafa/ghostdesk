@@ -81,7 +81,7 @@ verification passes.
 
 **Walkie-talkie**
 
-- [ ] Slice 25 — Sound input and output on Linux
+- [x] Slice 25 — Sound input and output on Linux
 - [ ] Slice 26 — Walkie-talkie service on Linux
 - [ ] Slice 27 — Walkie-talkie page on Linux
 - [ ] Slice 28 — Walkie-talkie service on Android

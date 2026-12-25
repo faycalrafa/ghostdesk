@@ -327,3 +327,19 @@ Deviations:
   `power` do nothing.
 - Not run: emulator or device. Bluetooth pairing, the reports on a real host and the friend guard on real windows are
   only compiled and unit-tested.
+
+## Slice 25 — Sound input and output on Linux
+
+- Files: `linux/src/services/{gd_audio_io,gd_jitter}.{c,h}`, `linux/tests/test_jitter.c` (new); `linux/CMakeLists.txt`.
+- Tests added: `test_jitter.c`.
+
+Deviations:
+- decided: the jitter buffer takes the time as an argument (`push`/`pull` with `now_ms`) and holds no lock; callers
+  lock it. "Grows to 200 ms" means straight to 200 ms, not in steps.
+- decided: a buffer run dry holds its position, so delayed blocks are not dropped; it counts as a gap only if the
+  sound resumes within 1 s (the end of a talk is none). After 1 s of nothing any number starts afresh, and more
+  than 100 ms above the aim is thrown away.
+- decided: `gd_audio_write` keeps at most 200 ms and drops the oldest; virtual devices have `node.name` equal to
+  "GhostDesk: <label>" (for slice 34 to select them).
+- Not run: the default output and microphone (tests must not play or record). The two virtual devices were linked to
+  each other once on this PipeWire, with no hardware.

@@ -23,3 +23,4 @@ slice 21: pass — gradlew :app:testDebugUnitTest --tests RemoteWireTest :app:as
 slice 22: pass — gradlew :app:testDebugUnitTest --tests GamepadStateTest, ControllerStateTest :app:assembleDebug exit 0; screen not run on a device
 slice 23: pass — gradlew :app:testDebugUnitTest --tests RemoteTargetTest :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0; not run on a device
 slice 24: pass — gradlew :app:testDebugUnitTest --tests HidReportsTest :app:assembleDebug exit 0; all unit tests, :app:compileDebugAndroidTestKotlin and :app:lintDebug exit 0; links.py, check_caps.py exit 0; not run on a device
+slice 25: pass — full and headless builds exit 0; ctest test_jitter 1/1; virtual-device loopback (no hardware) ok; check_caps.py, links.py ok

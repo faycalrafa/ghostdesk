@@ -189,6 +189,8 @@ set(TR_LINUX_SOURCES
   src/services/gd_remote.c
   src/services/gd_remote_page.c
   src/services/gd_remote_wire.c
+  src/services/gd_audio_io.c
+  src/services/gd_jitter.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -982,6 +984,11 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_remote_wire PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_remote_wire COMMAND test_remote_wire)
+
+  add_executable(test_jitter tests/test_jitter.c src/services/gd_jitter.c)
+  target_include_directories(test_jitter PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_jitter PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_jitter COMMAND test_jitter)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c
