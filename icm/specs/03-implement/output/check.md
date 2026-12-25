@@ -8,3 +8,4 @@ slice 6: pass — full and headless builds exit 0; ctest test_panel_nearby 1/1 p
 slice 7: pass — full and headless builds exit 0; ctest test_cli_link, test_panel_nearby 2/2 passed; QR grep finds nothing
 slice 8: pass — gradlew :app:testDebugUnitTest --tests UrlParserTest :app:assembleDebug exit 0; QR grep finds nothing
 slice 9: pass — full and headless builds exit 0; ctest test_nearby_wire, test_nearby_service_wire 2/2 passed; links.py, check_caps.py, check_icm.py exit 0
+slice 10: pass — full and headless builds exit 0; ctest test_nearby_channel, test_nearby_access, test_nearby 3/3 passed; ASan and TSan clean

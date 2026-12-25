@@ -152,6 +152,8 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_devices.c
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_receive.c
+  src/nearby/tr_nearby_service.c
+  src/nearby/tr_nearby_channel.c
   src/nearby/tr_nearby_send.c
   src/nearby/tr_nearby_pair.c
   src/nearby/tr_nearby_pair_ask.c
@@ -849,6 +851,9 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_devices.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_channel.c
+    src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
     src/nearby/tr_nearby_pair.c
     src/nearby/tr_nearby_pair_ask.c
@@ -893,12 +898,14 @@ if(BUILD_TESTING)
     src/tr_settings.c
     src/tr_json.c
   )
-  # The access and automatic pairing tests run what test_nearby runs.
+  # The access, automatic pairing and channel tests run what test_nearby runs.
   get_target_property(NEARBY_SOURCES test_nearby SOURCES)
   list(FILTER NEARBY_SOURCES EXCLUDE REGEX "test_nearby(_hostile)?\\.c$")
   add_executable(test_nearby_access tests/test_nearby_access.c ${NEARBY_SOURCES})
   add_executable(test_nearby_auto tests/test_nearby_auto.c ${NEARBY_SOURCES})
-  foreach(t test_nearby_account test_nearby_access test_nearby_auto)
+  add_executable(test_nearby_channel tests/test_nearby_channel.c tests/test_nearby_channel_raw.c
+    ${NEARBY_SOURCES})
+  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -926,6 +933,9 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_devices.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_channel.c
+    src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
     src/nearby/tr_nearby_pair.c
     src/nearby/tr_nearby_pair_ask.c
@@ -974,6 +984,9 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_devices.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_channel.c
+    src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
     src/nearby/tr_nearby_pair.c
     src/nearby/tr_nearby_pair_ask.c
@@ -1079,6 +1092,9 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_devices.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_channel.c
+    src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
     src/nearby/tr_nearby_pair.c
     src/nearby/tr_nearby_pair_ask.c

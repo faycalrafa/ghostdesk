@@ -253,7 +253,21 @@ static void answer_hello(tr_nearby_t *n, const tr_nearby_conn_t *c, tr_nearby_tl
     tr_nearby_tls_close(t, true);
 }
 
-static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
+/* A channel stays open for long, so it does not count against the connections. */
+static void serve_channel(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, const char *peer_id,
+                          char *json, size_t len, const char *refusal, bool *released) {
+    tr_nearby_accepted_t a;
+    tr_nearby_channel_t *channel = tr_nearby_service_asked(n, t, peer_id, c->addr, json, len, refusal, &a);
+    free(json);
+    if (!channel) return;
+    release_conn(n, c); /* `c` may be another connection from here on */
+    *released = true;
+    tr_nearby_channel_run(n, channel, t, &a);
+    tr_nearby_accepted_free(&a);
+}
+
+/* `released`: set once `c` no longer belongs to this thread. */
+static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool *released) {
     int64_t hello_deadline = tr_nearby_now_ms() + HELLO_MS;
     if (tr_nearby_tls_handshake(t, n->ctx, true, tr_nearby_now_ms() + TR_NEARBY_HANDSHAKE_MS) !=
         TR_NEARBY_IO_OK) {
@@ -299,6 +313,11 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
         return;
     }
 
+    if (type == TR_NEARBY_MESSAGE_SERVICE) {
+        serve_channel(n, c, t, init.peer_id, json, len, refusal, released);
+        return;
+    }
+
     tr_nearby_offer_t offer = {0};
     tr_nearby_entry_t *e = NULL;
     if (refusal) {
@@ -332,10 +351,11 @@ static void *conn_main(void *arg) {
     tr_nearby_conn_t *c = arg;
     tr_nearby_t *n = c->owner;
     tr_nearby_tls_t t = {.fd = c->fd, .stop_fd = {n->stop_fd, -1}};
-    handle(n, c, &t);
-    (void)keep_place(n, c); /* or claim_conn() could shut down a descriptor that is another one by then */
+    bool released = false;
+    handle(n, c, &t, &released);
+    if (!released) (void)keep_place(n, c); /* or claim_conn() could shut down a descriptor that is another one by then */
     tr_nearby_tls_close(&t, false);
-    release_conn(n, c);
+    if (!released) release_conn(n, c);
     tr_nearby_worker_done(n);
     return NULL;
 }

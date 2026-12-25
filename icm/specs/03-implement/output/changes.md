@@ -79,3 +79,16 @@
 - decided: in the fixture, the non-UTF-8 case is raw bytes in `hex` (the file stays valid UTF-8 for Kotlin) and the oversized one is `message` padded with spaces to `length`.
 - decided: `tr_nearby_wire.h` now includes `tr_json.h` for every user, as the open message holds `tr_jv_t *args`.
 - decided: `icm/_rules/11-stack-adapters.md` got its row, as Context Sync asks (not in the file table).
+
+## Slice 10 — Service channels on Linux
+
+- Created: `linux/src/nearby/tr_nearby_channel.{h,c}`, `tr_nearby_service.c`, `linux/tests/test_nearby_channel{,_raw}.c`, `test_nearby_channel.h`. Edited: `tr_nearby.h`, `tr_nearby_receive.c`, `linux/CMakeLists.txt` (the three sources also join the other targets that build `tr_nearby_receive.c`), `linux/CONTEXT.md`.
+- Tests added: `test_nearby_channel`; also passed under `-fsanitize=address,undefined` and `-fsanitize=thread`, three runs each, and 25 release runs.
+- decided: a channel looks every 250 ms whether it is still allowed, and ends when its device is no longer paired or was removed (`unpaired`) or, incoming, is no longer welcome (`hidden`); existing unpair paths do not call `drop_device`.
+- decided: after the owner says yes, hidden and removed are checked and `judge` is asked again, so it must only decide.
+- decided: one waiting request per stranger (and address); a paired device may have several. Waiting requests also count against the 3 connections per address.
+- decided: a request whose `args` exceed 1 023 bytes and needs the owner is refused `invalid`, so nothing is approved unseen.
+- decided: `tr_nearby_service_asked` returns the channel and `handle()` frees the slot and runs it (no `c` argument); `tr_nearby.c` needed no change, as the stop descriptor ends every channel.
+- decided: a channel opened here always ends in one `on_close`, also when it never opened; `stop` ends channels with `ended`.
+- decided: a packet that must not be dropped also pushes out droppable ones before the channel closes with `slow`; a peer that takes no bytes for 30 s ends it with `connection`.
+- decided: the test is split into two files and a header to stay within 500 lines; `tr_nearby_channel.c` is 477 lines (plan: ~330).

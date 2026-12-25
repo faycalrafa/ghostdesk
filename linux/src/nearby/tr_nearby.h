@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transfer/tr_transfer.h"
+#include "tr_nearby_channel.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_trust.h"
 #include "tr_nearby_wire.h"
@@ -197,7 +198,8 @@ void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
 
 #ifdef TR_NEARBY_INTERNAL
 /* Shared by tr_nearby.c, tr_nearby_devices.c, tr_nearby_tailnet.c, tr_nearby_receive.c,
- * tr_nearby_send.c, tr_nearby_pair*.c, tr_nearby_auto.c and tr_nearby_access.c only. */
+ * tr_nearby_send.c, tr_nearby_pair*.c, tr_nearby_auto.c, tr_nearby_access.c, tr_nearby_channel.c
+ * and tr_nearby_service.c only. */
 
 #include "mdns/tr_mdns.h"
 #include "mdns/tr_mdns_browse.h"
@@ -286,6 +288,24 @@ typedef struct {
 
 #define TR_NEARBY_ASKS_MAX 4
 
+/* A request that waits for the owner; guarded by the lock */
+typedef struct {
+    tr_nearby_prompt_t pub;
+    bool used;
+    bool dropped; /* the device lost its right to ask */
+    int answer;
+    int answer_fd; /* readable once answered or dropped */
+    uint32_t addr;
+    uint64_t seq;
+} tr_nearby_waiting_t;
+
+/* What on_open gets; both trees are owned */
+typedef struct {
+    tr_nearby_service_ask_t ask;
+    tr_jv_t *args, *answer_args;
+    bool removed; /* the device was removed already when the channel was asked for */
+} tr_nearby_accepted_t;
+
 /* No lock is held during network or disk work, or while calling on_change or on_devices. */
 struct tr_nearby {
     /* Fixed after starting */
@@ -342,6 +362,10 @@ struct tr_nearby {
     tr_nearby_request_t requests[TR_NEARBY_ACCESS_MAX];
     tr_nearby_candidate_t candidates[TR_NEARBY_DEVICES_MAX];
     size_t candidate_count;
+    tr_nearby_service_t services[TR_NEARBY_SERVICES_MAX]; /* never changed once added */
+    size_t service_count;
+    tr_nearby_channel_t *channels[TR_NEARBY_CHANNELS_MAX];
+    tr_nearby_waiting_t prompts[TR_NEARBY_PROMPTS_MAX];
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
@@ -433,4 +457,21 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
 bool tr_nearby_access_drop(tr_nearby_t *n, const char *peer_id);
 /* The device with this key says that it unpaired us. */
 void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, const char *refusal);
+/* ---- services (tr_nearby_service.c, tr_nearby_channel.c) ---- */
+
+/* A request for a channel. A channel when let in: the caller then runs it with what is in `out`
+ * and frees that. Otherwise NULL, with `t` closed. */
+tr_nearby_channel_t *tr_nearby_service_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id,
+                                             uint32_t addr, const char *json, size_t len, const char *refusal,
+                                             tr_nearby_accepted_t *out);
+void tr_nearby_accepted_free(tr_nearby_accepted_t *a);
+/* A listed channel, or NULL at a limit. Ended by tr_nearby_channel_run() or _discard(). */
+tr_nearby_channel_t *tr_nearby_channel_new(tr_nearby_t *n, const tr_nearby_service_t *service,
+                                           const char *device, bool incoming, void *tag);
+void tr_nearby_channel_discard(tr_nearby_t *n, tr_nearby_channel_t *c);
+/* Serves an accepted channel to its end, closing `t`. */
+void tr_nearby_channel_run(tr_nearby_t *n, tr_nearby_channel_t *c, tr_nearby_tls_t *t,
+                           const tr_nearby_accepted_t *accepted);
+int tr_nearby_channel_wake_fd(const tr_nearby_channel_t *c);
+void tr_nearby_channel_reason(tr_nearby_channel_t *c, char out[16]);
 #endif
