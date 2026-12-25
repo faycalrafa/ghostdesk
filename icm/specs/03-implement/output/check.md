@@ -21,3 +21,4 @@ slice 19: pass — full and headless builds exit 0; ctest test_remote_wire|test_
 slice 20: pass — node tests hub-remote, i18n 8/8; hub and gamepad tests, minify-web.py --check, links.py, check_caps.py ok; hub-shots no errors; after the memmove guard both builds exit 0, ctest test_chat 1/1
 slice 21: pass — gradlew :app:testDebugUnitTest --tests RemoteWireTest :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0
 slice 22: pass — gradlew :app:testDebugUnitTest --tests GamepadStateTest, ControllerStateTest :app:assembleDebug exit 0; screen not run on a device
+slice 23: pass — gradlew :app:testDebugUnitTest --tests RemoteTargetTest :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0; not run on a device

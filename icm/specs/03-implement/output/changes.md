@@ -277,3 +277,30 @@ Deviations:
   so that turning sideways or connecting a controller does not rebuild it and drop the connection.
 - decided: the hooks for controller keys and motion sit beside the volume hook in `RemoteKeys` (`RemoteSender.kt`).
 - decided: the pane keeps the `use:"remote"` channel; states are paced by the pane (`GamepadPacer`).
+
+## Slice 23 — Android as remote target
+
+- Files: `remote/{RemoteTarget,RemoteAccessibilityService,RemoteCursor}.kt`, `ui/settings/RemoteSettings.kt`,
+  `res/xml/remote_accessibility.xml`, `RemoteTargetTest.kt` (new); `remote/RemoteSender.kt`,
+  `nearby/{NearbyHub,NearbyServices}.kt`, `ui/settings/SettingsSheet.kt`, `AndroidManifest.xml`, `strings.xml`,
+  `android/CONTEXT.md`.
+- Tests added: `RemoteTargetTest.kt`.
+
+Deviations:
+- decided: `RemoteLinks` (`RemoteSender.kt`, not listed) passes incoming channels to `RemoteTarget`.
+- decided: `NearbyServices.kt` (not listed) got `answerArgs`, so that an acceptance after the owner's yes carries the
+  C5 args. `judge` keeps answering "ask", so a yes is never remembered.
+- decided: the "Stop" notification uses its own unexported runtime receiver, so `NearbyActionReceiver` is unchanged.
+- decided: while the phone is locked, only the owner's own devices reach the accessibility service (a friend could
+  otherwise try the unlock code); volume and media keys still work.
+- decided: a password field (own devices only) takes text only while it is empty, because it reads back as dots;
+  the rest is reported as untyped. Backspace there empties the field.
+- decided: besides arrows and OK, the service handles the keys the typing pane sends (Backspace, Delete, Enter, Tab,
+  Escape); shortcuts with Ctrl, Alt or Meta, `menu` and `power` do nothing.
+- decided: a drag is one straight stroke dispatched on release; a button that was not repeated for 1 s, or a channel
+  that ends, gives no gesture. At most 4 controllers, as on Linux.
+- decided: the answer says `text`, `pointer` and `nav` even while the service is off, so the panes stay usable and
+  the "turn it on" note appears.
+- `RemoteTarget.kt` is 346 lines (planned about 180).
+- Not run: emulator or device. Gestures, text insertion, the pointer, the notification and the settings section are
+  only compiled. If notifications are not allowed, no "controls this device" notice shows (as on Linux, best effort).

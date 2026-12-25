@@ -169,6 +169,10 @@ fun SettingsSheet(
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
+            RemoteSettings()
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

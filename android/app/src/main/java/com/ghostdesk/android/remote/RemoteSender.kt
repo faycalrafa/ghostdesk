@@ -69,21 +69,30 @@ object RemoteKeys {
     var padMotion: ((MotionEvent) -> Boolean)? = null
 }
 
-/** The service `remote` of this phone. It only asks for now: nobody is let in to control it. */
+/** The service `remote` of this phone: what it asks of others here, what others ask of it in [target]. */
 object RemoteLinks : NearbyServiceHandler {
     override val name = REMOTE_SERVICE
-    override fun judge(ask: NearbyServiceAsk): NearbyVerdict = NearbyVerdict.TurnAway("unavailable")
+
+    /** Without it nobody is let in to control this phone. */
+    var target: NearbyServiceHandler? = null
+
+    override fun judge(ask: NearbyServiceAsk): NearbyVerdict = target?.judge(ask) ?: NearbyVerdict.TurnAway("unavailable")
+
+    override fun answerArgs(ask: NearbyServiceAsk) = target?.answerArgs(ask) ?: JsonObject(emptyMap())
 
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
+        if (channel.incoming) return target?.onOpen(channel, ask) ?: channel.close()
         (channel.tag as? RemoteNetworkOutput)?.opened(channel, ask.accepted) ?: channel.close()
     }
 
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
-        if (kind == NearbyPacket.JSON) (channel.tag as? RemoteNetworkOutput)?.told(String(data))
+        if (channel.incoming) target?.onPacket(channel, kind, data)
+        else if (kind == NearbyPacket.JSON) (channel.tag as? RemoteNetworkOutput)?.told(String(data))
     }
 
     override fun onClose(channel: NearbyChannel, reason: String) {
-        (channel.tag as? RemoteNetworkOutput)?.closed(reason)
+        if (channel.incoming) target?.onClose(channel, reason)
+        else (channel.tag as? RemoteNetworkOutput)?.closed(reason)
     }
 }
 

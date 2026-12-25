@@ -1,0 +1,170 @@
+package com.ghostdesk.android
+
+import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyRelation
+import com.ghostdesk.android.nearby.NearbyServiceAsk
+import com.ghostdesk.android.nearby.NearbyVerdict
+import com.ghostdesk.android.remote.RemoteAction
+import com.ghostdesk.android.remote.RemoteEvent
+import com.ghostdesk.android.remote.RemoteHands
+import com.ghostdesk.android.remote.RemoteNotice
+import com.ghostdesk.android.remote.RemotePacket
+import com.ghostdesk.android.remote.RemoteSession
+import com.ghostdesk.android.remote.RemoteSound
+import com.ghostdesk.android.remote.RemoteTarget
+import com.ghostdesk.android.remote.RemoteWire
+import com.ghostdesk.android.remote.remoteEvent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RemoteTargetTest {
+    private val did = mutableListOf<String>()
+    private val told = mutableListOf<String>()
+    private var on = true
+    private var locked = false
+    private var now = 0L
+
+    private val hands = object : RemoteHands {
+        override fun action(a: RemoteAction) { did += a.name }
+        override fun key(domCode: String, own: Boolean) { did += "key $domCode" }
+        override fun text(s: String, own: Boolean): Int {
+            did += "text $s $own"
+            return if (own) 0 else s.length
+        }
+        override fun move(dx: Int, dy: Int) { did += "move $dx $dy" }
+        override fun button(i: Int, down: Boolean) { did += "button $i $down" }
+        override fun scroll(dx: Int, dy: Int) { did += "scroll $dx $dy" }
+        override fun cancel() { did += "cancel" }
+    }
+    private val sound = RemoteSound { did += "sound ${it.name}" }
+
+    private fun session(own: Boolean) =
+        RemoteSession(own, { hands.takeIf { on } }, sound, { locked }, { now }) { told += it.toString() }
+
+    private fun RemoteSession.send(p: RemotePacket?) = packet(p!!.kind, p.data)
+
+    private fun friend(id: String, remote: Boolean) = NearbyFriend(id, id, "", "phone", 0, remote)
+
+    private val friends = mapOf("open" to friend("open", true), "ask" to friend("ask", false))
+
+    private val target = RemoteTarget(
+        { it == "mine" }, friends::get, { hands }, sound, { false }, { "" },
+        object : RemoteNotice {
+            override fun show(id: String, name: String) = Unit
+            override fun hide(id: String) = Unit
+        }
+    )
+
+    private fun ask(id: String, relation: NearbyRelation, use: String = "remote") = NearbyServiceAsk(
+        id, id, "", "phone", "", relation, false, buildJsonObject { put("use", use) }
+    )
+
+    @Test
+    fun whoMayControl() {
+        assertEquals(NearbyVerdict.TurnAway("unpaired"), target.judge(ask("x", NearbyRelation.STRANGER)))
+        assertEquals(NearbyVerdict.TurnAway("invalid"), target.judge(ask("mine", NearbyRelation.OWN, "files")))
+        assertTrue(target.judge(ask("mine", NearbyRelation.OWN)) is NearbyVerdict.LetIn)
+        assertTrue(target.judge(ask("open", NearbyRelation.FRIEND, "gamepad")) is NearbyVerdict.LetIn)
+        assertEquals(NearbyVerdict.AskOwner, target.judge(ask("ask", NearbyRelation.FRIEND)))
+        // Asked again, it still asks: a yes is never remembered.
+        assertEquals(NearbyVerdict.AskOwner, target.judge(ask("ask", NearbyRelation.FRIEND)))
+        assertEquals("true", target.answerArgs(ask("ask", NearbyRelation.FRIEND))["text"].toString())
+        assertFalse(target.admits(ask("gone", NearbyRelation.FRIEND)))
+        assertFalse(target.admits(ask("gone", NearbyRelation.OWN)))
+        assertTrue(target.admits(ask("ask", NearbyRelation.FRIEND)))
+    }
+
+    @Test
+    fun withoutTheServiceOnlySoundWorksAndItIsSaidOnce() {
+        on = false
+        val s = session(true)
+        s.send(RemoteWire.action(RemoteAction.VOLUME_UP, true))
+        s.send(RemoteWire.action(RemoteAction.PLAY_PAUSE, true))
+        s.send(RemoteWire.action(RemoteAction.BACK, true))
+        s.send(RemoteWire.move(1, 2))
+        s.send(RemoteWire.text("a").first())
+        assertEquals(listOf("sound VOLUME_UP", "sound PLAY_PAUSE"), did)
+        assertEquals(listOf("""{"t":"need","what":"accessibility"}"""), told)
+    }
+
+    @Test
+    fun gamepadNeedsBluetoothOnce() {
+        val s = session(true)
+        s.send(RemoteWire.padConnect(1))
+        s.send(RemoteWire.padDisconnect())
+        assertEquals(listOf("""{"t":"need","what":"bluetooth"}"""), told)
+        assertTrue(did.isEmpty())
+    }
+
+    @Test
+    fun heldKeysActOnceUntilReleasedOrSilent() {
+        val s = session(true)
+        val down = RemoteWire.action(RemoteAction.UP, true)
+        s.send(down)
+        now += 250
+        s.send(down)
+        s.send(RemoteWire.action(RemoteAction.UP, false))
+        s.send(down)
+        now += 1000
+        s.send(down)
+        assertEquals(listOf("UP", "UP", "UP"), did)
+    }
+
+    @Test
+    fun aSilentButtonEndsWithoutAGesture() {
+        val s = session(true)
+        s.send(RemoteWire.button(0, true))
+        now += 1000
+        s.send(RemoteWire.button(0, false))
+        assertEquals(listOf("button 0 true", "cancel"), did)
+    }
+
+    @Test
+    fun aLockedPhoneObeysOnlyItsOwnersDevices() {
+        locked = true
+        session(false).send(RemoteWire.action(RemoteAction.OK, true))
+        assertTrue(did.isEmpty())
+        session(true).send(RemoteWire.action(RemoteAction.OK, true))
+        assertEquals(listOf("OK"), did)
+    }
+
+    @Test
+    fun textSaysWhoSentItAndWhatWasNotTyped() {
+        session(false).send(RemoteWire.text("hi").first())
+        assertEquals(listOf("text hi false"), did)
+        assertEquals(listOf("""{"t":"untyped","count":2}"""), told)
+    }
+
+    @Test
+    fun nothingHappensAfterTheEnd() {
+        val s = session(true)
+        s.end()
+        did.clear()
+        s.send(RemoteWire.action(RemoteAction.VOLUME_UP, true))
+        s.send(RemoteWire.move(1, 1))
+        assertTrue(did.isEmpty())
+    }
+
+    @Test
+    fun packetsAreReadAsOnLinux() {
+        val fixture = Json.parseToJsonElement(javaClass.classLoader!!.getResource("remote-packets.json")!!.readText())
+        for (entry in fixture.jsonObject.getValue("packets").jsonArray.map { it.jsonObject }) {
+            fun field(name: String) = entry.getValue(name).jsonPrimitive.content
+            val data = field("hex").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            val result = when (remoteEvent(field("kind").toInt(), data)) {
+                null -> "invalid"
+                RemoteEvent.Ignored -> "ignore"
+                else -> "ok"
+            }
+            assertEquals(field("name"), field("result"), result)
+        }
+    }
+}

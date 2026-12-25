@@ -48,6 +48,9 @@ interface NearbyServiceHandler {
     /** 1 to 15 of a-z. */
     val name: String
     fun judge(ask: NearbyServiceAsk): NearbyVerdict
+
+    /** The args of the acceptance when [judge] said to ask the owner, who agreed. */
+    fun answerArgs(ask: NearbyServiceAsk): JsonObject = JsonObject(emptyMap())
     fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk)
     fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray)
     fun onClose(channel: NearbyChannel, reason: String)
@@ -195,7 +198,7 @@ class NearbyServices(
             return refuse(link, verdict.reason.takeIf(::nearbyServiceWord) ?: "unavailable")
         }
         val reply = try {
-            NearbyServiceOpen.accept((verdict as? NearbyVerdict.LetIn)?.args ?: JsonObject(emptyMap()))
+            NearbyServiceOpen.accept((verdict as? NearbyVerdict.LetIn)?.args ?: handler.answerArgs(ask))
         } catch (_: NearbyException) {
             return refuse(link, "unavailable")
         }
