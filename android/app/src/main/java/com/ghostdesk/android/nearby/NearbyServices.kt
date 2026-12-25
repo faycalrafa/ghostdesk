@@ -26,7 +26,9 @@ data class NearbyServiceAsk(
     val name: String, val user: String, val type: String, val form: String, val relation: NearbyRelation,
     val overTailnet: Boolean,
     /** Of the request, sent by whoever asked. */
-    val args: JsonObject
+    val args: JsonObject,
+    /** Of the answer; only for a channel this device asked for. */
+    val accepted: JsonObject = JsonObject(emptyMap())
 )
 
 sealed interface NearbyVerdict {
@@ -326,9 +328,9 @@ class NearbyServices(
                 val reached = connect(device, ticket) { tailnet = it.tailnet }
                 link = reached
                 ticket.connected()
-                request(reached, ticket, message)
+                val accepted = request(reached, ticket, message)
                 answered = true
-                run(reached, slot, handler, ask.copy(overTailnet = tailnet), tag, wasRemoved) { onResult(it, "") }
+                run(reached, slot, handler, ask.copy(overTailnet = tailnet, accepted = accepted), tag, wasRemoved) { onResult(it, "") }
             } catch (e: Exception) {
                 if (!answered) {
                     val why = slot.why ?: if (ticket.cancelled) "cancelled" else (e as? NearbyException)?.reason
@@ -342,8 +344,8 @@ class NearbyServices(
         return null
     }
 
-    /** Sends the request and returns when it is accepted; otherwise throws why not. */
-    private fun request(link: NearbyLink, ticket: NearbyTicket, message: String) {
+    /** Sends the request and returns the args of the acceptance; otherwise throws why not. */
+    private fun request(link: NearbyLink, ticket: NearbyTicket, message: String): JsonObject {
         link.onTick = { if (ticket.cancelled || link.late) throw NearbyException(if (link.late) "timeout" else "cancelled") }
         link.allow(SAY_MS)
         writeFrame(link.output, message)
@@ -355,7 +357,7 @@ class NearbyServices(
         } catch (e: Exception) {
             throw NearbyException(if (link.late) "timeout" else "connection", e)
         }
-        if (NearbyServiceOpen.accepted(answer) != null) return
+        NearbyServiceOpen.accepted(answer)?.let { return it }
         val reply = runCatching { NearbyReply.parse(answer) }.getOrNull()
         throw NearbyException(reply?.takeIf { it.type == "refuse" }?.reason?.ifEmpty { null } ?: "invalid")
     }

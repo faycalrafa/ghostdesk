@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.ghostdesk.android.ui.viewer.ControllerAxes
 import com.ghostdesk.android.ui.viewer.ControllerQueue
-import com.ghostdesk.android.ui.viewer.ControllerSnapshot
+import com.ghostdesk.android.remote.ControllerSnapshot
 import com.ghostdesk.android.ui.viewer.ControllerState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int

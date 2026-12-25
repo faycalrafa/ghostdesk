@@ -250,3 +250,19 @@ Deviations:
 - Not run: a real target device or controller; the page was driven against a mock hub API.
 
 Agreed fix (UBSan): `drop_oldest` in linux/src/services/gd_chat_store.c passed a null array to memmove for an empty log; it now returns when there is nothing to drop.
+
+## Slice 21 — Remote, trackpad, keyboard on Android
+
+Files: android/.../remote/{RemoteWire,RemoteSender,ControllerSnapshot}.kt, ui/remote/{RemoteScreen,RemotePad,TrackpadPane,TypingPane}.kt (new), ui/hub/DeviceCard.kt, AppRoutes.kt, AppNav.kt, MainActivity.kt, nearby/{NearbyHub,NearbyServices}.kt, ui/viewer/{ControllerState,ViewerController}.kt, ControllerStateTest.kt, android/CONTEXT.md.
+Tests added: RemoteWireTest (fixture bytes, limits, typed difference, pointer speed).
+
+Deviations:
+- decided: AppNav.kt (not listed) gives the card its "Remote control" action.
+- decided: NearbyServices dropped the args of the answer; `NearbyServiceAsk.accepted` now carries them, for text, pointer, nav and gamepad.
+- decided: NearbyHub registers `RemoteLinks` under `remote`, which turns every incoming request away with `unavailable` as before; slice 23 must put its target into this handler (a second registration of the name is refused).
+- decided: MainActivity passes the phone's volume keys to `RemoteKeys` while an open remote is on the screen.
+- decided: moving `ControllerSnapshot` needed import-only changes in ui/viewer (listed as not to touch) and in ControllerStateTest.
+- decided: the network output already encodes the gamepad messages, since slice 22 does not list RemoteSender.kt.
+- decided: a held arrow or volume key is repeated as release and press, so that every kind of target sees each repeat; Home is sent once.
+- decided: the screen connects when it opens and again each time it comes back into view; leaving it or the app closes the channel.
+- Not run: emulator or device; the screens are only compiled.

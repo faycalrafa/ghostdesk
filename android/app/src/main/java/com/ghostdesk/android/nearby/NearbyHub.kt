@@ -12,6 +12,7 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
+import com.ghostdesk.android.remote.RemoteLinks
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
@@ -133,6 +134,7 @@ object NearbyHub {
                 notify = { notifications.showChat(it) }, unnotify = { notifications.removeChat(it) }
             )
             services.register(chat)
+            services.register(RemoteLinks)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }

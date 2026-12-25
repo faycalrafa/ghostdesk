@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +18,8 @@ import androidx.compose.runtime.getValue
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.isOthersContent
 import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.remote.RemoteAction
+import com.ghostdesk.android.remote.RemoteKeys
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
 import com.ghostdesk.android.ui.hub.HubViewModel
@@ -88,6 +91,18 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(SHARE_WAITS, viewModel.share.value != null)
+    }
+
+    /** The volume keys belong to the other device while its remote is on the screen. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val send = RemoteKeys.volume ?: return super.dispatchKeyEvent(event)
+        val action = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> RemoteAction.VOLUME_UP
+            KeyEvent.KEYCODE_VOLUME_DOWN -> RemoteAction.VOLUME_DOWN
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.repeatCount == 0) send(action, event.action == KeyEvent.ACTION_DOWN)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {

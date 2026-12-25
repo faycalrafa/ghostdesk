@@ -9,6 +9,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.remote.ControllerSnapshot
 
 /**
  * Reads one physical controller and hands its state to the page. The first controller used is the

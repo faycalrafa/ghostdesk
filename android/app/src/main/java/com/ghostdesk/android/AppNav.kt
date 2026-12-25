@@ -132,6 +132,9 @@ fun AppNav(
             onRemove = machine?.let { { viewModel.deleteMachine(it.id) } },
             onAddFriend = addFriendOf(item),
             onEndFriend = item.takeIf { it.friend }?.let { { NearbyHub.endFriend(it.key.removePrefix("d:")) } },
+            onRemote = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE, it.key.removePrefix("d:"))) }
+            },
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
             }

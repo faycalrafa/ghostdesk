@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -68,7 +69,8 @@ data class HubActions(
     val onAddFriend: (() -> Unit)? = null,
     /** Asked about first. */
     val onEndFriend: (() -> Unit)? = null,
-    val onChat: (() -> Unit)? = null
+    val onChat: (() -> Unit)? = null,
+    val onRemote: (() -> Unit)? = null
 )
 
 fun hubIcon(item: HubItem): ImageVector = if (item.computer) Icons.Outlined.Computer else Icons.Outlined.Smartphone
@@ -172,6 +174,7 @@ private fun CardMenu(name: String, actions: HubActions) {
     var expanded by remember { mutableStateOf(false) }
     var ending by remember { mutableStateOf(false) }
     val entries = listOf(
+        Triple("Remote control", Icons.Outlined.SettingsRemote, actions.onRemote),
         Triple("Chat", Icons.Outlined.ChatBubbleOutline, actions.onChat),
         Triple("Send files", Icons.Outlined.UploadFile, actions.onSendFiles),
         Triple("Paste to clipboard", Icons.Outlined.ContentPaste, actions.onPaste),

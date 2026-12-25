@@ -74,7 +74,7 @@ verification passes.
 
 - [x] Slice 19 — Remote target on Linux
 - [x] Slice 20 — Remote page on Linux
-- [ ] Slice 21 — Remote, trackpad, keyboard on Android
+- [x] Slice 21 — Remote, trackpad, keyboard on Android
 - [ ] Slice 22 — Gamepad without a picture
 - [ ] Slice 23 — Android as remote target
 - [ ] Slice 24 — Phone as Bluetooth controller
