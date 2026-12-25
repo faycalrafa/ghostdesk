@@ -1,4 +1,4 @@
-#include "tr_panel_view.h"
+#include "tr_panel_ghost.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -263,8 +263,20 @@ void tr_panel_draw_update_sheet(const tr_gfx_t *g, cairo_t *cr,
                             : "A new version of GhostDesk is ready to install.";
     double notes_y = div_y + 10.0;
     double notes_h = l->update_sheet_now_btn.y - notes_y - 12.0;
-    draw_wrapped_text(g, cr, notes, card.x + pad, notes_y, card.w - 2.0 * pad, notes_h,
-                      &f_notes, pal->fg_secondary);
+    tr_panel_ghost_mood_t mood;
+    if (tr_panel_ghost_update_mood(st, &mood)) {
+        /* Busy: the ghost and the state in words take the notes' place */
+        double size = fmin(72.0, (notes_h - 22.0) * 0.8);
+        tr_panel_draw_ghost(g, cr, mood, card.x + card.w * 0.5, notes_y + (notes_h - 22.0) * 0.5, size,
+                            tr_panel_ghost_time(tr_panel_monotonic_ms()));
+        const tr_text_style_t f_busy = { "Inter, Sans", 12.5, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
+        tr_panel_draw_text_box(g, cr, mood == TR_PANEL_GHOST_HAPPY ? "Restarting…" : "Updating…",
+                               card.x + pad, notes_y + notes_h - 20.0, card.w - 2.0 * pad, 20.0,
+                               &f_busy, pal->fg_secondary);
+    } else {
+        draw_wrapped_text(g, cr, notes, card.x + pad, notes_y, card.w - 2.0 * pad, notes_h,
+                          &f_notes, pal->fg_secondary);
+    }
 
     bool later_hot = (hovered.kind == TR_HIT_UPDATE_SHEET_LATER);
     bool later_prs = (pressed.kind == TR_HIT_UPDATE_SHEET_LATER);

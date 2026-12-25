@@ -1,3 +1,5 @@
+#define TR_PANEL_GHOST_TICK
+#include "tr_panel_ghost.h"
 #include "tr_panel_nearby.h"
 #include "tr_panel_rows.h"
 
@@ -5,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wayland-client.h>
 
 static bool load_sym(void *handle, void *dst_fn_ptr, const char *name) {
     void *sym = dlsym(handle, name);
@@ -63,6 +66,11 @@ bool tr_panel_gfx_load(tr_gfx_t *g) {
         g->h_cairo = NULL;
         return false;
     }
+
+    /* Optional: without these the ghost is not drawn */
+    (void)load_sym(g->h_cairo, &g->curve_to, "cairo_curve_to");
+    (void)load_sym(g->h_cairo, &g->arc_negative, "cairo_arc_negative");
+    (void)load_sym(g->h_cairo, &g->rotate, "cairo_rotate");
 
     /* Optional PangoCairo text rendering and ellipsis */
     g->h_pangocairo = dlopen("libpangocairo-1.0.so.0", RTLD_LAZY | RTLD_LOCAL);
@@ -277,4 +285,51 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         break;
     }
     }
+}
+
+/* Ghost redraw timer: 20 frames per second while a ghost is shown. The next frame waits for the
+ * compositor's frame callback, which a hidden window does not get. */
+static struct wl_callback *g_ghost_frame;
+
+static void ghost_frame_done(void *data, struct wl_callback *cb, uint32_t time) {
+    (void)data;
+    (void)time;
+    wl_callback_destroy(cb);
+    g_ghost_frame = NULL;
+}
+
+static const struct wl_callback_listener ghost_frame_listener = { .done = ghost_frame_done };
+
+static bool desktop_animations_on(void) {
+    FILE *fp = popen("gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null", "r");
+    if (!fp) return true;
+    char out[16] = "";
+    bool off = fgets(out, sizeof(out), fp) && strncmp(out, "false", 5) == 0;
+    (void)pclose(fp);
+    return !off;
+}
+
+int tr_panel_ghost_tick(tr_wl_panel_t *p, int64_t now_ms) {
+    static int animations = -1;
+    static int64_t next_ms;
+    tr_panel_ghost_mood_t mood;
+    bool shown = tr_panel_row_count(&p->state) == 0 || tr_panel_ghost_update_mood(&p->state, &mood);
+    if (!shown || !p->configured || !p->surface || p->cfg.fuzz_steps > 0) return -1;
+    if (animations < 0) {
+        animations = desktop_animations_on() ? 1 : 0;
+        tr_panel_ghost_set_animated(animations == 1);
+    }
+    if (!animations || g_ghost_frame) return -1;
+    if (now_ms < next_ms) return (int)(next_ms - now_ms);
+    g_ghost_frame = wl_surface_frame(p->surface);
+    if (!g_ghost_frame) return -1;
+    wl_callback_add_listener(g_ghost_frame, &ghost_frame_listener, NULL);
+    next_ms = now_ms + 50;
+    p->dirty = true;
+    return -1;
+}
+
+void tr_panel_ghost_stop(void) {
+    if (g_ghost_frame) wl_callback_destroy(g_ghost_frame);
+    g_ghost_frame = NULL;
 }

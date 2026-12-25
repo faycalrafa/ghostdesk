@@ -41,3 +41,14 @@
 - decided: the account header shows the ghost above the existing title (POP for 500 ms, then CALM); the progress bar stays while busy, as the ghost can be scrolled away.
 - decided: the share dialog's waiting state keeps the old `NearbyEmpty` wording as the ghost's title and text.
 - decided: `ui/ghost` also uses the platform `Settings.Global` (required by the slice) and `android.graphics` paint for the letters z.
+
+## Slice 6 — Ghost in the Linux panel
+
+- Created: `linux/src/panel/tr_panel_ghost.{h,c}`. Edited: `tr_panel_view.h`, `tr_panel_render.c`, `tr_panel_update_sheet.c`, `tr_panel_runtime.c`, `tr_panel_wayland.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`.
+- Tests added: none. The four moods were rendered to PNGs and looked at; the panel was fuzzed (4500 steps). The live timer was not seen in a window.
+- decided: `tr_panel_gfx_load` is in `tr_panel_runtime.c`, not `tr_panel_draw.c` as the slice says, so `tr_panel_draw.c` is unchanged.
+- decided: the poll loop is in `tr_panel_wayland.c` (not listed): four lines there call `tr_panel_ghost_tick` and `tr_panel_ghost_stop` from `tr_panel_runtime.c`.
+- decided: `tr_gfx_t` also gets an optional `rotate` (HAPPY sway and arms); a missing symbol of the three draws no ghost.
+- decided: "window is mapped" means configured and the compositor's frame callback arrived, so a hidden window stops redrawing.
+- decided: the sheet closes on Update Now as before; reopened from the footer pill while busy, the ghost and "Updating…" or "Restarting…" replace the notes. The empty-list ghost is then not drawn (one ghost per screen).
+- decided: on the empty list, ghost and text are centred as one group, so the text sits lower than before; a short card shrinks the ghost.

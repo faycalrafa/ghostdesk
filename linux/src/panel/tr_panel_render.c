@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_account.h"
+#include "tr_panel_ghost.h"
 #include "tr_panel_nearby.h"
 #include "tr_panel_rows.h"
 
@@ -332,9 +333,20 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     if (tr_panel_row_count(st) == 0) {
         tr_text_style_t f_empty = f_hint;
         f_empty.align = TR_PANGO_ALIGN_CENTER;
+        /* The ghost (with 12 px for its arcs) and the text centred as one group; a short card shrinks it */
+        double text_y = l->peers_card.y + l->peers_card.h * 0.5 - 12.0;
+        double ghost = fmin(72.0, l->peers_card.h - 56.0);
+        tr_panel_ghost_mood_t busy_mood;
+        if (ghost >= 32.0 && !tr_panel_ghost_update_mood(st, &busy_mood)) {
+            double top = l->peers_card.y + (l->peers_card.h - ghost - 44.0) * 0.5 + 12.0;
+            tr_panel_draw_ghost(g, cr, st->peers_scanning ? TR_PANEL_GHOST_SEARCHING : TR_PANEL_GHOST_OFFLINE,
+                                l->peers_card.x + l->peers_card.w * 0.5, top + ghost * 0.5, ghost,
+                                tr_panel_ghost_time(now_ms));
+            text_y = top + ghost + 8.0;
+        }
         tr_panel_draw_text_box(g, cr,
                                st->peers_scanning ? "Scanning devices..." : "No devices connected",
-                               l->peers_card.x + 16.0, l->peers_card.y + l->peers_card.h * 0.5 - 12.0,
+                               l->peers_card.x + 16.0, text_y,
                                l->peers_card.w - 32.0, 24.0, &f_empty, pal->fg_muted);
     } else {
         tr_panel_rows_draw(g, cr, l, pal, st, scroll_y, hovered, pressed, now_ms);

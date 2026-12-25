@@ -1,5 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_drop.h"
+#define TR_PANEL_GHOST_TICK
+#include "tr_panel_ghost.h"
 #include "tr_panel_nearby.h"
 #include "tr_panel_account.h"
 #include "tr_settings.h"
@@ -712,6 +714,8 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
             p.last_refresh_ms = now;
         }
 
+        int ghost_ms = tr_panel_ghost_tick(&p, now);
+
         if (p.dirty && p.configured) {
             draw_and_commit(&p);
             if (!p.dirty) {
@@ -745,6 +749,8 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
                        : (any_clip_pending ? 20
                        : (any_active_timer || p.probe_thread_active || p.wake_thread_active ||
                           p.update_thread_active || p.refresh_thread_active ? 80 : 500));
+
+        if (ghost_ms >= 0 && ghost_ms < timeout_ms) timeout_ms = ghost_ms;
 
         struct pollfd pfds[3];
         nfds_t nfds = 1;
@@ -799,6 +805,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
 cleanup:
     tr_panel_account_end(&p);
     tr_panel_drop_detach(&p);
+    tr_panel_ghost_stop();
     tr_panel_cleanup_pending_clips(&p);
     tr_panel_cleanup_refresh(&p);
     tr_panel_cleanup_autostart(&p);

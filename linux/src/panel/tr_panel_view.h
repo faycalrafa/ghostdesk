@@ -99,6 +99,10 @@ typedef struct {
     void (*move_to)(cairo_t *cr, double x, double y);
     void (*line_to)(cairo_t *cr, double x, double y);
     void (*arc)(cairo_t *cr, double xc, double yc, double radius, double a1, double a2);
+    /* Optional, for the ghost mascot only */
+    void (*curve_to)(cairo_t *cr, double x1, double y1, double x2, double y2, double x3, double y3);
+    void (*arc_negative)(cairo_t *cr, double xc, double yc, double radius, double a1, double a2);
+    void (*rotate)(cairo_t *cr, double radians);
     void (*rectangle)(cairo_t *cr, double x, double y, double w, double h);
     void (*fill)(cairo_t *cr);
     void (*fill_preserve)(cairo_t *cr);

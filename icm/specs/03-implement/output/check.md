@@ -4,3 +4,4 @@ slice 2: pass — template links.py, check_caps.py, check_icm.py exit 0; grep fo
 slice 3: pass — ghost-svg --check ok (17 moods, 17 rows); 17 assets; template links.py, check_caps.py, check_icm.py exit 0
 slice 4: pass — ghost, version and i18n tests 8/8; links.py, check_caps.py, check_icm.py exit 0; full JS suite 103/104 (site version test waits for slice 44)
 slice 5: pass — gradlew :app:testDebugUnitTest --tests NearbyScreensTest :app:assembleDebug exit 0
+slice 6: pass — full and headless builds exit 0; ctest test_panel_nearby 1/1 passed

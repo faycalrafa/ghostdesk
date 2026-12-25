@@ -241,6 +241,7 @@ if(GHOSTDESK_ENABLE_HUB_UI)
     src/panel/tr_panel_runtime.c
     src/panel/tr_panel_layout.c
     src/panel/tr_panel_draw.c
+    src/panel/tr_panel_ghost.c
     src/panel/tr_panel_render.c
     src/panel/tr_panel_update_sheet.c
     src/panel/tr_panel_actions.c
@@ -1098,6 +1099,7 @@ if(BUILD_TESTING)
       src/panel/tr_panel_drop.c
       src/panel/tr_panel_layout.c
       src/panel/tr_panel_draw.c
+      src/panel/tr_panel_ghost.c
       src/nearby/tr_nearby_text.c
       src/tr_json.c
       "${TR_SHARED_DIR}/MiniQr.c"
