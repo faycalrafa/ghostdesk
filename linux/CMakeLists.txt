@@ -189,6 +189,11 @@ set(TR_LINUX_SOURCES
   src/services/gd_remote.c
   src/services/gd_remote_page.c
   src/services/gd_remote_wire.c
+  src/services/gd_share.c
+  src/services/gd_share_fs.c
+  src/services/gd_share_page.c
+  src/services/gd_share_store.c
+  src/services/gd_share_visit.c
   src/services/gd_audio_io.c
   src/services/gd_jitter.c
   src/services/gd_walkie.c
@@ -1027,6 +1032,51 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread m)
   add_test(NAME test_walkie COMMAND test_walkie)
+
+  add_executable(test_share_fs
+    tests/test_share_fs.c
+    src/services/gd_share_fs.c
+    src/services/gd_share_store.c
+    src/tr_settings.c
+    src/tr_json.c)
+  target_include_directories(test_share_fs PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_share_fs PRIVATE _GNU_SOURCE GD_SHARE_TEST_HOOKS)
+  target_compile_options(test_share_fs PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_share_fs PRIVATE tailhttp OpenSSL::Crypto pthread)
+  add_test(NAME test_share_fs COMMAND test_share_fs)
+
+  # Everything stays in temporary folders: HOME, settings and Downloads are all there.
+  add_executable(test_share
+    tests/test_share.c
+    src/services/gd_services.c
+    src/services/gd_share.c
+    src/services/gd_share_fs.c
+    src/services/gd_share_page.c
+    src/services/gd_share_store.c
+    src/services/gd_share_visit.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_share PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_share PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_share PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_share PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_share COMMAND test_share)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c

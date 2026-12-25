@@ -2,6 +2,7 @@
 
 #include "gd_chat.h"
 #include "gd_remote.h"
+#include "gd_share.h"
 #include "gd_walkie.h"
 #include "nearby/tr_nearby_identity.h"
 
@@ -24,6 +25,8 @@
 #pragma weak gd_remote_revoke
 #pragma weak gd_walkie_new
 #pragma weak gd_walkie_serve
+#pragma weak gd_share_new
+#pragma weak gd_share_serve
 
 struct gd_services {
     tr_nearby_t *n;
@@ -55,6 +58,8 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (gd_remote_new && n && trust && (s->remote = gd_remote_new(s, trust))) gd_remote_serve(s->remote);
     gd_walkie_t *walkie = gd_walkie_new && n && trust ? gd_walkie_new(s, trust) : NULL;
     if (walkie) gd_walkie_serve(walkie);
+    gd_folder_t *folders = gd_share_new && n && trust ? gd_share_new(s, trust) : NULL;
+    if (folders) gd_share_serve(folders);
     return s;
 }
 

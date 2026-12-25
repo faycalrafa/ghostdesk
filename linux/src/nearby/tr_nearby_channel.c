@@ -220,6 +220,13 @@ bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *da
     return ok;
 }
 
+size_t tr_nearby_channel_backlog(tr_nearby_channel_t *c) {
+    pthread_mutex_lock(&c->mu);
+    size_t bytes = c->bytes;
+    pthread_mutex_unlock(&c->mu);
+    return bytes;
+}
+
 bool tr_nearby_channel_json(tr_nearby_channel_t *c, tr_jb_t *jb) {
     size_t len = 0;
     char *json = tr_jb_take(jb, &len);

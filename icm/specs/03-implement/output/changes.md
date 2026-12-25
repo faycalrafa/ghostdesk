@@ -416,3 +416,27 @@ Deviations:
 - decided: a refused or ended talk also ends the TalkBack "double tap on" state.
 - decided: no callsign editor and no kick button, as on the Linux page; `WalkieScreen.kt` is ~430 lines.
 - Not run: a device; the look, the gesture, the vibrations and the volume key are untested.
+
+## Slice 30 — Shared folders on Linux
+
+- Files: `linux/src/services/gd_share{,_fs,_store}.{c,h}`, `gd_share_internal.h`, `gd_share_visit.c`, `gd_share_page.c` (new);
+  `gd_services.c`, `linux/src/nearby/tr_nearby_channel.{c,h}`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`,
+  `icm/docs/nearby-services.md`.
+- Tests added: `linux/tests/test_share_fs.c`, `linux/tests/test_share.c` (also run under ASan/UBSan, clean).
+- Hub actions: `add {path,name,level,devices?}`, `edit {id,name?,level?,devices?}`, `remove`, `pick`, `browse`, `list
+  {share,path,after?}`, `get`, `put`, `rename`, `mkdir`, `delete {recursive?}`, `cancel`. State of `folder`: `shares`,
+  `pick {state,path}`, `visit`, `transfer {op,name,done,total,left,state,why}`.
+- Not run: the folder dialogs; a second computer; a kernel without `openat2` (only the fallback by test switch).
+
+Deviations:
+- decided: the other device's side and the page are in `gd_share_visit.c` and `gd_share_page.c` with
+  `gd_share_internal.h` (500-line cap); levels and what is never shared are in `gd_share_store.c`.
+- decided: `tr_nearby_channel.{c,h}` gain `tr_nearby_channel_backlog()`: without it a long file fills the queue and
+  ends the channel.
+- decided: `/proc`, `/sys` and `/dev` are never shared either.
+- decided: names of uploads under way (`.ghostdesk-<16 hex>.part`) are refused in every request; a recursive delete
+  counts everything first and never enters another mount; a transfer without a byte for 60 s ends.
+- decided: only paired devices and friends can be ticked; `mkdir` numbers a taken name as `put` does.
+- decided: `pick` without a dialog answers 503 `unavailable` and sets `pick.state`.
+- decided: C7 now says `mtime` is in seconds, a page may be shorter than 500, `to` is a path in the share, a full
+  folder without `recursive` is `exists`.

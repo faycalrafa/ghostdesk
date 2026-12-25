@@ -88,6 +88,8 @@ bool tr_nearby_channel_open(tr_nearby_t *n, const char *device_id, const char *s
 /* Queues one packet. `droppable`: an older such packet may give way to a newer one. False when
  * the channel is ending, or the packet breaks a limit or (droppable) finds no room. */
 bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *data, size_t len, bool droppable);
+/* The bytes queued and not yet being written: who sends much waits while it is large. */
+size_t tr_nearby_channel_backlog(tr_nearby_channel_t *c);
 /* Sends the object built in `jb`, which is used up either way. */
 bool tr_nearby_channel_json(tr_nearby_channel_t *c, tr_jb_t *jb);
 /* Ends the channel; `reason` is 1 to 15 of a-z, else "ended". Does nothing once it is ending. */

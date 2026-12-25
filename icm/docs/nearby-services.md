@@ -93,6 +93,9 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   - `{"t":"mkdir"|"delete"|"rename","r","share","path","to"?,"recursive"?}` → `{"t":"ok","r"}`
   - `{"t":"cancel","r"}` ends a transfer. Failure: `{"t":"no","r","why":"permission"|"missing"|"exists"|"space"|"name"|"busy"|"storage"|"many"}`
 - `path` uses `/`, is relative, and is empty for the share itself. Sizes are at most 2^53−1.
+- `mtime` is Unix seconds. A page of `entries` may hold fewer than 500 (one JSON packet) with `more` true; `after`
+  is the last name received. `to` is a whole path in the same share. `ok` of `put` and `mkdir` carries the new
+  `name`. Deleting a folder that is not empty without `recursive` is `exists`. `cancel` gets no answer.
 
 ## C8 — `av`
 
