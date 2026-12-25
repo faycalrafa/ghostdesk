@@ -268,12 +268,6 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                        l->direct_rotate.y + l->direct_rotate.h * 0.5,
                                        rot_hot ? pal->fg : pal->fg_secondary);
 
-            /* Direct QR Code Badge */
-            if (st->direct_qr_valid) {
-                tr_panel_draw_qr_badge(g, cr, l->direct_qr, st->direct_qr_buf, st->direct_qr_valid,
-                                       hovered.kind == TR_HIT_DIRECT_QR, pal);
-            }
-
             /* Session Code pill (masked until revealed) + View/Hide toggle beside Rotate */
             if (st->direct_token[0]) {
                 char code_txt[80];
@@ -285,7 +279,8 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                 const char *eye_lbl = st->token_revealed ? "Hide" : "View";
                 double ctw = 0.0, cth = 0.0;
                 double eye_w = 38.0;
-                double avail = l->direct_qr.x - (l->direct_rotate.x + l->direct_rotate.w + 8.0) - 8.0;
+                double avail = l->share_card.x + l->share_card.w - (double)TR_CARD_PAD -
+                               (l->direct_rotate.x + l->direct_rotate.w + 8.0);
                 double max_cw = avail - eye_w - 4.0;
                 if (max_cw >= 46.0) {
                     tr_panel_measure_text(g, cr, code_txt, &f_port, max_cw - 8.0, &ctw, &cth);

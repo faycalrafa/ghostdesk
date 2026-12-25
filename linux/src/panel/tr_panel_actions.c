@@ -280,7 +280,7 @@ static void action_toggle_direct(tr_wl_panel_t *p) {
         p->state.direct_addr_count = tr_tailscale_local_ipv4s(p->state.direct_addrs, 8);
     }
     tr_panel_invalidate_refresh(p);
-    tr_panel_update_direct_url_and_qr(&p->state);
+    tr_panel_update_direct_url(&p->state);
     tr_panel_relayout(p);
 }
 
@@ -313,7 +313,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
         p->state.direct_port = (uint16_t)val;
         p->state.port_editing = false;
         p->state.port_err = false;
-        tr_panel_update_direct_url_and_qr(&p->state);
+        tr_panel_update_direct_url(&p->state);
         p->dirty = true;
         return;
     }
@@ -332,7 +332,7 @@ void tr_panel_action_commit_port_edit(tr_wl_panel_t *p) {
     p->state.port_editing = false;
     p->state.port_err = false;
     tr_panel_invalidate_refresh(p);
-    tr_panel_update_direct_url_and_qr(&p->state);
+    tr_panel_update_direct_url(&p->state);
     tr_panel_show_toast(p, "Direct Network port updated", 1800);
 }
 
@@ -347,7 +347,7 @@ static void action_rotate_direct_token(tr_wl_panel_t *p) {
         return;
     }
     tr_panel_invalidate_refresh(p);
-    tr_panel_update_direct_url_and_qr(&p->state);
+    tr_panel_update_direct_url(&p->state);
     tr_panel_show_toast(p, "Direct Network token rotated", 1600);
 }
 
@@ -647,7 +647,6 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         }
         break;
     case TR_HIT_COPY_BTN:
-    case TR_HIT_QR_BADGE:
         tr_panel_action_copy_url(p);
         break;
     case TR_HIT_ISSUE_INFO:
@@ -688,7 +687,7 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         if (hit.peer_index >= 0 && (size_t)hit.peer_index < p->state.direct_addr_count) {
             p->state.direct_addr_index = (size_t)hit.peer_index;
             p->state.addr_dropdown_open = false;
-            tr_panel_update_direct_url_and_qr(&p->state);
+            tr_panel_update_direct_url(&p->state);
             tr_panel_relayout(p);
         }
         break;
@@ -702,7 +701,6 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         action_disconnect_session(p, hit.peer_index);
         break;
     case TR_HIT_DIRECT_COPY:
-    case TR_HIT_DIRECT_QR:
         tr_panel_action_copy_direct_url(p);
         break;
     case TR_HIT_DIRECT_ROTATE:

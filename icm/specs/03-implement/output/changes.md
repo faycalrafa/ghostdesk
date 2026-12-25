@@ -52,3 +52,13 @@
 - decided: "window is mapped" means configured and the compositor's frame callback arrived, so a hidden window stops redrawing.
 - decided: the sheet closes on Update Now as before; reopened from the footer pill while busy, the ghost and "Updating…" or "Restarting…" replace the notes. The empty-list ghost is then not drawn (one ghost per screen).
 - decided: on the empty list, ghost and text are centred as one group, so the text sits lower than before; a short card shrinks the ghost.
+
+## Slice 7 — Remove QR on Linux
+
+- Created: `linux/src/cli_link.{h,c}`, `linux/tests/test_cli_link.c`. Deleted: `cli_qr.{h,c}`, `test_cli_qr.c`. Edited: `cli_commands.{h,c}`, `main.c`, `panel/tr_panel_{state.h,state.c,layout.c,view.h,render.c,draw.c,runtime.c,actions.c}`, `linux/CMakeLists.txt`, `README.md`, `linux/CONTEXT.md`, `shared/CONTEXT.md`.
+- Tests added: `test_cli_link` (the address cases of the old test). Panel looked at with `.blocks/panel-shots.py`.
+- decided: the old test has five cases, not four; all five are kept.
+- decided: `tr_panel_update_direct_url_and_qr` is renamed `tr_panel_update_direct_url`.
+- decided: `tr_panel_events.c` and `linux/README.md` had nothing named QR and are unchanged; `tr_panel_runtime.c` (the click fuzzer) is the listed file that changed for it.
+- decided: foreground `up` still prints the link only on a terminal, so the code is not added to service logs.
+- Left for slice 44: `icm/docs/features.md` still describes the terminal QR code; `--no-qr` stays in two `.blocks`.

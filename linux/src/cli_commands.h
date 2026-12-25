@@ -8,8 +8,8 @@
 extern "C" {
 #endif
 
-/* Print terminal Unicode QR code for the active viewer URL (great over SSH). */
-int gd_cmd_qr(int argc, char **argv);
+/* Print the link and session code of the active viewer (great over SSH). */
+int gd_cmd_link(int argc, char **argv);
 
 /* Print the current session code (direct auth token) and URLs (great over SSH). */
 int gd_cmd_code(int argc, char **argv);

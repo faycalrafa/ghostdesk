@@ -1,5 +1,5 @@
 #include "cli_commands.h"
-#include "cli_qr.h"
+#include "cli_link.h"
 #include "capture/tr_portal_session.h"
 #include "host/tr_ota.h"
 #include "session/tr_isolated_session.h"
@@ -131,7 +131,7 @@ static uint16_t parse_port_opt(int argc, char **argv, uint16_t def) {
     return def;
 }
 
-int gd_cmd_qr(int argc, char **argv) {
+int gd_cmd_link(int argc, char **argv) {
     uint16_t port = parse_port_opt(argc, argv, 7442);
     char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
     if (!body) {
@@ -145,8 +145,7 @@ int gd_cmd_qr(int argc, char **argv) {
         fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
         return 1;
     }
-    printf("GhostDesk Viewer QR\n");
-    bool ok = gd_cli_print_qr_from_status(root);
+    bool ok = gd_cli_print_link(root);
     tr_json_free(root);
     if (!ok) {
         fprintf(stderr, "No viewer URL reported by GhostDesk.\n");

@@ -25,24 +25,6 @@ int64_t tr_panel_monotonic_ms(void) {
     return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000LL);
 }
 
-static void update_qr_cache(tr_panel_state_t *st) {
-    if (!st->url[0]) {
-        st->qr_valid = false;
-        st->qr_url[0] = '\0';
-        return;
-    }
-    if (st->qr_valid && strcmp(st->qr_url, st->url) == 0) {
-        return;
-    }
-    size_t len = strlen(st->url);
-    st->qr_valid = miniqr_encode((const uint8_t *)st->url, len, st->qr_buf);
-    if (st->qr_valid) {
-        snprintf(st->qr_url, sizeof(st->qr_url), "%s", st->url);
-    } else {
-        st->qr_url[0] = '\0';
-    }
-}
-
 static bool is_short_direct_token(const char *tok) {
     static const char alphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     if (!tok || strlen(tok) != 6) return false;
@@ -52,40 +34,23 @@ static bool is_short_direct_token(const char *tok) {
     return true;
 }
 
-void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st) {
+void tr_panel_update_direct_url(tr_panel_state_t *st) {
     if (st->direct_port == 0) st->direct_port = 7444;
 
     if (!st->direct_enabled || !st->direct_token[0] || st->direct_addr_count == 0) {
         st->direct_url[0] = '\0';
-        st->direct_qr_valid = false;
-        st->direct_qr_url[0] = '\0';
         return;
     }
     if (st->direct_addr_index >= st->direct_addr_count) {
         st->direct_addr_index = 0;
     }
     const char *addr = st->direct_addrs[st->direct_addr_index];
-    char qr_target[300];
     if (is_short_direct_token(st->direct_token)) {
         snprintf(st->direct_url, sizeof(st->direct_url), "http://%s:%u/t/%s",
-                 addr, (unsigned)st->direct_port, st->direct_token);
-        snprintf(qr_target, sizeof(qr_target), "HTTP://%s:%u/T/%s",
                  addr, (unsigned)st->direct_port, st->direct_token);
     } else {
         snprintf(st->direct_url, sizeof(st->direct_url), "http://%s:%u/?token=%s",
                  addr, (unsigned)st->direct_port, st->direct_token);
-        snprintf(qr_target, sizeof(qr_target), "%s", st->direct_url);
-    }
-
-    if (st->direct_qr_valid && strcmp(st->direct_qr_url, qr_target) == 0) {
-        return;
-    }
-    size_t len = strlen(qr_target);
-    st->direct_qr_valid = miniqr_encode((const uint8_t *)qr_target, len, st->direct_qr_buf);
-    if (st->direct_qr_valid) {
-        snprintf(st->direct_qr_url, sizeof(st->direct_qr_url), "%s", qr_target);
-    } else {
-        st->direct_qr_url[0] = '\0';
     }
 }
 
@@ -633,8 +598,7 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     }
 
     tr_panel_init_state_defaults(st);
-    update_qr_cache(st);
-    tr_panel_update_direct_url_and_qr(st);
+    tr_panel_update_direct_url(st);
     tr_panel_rows_build(st);
 }
 
@@ -689,8 +653,7 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
 
     tr_panel_init_state_defaults(dst);
     tr_panel_sync_peer_incoming_flags(dst);
-    update_qr_cache(dst);
-    tr_panel_update_direct_url_and_qr(dst);
+    tr_panel_update_direct_url(dst);
     tr_panel_rows_build(dst);
 }
 
@@ -759,8 +722,7 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     st->peers[1].latency_ms = -1;
     st->peers[1].last_seen_epoch = (int64_t)time(NULL) - 7200;
 
-    update_qr_cache(st);
-    tr_panel_update_direct_url_and_qr(st);
+    tr_panel_update_direct_url(st);
     tr_panel_rows_build(st);
 }
 

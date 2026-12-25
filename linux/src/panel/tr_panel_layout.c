@@ -164,7 +164,7 @@ int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, 
 
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h) {
     int w = TR_PANEL_DEFAULT_W;
-    int share_h = (st && st->direct_enabled) ? (67 + TR_CARD_PAD + TR_QR_SIZE + TR_CARD_PAD) : 72;
+    int share_h = (st && st->direct_enabled) ? (67 + TR_CARD_PAD + 30 + 10 + 32 + TR_CARD_PAD) : 72;
     int peers_y = 80 + share_h + 18 + 24 + (st && st->nearby_code[0] ? TR_NEARBY_CODE_H : 0);
     int peers_h = 72;
     int list_h = st ? (int)tr_panel_rows_height(st) : 0;
@@ -216,8 +216,7 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
     l->share_title_y = oy + 54.0;
     double share_y = oy + 80.0;
     double pad = (double)TR_CARD_PAD;
-    double qr_sz = (double)TR_QR_SIZE;
-    double share_h = (st && st->direct_enabled) ? (67.0 + pad + qr_sz + pad) : 72.0;
+    double share_h = (st && st->direct_enabled) ? (67.0 + pad + 30.0 + 10.0 + 32.0 + pad) : 72.0;
     l->share_card = (tr_rect_t){ ox + m, share_y, cw, share_h };
     double info_btn_w = 116.0;
 
@@ -232,17 +231,12 @@ void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout
         l->share_card.y + 16.0,
         54.0, 20.0
     };
-    l->direct_qr = (tr_rect_t){
-        l->share_card.x + l->share_card.w - pad - qr_sz,
-        l->share_card.y + 67.0 + pad,
-        qr_sz, qr_sz
-    };
-    double addr_w = l->direct_qr.x - (l->share_card.x + pad) - 16.0;
-    if (addr_w > 224.0) addr_w = 224.0;
+    double addr_w = l->share_card.w - 2.0 * pad;
+    if (addr_w > 320.0) addr_w = 320.0;
     if (addr_w < 120.0) addr_w = 120.0;
     l->direct_addr = (tr_rect_t){
         l->share_card.x + pad,
-        l->direct_qr.y + 8.0,
+        l->share_card.y + 67.0 + pad,
         addr_w, 30.0
     };
     if (st && st->addr_dropdown_open && st->direct_addr_count > 1) {
@@ -417,7 +411,6 @@ tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
             return h;
         }
         if (rect_contains(l->direct_rotate, x, y)) { h.kind = TR_HIT_DIRECT_ROTATE; return h; }
-        if (st->direct_qr_valid && rect_contains(l->direct_qr, x, y)) { h.kind = TR_HIT_DIRECT_QR; return h; }
     }
 
     if (rect_contains(l->footer_version, x, y)) {

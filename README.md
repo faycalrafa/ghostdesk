@@ -23,7 +23,7 @@
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
-- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a QR code. Other people's files wait for Accept, and they can ask to connect to your computer. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code. Other people's files wait for Accept, and they can ask to connect to your computer. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
 - **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 
@@ -47,7 +47,7 @@ systemctl --user enable --now ghostdesk-headless.service
 ghostdesk up [--direct] [--headless] [--preset 720p60|720p30|native] [--no-serve]
 ghostdesk status
 ghostdesk code [--raw]               # Print session code (SSH-friendly)
-ghostdesk qr                         # Terminal QR code + session code (great over SSH)
+ghostdesk link                       # Browser link + session code (great over SSH)
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
 ghostdesk nearby [accept|refuse <request>]   # Nearby devices and requests

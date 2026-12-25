@@ -232,12 +232,12 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
     case 4: {
         if (!p->state.direct_enabled) fuzz_click_rect(p, p->layout.direct_toggle);
         if (p->state.direct_enabled) {
-            tr_rect_t t[5] = { p->layout.direct_copy, p->layout.direct_qr,
+            tr_rect_t t[4] = { p->layout.direct_copy,
                                p->layout.direct_rotate, p->layout.direct_addr,
                                p->layout.direct_port_pill };
-            uint64_t pick = fuzz_next(rng) % 5U;
+            uint64_t pick = fuzz_next(rng) % 4U;
             fuzz_click_rect(p, t[pick]);
-            if (pick == 4U && p->state.port_editing) {
+            if (pick == 3U && p->state.port_editing) {
                 tr_panel_inject_keyboard_key(p, TR_KEY_BACKSPACE);
                 tr_panel_inject_keyboard_key(p, TR_KEY_1 + (uint32_t)(fuzz_next(rng) % 8U));
                 tr_panel_inject_keyboard_key(p, (r & 32U) ? TR_KEY_ENTER : TR_KEY_ESC);
@@ -246,7 +246,7 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         break;
     }
     case 5:
-        fuzz_click_rect(p, (r & 16U) ? p->layout.direct_copy : p->layout.direct_qr);
+        fuzz_click_rect(p, (r & 16U) ? p->layout.direct_copy : p->layout.direct_rotate);
         break;
     case 6:
         tr_panel_inject_pointer_axis(

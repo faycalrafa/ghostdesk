@@ -185,7 +185,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_isolated_session.c
   src/session/tr_session_env.c
   src/cli_commands.c
-  src/cli_qr.c
+  src/cli_link.c
   src/cli_nearby.c
   src/cli_nearby_pair.c
   src/cli_account.c
@@ -225,7 +225,6 @@ set(TR_LINUX_SOURCES
   src/tr_drop_target_geometry.c
   src/tr_audio_pipewire.c
   src/tr_omarchy.c
-  "${TR_SHARED_DIR}/MiniQr.c"
   src/main.c
   ${TR_WL_GENERATED_SRCS}
   ${TR_WL_GENERATED_HDRS}
@@ -1102,7 +1101,6 @@ if(BUILD_TESTING)
       src/panel/tr_panel_ghost.c
       src/nearby/tr_nearby_text.c
       src/tr_json.c
-      "${TR_SHARED_DIR}/MiniQr.c"
     )
     target_include_directories(test_panel_nearby PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -1118,26 +1116,25 @@ if(BUILD_TESTING)
     add_test(NAME test_panel_nearby COMMAND test_panel_nearby)
   endif()
 
-  add_executable(test_cli_qr
-    tests/test_cli_qr.c
-    src/cli_qr.c
+  add_executable(test_cli_link
+    tests/test_cli_link.c
+    src/cli_link.c
     src/tr_json.c
     src/tr_tailscale.c
     src/tr_proc.c
     src/util/tr_proc_spawn.c
-    "${TR_SHARED_DIR}/MiniQr.c"
   )
-  target_include_directories(test_cli_qr PRIVATE
+  target_include_directories(test_cli_link PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${TR_SHARED_DIR}"
   )
-  target_compile_definitions(test_cli_qr PRIVATE _GNU_SOURCE)
-  target_compile_options(test_cli_qr PRIVATE
+  target_compile_definitions(test_cli_link PRIVATE _GNU_SOURCE)
+  target_compile_options(test_cli_link PRIVATE
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  add_test(NAME test_cli_qr COMMAND test_cli_qr)
+  add_test(NAME test_cli_link COMMAND test_cli_link)
 
   add_executable(test_gamepad
     tests/test_gamepad.c

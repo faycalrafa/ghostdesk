@@ -197,7 +197,7 @@ void tr_panel_draw_text_box(const tr_gfx_t *g, cairo_t *cr, const char *text,
 }
 
 /* ============================================================================
- * Signature GhostDesk Vector Icons & QR Code Renderer
+ * Signature GhostDesk Vector Icons
  * ============================================================================ */
 
 void tr_panel_draw_icon_close(const tr_gfx_t *g, cairo_t *cr,
@@ -419,101 +419,6 @@ void tr_panel_draw_toggle_switch(const tr_gfx_t *g, cairo_t *cr,
     tr_panel_path_rounded_rect(g, cr, kx, ky, knob_d, knob_d, knob_d * 0.5);
     tr_panel_set_color(g, cr, knob_col);
     g->fill(cr);
-}
-
-/* One-corner rounded rect path for GhostDesk's architectural QR finder patterns */
-static void path_one_corner_rect(const tr_gfx_t *g, cairo_t *cr,
-                                 double x, double y, double w, double h,
-                                 int corner, double radius) {
-    double tl = (corner == 0) ? radius : 0.0;
-    double tr = (corner == 1) ? radius : 0.0;
-    double bl = (corner == 2) ? radius : 0.0;
-    g->new_sub_path(cr);
-    if (tr > 0.0) {
-        g->arc(cr, x + w - tr, y + tr, tr, -M_PI * 0.5, 0.0);
-    } else {
-        g->move_to(cr, x + w, y);
-    }
-    g->line_to(cr, x + w, y + h);
-    if (bl > 0.0) {
-        g->arc(cr, x + bl, y + h - bl, bl, M_PI * 0.5, M_PI);
-    } else {
-        g->line_to(cr, x, y + h);
-    }
-    if (tl > 0.0) {
-        g->arc(cr, x + tl, y + tl, tl, M_PI, M_PI * 1.5);
-    } else {
-        g->line_to(cr, x, y);
-    }
-    g->close_path(cr);
-}
-
-void tr_panel_draw_qr_badge(const tr_gfx_t *g, cairo_t *cr, tr_rect_t badge,
-                            const uint8_t qr_buf[MINIQR_BUF_LEN], bool qr_valid,
-                            bool hovered, const tr_palette_t *pal) {
-    if (!pal->is_light) {
-        tr_rgba_t badge_bg = tr_panel_rgba_make(1.0, 1.0, 1.0, 1.0);
-        tr_rgba_t badge_border = hovered ? pal->accent : tr_panel_rgba_make(0.0, 0.0, 0.0, 0.0);
-        tr_panel_fill_stroke_rounded_rect(g, cr, badge.x, badge.y, badge.w, badge.h, 8.0,
-                                          badge_bg, badge_border, hovered ? 1.5 : 0.0);
-    } else if (hovered) {
-        tr_panel_fill_stroke_rounded_rect(g, cr, badge.x - 2.0, badge.y - 2.0,
-                                          badge.w + 4.0, badge.h + 4.0, 8.0,
-                                          tr_panel_rgba_make(0.0, 0.0, 0.0, 0.0), pal->accent, 1.5);
-    }
-
-    if (!qr_valid) return;
-    int n = miniqr_getSize(qr_buf);
-    if (n < 21) return;
-
-    double inset = pal->is_light ? 0.0 : 4.0;
-    double avail = badge.w - inset * 2.0;
-    double m = avail / (double)n;
-    double qx = badge.x + inset;
-    double qy = badge.y + inset;
-
-    tr_rgba_t ink = tr_panel_rgba_make(0x14 / 255.0, 0x16 / 255.0, 0x1A / 255.0, 1.0);
-    g->save(cr);
-    /* Clip all four corners at the finder radius */
-    tr_panel_path_rounded_rect(g, cr, qx, qy, avail, avail, 2.5 * m);
-    g->clip(cr);
-    tr_panel_set_color(g, cr, ink);
-
-    /* Non-finder data modules with 0.16px overlap */
-    double ov = 0.16;
-    for (int y = 0; y < n; ++y) {
-        for (int x = 0; x < n; ++x) {
-            bool is_finder = (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
-            if (is_finder) continue;
-            if (miniqr_getModule(qr_buf, x, y)) {
-                g->rectangle(cr, qx + (double)x * m - ov * 0.5,
-                             qy + (double)y * m - ov * 0.5,
-                             m + ov, m + ov);
-            }
-        }
-    }
-    g->fill(cr);
-
-    /* Three 7x7 finder patterns with only the outer-facing corner rounded */
-    const int finders[3][3] = {
-        { 0, 0, 0 },       /* top-left */
-        { n - 7, 0, 1 },   /* top-right */
-        { 0, n - 7, 2 },   /* bottom-left */
-    };
-    g->set_line_join(cr, TR_CAIRO_LINE_JOIN_MITER);
-    for (int i = 0; i < 3; ++i) {
-        double bx = qx + (double)finders[i][0] * m;
-        double by = qy + (double)finders[i][1] * m;
-        int corner = finders[i][2];
-
-        g->set_line_width(cr, m);
-        path_one_corner_rect(g, cr, bx + 0.5 * m, by + 0.5 * m, 6.0 * m, 6.0 * m, corner, 2.0 * m);
-        g->stroke(cr);
-
-        path_one_corner_rect(g, cr, bx + 2.0 * m, by + 2.0 * m, 3.0 * m, 3.0 * m, corner, 1.0 * m);
-        g->fill(cr);
-    }
-    g->restore(cr);
 }
 
 void tr_panel_draw_dot_label(const tr_gfx_t *g, cairo_t *cr,

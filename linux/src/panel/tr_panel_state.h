@@ -1,6 +1,5 @@
 #pragma once
 
-#include "MiniQr.h"
 #include "tr_panel.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
@@ -183,9 +182,6 @@ typedef struct {
     size_t direct_addr_count;
     size_t direct_addr_index;
     char direct_url[300];
-    uint8_t direct_qr_buf[MINIQR_BUF_LEN];
-    bool direct_qr_valid;
-    char direct_qr_url[300];
     int64_t direct_copied_until_ms;
     char direct_error[128];
     bool port_editing;
@@ -256,10 +252,6 @@ typedef struct {
         char error[320];
     } acct;
 
-    uint8_t qr_buf[MINIQR_BUF_LEN];
-    bool qr_valid;
-    char qr_url[300];
-
     /* In-app update notification */
     bool update_available;
     bool update_sheet_open;
@@ -277,7 +269,7 @@ typedef struct {
 } tr_panel_state_t;
 
 int64_t tr_panel_monotonic_ms(void);
-void tr_panel_update_direct_url_and_qr(tr_panel_state_t *st);
+void tr_panel_update_direct_url(tr_panel_state_t *st);
 bool tr_panel_autostart_is_enabled(void);
 bool tr_panel_autostart_set_enabled(bool enable);
 void tr_panel_sync_peer_incoming_flags(tr_panel_state_t *st);

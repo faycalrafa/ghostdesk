@@ -5,7 +5,7 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 ## Public interfaces
 
 - Binaries: `ghostdesk` (`GHOSTDESK_ENABLE_HUB_UI=ON`) and `ghostdesk-cli` (`GHOSTDESK_ENABLE_HUB_UI=OFF`).
-- CLI commands: `up`, `status`, `qr`, `stop`, `screen`, `session`, `nearby`, `send`, `panel` (full build only).
+- CLI commands: `up`, `status`, `link` (`qr` is an old alias), `stop`, `screen`, `session`, `nearby`, `send`, `panel` (full build only).
 - HTTP API: served via `src/tailhttp/` and `src/host/` (see `icm/_rules/11-stack-adapters.md`).
 - `GET /api/status` reports `gamepad: {available, reason}` (`reason`: empty, `missing` or `permission`).
 - `src/input/tr_gamepad.{h,c}`: virtual Xbox and PlayStation pads over `uinput`, fed by data channel messages `0x20` connect, `0x21` state (17 bytes), `0x22` disconnect (`src/host/tr_host_media.c`).

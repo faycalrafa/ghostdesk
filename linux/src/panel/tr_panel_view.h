@@ -197,12 +197,11 @@ enum {
     TR_OUTER_MARGIN    = 18,
     TR_CARD_RADIUS     = 14,
     TR_CARD_PAD        = 16,
-    TR_QR_SIZE         = 88,
     TR_HEADER_H        = 46,
     TR_FOOTER_H        = 42,
     TR_PEERS_PAD_Y     = 4,
     TR_PEER_ROW_H      = 56,
-    TR_PEER_ACTION_W   = TR_QR_SIZE,
+    TR_PEER_ACTION_W   = 88,
     TR_PEER_ACTION_H   = 28,
     TR_NEARBY_CODE_H   = 18, /* the line with this computer's own code */
 };
@@ -225,7 +224,6 @@ typedef enum {
     TR_HIT_CLOSE_BTN,
     TR_HIT_COPY_BTN,
     TR_HIT_AI_FIX,
-    TR_HIT_QR_BADGE,
     TR_HIT_DIRECT_TOGGLE,
     TR_HIT_DIRECT_PORT,
     TR_HIT_DIRECT_ADDR,
@@ -233,7 +231,6 @@ typedef enum {
     TR_HIT_ADDR_DROPDOWN_BACKDROP,
     TR_HIT_DIRECT_COPY,
     TR_HIT_DIRECT_ROTATE,
-    TR_HIT_DIRECT_QR,
     TR_HIT_ISSUE_INFO,
     TR_HIT_ISSUE_SHEET_BACKDROP,
     TR_HIT_ISSUE_SHEET_CARD,
@@ -300,7 +297,6 @@ typedef struct {
     double share_title_y;
     tr_rect_t share_card;
     /* Tailscale tab controls */
-    tr_rect_t qr_badge;
     tr_rect_t copy_btn;
     /* Direct Network (LAN / VPN) tab controls */
     tr_rect_t direct_toggle;
@@ -309,7 +305,6 @@ typedef struct {
     tr_rect_t direct_addr_menu;
     tr_rect_t direct_copy;
     tr_rect_t direct_rotate;
-    tr_rect_t direct_qr;
 
     double peers_title_y;
     tr_rect_t nearby_settings; /* who can reach this computer */
@@ -394,9 +389,6 @@ void tr_panel_draw_signal_bars(const tr_gfx_t *g, cairo_t *cr,
                                int active_bars, tr_rgba_t active_col, tr_rgba_t inactive_col);
 void tr_panel_draw_toggle_switch(const tr_gfx_t *g, cairo_t *cr,
                                  tr_rect_t r, bool on, bool hovered, const tr_palette_t *pal);
-void tr_panel_draw_qr_badge(const tr_gfx_t *g, cairo_t *cr, tr_rect_t badge,
-                            const uint8_t qr_buf[MINIQR_BUF_LEN], bool qr_valid,
-                            bool hovered, const tr_palette_t *pal);
 void tr_panel_draw_dot_label(const tr_gfx_t *g, cairo_t *cr,
                              double x, double y, double w,
                              tr_rgba_t dot_col, tr_rgba_t text_col,

@@ -1,5 +1,4 @@
-#include "cli_qr.h"
-#include "MiniQr.h"
+#include "cli_link.h"
 #include "tr_json.h"
 
 #include <stdio.h>
@@ -14,9 +13,7 @@
 } while (0)
 
 int main(void) {
-    char qr_buf[256];
-    char disp_buf[256];
-    uint8_t qr_bits[MINIQR_BUF_LEN];
+    char link[256];
 
     /* 1. Direct mode enabled + compact alphanumeric token + loopback url */
     {
@@ -25,11 +22,8 @@ int main(void) {
             "\"direct\":{\"enabled\":true,\"port\":7444,\"token\":\"2K33ZY\"}}";
         tr_jv_t *root = tr_json_parse(j, strlen(j));
         CHECK(root != NULL);
-        CHECK(gd_cli_resolve_qr_url(root, "100.119.15.20", qr_buf, sizeof(qr_buf),
-                                    disp_buf, sizeof(disp_buf)));
-        CHECK(strcmp(qr_buf, "HTTP://100.119.15.20:7444/T/2K33ZY") == 0);
-        CHECK(strcmp(disp_buf, "http://100.119.15.20:7444/T/2K33ZY") == 0);
-        CHECK(miniqr_encode((const uint8_t *)qr_buf, strlen(qr_buf), qr_bits));
+        CHECK(gd_cli_resolve_link(root, "100.119.15.20", link, sizeof(link)));
+        CHECK(strcmp(link, "http://100.119.15.20:7444/T/2K33ZY") == 0);
         tr_json_free(root);
     }
 
@@ -40,11 +34,8 @@ int main(void) {
             "\"direct\":{\"enabled\":true,\"port\":7444,\"token\":\"a_b+c\"}}";
         tr_jv_t *root = tr_json_parse(j, strlen(j));
         CHECK(root != NULL);
-        CHECK(gd_cli_resolve_qr_url(root, "100.119.15.20", qr_buf, sizeof(qr_buf),
-                                    disp_buf, sizeof(disp_buf)));
-        CHECK(strcmp(qr_buf, "http://100.119.15.20:7444/?token=a_b+c") == 0);
-        CHECK(strcmp(disp_buf, "http://100.119.15.20:7444/?token=a_b+c") == 0);
-        CHECK(miniqr_encode((const uint8_t *)qr_buf, strlen(qr_buf), qr_bits));
+        CHECK(gd_cli_resolve_link(root, "100.119.15.20", link, sizeof(link)));
+        CHECK(strcmp(link, "http://100.119.15.20:7444/?token=a_b+c") == 0);
         tr_json_free(root);
     }
 
@@ -55,11 +46,8 @@ int main(void) {
             "\"direct\":{\"enabled\":false,\"port\":7444,\"token\":\"2K33ZY\"}}";
         tr_jv_t *root = tr_json_parse(j, strlen(j));
         CHECK(root != NULL);
-        CHECK(gd_cli_resolve_qr_url(root, "100.119.15.20", qr_buf, sizeof(qr_buf),
-                                    disp_buf, sizeof(disp_buf)));
-        CHECK(strcmp(qr_buf, "https://mybox.tail1234.ts.net:7443") == 0);
-        CHECK(strcmp(disp_buf, "https://mybox.tail1234.ts.net:7443") == 0);
-        CHECK(miniqr_encode((const uint8_t *)qr_buf, strlen(qr_buf), qr_bits));
+        CHECK(gd_cli_resolve_link(root, "100.119.15.20", link, sizeof(link)));
+        CHECK(strcmp(link, "https://mybox.tail1234.ts.net:7443") == 0);
         tr_json_free(root);
     }
 
@@ -71,11 +59,8 @@ int main(void) {
             "\"direct\":{\"enabled\":true,\"port\":7444,\"token\":\"2K33ZY\"}}";
         tr_jv_t *root = tr_json_parse(j, strlen(j));
         CHECK(root != NULL);
-        CHECK(gd_cli_resolve_qr_url(root, "", qr_buf, sizeof(qr_buf),
-                                    disp_buf, sizeof(disp_buf)));
-        CHECK(strcmp(qr_buf, "HTTP://192.168.1.55:7444/T/2K33ZY") == 0);
-        CHECK(strcmp(disp_buf, "http://192.168.1.55:7444/T/2K33ZY") == 0);
-        CHECK(miniqr_encode((const uint8_t *)qr_buf, strlen(qr_buf), qr_bits));
+        CHECK(gd_cli_resolve_link(root, "", link, sizeof(link)));
+        CHECK(strcmp(link, "http://192.168.1.55:7444/T/2K33ZY") == 0);
         tr_json_free(root);
     }
 
@@ -84,13 +69,11 @@ int main(void) {
         const char *j = "{\"url\":\"http://127.0.0.1:7442\",\"direct\":{\"enabled\":false}}";
         tr_jv_t *root = tr_json_parse(j, strlen(j));
         CHECK(root != NULL);
-        CHECK(gd_cli_resolve_qr_url(root, "", qr_buf, sizeof(qr_buf),
-                                    disp_buf, sizeof(disp_buf)));
-        CHECK(strcmp(qr_buf, "http://127.0.0.1:7442") == 0);
-        CHECK(strcmp(disp_buf, "http://127.0.0.1:7442") == 0);
+        CHECK(gd_cli_resolve_link(root, "", link, sizeof(link)));
+        CHECK(strcmp(link, "http://127.0.0.1:7442") == 0);
         tr_json_free(root);
     }
 
-    printf("test_cli_qr: ALL PASSED\n");
+    printf("test_cli_link: ALL PASSED\n");
     return 0;
 }
