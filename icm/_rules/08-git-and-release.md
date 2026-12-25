@@ -13,11 +13,11 @@ on a stale base.
 
 ## 2. Version bump
 
-Whenever runtime code changes (source, build config, container, deployment config), always
-increment the version in the same change, without being asked:
+Runtime code means source, build config, container and deployment config. Raise the version once
+per run, in the first slice that changes runtime code; later slices of that run keep it. A small
+fix outside a run raises it in the same change. Do this without being asked:
 
-- Never reuse a version: every update that is installed, handed over, pushed or released is higher
-  than the one before it. Android `versionCode` also goes up by at least one.
+- Never reuse a released version: each release is higher than the one before it. Android `versionCode` also goes up by at least one.
 - `tests/version.test.mjs` fails when version files disagree or runtime code changed since the last
   release tag without an increment. It cannot see builds handed over between releases; check those.
 - This is a local file change, not a release. Tagging and publishing stay gated

@@ -41,7 +41,9 @@ list. Every slice MUST state:
 3. **Out of scope / do not touch.** The neighbouring files, symbols, and behaviours this slice must
    not modify, so the executor knows where to stop.
 4. **Verification command and pass condition.** Copy-pasteable commands run from the repository
-   root, and the exact expected result (exit code, test count, output line, or file content).
+   root, and the exact expected result (exit code, test count, output line, or file content). A
+   slice runs its build and only the tests of the code it changed
+   (`icm/_rules/04-testing-and-verification.md` §3).
 5. **Line cap and boundaries.** For each touched source file: expected size after the change, any
    split needed to stay at or under 500 lines (with the new file names), and the layer boundaries
    that apply (what the file may and may not import).
@@ -61,7 +63,8 @@ repository. **Group related work, but do not make a slice massive.**
 
 - One slice covers the same change on several screens or themes, and a change together with its
   callers, tests, and locale strings.
-- The version bump and docs join the last slice of their repository. A one-line edit never gets a
+- The version is raised once per run, in the first slice that changes runtime code
+  (`icm/_rules/08-git-and-release.md` §2); docs join the last slice of their repository. A one-line edit never gets a
   slice of its own. The last slice always includes `python3 -I icm/_tools/links.py`,
   `python3 -I icm/_tools/check_caps.py`, and `python3 -I icm/_tools/check_icm.py` in its
   verification, run from the repository root.
@@ -84,7 +87,7 @@ A **small fix** corrects existing behaviour, stays in one module, edits at most 
 route contract, auth, payment, or security behaviour. Anything else follows §1.
 
 A small fix takes **no spec, master plan, slices, subagents, or run archive**, even where §1 would
-otherwise trigger. The main session edits it directly, adds or updates a test, runs the checks for
+otherwise trigger. The main session edits it directly, adds or updates a test where `icm/_rules/04-testing-and-verification.md` §2 requires one, runs the checks for
 each side it touched (`icm/_rules/11-stack-adapters.md`), and updates any doc the change makes wrong.
 
 A small fix for a failed slice or `04-verify` check works the same way once the user agrees to it:

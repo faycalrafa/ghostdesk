@@ -21,6 +21,9 @@ Canonical source for releasing a verified build. Run only when deployment is exp
 
 ## 3. Sequence
 
+0. One run makes one release. Slices, fixes found by `04-verify` and CI repairs before the tag
+   never make another one; a failed release job is repaired under the same version while nothing
+   was published, and with a PATCH version otherwise.
 1. Re-run the full verification suite from `icm/_rules/11-stack-adapters.md`.
 2. Update the landing site (`site/index.html`) to match the new release data (version fallback, What's New highlights, features, and asset links), verifying desktop & mobile layouts with zero horizontal overflow or visible native scrollbars.
 3. Build and publish the artifact with an immutable version tag.

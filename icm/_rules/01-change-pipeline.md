@@ -112,10 +112,8 @@ approval", "don't wait for approval", "run end to end without stopping").
   4. `04-verify`: run in a fresh subagent — execute all verification commands (`icm/_rules/11`),
      `links.py`, `check_caps.py`, `check_icm.py --require-clean-specs`, Context Sync
      (`icm/_rules/03`), and archive the run.
-  5. **Git finish per workdir:** for each affected repository whose verification passed, apply any
-     required version bump (`icm/_rules/08`, `icm/_rules/09`), commit verified files (including
-     the archived run) with a conventional message, and push to `origin/main` per
-     `icm/_rules/08-git-and-release.md`. Never push a repository whose checks failed.
+  5. **Git finish per workdir:** finish each affected repository whose verification passed in the
+     order of §7. Never push a repository whose checks failed.
 - **Mandatory stop conditions (even under `auto-proceed`):**
   - **Meaningful ambiguity:** any open question whose answer would materially change user-facing
     behaviour, architecture, schema/API contract, security/permissions, or scope. Ask the concrete
@@ -128,6 +126,15 @@ approval", "don't wait for approval", "run end to end without stopping").
 - **Clear requests & decision reporting:** when the request is clear and only routine choices
   remain, take the recommended route without stopping, record each decision in `verify.md`
   (`## Decisions made`), and report every decision made in the final response.
+
+## 7. End of a run
+
+Order: full checks, archive, commit, push to `main`, CI green, one release, local host update.
+Commit and push follow `icm/_rules/08-git-and-release.md`; the release and host update follow
+`icm/_rules/09-deployment.md`, including its confirmation gate.
+
+Only then, and never before, list each new feature in one line with how to reach it, and ask once
+whether the owner wants to test them.
 
 ## Applies to
 

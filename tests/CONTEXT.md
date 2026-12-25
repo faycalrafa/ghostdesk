@@ -18,7 +18,7 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 - No `tests/macos/` (Apple dropped).
 - The web smoke "presentation watchdog" check is intermittent; it predates the Control Center and gamepad work.
 - Linux C tests live in `linux/tests/`; `test_mdns` needs an isolated network namespace while GhostDesk runs on the machine (command in `icm/_rules/11-stack-adapters.md`).
-- Every new feature or config preset ships with deterministic automated tests.
+- What needs a test: `icm/_rules/04-testing-and-verification.md` §2
 
 ## Applies
 

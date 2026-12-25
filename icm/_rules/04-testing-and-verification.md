@@ -9,25 +9,12 @@ Never use a browser automation tool or browser-inspection agent to test pages un
 explicitly asks for it. Verify with unit and integration tests, type checks, builds, boundary
 scripts, and HTTP/TCP checks (`curl`, health endpoints).
 
-## 2. Every feature and option has automated tests
+## 2. Test what can hurt
 
-**Always write automated tests whenever possible for every new or changed feature, setting, flag,
-mode, or user-facing option.** Cover both enabled and disabled states, default and boundary values,
-and option combinations where applicable. If a behavior genuinely cannot be automated (for example,
-hardware-only interaction), record why in `verify.md` alongside the manual check.
-
-For every new or changed public behavior, cover:
-
-1. **Registration and access:** route/handler/command exists, method, auth level, scope field.
-2. **Happy path:** response shape and the contract the caller depends on.
-3. **Error and edge paths:** missing/invalid input, unauthorized or out-of-scope access,
-   empty results, duplicates, timeouts; no panics or unhandled 500s.
-4. **Manifest:** the feature is listed in the project's coverage manifest, if one exists.
-
-The riskiest paths (auth, scoping, money, data integrity) need assertion-level tests, not
-mount-only smoke tests. Prefer deterministic tests; no sleeps for synchronization. Tests live
-beside the code or in the project's test root, named by the convention in
-`icm/_rules/11-stack-adapters.md`.
+Tests are required for authentication, permissions, pairing, wire formats, parsers of foreign
+input, storage and file paths. They are optional for screens, wording, styling and combinations of
+options. One happy path and the dangerous failures are enough. Never delete a passing test unless
+its feature is removed.
 
 ## 3. Commands
 
@@ -46,6 +33,11 @@ python3 -I icm/_tools/check_icm.py --require-clean-specs
 `check_caps.py` enforces the size caps in `icm/_rules/07-file-size-and-boundaries.md` §1;
 `check_icm.py` enforces the `icm/` layout, root pointers, and run archive contract. Both exit `1`
 on any violation.
+
+**Two levels:** a slice runs its build and only the tests of the code it changed; the full suites
+of `icm/_rules/11-stack-adapters.md` run once per run, in `04-verify`. `.blocks/web-shots.py`,
+`.blocks/live-fps.py`, `.blocks/nearby-e2e.py`, `.blocks/android-shots.py`, `tests/web_smoke.py`
+and emulators run only when the owner asks for them.
 
 ## 4. Live verification
 
@@ -73,22 +65,16 @@ the work complete:
 1. **Repository status:** run `git status -sb` and `git diff --stat` (plus branch/sync status).
    Confirm there are no stray or untracked build artifacts, accidental edits, leftover debug code,
    or unarchived files in `icm/specs/`.
-2. **Audit report to the user** covering three areas (list concrete file paths, severities, and
-   actionable findings — or state `no issues found` explicitly for an area):
-   - **Performance:** hot-path allocations, blocking I/O on main/UI threads, N+1 queries,
-     memory/resource leaks, unbounded queues/caches, and startup/render regressions.
-   - **Code architecture:** module/layer boundary violations, file-size cap drift, tight coupling,
-     duplicated logic, error-handling gaps, and test-coverage gaps across features and options.
-   - **Security:** auth/authorization/tenant scoping, secret/credential hygiene, input validation,
-     IPC/permission exposure, and unsafe logging or PII leakage.
+2. **Audit report to the user**, once per run: one list of findings with severity and file path,
+   at most 15 lines, covering performance, code architecture and security (or state
+   `no issues found`).
 
 Record the summary in `icm/specs/04-verify/output/verify.md` and present it directly to the user
 in the final response.
 
 ## 7. Completion gate
 
-- Tests, linters, type checks, boundary checks, and build pass, with automated tests covering every
-  testable new or changed feature and option.
+- Tests, linters, type checks, boundary checks, and build pass, with the tests §2 requires.
 - `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, and
   `python3 -I icm/_tools/check_icm.py --require-clean-specs` exit `0`.
 - For massive runs, repository status is checked and the performance, code architecture, and

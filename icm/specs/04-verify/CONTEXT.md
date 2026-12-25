@@ -22,12 +22,13 @@ Do NOT load: `icm/_archive/` (other than appending to `INDEX.md`), unrelated mod
    with `pass`, stop and say which.
 2. Run every verification command in the plan from `icm/_rules/11-stack-adapters.md`, then
    `python3 -I icm/_tools/links.py` and `python3 -I icm/_tools/check_caps.py`. Use live HTTP/TCP
-   checks when routes or ports changed.
-3. Confirm boundary checks pass, no secrets or build artifacts are tracked, and automated tests
-   exist for every testable feature and option added or changed
-   (`icm/_rules/04-testing-and-verification.md` §2). After any massive run, check `git status -sb`
-   and `git diff --stat`, write the **Performance, Code Architecture, and Security audit report**
-   into `verify.md`, and present it to the user (`icm/_rules/04-testing-and-verification.md` §6).
+   checks when routes or ports changed. The full suites run once per run, here; the screenshot,
+   end-to-end, smoke and emulator checks run only when the owner asks
+   (`icm/_rules/04-testing-and-verification.md` §3).
+3. Confirm boundary checks pass, no secrets or build artifacts are tracked, and the tests that
+   `icm/_rules/04-testing-and-verification.md` §2 requires exist. After any massive run, check
+   `git status -sb` and `git diff --stat`, write one list of audit findings with severity (at most
+   15 lines) into `verify.md`, and present it to the user (§6 of the same rule).
 4. **Context Sync:** update affected source-root `CONTEXT.md` files, `AGENTS.md` (only if the
    module or route map changed), the one canonical `icm/_rules/` file (if an invariant changed),
    the affected `icm/docs/` pack, and one line in `icm/docs/history.md`.
@@ -38,9 +39,9 @@ Do NOT load: `icm/_archive/` (other than appending to `INDEX.md`), unrelated mod
    append its row to `icm/_archive/runs/INDEX.md`, and leave `.gitkeep` in every emptied folder.
 7. Re-run `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, and
    `python3 -I icm/_tools/check_icm.py --require-clean-specs`; all three must exit `0`.
-8. Deployment is a separate approved step; do not deploy here unless asked. Under `auto-proceed`
-   (`icm/_rules/01-change-pipeline.md` §6), once archived and checks exit `0`, commit and push each
-   verified repository per `icm/_rules/08-git-and-release.md` and report every decision made.
+8. Deployment is a separate approved step; do not deploy here unless asked. Under `auto-proceed`,
+   once archived and checks exit `0`, finish in the order of
+   `icm/_rules/01-change-pipeline.md` §7 and report every decision made.
 
 ## Outputs
 

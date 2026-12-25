@@ -6,7 +6,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 
 - **New request:** route by task below; a stage reads only its own `CONTEXT.md` and declared inputs.
 - **`continue`:** find the active run in `icm/specs/` — the first stage whose output is missing, unapproved, or not `pass`, or the first `- [ ]` slice in `icm/specs/02-plan/output/master-plan.md` — then load ONLY that stage's `CONTEXT.md` and declared inputs, and execute it. No active run → say so and stop.
-- **`auto-proceed`:** run full `01-spec → 02-plan → 03-implement (fresh subagent/slice) → 04-verify` without routine pauses; stop on ambiguities, rule conflicts, or failures (`icm/_rules/01-change-pipeline.md` §6).
+- **`auto-proceed`:** run full `01-spec → 02-plan → 03-implement (fresh subagent/slice) → 04-verify` without routine pauses; stop on ambiguities, rule conflicts, or failures (`icm/_rules/01-change-pipeline.md` §6). Ask the owner to test only after the push to `main`, with the list of new features (`icm/_rules/01-change-pipeline.md` §7).
 
 ## Where things live
 
@@ -37,7 +37,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
 - Keep AGPL-3.0-only compliance; document every feature and its purpose in `icm/docs/features.md` (`icm/_rules/12-feature-catalog.md`).
 - Sign every Android APK with the one permanent key kept locally and in the GitHub secret; never generate or swap it (`icm/_rules/05-security-and-secrets.md` §6). No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
-- **Version, site, release watch & host sync:** Always increment the version in the same change as any runtime code update (`icm/_rules/08-git-and-release.md` §2). Any user-visible change updates `site/` in the same change (`icm/_rules/03-docs-and-context-sync.md` §2). On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update GhostDesk locally (OTA + icon sync + restart).
+- **Version, site, release watch & host sync:** Raise the version once and release once per run (`icm/_rules/08-git-and-release.md` §2). Any user-visible change updates `site/` in the same change (`icm/_rules/03-docs-and-context-sync.md` §2). On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update GhostDesk locally (OTA + icon sync + restart).
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 
 ## Route by task
