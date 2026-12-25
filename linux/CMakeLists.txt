@@ -191,6 +191,11 @@ set(TR_LINUX_SOURCES
   src/services/gd_remote_wire.c
   src/services/gd_audio_io.c
   src/services/gd_jitter.c
+  src/services/gd_walkie.c
+  src/services/gd_walkie_channel.c
+  src/services/gd_walkie_page.c
+  src/services/gd_walkie_room.c
+  src/services/gd_walkie_sound.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -989,6 +994,39 @@ if(BUILD_TESTING)
   target_include_directories(test_jitter PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_compile_options(test_jitter PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_jitter COMMAND test_jitter)
+
+  add_executable(test_walkie_room tests/test_walkie_room.c src/services/gd_walkie_room.c)
+  target_include_directories(test_walkie_room PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_walkie_room PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_walkie_room COMMAND test_walkie_room)
+
+  # The test fakes the sound streams: no microphone is opened and nothing is played.
+  add_executable(test_walkie
+    tests/test_walkie.c
+    src/services/gd_services.c
+    src/services/gd_walkie.c
+    src/services/gd_walkie_channel.c
+    src/services/gd_walkie_page.c
+    src/services/gd_walkie_room.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_jitter.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_walkie PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_walkie PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_walkie PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread m)
+  add_test(NAME test_walkie COMMAND test_walkie)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c

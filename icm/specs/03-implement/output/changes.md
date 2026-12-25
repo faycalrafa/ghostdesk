@@ -343,3 +343,26 @@ Deviations:
   "GhostDesk: <label>" (for slice 34 to select them).
 - Not run: the default output and microphone (tests must not play or record). The two virtual devices were linked to
   each other once on this PipeWire, with no hardware.
+
+## Slice 26 — Walkie-talkie service on Linux
+
+- Files: `linux/src/services/gd_walkie{,_room,_sound}.{c,h}`, `gd_walkie_{channel,page}.c`, `gd_walkie_internal.h`,
+  `linux/tests/test_walkie{,_room}.c` (new); `gd_services.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`.
+- Tests added: `test_walkie_room.c`, `test_walkie.c` (fake sound streams; clean under ASan/UBSan and TSan).
+
+Deviations:
+- decided: `gd_walkie.c` is split into `_channel.c`, `_page.c` and `_internal.h` to stay under 500 lines.
+- decided: the 1 s pause follows every talk, a released one too.
+- decided: the microphone opens on button down; recorded blocks are sent only while the floor is ours. It closes on
+  release, refusal, loss of the floor, leaving, and after 60 s whatever the owner says.
+- decided: a device is in one channel at a time; creating, joining or accepting an invitation leaves the last one.
+- decided (slice 28 must match): an accepted `join` answers args `{"callsign","name"}`, an accepted `invite`
+  `{"callsign"}` (else the device name is shown); an owner that refuses a member's invitation sends
+  `{"t":"denied","why":"unpaired"}`.
+- decided: the members list holds only number, callsign and `you`, so nobody learns a device code from it.
+- decided (for slice 27): `scan` asks at once and every 10 s until 30 s after the last `scan`; the page repeats it
+  while open. State: `on`, `callsign`, `channel` (null or `id`, `name`, `owner`, `joining`, `members`, `floor`,
+  `talking`, `level`), `channels`, `note` (`busy`, `wait`, `unpaired`, `kicked` or why the channel ended).
+- decided: at most 4 invitations wait at once; the desktop notification of one stays the generic "wants to talk
+  with you" (arguments are never shown there), the channel name is in the prompt's `args` for the page.
+- Not run: the real microphone and speakers.
