@@ -1,0 +1,65 @@
+package com.ghostdesk.android
+
+import com.ghostdesk.android.nearby.NearbyAccess
+import com.ghostdesk.android.nearby.NearbyAccessState
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.ui.hub.HubConnect
+import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPurpose
+import com.ghostdesk.android.ui.hub.hubOwner
+import java.net.InetAddress
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HubConnectTest {
+    private val device = NearbyDevice("1".repeat(32), "PC", "desktop", InetAddress.getByName("192.168.1.2"), 7445)
+    private val stranger = HubItem("d:1", "PC", device = device, user = "Karim")
+    private val access = MutableStateFlow(emptyList<NearbyAccess>())
+    private val aborted = mutableListOf<String>()
+    private val messages = mutableListOf<String>()
+    private var asked = 0
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val connect = HubConnect(scope, access, { "a${++asked}" }, { aborted += it }, { messages += it })
+
+    private fun end(id: String, state: NearbyAccessState, reason: String = "") {
+        access.value = listOf(NearbyAccess(id, device, state, reason, "http://192.168.1.2:7442", "t0"))
+    }
+
+    @Test
+    fun waitingThenLetInAsAStranger() {
+        connect.start(stranger, HubPurpose.View)
+        connect.start(stranger, HubPurpose.View)
+        assertEquals("one request per card", 1, asked)
+        assertEquals("d:1", connect.pending.value.single().key)
+        assertEquals("Karim", hubOwner(stranger))
+        end("a1", NearbyAccessState.GRANTED)
+        val grant = connect.grant.value!!
+        assertEquals(false, grant.trusted)
+        assertEquals("never a saved computer", "", grant.machine.id)
+        assertEquals("t0", grant.machine.token)
+        assertEquals(emptyList<Any>(), connect.pending.value)
+        connect.taken()
+        assertNull(connect.grant.value)
+        scope.cancel()
+    }
+
+    @Test
+    fun cancelAndRefusal() {
+        connect.start(stranger, HubPurpose.View)
+        connect.cancel(stranger.key)
+        assertEquals(listOf("a1"), aborted)
+        assertEquals(emptyList<Any>(), connect.pending.value)
+        end("a1", NearbyAccessState.GRANTED)
+        assertNull("too late", connect.grant.value)
+        connect.start(stranger.copy(own = true), HubPurpose.Paste)
+        end("a2", NearbyAccessState.REFUSED, "declined")
+        assertEquals(listOf("PC: The other computer refused."), messages)
+        assertNull(connect.grant.value)
+        scope.cancel()
+    }
+}

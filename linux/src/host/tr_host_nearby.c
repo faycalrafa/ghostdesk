@@ -113,6 +113,11 @@ bool tr_host_nearby_busy(tr_host_t *host) {
     for (size_t i = 0; i < count; ++i) {
         if (list[i].state == TR_NEARBY_WAITING || list[i].state == TR_NEARBY_ACTIVE) return true;
     }
+    tr_nearby_access_t access[TR_NEARBY_ACCESS_MAX];
+    count = tr_nearby_accesses(h->n, access, TR_NEARBY_ACCESS_MAX);
+    for (size_t i = 0; i < count; ++i) {
+        if (access[i].state == TR_NEARBY_ACCESS_WAITING) return true;
+    }
     return false;
 }
 
@@ -127,6 +132,7 @@ void tr_host_nearby_start(tr_host_t *host) {
         free(h);
         return;
     }
+    h->host = host;
     pthread_mutex_init(&h->mu, NULL);
     snprintf(key, sizeof(key), "%s/nearby-key.pem", dir);
     tr_transfer_resolve_user_dir("XDG_DOWNLOAD_DIR", "Downloads", downloads, sizeof(downloads));
@@ -136,8 +142,9 @@ void tr_host_nearby_start(tr_host_t *host) {
 
     const tr_nearby_notify_actions_t actions = {.answer = on_answer,
                                                 .cancel = on_cancel,
-                                                .pair_answer = tr_host_nearby_on_pair_answer,
+                                                .access_answer = tr_host_nearby_on_access_answer,
                                                 .unpair = tr_host_nearby_on_unpair,
+                                                .stranger = tr_host_nearby_on_stranger,
                                                 .user = h};
     h->notify = tr_nearby_notify_start(downloads, &actions);
     tr_nearby_config_t cfg = {
@@ -152,6 +159,9 @@ void tr_host_nearby_start(tr_host_t *host) {
         .trust = h->trust,
         .on_pairing = tr_host_nearby_on_pairing,
         .on_passkey_pause = tr_host_nearby_on_passkey_pause,
+        .on_unpaired = tr_host_nearby_on_unpaired,
+        .grant = tr_host_nearby_grant,
+        .on_access = tr_host_nearby_on_access,
         .user = h,
         .err = err,
         .err_cap = sizeof(err),
@@ -220,6 +230,7 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
     tr_jb_kv_bool(&jb, "visible", tr_nearby_visible(n));
     tr_jb_kv_str(&jb, "name", tr_nearby_name(n));
     tr_host_nearby_kv_code(&jb, tr_nearby_id(n));
+    tr_host_nearby_list_access(h, &jb);
     tr_host_nearby_list_pairing(h, &jb);
     tr_jb_kv_arr_begin(&jb, "devices");
     for (size_t i = 0; i < device_count; ++i) {
@@ -230,6 +241,11 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_host_nearby_kv_code(&jb, devices[i].id);
         kv_via(&jb, devices[i].via_tailnet);
         tr_jb_kv_bool(&jb, "paired", tr_nearby_trust_find(h->trust, devices[i].id, NULL));
+        tr_jb_kv_str(&jb, "user", devices[i].user);
+        tr_jb_kv_str(&jb, "address", devices[i].address);
+        tr_jb_kv_str(&jb, "tailnetAddress", devices[i].tailnet_address);
+        tr_jb_kv_bool(&jb, "mismatch", devices[i].mismatch);
+        tr_jb_kv_bool(&jb, "removed", devices[i].removed);
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);
@@ -241,6 +257,7 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_jb_kv_bool(&jb, "incoming", t->incoming);
         tr_jb_kv_str(&jb, "name", t->peer_name);
         tr_jb_kv_str(&jb, "peerId", t->peer_id);
+        tr_jb_kv_str(&jb, "user", t->user);
         tr_jb_kv_str(&jb, "type", t->peer_type);
         tr_host_nearby_kv_code(&jb, t->peer_id);
         kv_via(&jb, t->via_tailnet);

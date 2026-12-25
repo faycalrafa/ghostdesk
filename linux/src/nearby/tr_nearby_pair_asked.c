@@ -5,7 +5,6 @@
 #include <sys/eventfd.h>
 
 #include <openssl/crypto.h>
-#include <openssl/rand.h>
 
 /* Pairing: B, which is asked. */
 
@@ -22,7 +21,7 @@ static const char *take_place(tr_nearby_t *n, tr_nearby_pair_t *p) {
             (void)eventfd_write(n->pair->stop_fd, 1);
         }
         n->pair = p;
-        p->pub.state = TR_NEARBY_PAIR_COMPARE; /* cannot be replaced itself */
+        p->pub.state = TR_NEARBY_PAIR_CONFIRMED; /* cannot be replaced itself */
     }
     pthread_mutex_unlock(&n->mu);
     if (!ok) return "busy";
@@ -31,7 +30,7 @@ static const char *take_place(tr_nearby_t *n, tr_nearby_pair_t *p) {
 }
 
 /* The last step: the owner may have changed their mind until this very moment. `verifier`: what
- * the peer proved to know, or NULL. */
+ * the peer proved to know. */
 static tr_pairing_end_t admit(tr_nearby_t *n, const tr_nearby_pair_t *p, const tr_nearby_verifier_t *verifier) {
     tr_nearby_paired_t d = tr_pairing_device(p);
     /* When our owner asked for this device too, hiding from others does not concern it. */
@@ -47,24 +46,7 @@ static tr_pairing_end_t admit(tr_nearby_t *n, const tr_nearby_pair_t *p, const t
     }
 }
 
-static tr_pairing_end_t asked_compare(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t,
-                                      const uint8_t commit[TR_NEARBY_HASH_LEN]) {
-    tr_nearby_step_t mine = {.kind = TR_NEARBY_STEP_NONCE}, theirs;
-    if (RAND_bytes(mine.hash, sizeof(mine.hash)) != 1) return tr_pairing_ended("storage", true);
-    tr_pairing_end_t end = tr_pairing_say(t, &mine);
-    if (!end.reason[0]) end = tr_pairing_hear(t, TR_NEARBY_STEP_REVEAL, &theirs);
-    if (end.reason[0]) return end;
-    if (!tr_nearby_commit_check(commit, p->pub.peer_id, n->identity.id, theirs.hash) ||
-        !tr_pairing_set_number(n, p, p->pub.peer_id, n->identity.id, theirs.hash, mine.hash)) {
-        return tr_pairing_ended("invalid", true);
-    }
-    const char *why = take_place(n, p);
-    if (why) return tr_pairing_ended(why, true);
-    end = tr_pairing_compare(n, p, t);
-    return end.reason[0] ? end : admit(n, p, NULL);
-}
-
-static tr_pairing_end_t asked_passkey(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t,
+static tr_pairing_end_t asked_proof(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t,
                                       const tr_nearby_verifier_t *verifier, const uint8_t a[TR_NEARBY_SRP_LEN],
                                       bool *right) {
     tr_nearby_srp_t side;
@@ -91,45 +73,41 @@ static tr_pairing_end_t asked_passkey(tr_nearby_t *n, tr_nearby_pair_t *p, tr_ne
 }
 
 /* Starts an attempt that counts as failed until it is known to be none. Attempts are counted
- * before they show anything: somebody who relays another pairing to its owner could otherwise
- * try numbers in secret until one happens to match. `verifier`: of the passkey, or NULL. */
-static bool begin_attempt(tr_nearby_t *n, tr_nearby_pause_t *pause, const tr_nearby_verifier_t *verifier) {
+ * before they show anything. */
+static bool begin_attempt(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
-    if (verifier && memcmp(n->pause_salt, verifier->salt, sizeof(n->pause_salt)) != 0) {
-        tr_nearby_pause_forget(pause); /* a new passkey: what was tried before says nothing about it */
-        memcpy(n->pause_salt, verifier->salt, sizeof(n->pause_salt));
-    }
-    bool ok = tr_nearby_pause_begin(pause, tr_nearby_tailnet_ms(n));
+    bool ok = tr_nearby_pause_begin(&n->passkey_pause, tr_nearby_tailnet_ms(n));
     pthread_mutex_unlock(&n->mu);
     return ok;
 }
 
-static tr_pairing_end_t by_number(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t, uint32_t addr,
-                                  const uint8_t commit[TR_NEARBY_HASH_LEN]) {
-    if (!begin_attempt(n, &n->number_pause, NULL)) return tr_pairing_ended("limit", true);
-    tr_pairing_end_t end = asked_compare(n, p, t, commit);
-    pthread_mutex_lock(&n->mu);
-    bool decided = !end.reason[0] || p->answer == TR_NEARBY_ANSWER_NO || strcmp(end.reason, "cancelled") == 0;
-    (void)tr_nearby_pause_end(&n->number_pause, !decided, tr_nearby_tailnet_ms(n), TR_NEARBY_GUARD_WINDOW_MS);
-    if (p->answer != TR_NEARBY_ANSWER_YES) tr_nearby_guard_strike(&n->guard, addr, tr_nearby_now_ms());
-    pthread_mutex_unlock(&n->mu);
-    return end;
-}
-
-static tr_pairing_end_t by_passkey(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t, uint32_t addr,
-                                   const uint8_t a[TR_NEARBY_SRP_LEN]) {
-    tr_nearby_verifier_t verifier;
-    if (!tr_nearby_trust_verifier(n->trust, &verifier)) return tr_pairing_ended("nopasskey", true);
+/* With the secret of the account. `user`: what the asker calls itself. */
+static tr_pairing_end_t by_account(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t, uint32_t addr,
+                                   const uint8_t a[TR_NEARBY_SRP_LEN], const char *user) {
+    tr_nearby_account_t own;
+    if (!tr_nearby_trust_account(n->trust, &own)) return tr_pairing_ended("nopasskey", true);
+    tr_nearby_verifier_t verifier = own.verifier;
+    if (!tr_nearby_user_equal(user, own.user)) memcpy(p->pub.user, own.user, sizeof(p->pub.user)); /* proving proves it */
+    OPENSSL_cleanse(&own, sizeof(own));
+    if (tr_nearby_trust_removed(n->trust, p->pub.peer_id)) return tr_pairing_ended("hidden", true);
     tr_pairing_end_t end = tr_pairing_ended("limit", true);
     if (!tr_nearby_srp_public_valid(a)) {
         end = tr_pairing_ended("invalid", true);
-    } else if (begin_attempt(n, &n->passkey_pause, &verifier)) {
+    } else if (begin_attempt(n)) {
         bool right = false;
-        end = asked_passkey(n, p, t, &verifier, a, &right);
+        char peer_id[TR_NEARBY_ID_LEN + 1];
+        memcpy(peer_id, p->pub.peer_id, sizeof(peer_id));
+        end = asked_proof(n, p, t, &verifier, a, &right);
         pthread_mutex_lock(&n->mu);
         bool paused = tr_nearby_pause_end(&n->passkey_pause, !right, tr_nearby_tailnet_ms(n), TR_NEARBY_PAUSE_LONGEST_MS);
         if (!right) tr_nearby_guard_strike(&n->guard, addr, tr_nearby_now_ms());
         pthread_mutex_unlock(&n->mu);
+        /* Only a wrong proof says that its passkey is another one. */
+        bool wrong = !right && strcmp(end.reason, "passkey") == 0 && end.tell;
+        if (tr_nearby_user_equal(user, p->pub.user) && (right ? !end.reason[0] : wrong)) {
+            tr_nearby_auto_done(n, peer_id, end.reason, true);
+            tr_nearby_devices_changed(n);
+        }
         if (paused && n->on_passkey_pause) n->on_passkey_pause(n->user);
     }
     OPENSSL_cleanse(&verifier, sizeof(verifier));
@@ -139,18 +117,20 @@ static tr_pairing_end_t by_passkey(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearb
 void tr_nearby_pair_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, uint32_t addr,
                           const char *json, size_t len, const char *refusal) {
     tr_nearby_pair_ask_t ask = {0};
-    tr_nearby_pair_t p = {.stop_fd = -1, .answer_fd = -1};
+    tr_nearby_pair_t p = {.stop_fd = -1};
     if (!refusal && !tr_nearby_pair_parse(json, len, &ask)) refusal = "invalid";
+    if (!refusal && !ask.account) refusal = "hidden"; /* the methods of 1.9 */
     if (!refusal && tr_pairing_list_full(n, peer_id)) refusal = "storage";
     if (!refusal && !tr_pairing_has_room(n, peer_id)) refusal = "busy";
-    if (!refusal && !tr_pairing_open(n, &p, peer_id, ask.name, ask.device)) refusal = "busy";
+    if (!refusal && !tr_pairing_open(n, &p, peer_id, ask.name, ask.device, ask.user)) refusal = "busy";
     tr_pairing_end_t end;
     p.pub.incoming = true;
+    p.pub.automatic = true;
     if (refusal) {
         end = tr_pairing_ended(refusal, true);
     } else {
         t->stop_fd[1] = p.stop_fd;
-        end = ask.passkey ? by_passkey(n, &p, t, addr, ask.a) : by_number(n, &p, t, addr, ask.commit);
+        end = by_account(n, &p, t, addr, ask.a, ask.user);
     }
     tr_pairing_conclude(n, &p, t, end);
 }

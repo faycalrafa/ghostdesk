@@ -3,6 +3,7 @@
 #include "transfer/tr_transfer.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_trust.h"
+#include "tr_nearby_wire.h"
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -33,6 +34,7 @@ typedef struct {
     char peer_name[64]; /* chosen by the peer: proves nothing, show as plain text */
     char peer_id[33];   /* from its key, or the announced one when sending */
     char peer_type[8];  /* "desktop" or "phone" */
+    char user[64];      /* its username, or empty; stored when paired, else claimed */
     bool via_tailnet;   /* over Tailscale; when sending, known once connected */
     char file[256];     /* first file */
     size_t count;
@@ -50,12 +52,16 @@ typedef struct {
     char type[8];
     bool via_tailnet; /* found over Tailscale only */
     bool paired;
+    char user[64];            /* empty when unknown */
+    char address[46];         /* on the local network, or empty */
+    char tailnet_address[46]; /* on Tailscale, or empty */
+    bool mismatch;            /* our username, but it failed to pair: another passkey */
+    bool removed;             /* cannot pair until allowed again */
 } tr_nearby_device_t;
 
 typedef enum {
     TR_NEARBY_PAIR_CONNECTING,
-    TR_NEARBY_PAIR_COMPARE,   /* the owner here is asked whether both screens show `number` */
-    TR_NEARBY_PAIR_CONFIRMED, /* here; the other owner has not answered yet */
+    TR_NEARBY_PAIR_CONFIRMED, /* the device that asked proved the account */
     TR_NEARBY_PAIR_PAIRED,
     TR_NEARBY_PAIR_FAILED,
 } tr_nearby_pair_state_t;
@@ -67,8 +73,9 @@ typedef struct {
     char peer_name[64]; /* chosen by the peer: proves nothing, show as plain text */
     char peer_type[8];  /* "desktop" or "phone" */
     bool incoming;      /* false also when both owners asked each other */
+    bool automatic;     /* by account: failures are never shown to people */
+    char user[64];
     tr_nearby_pair_state_t state;
-    char number[TR_NEARBY_NUMBER_LEN + 1]; /* "123 456"; empty with a passkey */
     /* When failed: a contract reason, "unreachable", "identity", "connection", "cancelled"
      * (here), or "version" (the other device is too old to pair). */
     char reason[16];
@@ -100,9 +107,15 @@ typedef struct {
     /* Called from worker threads for each new state of a pairing that people may see. May do
      * what on_change may. Optional. */
     void (*on_pairing)(void *user, const tr_nearby_pairing_t *pairing);
-    /* Called once from a worker thread when wrong passkeys pause pairing by passkey. May do what
+    /* Called once from a worker thread when wrong passkeys pause automatic pairing. May do what
      * on_change may. Optional. */
     void (*on_passkey_pause)(void *user);
+    /* No longer paired: removed here or there, or another account. Optional. */
+    void (*on_unpaired)(void *user, const char *id);
+    /* What lets the device in; false, or no callback: it cannot control this computer. */
+    bool (*grant)(void *user, const tr_nearby_access_ask_t *ask, tr_nearby_access_grant_t *out);
+    /* Each new state of a request to control, in either direction. Optional. */
+    void (*on_access)(void *user, const tr_nearby_access_t *access);
     void *user;
     char *err; /* optional: why starting failed */
     size_t err_cap;
@@ -141,32 +154,42 @@ bool tr_nearby_answer(tr_nearby_t *n, const char *transfer_id, bool accept);
 /* False when the transfer is unknown or already over. */
 bool tr_nearby_cancel(tr_nearby_t *n, const char *transfer_id);
 
-/* Why this cannot be a passkey, as a sentence to show; NULL when it can. */
-const char *tr_nearby_passkey_problem(const char *passkey);
-/* Asks a listed device to pair: by comparing a number, or by the passkey its owner set, which
- * the caller wipes. One pairing runs at a time. On failure `err` is as for tr_nearby_send(). */
-bool tr_nearby_pair(tr_nearby_t *n, const char *device_id, const char *passkey,
-                    char out_pairing_id[17], char *err, size_t err_cap);
-/* Do the numbers match? False unless this pairing waits for that answer. */
-bool tr_nearby_pair_answer(tr_nearby_t *n, const char *pairing_id, bool match);
 /* False when the pairing is unknown or already over. */
 bool tr_nearby_pair_cancel(tr_nearby_t *n, const char *pairing_id);
 /* The present pairing, or else the last one; false when there was none. */
 bool tr_nearby_pairing(tr_nearby_t *n, tr_nearby_pairing_t *out);
+
+/* A listed device of the same account; `err` as for tr_nearby_send(), also below. */
+bool tr_nearby_pair_account(tr_nearby_t *n, const char *device_id, char out_pairing_id[17], char *err,
+                            size_t err_cap);
+/* NULL removes the account. Every device is unpaired, here and, when listed, there. */
+bool tr_nearby_set_account(tr_nearby_t *n, const tr_nearby_account_t *account);
+/* For good, until tr_nearby_trust_allow(). False unless paired or waiting, and saved. */
+bool tr_nearby_unpair(tr_nearby_t *n, const char *device_id);
+/* True only when exactly one listed device has this address. */
+bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out_id[33]);
+
+/* Asks a listed computer to let this one control it. */
+bool tr_nearby_connect(tr_nearby_t *n, const char *device_id, char out_access_id[17], char *err,
+                       size_t err_cap);
+/* False unless this incoming request waits for an answer. */
+bool tr_nearby_access_answer(tr_nearby_t *n, const char *access_id, bool accept);
+bool tr_nearby_access_cancel(tr_nearby_t *n, const char *access_id);
+/* Newest first. */
+size_t tr_nearby_accesses(tr_nearby_t *n, tr_nearby_access_t *out, size_t cap);
 
 #ifdef TR_NEARBY_TEST_HOOKS
 void tr_nearby_test_add_device(tr_nearby_t *n, const char *id, const char *name, const char *ip,
                                uint16_t port);
 /* The device with this id says goodbye from `ip`. */
 void tr_nearby_test_goodbye(tr_nearby_t *n, const char *id, const char *ip);
-/* Checks every device about which another address said something. */
+/* Checks devices that another address said something about. */
 void tr_nearby_test_check(tr_nearby_t *n);
 /* Treats every device as unseen for a minute and checks them all. */
 void tr_nearby_test_expire(tr_nearby_t *n);
 /* Milliseconds in which a sender must bring 1 KiB. */
 void tr_nearby_test_idle(tr_nearby_t *n, int ms);
-/* Where devices on Tailscale are asked, instead of the usual port. Only while no instance
- * runs. */
+/* The port asked on Tailscale. Only while no instance runs. */
 void tr_nearby_test_ask_port(uint16_t port);
 /* Moves the clock of the Tailscale search and of the pauses in pairing forward. */
 void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
@@ -174,11 +197,11 @@ void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
 
 #ifdef TR_NEARBY_INTERNAL
 /* Shared by tr_nearby.c, tr_nearby_devices.c, tr_nearby_tailnet.c, tr_nearby_receive.c,
- * tr_nearby_send.c and tr_nearby_pair*.c only. */
+ * tr_nearby_send.c, tr_nearby_pair*.c, tr_nearby_auto.c and tr_nearby_access.c only. */
 
+#include "mdns/tr_mdns.h"
 #include "mdns/tr_mdns_browse.h"
 #include "tr_nearby_tls.h"
-#include "tr_nearby_wire.h"
 
 #include <pthread.h>
 
@@ -230,7 +253,7 @@ typedef struct {
     tr_mdns_found_t claim;
 } tr_nearby_seen_t;
 
-/* Where to reach a device, copied from the list */
+/* Where to reach a device */
 typedef struct {
     char id[TR_NEARBY_ID_LEN + 1];
     tr_nearby_route_t routes[TR_NEARBY_ROUTES];
@@ -239,9 +262,7 @@ typedef struct {
 /* Belongs to one worker; everything but the descriptors' use is guarded by the lock. */
 typedef struct {
     tr_nearby_pairing_t pub;
-    int answer;
-    int stop_fd;   /* readable once cancelled, or replaced by the peer's own request */
-    int answer_fd; /* readable once answered */
+    int stop_fd; /* readable once cancelled, or replaced by the peer's own request */
 } tr_nearby_pair_t;
 
 typedef struct {
@@ -280,6 +301,9 @@ struct tr_nearby {
     tr_nearby_trust_t *trust; /* has its own lock, which is not taken while holding `mu` */
     void (*on_pairing)(void *, const tr_nearby_pairing_t *);
     void (*on_passkey_pause)(void *);
+    void (*on_unpaired)(void *, const char *);
+    bool (*grant)(void *, const tr_nearby_access_ask_t *, tr_nearby_access_grant_t *);
+    void (*on_access)(void *, const tr_nearby_access_t *);
     void *user;
     uint16_t wanted_port;
     int listen_fd; /* -1 while hidden; after starting for the listening thread only */
@@ -287,6 +311,7 @@ struct tr_nearby {
     int wake_fd;   /* tells the discovery thread that visibility or the port changed */
     int listen_wake_fd; /* tells the listening thread that visibility changed */
     int tailnet_wake_fd; /* tells the Tailscale thread that something changed */
+    int auto_wake_fd;    /* tells the pairing thread that the list or the account changed */
     atomic_bool quit;    /* the same as `stopping`, for the tailnet callback */
 
     pthread_mutex_t mu; /* guards everything below */
@@ -313,8 +338,10 @@ struct tr_nearby {
     tr_nearby_guard_t guard;
     tr_nearby_pair_t *pair;      /* the one that runs and may be seen; NULL: none */
     tr_nearby_pairing_t pairing; /* what was last seen; empty id: nothing yet */
-    tr_nearby_pause_t passkey_pause, number_pause;
-    uint8_t pause_salt[TR_NEARBY_SRP_SALT_LEN]; /* of the passkey that `passkey_pause` is about */
+    tr_nearby_pause_t passkey_pause;
+    tr_nearby_request_t requests[TR_NEARBY_ACCESS_MAX];
+    tr_nearby_candidate_t candidates[TR_NEARBY_DEVICES_MAX];
+    size_t candidate_count;
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
@@ -343,6 +370,7 @@ void tr_nearby_pair_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_i
 
 /* Incoming and waiting: true when `peer_id` or its address already waits, or three others do. */
 bool tr_nearby_request_busy(tr_nearby_t *n, const char *peer_id, uint32_t addr);
+bool tr_nearby_busy_locked(const tr_nearby_t *n, const char *peer_id, uint32_t addr);
 /* Fills in the id; `addr` is used when incoming. `init->state` is WAITING, or ACTIVE for an
  * offer that needs no answer. NULL when busy (incoming and waiting) or out of resources. */
 tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transfer_t *init,
@@ -354,6 +382,8 @@ void tr_nearby_transfer_progress(tr_nearby_t *n, tr_nearby_entry_t *e, uint64_t 
 void tr_nearby_transfer_finish(tr_nearby_t *n, tr_nearby_entry_t *e, tr_nearby_tls_t *t,
                                tr_nearby_state_t state, const char *reason);
 
+tr_mdns_t *tr_nearby_announce(const tr_nearby_t *n, const char *service, const char *ip, uint16_t port,
+                              bool anonymous, const char *user);
 /* Follows announcements, visibility and address changes. */
 void *tr_nearby_discovery_main(void *arg);
 
@@ -375,10 +405,32 @@ int64_t tr_nearby_tailnet_ms(const tr_nearby_t *n);
 /* Does this connection with `peer` run through Tailscale? `local` receives our address on it. */
 bool tr_nearby_through_tailnet(tr_nearby_t *n, int fd, uint32_t peer, uint32_t *local);
 
+/* May a connection to `fd` from the Tailscale address `peer` be served? */
+bool tr_nearby_arrived_tailnet(tr_nearby_t *n, uint32_t peer, int fd);
 /* Listening socket on `port` (0: any); -1 when it cannot be opened. */
 int tr_nearby_open_listener(uint16_t port, uint16_t *actual);
 /* Opens the wanted port, or else any. */
 bool tr_nearby_listen(tr_nearby_t *n);
 void *tr_nearby_listen_main(void *arg);
 void tr_nearby_set_name(tr_nearby_t *n, const char *name);
+
+/* Our username, or empty. */
+void tr_nearby_own_user(tr_nearby_t *n, char out[64]);
+/* Reports the list if it changed and wakes the automatic pairing. */
+void tr_nearby_devices_changed(tr_nearby_t *n);
+/* Copies who a listed device is and where; false when it is not listed. */
+bool tr_nearby_target(tr_nearby_t *n, const char *device_id, tr_nearby_target_t *to, char name[64], char type[8],
+                      char user[64]);
+/* Pairs the devices of one account without being asked. */
+void *tr_nearby_auto_main(void *arg);
+void tr_nearby_auto_wake(tr_nearby_t *n);
+/* An attempt with `peer_id` ended, in either direction; `reason` is empty when it paired. */
+void tr_nearby_auto_done(tr_nearby_t *n, const char *peer_id, const char *reason, bool proof_sent);
+/* A request to control, up to closing `t`. */
+void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, uint32_t addr,
+                            const char *json, size_t len, const char *refusal);
+/* Ends every request of this device that is not over. */
+bool tr_nearby_access_drop(tr_nearby_t *n, const char *peer_id);
+/* The device with this key says that it unpaired us. */
+void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, const char *refusal);
 #endif

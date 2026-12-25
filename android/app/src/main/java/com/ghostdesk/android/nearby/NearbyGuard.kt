@@ -165,19 +165,20 @@ internal class NearbyPause(private val longest: Long = WINDOW_MS) {
 
     /** Of the last pause; 0 when there was none. */
     private var length = 0L
-    private var secret: Any? = null
 
-    /**
-     * False during a pause. Otherwise [end] must follow. [about] is the passkey's verifier: with a new one everything
-     * starts anew, as what was tried before says nothing about it.
-     */
+    /** With a new passkey everything starts anew, as what was tried before says nothing about it. */
     @Synchronized
-    fun begin(now: Long, about: Any? = null): Boolean {
-        if (about !== secret) {
-            secret = about
-            failed.clear()
-            length = 0
-        }
+    fun forget() {
+        failed.clear()
+        length = 0
+    }
+
+    @Synchronized
+    fun paused(now: Long): Boolean = length > 0 && now < until
+
+    /** False during a pause. Otherwise [end] must follow. */
+    @Synchronized
+    fun begin(now: Long): Boolean {
         failed.removeAll { now - it >= WINDOW_MS }
         if (length > 0 && now < until || failed.size + running >= ATTEMPTS_MAX) return false
         running++

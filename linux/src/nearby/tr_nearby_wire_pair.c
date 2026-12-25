@@ -30,17 +30,17 @@ bool tr_nearby_pair_parse(const char *json, size_t len, tr_nearby_pair_ask_t *ou
     if (!root) return false;
     const tr_jv_t *v = tr_jv_get(root, "v"), *device = tr_jv_get(root, "device"),
                   *name = tr_jv_get(root, "name"), *method = tr_jv_get(root, "method");
-    out->passkey = tr_nearby_wire_is(method, "passkey");
+    out->account = tr_nearby_wire_is(method, "account");
     bool ok = tr_jv_is_int(v) && v->u.num.i == 1 && tr_nearby_wire_is(tr_jv_get(root, "type"), "pair") &&
               tr_jv_is_str(name) &&
               tr_nearby_wire_text(name->u.str.s, name->u.str.len, out->name, sizeof(out->name)) &&
               tr_jv_is_str(device) &&
-              (out->passkey ? hex_jv(tr_jv_get(root, "a"), out->a, sizeof(out->a))
-                            : tr_nearby_wire_is(method, "compare") &&
-                                  hex_jv(tr_jv_get(root, "commit"), out->commit, sizeof(out->commit)));
+              (out->account ? hex_jv(tr_jv_get(root, "a"), out->a, sizeof(out->a))
+                            : tr_nearby_wire_is(method, "compare") || tr_nearby_wire_is(method, "passkey"));
     if (ok) {
         snprintf(out->device, sizeof(out->device), "%s",
                  tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
+        tr_nearby_wire_user(root, out->user);
     } else {
         memset(out, 0, sizeof(*out));
     }
@@ -60,9 +60,9 @@ char *tr_nearby_pair_build(const tr_nearby_pair_ask_t *ask) {
     tr_jb_kv_str(&jb, "type", "pair");
     tr_jb_kv_str(&jb, "name", name);
     tr_jb_kv_str(&jb, "device", strcmp(ask->device, "phone") == 0 ? "phone" : "desktop");
-    tr_jb_kv_str(&jb, "method", ask->passkey ? "passkey" : "compare");
-    if (ask->passkey) kv_hex(&jb, "a", ask->a, sizeof(ask->a));
-    else kv_hex(&jb, "commit", ask->commit, sizeof(ask->commit));
+    if (ask->user[0]) tr_jb_kv_str(&jb, "user", ask->user);
+    tr_jb_kv_str(&jb, "method", "account");
+    kv_hex(&jb, "a", ask->a, sizeof(ask->a));
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);
 }
@@ -73,8 +73,7 @@ static const struct {
     const char *hash; /* name of the field that `hash` holds; NULL: none */
     bool challenge;
 } k_steps[] = {
-    {"nonce", "nonce", false}, {"reveal", "nonce", false}, {"confirm", NULL, false},
-    {"challenge", NULL, true}, {"proof", "proof", false},  {"paired", "proof", false},
+    {"challenge", NULL, true}, {"proof", "proof", false}, {"paired", "proof", false},
 };
 
 #define STEPS (sizeof(k_steps) / sizeof(k_steps[0]))

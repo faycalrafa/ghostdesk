@@ -18,12 +18,8 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyIdentity
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyCode
-import com.ghostdesk.android.nearby.tailnetHost
-import com.ghostdesk.android.ui.nearby.PairingFlow
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
-import java.net.InetAddress
-import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,26 +33,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val RESULTS_SHOWN = 3
-
-/**
- * [devices] without those already listed as a saved computer: one has its address, or was asked at its address or name
- * and gave the device's id. No name is looked up.
- */
-internal fun nearbyWithoutSaved(devices: List<NearbyDevice>, machines: List<SavedMachine>): List<NearbyDevice> {
-    val asked = machines.mapNotNull { tailnetHost(it.baseUrl) }.toSet()
-    val addresses = machines.mapNotNull { runCatching { URI(it.baseUrl).host }.getOrNull() }.map { host ->
-        if (host.startsWith("[")) {
-            runCatching { InetAddress.getByName(host.trim('[', ']').substringBefore('%')).hostAddress }.getOrNull()
-        } else host
-    }.toSet()
-    return devices.filterNot { device ->
-        device.routes.any { it.host in asked || it.address.hostAddress?.substringBefore('%') in addresses }
-    }
-}
-
-/** The device nearby that is this saved computer, if one is known to be. */
-internal fun nearbyOf(machine: SavedMachine, devices: List<NearbyDevice>): NearbyDevice? =
-    devices.find { nearbyWithoutSaved(listOf(it), listOf(machine)).isEmpty() }
 
 /** What the Hub shows: everything running, and the newest results. The user just gave a refusal, so it is left out. */
 internal fun shownTransfers(all: List<NearbyTransfer>): List<NearbyTransfer> {
@@ -82,14 +58,26 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    val nearbyDevices: StateFlow<List<NearbyDevice>> = combine(NearbyHub.devices, machines, ::nearbyWithoutSaved)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, nearbyWithoutSaved(NearbyHub.devices.value, machines.value))
+    val groups: StateFlow<List<HubGroup>> =
+        combine(machines, NearbyHub.devices, NearbyHub.pairedDevices, NearbyHub.account, ::hubGroups).stateIn(
+            viewModelScope, SharingStarted.Eagerly,
+            hubGroups(machines.value, NearbyHub.devices.value, NearbyHub.pairedDevices.value, NearbyHub.account.value)
+        )
     val nearbyTransfers: StateFlow<List<NearbyTransfer>> = NearbyHub.transfers
 
     private val _ownCode = MutableStateFlow("")
     val ownCode: StateFlow<String> = _ownCode.asStateFlow()
 
-    val pairing = PairingFlow(::postMessage)
+    val connect = HubConnect(viewModelScope, NearbyHub.access, NearbyHub::connect, NearbyHub::cancelConnect, ::postMessage)
+
+    /** The screen to change the username and passkey is open. Kept here, to close also after a rotation. */
+    val changingAccount = MutableStateFlow(false)
+
+    private val _accountBusy = MutableStateFlow(false)
+    val accountBusy: StateFlow<Boolean> = _accountBusy.asStateFlow()
+
+    private val _accountError = MutableStateFlow<String?>(null)
+    val accountError: StateFlow<String?> = _accountError.asStateFlow()
 
     /** What another app shared, until it is sent or dismissed. */
     val share = MutableStateFlow<PendingShare?>(null)
@@ -99,6 +87,15 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         refreshAllStatuses()
+        viewModelScope.launch {
+            groups.collect { list ->
+                for (item in list.flatMap { it.items }) {
+                    val machine = item.machine ?: continue
+                    val device = item.device ?: continue
+                    machineRepo.link(machine.id, device.id, hubTailnetUrl(device))
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             // The hub logs why it failed.
             _ownCode.value = runCatching { nearbyCode(NearbyIdentity.load().id) }.getOrNull().orEmpty()
@@ -117,7 +114,51 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sendText(machine: SavedMachine, text: String) {
+    fun sendText(target: ShareTarget, text: String) {
+        when (target) {
+            is ShareTarget.Computer -> sendText(target.machine, text)
+            // Only paired computers are offered without a saved address.
+            is ShareTarget.Nearby -> itemOf(target.device.id)?.let { connect.start(it, HubPurpose.Text(text)) }
+        }
+    }
+
+    private fun itemOf(deviceId: String): HubItem? =
+        groups.value.flatMap { it.items }.find { it.device?.id == deviceId }
+
+    /** What a grant is for, once the viewer is not it. */
+    fun useGrant(grant: HubGrant) {
+        when (val purpose = grant.purpose) {
+            HubPurpose.Paste -> pasteLocalClipboardToMachine(grant.machine)
+            is HubPurpose.Text -> sendText(grant.machine, purpose.text)
+            HubPurpose.View -> Unit
+        }
+    }
+
+    /** Takes a moment, and goes on behind a new screen. */
+    fun saveAccount(user: String, passkey: String) {
+        _accountBusy.value = true
+        _accountError.value = null
+        NearbyHub.setAccount(user, passkey) { problem -> accountDone(problem) { changingAccount.value = false } }
+    }
+
+    fun removeAccount() {
+        _accountBusy.value = true
+        NearbyHub.removeAccount { problem -> accountDone(problem) { problem?.let(::postMessage) } }
+    }
+
+    private fun accountDone(problem: String?, done: () -> Unit) {
+        viewModelScope.launch {
+            _accountBusy.value = false
+            _accountError.value = problem
+            if (problem == null) done()
+        }
+    }
+
+    fun clearAccountError() {
+        _accountError.value = null
+    }
+
+    private fun sendText(machine: SavedMachine, text: String) {
         viewModelScope.launch {
             when (val res = apiClient.postClipboardText(machine.baseUrl, machine.token, text)) {
                 AuthResult.Success -> {
@@ -285,58 +326,6 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pasteLocalClipboardToMachine(machine: SavedMachine) {
-        val app = getApplication<Application>()
-        viewModelScope.launch {
-            val cm = app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            val clip = if (cm?.hasPrimaryClip() == true) cm.primaryClip else null
-            if (clip == null || clip.itemCount <= 0) {
-                _message.value = "Phone clipboard is empty"
-                return@launch
-            }
-            val item = clip.getItemAt(0)
-            val uri = item.uri
-            if (uri != null) {
-                val mime = app.contentResolver.getType(uri)
-                if (mime != null && mime.startsWith("image/")) {
-                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
-                            app.contentResolver.openInputStream(uri)?.use { input ->
-                                val out = java.io.ByteArrayOutputStream()
-                                val buf = ByteArray(16 * 1024)
-                                var total = 0
-                                while (true) {
-                                    val n = input.read(buf)
-                                    if (n <= 0) break
-                                    total += n
-                                    if (total > 12 * 1024 * 1024) return@use null
-                                    out.write(buf, 0, n)
-                                }
-                                out.toByteArray()
-                            }
-                        }.getOrNull()
-                    }
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        when (val res = apiClient.postClipboardImage(machine.baseUrl, machine.token, mime, bytes)) {
-                            com.ghostdesk.android.data.AuthResult.Success ->
-                                _message.value = "Pasted image to ${machine.name}"
-                            is com.ghostdesk.android.data.AuthResult.Failure ->
-                                _message.value = "Image paste failed: ${res.message}"
-                        }
-                        return@launch
-                    }
-                }
-            }
-            val text = item.coerceToText(app)?.toString().orEmpty()
-            if (text.isEmpty()) {
-                _message.value = "Phone clipboard is empty"
-                return@launch
-            }
-            when (val res = apiClient.postClipboardText(machine.baseUrl, machine.token, text)) {
-                com.ghostdesk.android.data.AuthResult.Success ->
-                    _message.value = "Pasted clipboard to ${machine.name}"
-                is com.ghostdesk.android.data.AuthResult.Failure ->
-                    _message.value = "Clipboard paste failed: ${res.message}"
-            }
-        }
+        viewModelScope.launch { _message.value = pastePhoneClipboard(getApplication(), apiClient, machine) }
     }
 }

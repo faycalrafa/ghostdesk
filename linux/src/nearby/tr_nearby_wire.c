@@ -64,6 +64,12 @@ bool tr_nearby_wire_is(const tr_jv_t *v, const char *want) {
     return tr_jv_is_str(v) && v->u.str.len == n && memcmp(v->u.str.s, want, n) == 0;
 }
 
+void tr_nearby_wire_user(const tr_jv_t *root, char out[TR_NEARBY_USER_CAP]) {
+    const tr_jv_t *v = tr_jv_get(root, "user");
+    out[0] = '\0';
+    if (tr_jv_is_str(v) && strlen(v->u.str.s) == v->u.str.len) (void)tr_nearby_user_clean(v->u.str.s, out);
+}
+
 static bool add_size(uint64_t *total, uint64_t size) {
     if (size > TR_NEARBY_SIZE_MAX || *total > TR_NEARBY_SIZE_MAX - size) return false;
     *total += size;
@@ -118,6 +124,7 @@ bool tr_nearby_offer_parse(const char *json, size_t len, tr_nearby_offer_t *out)
     if (ok) {
         snprintf(out->device, sizeof(out->device), "%s",
                  tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
+        tr_nearby_wire_user(root, out->user);
     } else {
         tr_nearby_offer_free(out);
     }
@@ -147,6 +154,7 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
     tr_jb_kv_str(&jb, "type", "offer");
     tr_jb_kv_str(&jb, "name", text);
     tr_jb_kv_str(&jb, "device", strcmp(offer->device, "phone") == 0 ? "phone" : "desktop");
+    if (offer->user[0]) tr_jb_kv_str(&jb, "user", offer->user);
     tr_jb_kv_arr_begin(&jb, "files");
     uint64_t total = 0;
     for (size_t i = 0; i < offer->count; ++i) {
@@ -178,7 +186,9 @@ tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
     tr_nearby_message_t out = tr_nearby_wire_is(type, "hello")   ? TR_NEARBY_MESSAGE_HELLO
                               : tr_nearby_wire_is(type, "offer") ? TR_NEARBY_MESSAGE_OFFER
                               : tr_nearby_wire_is(type, "pair")  ? TR_NEARBY_MESSAGE_PAIR
-                                                         : TR_NEARBY_MESSAGE_OTHER;
+                              : tr_nearby_wire_is(type, "connect") ? TR_NEARBY_MESSAGE_CONNECT
+                              : tr_nearby_wire_is(type, "unpair")  ? TR_NEARBY_MESSAGE_UNPAIR
+                                                                   : TR_NEARBY_MESSAGE_OTHER;
     tr_json_free(root);
     return out;
 }
@@ -201,6 +211,7 @@ bool tr_nearby_hello_parse(const char *json, size_t len, bool answer, tr_nearby_
     if (ok && (answer || (name && device && port))) {
         snprintf(out->device, sizeof(out->device), "%s",
                  tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
+        tr_nearby_wire_user(root, out->user);
         if (port) out->port = (uint16_t)port->u.num.i;
     } else {
         memset(out, 0, sizeof(*out)); /* part of an introduction is none */
@@ -224,6 +235,7 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
     if (named) {
         tr_jb_kv_str(&jb, "name", name);
         tr_jb_kv_str(&jb, "device", strcmp(hello->device, "phone") == 0 ? "phone" : "desktop");
+        if (hello->user[0]) tr_jb_kv_str(&jb, "user", hello->user);
         if (!answer) tr_jb_kv_int(&jb, "port", hello->port);
     }
     tr_jb_obj_end(&jb);
@@ -233,7 +245,7 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
 static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
                                           "hidden", "invalid", "size", "storage",
-                                          "nopasskey", "passkey"};
+                                          "nopasskey", "passkey", "unavailable"};
     for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
         if (strcmp(reason, reasons[i]) == 0) return reasons[i];
     }

@@ -240,6 +240,49 @@ void tr_nearby_quoted_name(const char *name, char *out, size_t cap) {
     out[o] = '\0';
 }
 
+/* "·" (U+00B7) becomes a space, so that a part cannot pose as two. */
+static void part(const char *text, char out[TR_NEARBY_DISPLAY_CAP]) {
+    tr_nearby_display_name(text, out, TR_NEARBY_DISPLAY_CAP);
+    for (char *p = out; (p = strstr(p, "\u00B7"));) {
+        *p = ' ';
+        memmove(p + 1, p + 2, strlen(p + 2) + 1);
+    }
+    char again[TR_NEARBY_DISPLAY_CAP]; /* joins the spaces that this left */
+    memcpy(again, out, strlen(out) + 1);
+    tr_nearby_display_name(again, out, TR_NEARBY_DISPLAY_CAP);
+}
+
+void tr_nearby_person(const char *user, const char *name, char *out) {
+    char who[TR_NEARBY_DISPLAY_CAP], device[TR_NEARBY_DISPLAY_CAP];
+    part(name, device);
+    if (!user || !user[0]) {
+        snprintf(out, TR_NEARBY_PERSON_CAP, "%s", device);
+        return;
+    }
+    part(user, who);
+    snprintf(out, TR_NEARBY_PERSON_CAP, "%s \u00B7 %s", who, device);
+}
+
+const char *tr_nearby_access_failure_text(const char *reason) {
+    static const char *const texts[][2] = {
+        {"declined", "The other computer refused."},
+        {"cancelled", "The request was cancelled."},
+        {"timeout", "Nobody answered in time."},
+        {"busy", "The other computer is busy with other requests. Try again shortly."},
+        {"limit", "Too many requests were not accepted. Try again in ten minutes."},
+        {"hidden", "The other computer does not accept requests from this one."},
+        {"unavailable", "The other computer cannot be reached that way."},
+        {"invalid", "The devices did not understand each other. Update GhostDesk on both."},
+        {"unreachable", "The other computer could not be reached."},
+        {"identity", "Another device answered in its place."},
+        {"connection", "The connection was lost."},
+    };
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); ++i) {
+        if (strcmp(texts[i][0], reason) == 0) return texts[i][1];
+    }
+    return "The request failed.";
+}
+
 void tr_nearby_heading(int64_t count, char out[64]) {
     snprintf(out, 64, "A nearby device wants to send %lld file%s", (long long)count, count == 1 ? "" : "s");
 }
@@ -301,7 +344,7 @@ const char *tr_nearby_outcome_text(bool incoming, const char *state, const char 
 }
 
 const char *tr_nearby_pair_state_name(tr_nearby_pair_state_t state) {
-    static const char *const names[] = {"connecting", "compare", "confirmed", "paired", "failed"};
+    static const char *const names[] = {"connecting", "confirmed", "paired", "failed"};
     return (size_t)state < sizeof(names) / sizeof(names[0]) ? names[state] : "failed";
 }
 
@@ -313,8 +356,8 @@ const char *tr_nearby_pair_failure_text(const char *reason) {
         {"busy", "The other device is busy with another pairing. Try again shortly."},
         {"limit", "Too many attempts failed. Try again later."},
         {"hidden", "The other device does not accept requests from this one."},
-        {"nopasskey", "The other device has no passkey. Pair by comparing a number instead."},
-        {"passkey", "That is not the passkey of the other device."},
+        {"nopasskey", "The other device has no username and passkey yet."},
+        {"passkey", "The other device has another passkey."},
         {"version", "The other device needs GhostDesk 1.9 or newer to pair."},
         {"invalid", "The devices did not understand each other. Update GhostDesk on both."},
         {"storage", "The pairing could not be saved. One of the devices may have too many paired devices."},

@@ -53,13 +53,11 @@ class NearbyPairedTest : NearbyPairingPeers() {
 
     @Test
     fun aPairedDeviceKeepsItsStoredName() {
-        val a = peer("New name")
-        val b = peer("B")
+        val a = peer("New name").join()
+        val b = peer("B").join()
         trustEachOther(a, b)
-        val (asker, asked) = compare(a, b)
-        assertEquals("Stored B" to "Stored A", asker.name to asked.name)
-        a.pairer.answer(asker.id, true); b.pairer.answer(asked.id, true)
-        assertEquals(paired to paired, a.ended() to b.ended())
+        assertEquals(paired to paired, pair(a, b))
+        assertEquals("Stored B" to "Stored A", a.last()!!.name to b.last()!!.name)
         assertEquals("Stored A", b.trust.devices.value.single().name)
     }
 
@@ -70,7 +68,9 @@ class NearbyPairedTest : NearbyPairingPeers() {
         val port = b.listener.localPort
         val me = NearbyHello("A", "phone", 7445)
         assertEquals("hidden", send(a, b).reason)
-        a.pairer.start(b.device(), null)
+        a.join()
+        b.join()
+        a.pairer.start(b.device())
         assertEquals(failed("hidden"), a.ended())
         assertThrows(NearbyException::class.java) { askHello("127.0.0.1", port, a.identity, me) { _, _ -> true } }
         assertTrue(b.seen.isEmpty())

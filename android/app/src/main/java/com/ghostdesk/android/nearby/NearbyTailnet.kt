@@ -71,7 +71,7 @@ internal fun tailnetHost(url: String): String? {
 
 /** The hosts of the saved computers that are on Tailscale, as they are now. */
 internal fun savedTailnetHosts(repository: MachineRepository): List<String> =
-    repository.machines.value.mapNotNull { tailnetHost(it.baseUrl) }.distinct()
+    repository.machines.value.flatMap { listOf(tailnetHost(it.baseUrl), tailnetHost(it.tailnetUrl)) }.filterNotNull().distinct()
 
 /** A key for one question, only in memory. Java can sign a certificate but offers no way to build one. */
 internal fun throwawayIdentity(): NearbyIdentity {
@@ -128,7 +128,7 @@ internal fun askHello(
         onPeer(link.peerId)
         writeFrame(link.output, hello.encode())
         val answer = NearbyHello.parse(readFrame(link.input), answer = true)
-        return NearbyDevice(link.peerId, answer.name, answer.device, listOf(NearbyRoute(address, port, tailnet = true, host = host)))
+        return NearbyDevice(link.peerId, answer.name, answer.device, listOf(NearbyRoute(address, port, tailnet = true, host = host)), user = answer.user)
     } finally {
         watchdog.close()
         plain.closeQuietly()
@@ -154,13 +154,18 @@ internal fun askHelloIfPaired(
  * an announced one; a paired device keeps the name that it was paired under.
  */
 internal fun mergedDevices(
-    network: List<NearbyDevice>, tailnet: List<NearbyDevice>, paired: List<NearbyPaired> = emptyList()
+    network: List<NearbyDevice>, tailnet: List<NearbyDevice>, paired: List<NearbyPaired> = emptyList(),
+    removed: List<String> = emptyList(), mismatched: (String) -> Boolean = { false }
 ): List<NearbyDevice> {
     val stored = paired.associateBy { it.id }
     val other = tailnet.associateBy { it.id }
     val both = network.map { near -> other[near.id]?.let { it.copy(routes = near.routes + it.routes) } ?: near }
     return (both + tailnet.filter { far -> network.none { it.id == far.id } })
-        .map { device -> stored[device.id]?.let { device.copy(name = it.name, paired = true) } ?: device }
+        .map { device ->
+            val known = stored[device.id]
+                ?: return@map device.copy(mismatch = mismatched(device.id), removed = device.id in removed)
+            device.copy(name = known.name, user = known.user.ifEmpty { device.user }, paired = true)
+        }
         .sortedWith(compareBy({ !it.paired }, { it.name.lowercase() }, { it.id }))
 }
 
@@ -267,7 +272,7 @@ internal class NearbyTailnet(
         if (known == null && (callers.size >= CALLERS_MAX || callers.count { it.host == host } >= CALLERS_PER_ADDRESS)) return
         val target = known ?: Target(host, hello.port, false).also { targets[key(host, hello.port)] = it }
         val route = NearbyRoute(peer, hello.port, tailnet = true, host = if (target.saved) host else "")
-        target.device = NearbyDevice(id, hello.name, hello.device, listOf(route))
+        target.device = NearbyDevice(id, hello.name, hello.device, listOf(route), user = hello.user)
         target.misses = 0
         target.seenMs = clock()
         target.askedMs = target.seenMs

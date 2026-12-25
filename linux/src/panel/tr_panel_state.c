@@ -1,6 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_state.h"
 #include "tr_panel_nearby.h"
+#include "tr_panel_rows.h"
 #include "tr_capture.h"
 #include "tr_json.h"
 #include "tr_proc.h"
@@ -435,6 +436,7 @@ static bool fetch_local_status_port(uint16_t port, tr_panel_state_t *st) {
                 cs->height = (uint32_t)tr_jv_i64(tr_jv_get(item, "height"), 0);
                 cs->fps = (int)tr_jv_i64(tr_jv_get(item, "fps"), 0);
                 cs->direct = tr_jv_bool(tr_jv_get(item, "direct"), true);
+                snprintf(cs->device_id, sizeof(cs->device_id), "%s", tr_jv_str(tr_jv_get(item, "deviceId"), ""));
             }
         }
     }
@@ -633,6 +635,7 @@ void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool 
     tr_panel_init_state_defaults(st);
     update_qr_cache(st);
     tr_panel_update_direct_url_and_qr(st);
+    tr_panel_rows_build(st);
 }
 
 void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *src) {
@@ -688,6 +691,7 @@ void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *sr
     tr_panel_sync_peer_incoming_flags(dst);
     update_qr_cache(dst);
     tr_panel_update_direct_url_and_qr(dst);
+    tr_panel_rows_build(dst);
 }
 
 void tr_panel_populate_preview_state(tr_panel_state_t *st) {
@@ -730,6 +734,8 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
     st->connected_sessions[0].height = 720;
     st->connected_sessions[0].fps = 60;
     st->connected_sessions[0].direct = true;
+    snprintf(st->connected_sessions[0].device_id, sizeof(st->connected_sessions[0].device_id),
+             "5c08e2f16b7a90d45c08e2f16b7a90d4");
 
     tr_panel_nearby_preview(st);
 
@@ -755,6 +761,7 @@ void tr_panel_populate_preview_state(tr_panel_state_t *st) {
 
     update_qr_cache(st);
     tr_panel_update_direct_url_and_qr(st);
+    tr_panel_rows_build(st);
 }
 
 void tr_panel_apply_preview_update_sheet(tr_panel_state_t *st, bool force_open) {

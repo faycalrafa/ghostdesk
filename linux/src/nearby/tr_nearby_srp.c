@@ -15,6 +15,21 @@
     tr_nearby_hash((const tr_nearby_part_t[]){__VA_ARGS__}, \
                    sizeof((const tr_nearby_part_t[]){__VA_ARGS__}) / sizeof(tr_nearby_part_t), out)
 
+bool tr_nearby_hash(const tr_nearby_part_t *parts, size_t count, uint8_t out[TR_NEARBY_HASH_LEN]) {
+    EVP_MD_CTX *md = EVP_MD_CTX_new();
+    bool ok = md && EVP_DigestInit_ex(md, EVP_sha256(), NULL) == 1;
+    for (size_t i = 0; ok && i < count; ++i) {
+        ok = EVP_DigestUpdate(md, parts[i].data, parts[i].len) == 1;
+    }
+    ok = ok && EVP_DigestFinal_ex(md, out, NULL) == 1;
+    EVP_MD_CTX_free(md); /* wipes its state */
+    if (!ok) {
+        OPENSSL_cleanse(out, TR_NEARBY_HASH_LEN);
+        ERR_clear_error();
+    }
+    return ok;
+}
+
 typedef struct {
     BN_CTX *ctx; /* clears its numbers when freed */
     BN_MONT_CTX *mont;

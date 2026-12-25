@@ -101,7 +101,7 @@ static bool is_desktop_peer_os(const char *os) {
 }
 
 void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
-                          bool is_direct_req, uint64_t offer_direct_gen) {
+                          bool is_direct_req, uint64_t offer_direct_gen, const char *device_id) {
     if (!is_direct_req && !host->cfg.allow_local_offer && tr_host_is_local_request(host, req, is_direct_req)) {
         tailhttp_send_error(conn, 403, "Open GhostDesk from another tailnet device", NULL, false);
         return;
@@ -331,6 +331,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     snprintf(s->display_id, sizeof(s->display_id), "%s", display_id);
     snprintf(s->host_ip, sizeof(s->host_ip), "%s", host_ips[0]);
     s->direct = is_direct_req;
+    snprintf(s->device_id, sizeof(s->device_id), "%s", device_id ? device_id : "");
     s->fps = fps;
     s->steady_fps = steady;
     s->max_bitrate_bps = max_bps;
@@ -437,6 +438,10 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     if (is_direct_req &&
         ((!host->cfg.direct_mode && !host->direct_http) ||
          host->direct_auth_gen != offer_direct_gen)) {
+        direct_revoked = true;
+    }
+    /* The permission may have ended while this was being set up. */
+    if (s->device_id[0] && !tr_host_grants_used(&host->grants, s->device_id, tr_host_now_ms())) {
         direct_revoked = true;
     }
     if (!stopping_now && !direct_revoked && !offer_invalidated && !offer_replaced) {

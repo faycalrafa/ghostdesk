@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,14 +26,15 @@ import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyNameLines
-import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.sharedName
 import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.ui.hub.HubGroup
+import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.hubIcon
 import com.ghostdesk.android.ui.nearby.DialogCover
 import com.ghostdesk.android.ui.nearby.FileLines
 import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.TargetRow
-import com.ghostdesk.android.ui.nearby.nearbyIcon
 import com.ghostdesk.android.ui.nearby.rememberSettled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,19 +49,31 @@ sealed interface ShareTarget {
     data class Nearby(val device: NearbyDevice) : ShareTarget
 }
 
+/**
+ * Where [item] takes files or else text, or null when it cannot. Files go through nearby sharing when the device is
+ * reachable, else by upload. Text goes to a paired computer or to a saved one.
+ */
+internal fun shareTarget(item: HubItem, files: Boolean): ShareTarget? {
+    val device = item.device
+    val machine = item.machine
+    return when {
+        device != null && (files || item.own && item.computer) -> ShareTarget.Nearby(device)
+        machine != null -> ShareTarget.Computer(machine)
+        else -> null
+    }
+}
+
 /** Asks where to send [share]. Any app can start this, so nothing is ever sent without a tap here. */
 @Composable
 fun ShareFlow(
     share: PendingShare,
-    machines: List<SavedMachine>,
-    devices: List<NearbyDevice>,
+    groups: List<HubGroup>,
     onSelect: (ShareTarget) -> Unit,
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val files = share.uris.isNotEmpty()
-    if (files || machines.isNotEmpty()) {
-        ShareTargetDialog(share, machines, if (files) devices else emptyList(), onSelect, onDismiss)
+    if (share.uris.isNotEmpty() || groups.any { group -> group.items.any { shareTarget(it, false) != null } }) {
+        ShareTargetDialog(share, groups, onSelect, onDismiss)
     } else {
         LaunchedEffect(share) {
             onDismiss()
@@ -74,8 +85,7 @@ fun ShareFlow(
 @Composable
 fun ShareTargetDialog(
     share: PendingShare,
-    machines: List<SavedMachine>,
-    devices: List<NearbyDevice>,
+    groups: List<HubGroup>,
     onSelect: (ShareTarget) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -84,8 +94,11 @@ fun ShareTargetDialog(
     val names by produceState(emptyList<String>(), share) {
         value = withContext(Dispatchers.IO) { share.uris.take(NAMES_SHOWN).map { sharedName(context, it) } }
     }
+    val shown = groups.map { group ->
+        group.title to group.items.mapNotNull { item -> shareTarget(item, files > 0)?.let { item to it } }
+    }.filter { it.second.isNotEmpty() }
     // Rows move when a device or the names appear, and a tap must not reach the one that took another's place.
-    var ready by rememberSettled(share, names, machines.map { it.id }, devices.map { it.id })
+    var ready by rememberSettled(share, names, shown.map { (title, rows) -> title to rows.map { it.first.key to it.second.javaClass } })
     fun select(target: ShareTarget) {
         ready = false
         onSelect(target)
@@ -117,25 +130,20 @@ fun ShareTargetDialog(
                 )
                 if (names.isNotEmpty()) FileLines(nearbyNameLines(names, files))
                 cover.Notice()
-                for (machine in machines) {
-                    TargetRow(Icons.Outlined.Computer, machine.name, machine.displayHost, "Send", cover.uncovered(), ready) {
-                        select(ShareTarget.Computer(machine))
-                    }
-                }
-                if (devices.isNotEmpty()) {
+                for ((title, rows) in shown) {
                     Text(
-                        text = "NEARBY",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, top = 8.dp)
                     )
+                    for ((item, target) in rows) {
+                        val code = item.device?.let(::nearbyCodeLine) ?: item.machine?.displayHost.orEmpty()
+                        val detail = if (item.lookalike) "Not one of your devices\n$code" else code
+                        TargetRow(hubIcon(item), item.name, detail, "Send", cover.uncovered(), ready, item.own) { select(target) }
+                    }
                 }
-                for (device in devices) {
-                    TargetRow(
-                        nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send", cover.uncovered(), ready, device.paired
-                    ) { select(ShareTarget.Nearby(device)) }
-                }
-                if (machines.isEmpty() && devices.isEmpty()) {
+                if (shown.isEmpty()) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
                     NearbyEmpty()
                 }

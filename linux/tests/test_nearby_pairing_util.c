@@ -8,6 +8,7 @@
 tr_nearby_trust_t *g_ta, *g_tb;
 atomic_int g_told, g_pauses;
 char g_pid[17];
+tr_nearby_account_t g_acct, g_other;
 raw_t g_raw;
 
 static const char *dir_of(const char *leaf) {
@@ -18,7 +19,7 @@ static const char *dir_of(const char *leaf) {
 
 static void on_pairing(void *user, const tr_nearby_pairing_t *p) {
     assert(strlen(p->id) == 16 && strlen(p->peer_id) == 32);
-    /* Nobody is told of a request before its number is certain. */
+    /* Nobody is told of a request before the device that asks has proved something. */
     if (user && p->incoming) {
         assert(p->state != TR_NEARBY_PAIR_CONNECTING);
         g_told++;
@@ -45,6 +46,8 @@ void begin_trust(int a_ms, int b_ms) {
     g_ta = tr_nearby_trust_open(dir_of("ta"));
     g_tb = tr_nearby_trust_open(dir_of("tb"));
     assert(g_ta && g_tb);
+    account(g_ta, &g_acct);
+    account(g_tb, &g_acct);
     g_told = g_pauses = 0;
     A = start_with("ka", g_ta, a_ms, NULL);
     B = start_with("kb", g_tb, b_ms, &g_told);
@@ -57,10 +60,11 @@ void end_trust(int saved) {
     end(saved);
     tr_nearby_trust_close(g_ta);
     tr_nearby_trust_close(g_tb);
-    static const char *const leaves[] = {"nearby-paired.json", "nearby.json", "nearby-passkey.json"};
-    for (int i = 0; i < 6; ++i) {
+    static const char *const leaves[] = {"nearby-devices.json", "nearby.json", "nearby-passkey.json",
+                                         "nearby-account.json"};
+    for (int i = 0; i < 8; ++i) {
         char path[128];
-        snprintf(path, sizeof(path), "%s/%s", in_root(i < 3 ? "ta" : "tb"), leaves[i % 3]);
+        snprintf(path, sizeof(path), "%s/%s", in_root(i < 4 ? "ta" : "tb"), leaves[i % 4]);
         (void)unlink(path);
     }
 }
@@ -77,10 +81,14 @@ tr_nearby_pairing_t now(tr_nearby_t *n) {
     return p;
 }
 
-void pair_with(tr_nearby_t *n, const char *id, const char *passkey) {
-    if (!tr_nearby_pair(n, id, passkey, g_pid, g_err, sizeof(g_err))) fprintf(stderr, "%s\n", g_err);
+void pair_with(tr_nearby_t *n, const char *id) {
+    /* The last one may still be closing, on the side that did not report it here. */
+    WAIT(({ pthread_mutex_lock(&n->mu); bool free_now = !n->pair; pthread_mutex_unlock(&n->mu); free_now; }));
+    if (!tr_nearby_pair_account(n, id, g_pid, g_err, sizeof(g_err))) fprintf(stderr, "%s\n", g_err);
     assert(g_pid[0] && !g_err[0]);
 }
+
+void account(tr_nearby_trust_t *t, const tr_nearby_account_t *a) { assert(tr_nearby_trust_set_account(t, a)); }
 
 void pair_ends(tr_nearby_t *n, tr_nearby_pair_state_t state, const char *reason) {
     WAIT(now(n).state >= TR_NEARBY_PAIR_PAIRED);
@@ -91,18 +99,9 @@ void pair_ends(tr_nearby_t *n, tr_nearby_pair_state_t state, const char *reason)
     }
 }
 
-void both_compare(void) {
-    WAIT(now(A).state == TR_NEARBY_PAIR_COMPARE && now(B).state == TR_NEARBY_PAIR_COMPARE);
-    assert(strlen(now(A).number) == 7 && strcmp(now(A).number, now(B).number) == 0);
-}
-
-void answer(tr_nearby_t *n, bool match) { assert(tr_nearby_pair_answer(n, now(n).id, match)); }
-
 void forgive(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     n->guard = (tr_nearby_guard_t){0};
-    n->number_pause.failed_count = 0;
-    n->number_pause.until = 0;
     pthread_mutex_unlock(&n->mu);
 }
 
@@ -133,9 +132,10 @@ tr_nearby_step_t hear(tr_nearby_tls_t *t, tr_nearby_step_kind_t kind) {
     return s;
 }
 
-void raw_pair_on(tr_nearby_tls_t *t, const uint8_t *nonce) {
-    tr_nearby_pair_ask_t ask = {.name = "raw", .device = "phone"};
-    assert(tr_nearby_commit(g_raw.identity.id, tr_nearby_id(B), nonce, ask.commit));
+void raw_pair_ask(tr_nearby_tls_t *t, tr_nearby_srp_t *side) {
+    assert(tr_nearby_srp_begin_a(side, NULL));
+    tr_nearby_pair_ask_t ask = {.name = "raw", .device = "phone", .account = true};
+    memcpy(ask.a, side->pub, sizeof(ask.a));
     OK(tr_nearby_frame_write(t, tr_nearby_pair_build(&ask), 5000));
 }
 

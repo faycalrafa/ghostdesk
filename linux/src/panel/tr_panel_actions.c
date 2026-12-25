@@ -1,7 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_peer_actions.h"
 #include "tr_panel_nearby.h"
-#include "tr_panel_pairing.h"
+#include "tr_panel_account.h"
 #include "host/tr_ota.h"
 #include "host/tr_update.h"
 #include "tr_proc.h"
@@ -256,8 +256,9 @@ void tr_panel_relayout(tr_wl_panel_t *p) {
     p->state.shadow_pad = tr_panel_compute_shadow_pad(p->compositor_sized,
                                                       p->state.server_decorations,
                                                       p->is_hypr_session);
+    tr_panel_account_sync(p); /* a sheet that opened by itself asks for the keyboard */
     tr_panel_compute_layout(p->width, p->height, &p->state, &p->layout);
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, &p->state);
     if (p->scroll_y > max_sc) p->scroll_y = max_sc;
     p->dirty = true;
 }
@@ -772,13 +773,16 @@ void tr_panel_handle_click(tr_wl_panel_t *p, tr_hit_t hit) {
         action_toggle_launch_at_login(p);
         break;
     case TR_HIT_PAIRING_BUTTON:
-        tr_panel_pairing_click(p, hit.peer_index);
+        tr_panel_account_click(p, hit.peer_index);
         break;
     case TR_HIT_NEARBY_SETTINGS:
     case TR_HIT_NEARBY_PAIR:
     case TR_HIT_NEARBY_ACCEPT:
     case TR_HIT_NEARBY_REFUSE:
     case TR_HIT_NEARBY_CANCEL:
+    case TR_HIT_NEARBY_CONNECT:
+    case TR_HIT_NEARBY_ACCESS_ALLOW:
+    case TR_HIT_NEARBY_ACCESS_REFUSE:
         tr_panel_nearby_click(p, hit);
         break;
     case TR_HIT_PEER_NAME:

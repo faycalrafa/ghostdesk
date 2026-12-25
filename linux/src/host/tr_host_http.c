@@ -175,6 +175,28 @@ tailhttp_server_t *tr_host_start_direct_listener(tr_host_t *host, uint16_t port)
     return NULL;
 }
 
+/* Is `cand` the access token, or a permission of the device at `ip`? `out` receives what the
+ * cookie must hold, which for a permission is itself, never the access token. `typed`: as a
+ * person types it. */
+static bool direct_credential(tr_host_t *host, const char *ip, const char *cand, bool typed,
+                              char out[65], char device_id[33]) {
+    char cur[65];
+    pthread_mutex_lock(&host->mu);
+    snprintf(cur, sizeof(cur), "%s", host->direct_token);
+    bool access_only = host->direct_access_only;
+    pthread_mutex_unlock(&host->mu);
+    if (tr_host_grants_check(&host->grants, cand, ip, tr_host_now_ms(), device_id)) {
+        snprintf(out, 65, "%s", cand);
+        return true;
+    }
+    if (access_only || !cur[0] ||
+        !(typed ? tr_host_direct_token_matches(cand, cur) : tailhttp_const_time_eq(cand, cur))) {
+        return false;
+    }
+    snprintf(out, 65, "%s", cur);
+    return true;
+}
+
 static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
     tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
     const tr_jv_t *en_val = tr_jv_get(body, "enabled");
@@ -200,7 +222,9 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
 
     pthread_mutex_lock(&host->mu);
     bool direct_mode = host->cfg.direct_mode;
-    bool was_enabled = (host->direct_http != NULL);
+    bool was_enabled = host->direct_http && !host->direct_access_only;
+    /* A port that is open for permissions only is taken over, not opened again. */
+    uint16_t open_port = host->direct_access_only && host->direct_http ? tailhttp_port(host->direct_http) : 0;
     uint16_t prev_port = host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT;
     char cand_tok[65];
     snprintf(cand_tok, sizeof(cand_tok), "%s", host->direct_token);
@@ -217,7 +241,8 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     uint16_t target_port = has_port ? parsed_port : prev_port;
     bool port_changed = has_port && (target_port != prev_port);
     bool next_enabled = direct_mode ? true : (has_enabled ? want_enabled : was_enabled);
-    bool need_start = !direct_mode && next_enabled && (!was_enabled || port_changed);
+    bool need_start = !direct_mode && next_enabled && (!was_enabled || port_changed) &&
+                      !(open_port && open_port == target_port);
 
     tailhttp_server_t *new_srv = NULL;
     if (need_start) {
@@ -264,13 +289,16 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
         if (new_srv) {
             to_stop = host->direct_http;
             host->direct_http = new_srv;
-        } else if (!next_enabled && host->direct_http) {
+        } else if (!next_enabled && host->direct_http &&
+                   (!host->direct_access_only || (has_enabled && !want_enabled))) {
             to_stop = host->direct_http;
             host->direct_http = NULL;
         }
         host->direct_port = target_port;
         host->direct_want_enabled = next_enabled;
         host->direct_error[0] = '\0';
+        if (next_enabled || !host->direct_http) host->direct_access_only = false;
+        if (has_enabled && !want_enabled) tr_host_grants_forget_all(&host->grants);
     }
     if (want_rotate || port_changed || (has_enabled && !want_enabled)) {
         auth_clear_all_failures_locked(host);
@@ -287,7 +315,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
             need_wake = tr_host_update_idle_state_locked(host);
         }
     }
-    bool enabled = direct_mode || (host->direct_http != NULL);
+    bool enabled = direct_mode || (host->direct_http && !host->direct_access_only);
     uint16_t port = direct_mode
                         ? (host->http ? tailhttp_port(host->http) : host->cfg.port)
                         : (host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT);
@@ -385,6 +413,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     uint64_t direct_auth_gen = 0;
     bool direct_cookie_auth = false;
     bool clear_stale_cookie = false;
+    char device_id[33] = ""; /* of the permission that the cookie holds */
     if (is_direct_req) {
         if (strcmp(req->method, "GET") == 0 &&
             (strncmp(req->path, "/T/", 3) == 0 || strncmp(req->path, "/t/", 3) == 0)) {
@@ -396,10 +425,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                     return;
                 }
                 char cur_tok[65] = {0};
-                pthread_mutex_lock(&host->mu);
-                snprintf(cur_tok, sizeof(cur_tok), "%s", host->direct_token);
-                pthread_mutex_unlock(&host->mu);
-                if (tr_host_direct_token_matches(ptok, cur_tok)) {
+                if (direct_credential(host, req->peer_ip, ptok, true, cur_tok, NULL)) {
                     auth_clear_failures(host, req->peer_ip);
                     char hdr[320];
                     snprintf(hdr, sizeof(hdr),
@@ -428,10 +454,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                 return;
             }
             char cur_tok[65] = {0};
-            pthread_mutex_lock(&host->mu);
-            snprintf(cur_tok, sizeof(cur_tok), "%s", host->direct_token);
-            pthread_mutex_unlock(&host->mu);
-            if (tr_host_direct_token_matches(qtok, cur_tok)) {
+            if (direct_credential(host, req->peer_ip, qtok, true, cur_tok, NULL)) {
                 auth_clear_failures(host, req->peer_ip);
                 char cookie_hdr[256];
                 snprintf(cookie_hdr, sizeof(cookie_hdr),
@@ -454,10 +477,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
             const char *tok = tr_jv_str(tr_jv_get(body, "token"), "");
             char cur_tok[65] = {0};
-            pthread_mutex_lock(&host->mu);
-            snprintf(cur_tok, sizeof(cur_tok), "%s", host->direct_token);
-            pthread_mutex_unlock(&host->mu);
-            bool valid = tr_host_direct_token_matches(tok, cur_tok);
+            bool valid = direct_credential(host, req->peer_ip, tok, true, cur_tok, NULL);
             tr_json_free(body);
             if (!valid) {
                 auth_record_failure(host, req->peer_ip);
@@ -481,12 +501,10 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                 return;
             }
             char cur_tok[65] = {0};
-            uint64_t gen = 0;
             pthread_mutex_lock(&host->mu);
-            snprintf(cur_tok, sizeof(cur_tok), "%s", host->direct_token);
-            gen = host->direct_auth_gen;
+            uint64_t gen = host->direct_auth_gen; /* read before the permission is checked */
             pthread_mutex_unlock(&host->mu);
-            if (cur_tok[0] && tailhttp_const_time_eq(cookie_val, cur_tok)) {
+            if (direct_credential(host, req->peer_ip, cookie_val, false, cur_tok, device_id)) {
                 direct_cookie_auth = true;
                 direct_auth_gen = gen;
             } else {
@@ -576,7 +594,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/offer") == 0) {
-        tr_host_handle_offer(host, conn, req, is_direct_req, direct_auth_gen);
+        tr_host_handle_offer(host, conn, req, is_direct_req, direct_auth_gen, device_id);
         return;
     }
 
@@ -596,6 +614,9 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     }
 
     if (strncmp(req->path, "/api/sessions/", 14) == 0) {
+        if (local && !is_direct_req && strcmp(req->method, "DELETE") == 0) {
+            tr_host_access_dismiss(host, req->path + 14);
+        }
         tr_host_handle_session_routes(host, conn, req, is_direct_req);
         return;
     }

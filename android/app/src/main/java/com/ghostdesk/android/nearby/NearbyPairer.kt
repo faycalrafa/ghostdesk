@@ -2,32 +2,40 @@ package com.ghostdesk.android.nearby
 
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
-import java.io.SequenceInputStream
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
- * Pairs this device with others, one at a time: A asks, B is asked. Every way out but the last line of each method
- * leaves both devices as they were. The same steps, limits and choices as in tr_nearby_pair.c.
+ * Pairs this device with others of its account, one at a time: A asks, B is asked. Nobody types or confirms anything.
+ * Every way out but the last line of each method leaves both devices as they were. The same steps, limits and choices as
+ * in tr_nearby_pair.c.
  */
 class NearbyPairer(
     private val identity: () -> NearbyIdentity, private val trust: NearbyTrust, private val who: () -> NearbyWho,
     private val name: () -> String, private val connect: (NearbyDevice, NearbyTicket) -> NearbyLink,
     private val clock: () -> Long = ::nearbyClock, private val waits: NearbyWaits = NearbyWaits(),
-    /** Wrong passkeys have just paused pairing by passkey. */
+    /** Wrong passkeys have just paused automatic pairing. */
     private val onPause: () -> Unit = {},
+    /** A device took itself off the list. */
+    private val onUnpaired: (String) -> Unit = {},
     /** Gets every change, in order. Must return at once and not call back. */
     private val onPairing: (NearbyPairing) -> Unit
 ) {
     private val talk = NearbyPairTalk(waits)
 
-    /** [now] changes only while this pairer is locked. [ticket] carries the owner's answer and cancelling. */
-    private class Run(var now: NearbyPairing, val ticket: NearbyTicket)
+    /** [now] changes only while this pairer is locked. [ticket] carries cancelling. */
+    private class Run(var now: NearbyPairing, val ticket: NearbyTicket) {
+        /** Our proof left, and the right answer came. */
+        var proofSent = false
+        var proved = false
+    }
 
     private var current: Run? = null
-    private val passkeyPause = NearbyPause(longest = DAY_MS)
-    private val numberPause = NearbyPause()
+
+    /** One for both directions: an attempt of ours counts as well. */
+    private val pause = NearbyPause(longest = DAY_MS)
+    private val auto = NearbyAuto()
 
     fun trusts(id: String): Boolean = trust.find(id) != null
 
@@ -38,17 +46,62 @@ class NearbyPairer(
         NearbyWho.NOBODY -> false
     }
 
+    /** The username of this device; empty without an account. */
+    fun user(): String = trust.user.value.orEmpty()
+
+    /** Our username, but another passkey. */
+    fun mismatched(id: String): Boolean = auto.mismatched(id)
+
+    /** A device says that it is no longer paired. True when it was. */
+    fun unpaired(id: String): Boolean = trust.remove(id).also { if (it) onUnpaired(id) }
+
+    /**
+     * Replaces the account, or removes it with null, and ends every pairing. False when that cannot be saved. May close a
+     * socket: not on the main thread.
+     */
+    internal fun setAccount(account: NearbyAccount?): Boolean {
+        if (!trust.setAccount(account)) return false
+        cancel { true }
+        auto.forget()
+        pause.forget()
+        return true
+    }
+
+    /**
+     * Asks the next of [devices] that has our username and is not paired, if one is due. True while one is left to ask:
+     * then call again in [NEARBY_AUTO_CHECK_MS].
+     */
+    fun autoStep(devices: List<NearbyDevice>): Boolean {
+        val own = trust.account()?.user ?: return false
+        val id = try {
+            identity().id
+        } catch (_: NearbyException) {
+            return false
+        }
+        val mine = devices.filter {
+            trust.find(it.id) == null && !trust.full(it.id) && !trust.removed(it.id) && nearbySameUser(it.user, own)
+        }
+        val now = clock()
+        val free = synchronized(this) { current == null } && !pause.paused(now)
+        val (next, left) = auto.look(mine.map { it.id }, id, now, free)
+        if (next != null && start(mine.first { it.id == next }) != null) auto.result(next, "busy", false, clock())
+        return left
+    }
+
     /* ---- the pairing that runs ---- */
 
-    private fun open(peerId: String, name: String, type: String, incoming: Boolean, ticket: NearbyTicket): Run {
-        val shown = trust.find(peerId)?.name ?: name.ifEmpty { "GhostDesk" } // keeps its name when it pairs again
-        return Run(NearbyPairing(UUID.randomUUID().toString(), peerId, shown, type, incoming, NearbyPairState.CONNECTING), ticket)
+    private fun open(peerId: String, name: String, type: String, user: String, incoming: Boolean, ticket: NearbyTicket): Run {
+        val known = trust.find(peerId) // keeps its name when it pairs again
+        val pairing = NearbyPairing(
+            UUID.randomUUID().toString(), peerId, known?.name ?: name.ifEmpty { "GhostDesk" }, type, incoming,
+            NearbyPairState.CONNECTING, user = user.ifEmpty { known?.user.orEmpty() }
+        )
+        return Run(pairing, ticket)
     }
 
     /**
      * May a request from [peerId] run? When both owners ask each other at once, the device with the smaller id stays
-     * the one that asks, so the other gives up its own request: but never once a number is shown, which its owner may
-     * be about to confirm.
+     * the one that asks, so the other gives up its own request.
      */
     @Synchronized
     private fun hasRoom(peerId: String): Boolean {
@@ -66,7 +119,7 @@ class NearbyPairer(
         if (!hasRoom(run.now.peerId)) throw Ended("busy", true)
         val old = current
         // No longer connecting: it cannot be replaced itself.
-        run.now = run.now.copy(id = old?.now?.id ?: run.now.id, incoming = old == null, state = NearbyPairState.COMPARE)
+        run.now = run.now.copy(id = old?.now?.id ?: run.now.id, incoming = old == null, state = NearbyPairState.CONFIRMED)
         current = run
         old?.ticket?.cancel()
     }
@@ -80,13 +133,6 @@ class NearbyPairer(
         onPairing(run.now)
     }
 
-    /** False when that pairing shows no number, has ended, or was answered before. */
-    @Synchronized
-    fun answer(id: String, match: Boolean): Boolean {
-        val run = current?.takeIf { it.now.id == id && it.now.state == NearbyPairState.COMPARE && it.now.number.isNotEmpty() }
-        return run?.ticket?.answer(match) == true
-    }
-
     /** Ends the pairing that runs, if it [matches]. The other device is told. May close a socket: not on the main thread. */
     fun cancel(matches: (NearbyPairing) -> Boolean) {
         synchronized(this) { current?.takeIf { matches(it.now) } }?.ticket?.cancel()
@@ -97,56 +143,17 @@ class NearbyPairer(
 
     /* ---- both sides ---- */
 
-    /** The number is known: shows it and waits until both owners confirmed, in any order. */
-    private fun compare(run: Run, link: NearbyLink, number: String) {
-        synchronized(this) { run.now = run.now.copy(number = number) }
-        show(run, NearbyPairState.COMPARE)
-        val end = clock() + waits.answer
-        var here = false
-        var there = false
-        while (!here || !there) {
-            // Whoever has confirmed waits longer than the other owner may take: giving up first could leave only the
-            // other device paired.
-            val late = clock() >= if (here) end + waits.step else end
-            link.allow(2 * waits.step) // this loop keeps the time itself
-            val byte = try {
-                link.listen()
-            } catch (_: Exception) {
-                throw talk.brokenOff(link, run.ticket)
-            }
-            if (byte != null) {
-                if (byte < 0) throw if (run.ticket.cancelled) Ended("cancelled", false) else Ended("connection", false)
-                talk.hear(link, run.ticket, NearbyStep.Kind.CONFIRM, SequenceInputStream(byteArrayOf(byte.toByte()).inputStream(), link.input))
-                if (there) throw Ended("invalid", true)
-                there = true
-                continue
-            }
-            if (run.ticket.cancelled) throw Ended("cancelled", true)
-            if (here) {
-                if (late) throw Ended("timeout", true)
-                continue
-            }
-            when (run.ticket.take(last = late)) {
-                NearbyTicket.Answer.NONE -> continue
-                NearbyTicket.Answer.NO -> throw Ended("declined", true)
-                NearbyTicket.Answer.CLOSED -> throw Ended("timeout", true)
-                NearbyTicket.Answer.YES -> talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.CONFIRM).encode())
-            }
-            here = true
-            show(run, NearbyPairState.CONFIRMED)
-        }
-        store(run)
-    }
-
-    /** The last step. [verifier] is what the other device proved to know, if it asked by passkey. */
-    private fun store(run: Run, verifier: NearbyVerifier? = null) {
-        // The owner may have changed their mind until this moment, except about a device that they asked for.
+    /** The last step. [verifier] is that of the account, which the other device proved to know, or we to it. */
+    private fun store(run: Run, verifier: NearbyVerifier) {
         val peerId = run.now.peerId
-        if (run.now.incoming && !admits(peerId)) throw Ended("hidden", true)
         val before = trust.find(peerId)
-        val device = run.now.let { NearbyPaired(it.peerId, it.name, it.type, System.currentTimeMillis() / 1000) }
-        if (!(if (verifier == null) trust.add(device) else trust.addByPasskey(device, verifier))) {
-            throw Ended(if (verifier == null || trust.verifier() === verifier) "storage" else "passkey", true)
+        val device = run.now.let { NearbyPaired(it.peerId, it.name, it.type, System.currentTimeMillis() / 1000, it.user) }
+        // When our side asked for this device, hiding from others does not concern it.
+        when (trust.admit(device, verifier) { !run.now.incoming || admits(peerId) }) {
+            NearbyAdmission.ADMITTED -> Unit
+            NearbyAdmission.NOT_WELCOME -> throw Ended("hidden", true)
+            NearbyAdmission.OTHER_PASSKEY -> throw Ended("passkey", true)
+            NearbyAdmission.NOT_STORED -> throw Ended("storage", true)
         }
         // The choice may have changed while it was stored: then it is undone, as if the check above had seen it.
         if (!run.now.incoming) return
@@ -183,100 +190,112 @@ class NearbyPairer(
     /** Serves a request to pair, [text], to the end. [refusal] is why this device takes none, if so. */
     fun asked(link: NearbyLink, visit: NearbyGuard.Visit, ticket: NearbyTicket, text: String, refusal: String?) {
         val ask = runCatching { NearbyPairAsk.parse(text) }.getOrNull()
-        val run = open(link.peerId, ask?.name.orEmpty(), ask?.device ?: "desktop", true, ticket)
+        val run = open(link.peerId, ask?.name.orEmpty(), ask?.device ?: "desktop", ask?.user.orEmpty(), true, ticket)
         conclude(run, { link }) {
             if (refusal != null) throw Ended(refusal, true)
             if (ask == null) throw Ended("invalid", true)
+            val publicA = ask.a ?: throw Ended("hidden", true) // the methods of 1.9
             if (trust.full(link.peerId)) throw Ended("storage", true)
             if (!hasRoom(link.peerId)) throw Ended("busy", true)
-            if (ask.a != null) byPasskey(run, link, visit, ask.a) else byNumber(run, link, visit, requireNotNull(ask.commit))
+            byAccount(run, link, visit, publicA, ask.user)
         }
     }
 
-    /**
-     * Attempts are counted before they show anything: somebody who relays another pairing to its owner could otherwise
-     * try numbers in secret until one happens to match.
-     */
-    private fun byNumber(run: Run, link: NearbyLink, visit: NearbyGuard.Visit, commit: ByteArray) {
-        if (!numberPause.begin(clock())) throw Ended("limit", true)
-        var decided = false
-        try {
-            val own = identity().id
-            val nonce = nearbyRandom(NEARBY_HASH_LEN)
-            talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.NONCE, nonce).encode())
-            val theirs = talk.hear(link, run.ticket, NearbyStep.Kind.REVEAL).hash
-            if (!MessageDigest.isEqual(nearbyCommit(link.peerId, own, theirs), commit)) throw Ended("invalid", true)
-            takePlace(run)
-            compare(run, link, nearbyNumber(link.peerId, own, theirs, nonce))
-            decided = true
-        } catch (e: Ended) {
-            decided = e.reason == "cancelled"
-            throw e
-        } finally {
-            val answer = run.ticket.take(last = true)
-            numberPause.end(!decided && answer != NearbyTicket.Answer.NO, clock())
-            if (answer != NearbyTicket.Answer.YES) visit.strike(clock())
-        }
-    }
-
-    private fun byPasskey(run: Run, link: NearbyLink, visit: NearbyGuard.Visit, publicA: ByteArray) {
-        val verifier = trust.verifier() ?: throw Ended("nopasskey", true)
+    /** With the secret of the account. [claimed] is what the asker calls itself. */
+    private fun byAccount(run: Run, link: NearbyLink, visit: NearbyGuard.Visit, publicA: ByteArray, claimed: String) {
+        val account = trust.account() ?: throw Ended("nopasskey", true)
+        val sameUser = nearbySameUser(claimed, account.user)
+        // Proving the secret proves the username.
+        if (!sameUser) synchronized(this) { run.now = run.now.copy(user = account.user) }
+        if (trust.removed(link.peerId)) throw Ended("hidden", true)
         if (!NearbySrp.validPublic(publicA)) throw Ended("invalid", true)
-        if (!passkeyPause.begin(clock(), verifier)) throw Ended("limit", true)
+        if (!pause.begin(clock())) throw Ended("limit", true)
         var proof: ByteArray? = null
+        var wrong = false
+        var reason = ""
         try {
+            val verifier = account.verifier
             val side = link.pause { NearbySrp(verifier) }
             talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.CHALLENGE, salt = verifier.salt, b = side.public).encode())
             val theirs = talk.hear(link, run.ticket, NearbyStep.Kind.PROOF).hash
             proof = link.pause { side.check(link.peerId, identity().id, publicA, theirs) }
+            val right = proof
+            if (right == null) {
+                wrong = true
+                throw Ended("passkey", true)
+            }
+            takePlace(run)
+            store(run, verifier)
+            // Paired from here on: should this get lost, the other device simply asks again.
+            runCatching { talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.PAIRED, right).encode()) }
+        } catch (e: Ended) {
+            reason = e.reason
+            throw e
         } finally {
-            if (passkeyPause.end(proof == null, clock())) onPause()
+            val paused = pause.end(proof == null, clock())
             if (proof == null) visit.strike(clock())
+            // Only a wrong proof says that its passkey is another one.
+            if (sameUser && if (proof != null) reason.isEmpty() else wrong) auto.result(link.peerId, reason, true, clock())
+            if (paused) onPause()
         }
-        if (proof == null) throw Ended("passkey", true)
-        takePlace(run)
-        store(run, verifier)
-        // Paired from here on: should this get lost, the other device simply asks again.
-        runCatching { talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.PAIRED, proof).encode()) }
     }
 
     /* ---- the asking side ---- */
 
-    /** Pairs with [device], by [passkey] or by comparing a number. Returns at once: what is wrong when it cannot start. */
-    fun start(device: NearbyDevice, passkey: String?): String? {
-        passkey?.let(::nearbyPasskeyProblem)?.let { return it }
+    /** Pairs with [device] of the same account. Returns at once: what is wrong when it cannot start. */
+    fun start(device: NearbyDevice): String? {
+        val account = trust.account() ?: return "Set a username and passkey first."
         if (trust.full(device.id)) return "Remove a paired device first."
-        val run = open(device.id, device.name, if (device.type == "phone") "phone" else "desktop", false, NearbyTicket())
+        val user = if (nearbySameUser(device.user, account.user)) device.user else account.user
+        val type = if (device.type == "phone") "phone" else "desktop"
+        val run = open(device.id, device.name, type, user, false, NearbyTicket())
         synchronized(this) {
             if (current != null) return "Another pairing is running. Try again when it ends."
+            if (!pause.begin(clock())) return NEARBY_PAUSE_TEXT
             current = run
         }
         show(run, NearbyPairState.CONNECTING)
-        thread(name = "nearby-pair", isDaemon = true) { ask(run, device, passkey) }
+        thread(name = "nearby-pair", isDaemon = true) { ask(run, device, account) }
         return null
     }
 
-    private fun ask(run: Run, device: NearbyDevice, passkey: String?) {
+    /** [start] for a device that the owner removed or whose pairing is gone. */
+    fun pairAgain(device: NearbyDevice): String? =
+        if (trust.allow(device.id)) start(device) else "The change could not be saved."
+
+    private fun ask(run: Run, device: NearbyDevice, account: NearbyAccount) {
         var link: NearbyLink? = null
-        conclude(run, { link }) {
+        var reason = ""
+        var paused = false
+        fun attempt() {
             val own = try {
                 identity().id
             } catch (_: NearbyException) {
                 throw Ended("storage", false) // "identity" would blame the other device
             }
+            val open = try {
+                connect(device, run.ticket)
+            } catch (e: NearbyException) {
+                throw Ended(if (run.ticket.cancelled) "cancelled" else e.reason, false)
+            }
+            link = open
+            run.ticket.connected()
+            askByAccount(run, open, own, account)
+        }
+        conclude(run, { link }) {
             try {
-                val open = try {
-                    connect(device, run.ticket)
-                } catch (e: NearbyException) {
-                    throw Ended(if (run.ticket.cancelled) "cancelled" else e.reason, false)
-                }
-                link = open
-                run.ticket.connected()
-                if (passkey != null) askByPasskey(run, open, own, passkey) else askByNumber(run, open, own)
+                attempt()
             } catch (e: Ended) {
-                throw if (e.reason == "busy" && theirsTakesOver(run)) Ended("cancelled", false) else e
+                val end = if (e.reason == "busy" && theirsTakesOver(run)) Ended("cancelled", false) else e
+                reason = end.reason
+                throw end
+            } finally {
+                // Counted before the end is shown, so that nothing asks the same device again at once.
+                paused = pause.end(run.proofSent && !run.proved, clock())
+                auto.result(device.id, reason, run.proofSent, clock())
             }
         }
+        if (paused) onPause()
     }
 
     /**
@@ -300,24 +319,19 @@ class NearbyPairer(
         }
     }
 
-    private fun askByNumber(run: Run, link: NearbyLink, own: String) {
-        val nonce = nearbyRandom(NEARBY_HASH_LEN)
-        val ask = NearbyPairAsk(nearbyName(name()), "phone", commit = nearbyCommit(own, link.peerId, nonce))
-        val theirs = askFirst(run, link, ask, NearbyStep.Kind.NONCE).hash
-        talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.REVEAL, nonce).encode())
-        compare(run, link, nearbyNumber(own, link.peerId, nonce, theirs))
-    }
-
-    private fun askByPasskey(run: Run, link: NearbyLink, own: String, passkey: String) {
+    private fun askByAccount(run: Run, link: NearbyLink, own: String, account: NearbyAccount) {
         val side = link.pause { NearbySrp() }
-        val ask = NearbyPairAsk(nearbyName(name()), "phone", a = side.public)
+        val ask = NearbyPairAsk(nearbyName(name()), "phone", side.public, account.user)
         val challenge = askFirst(run, link, ask, NearbyStep.Kind.CHALLENGE)
-        val proofs = link.pause { side.prove(own, link.peerId, passkey, challenge.salt, challenge.b) } ?: throw Ended("invalid", true)
+        val proofs = link.pause { side.prove(own, link.peerId, account.secret, challenge.salt, challenge.b) }
+            ?: throw Ended("invalid", true)
+        run.proofSent = true // it counts even when the write fails half-way
         talk.say(link, run.ticket, NearbyStep(NearbyStep.Kind.PROOF, proofs.m1).encode())
         val answer = talk.hear(link, run.ticket, NearbyStep.Kind.PAIRED).hash
         // Without the right answer, that device does not know the passkey itself.
         if (!MessageDigest.isEqual(answer, proofs.m2)) throw Ended("passkey", false)
-        store(run)
+        run.proved = true
+        store(run, account.verifier)
     }
 
     private companion object {

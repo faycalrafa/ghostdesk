@@ -17,6 +17,8 @@
 #include "mdns/tr_mdns.h"
 #include "transfer/tr_transfer.h"
 #include "tailrtc.h"
+#include "tr_host_grants.h"
+#include "nearby/tr_nearby_wire.h"
 
 #include <limits.h>
 #include <pthread.h>
@@ -49,6 +51,7 @@ typedef struct tr_session {
     char display_id[64];
     char host_ip[64];
     bool direct;
+    char device_id[33]; /* of the permission it came in with, or empty */
     int fps;
     bool steady_fps;
     uint32_t max_bitrate_bps;
@@ -112,6 +115,8 @@ struct tr_host {
     tr_mdns_t *direct_mdns;
     uint16_t direct_port;
     bool direct_want_enabled;
+    bool direct_access_only; /* direct_http is open for permissions only, not for the access token */
+    tr_host_grants_t grants;
     char direct_error[192];
     tr_transfer_t *transfer;
     struct tr_host_nearby *nearby; /* NULL when unavailable; guarded by mu */
@@ -213,7 +218,7 @@ void tr_host_teardown_session_resources(tr_session_t *s);
 
 /* tr_host_offer.c */
 void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
-                          bool is_direct_req, uint64_t offer_direct_gen);
+                          bool is_direct_req, uint64_t offer_direct_gen, const char *device_id);
 
 /* tr_host_sessions.c */
 bool tr_host_parse_valid_fps(const tr_jv_t *v, int *out);
@@ -247,6 +252,21 @@ void tr_host_nearby_stop(tr_host_t *host);
 bool tr_host_nearby_busy(tr_host_t *host);
 void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                            bool allowed);
+
+/* tr_host_access.c */
+/* The open direct port, or one opened for permissions only. */
+bool tr_host_access_listener(tr_host_t *host, uint16_t *out_port);
+/* Lets the asking device in. False when that is not possible. */
+bool tr_host_access_grant(tr_host_t *host, const tr_nearby_access_ask_t *ask,
+                          tr_nearby_access_grant_t *out);
+/* Ends the permissions and sessions of a device; NULL: of every nearby device. */
+void tr_host_access_revoke(tr_host_t *host, const char *device_id);
+/* The owner ends this session: a device that is not paired has to ask again. */
+void tr_host_access_dismiss(tr_host_t *host, const char *session_id);
+void tr_host_access_tick(tr_host_t *host);
+
+/* The nearby device at this address, or empty; with host->mu held. `nearby` may be NULL. */
+void tr_host_nearby_device_at(struct tr_host_nearby *nearby, const char *ip, char out_id[33]);
 
 /* tr_host_clipboard.c */
 void tr_host_clipboard_start(tr_host_t *host);

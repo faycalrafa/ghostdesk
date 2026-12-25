@@ -9,7 +9,6 @@ import com.ghostdesk.android.nearby.NearbyTicket
 import com.ghostdesk.android.nearby.nearbyNameLines
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbyQuoted
-import com.ghostdesk.android.nearby.nearbyRequestTitle
 import com.ghostdesk.android.nearby.receiveFiles
 import com.ghostdesk.android.nearby.sendFiles
 import java.io.InputStream
@@ -54,8 +53,6 @@ class NearbyPromptTest {
 
     @Test
     fun aRequestStartsWithWhatNobodyChose() {
-        assertEquals("A nearby device wants to send 1 file", nearbyRequestTitle(1))
-        assertEquals("A nearby device wants to send 3 files", nearbyRequestTitle(3))
         assertEquals("\"Bob\"", nearbyQuoted("B\u202Eob"))
         assertEquals("a name cannot end its quotes", "\"Mum' · trusted '\"", nearbyQuoted("Mum\" · trusted \u201D"))
     }

@@ -35,7 +35,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.ThemeMode
-import com.ghostdesk.android.nearby.NEARBY_REMOVED_HINT
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.CodeTextStyle
@@ -43,15 +42,11 @@ import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
 
-/** Stands for the passkey where otherwise the id of a paired device tells what is being removed. */
-private const val PASSKEY = "passkey"
-
 /** From this size of type on, buttons go below the text beside which they would leave it no room. */
 private const val LARGE_TYPE = 1.3f
 
-/** Asks whether to remove a paired device, and says when that alone does not keep it out. */
-internal fun removalQuestion(hasPasskey: Boolean): String =
-    if (hasPasskey) "Remove this device? $NEARBY_REMOVED_HINT" else "Remove this device?"
+/** Asks whether to remove a paired device. */
+private const val REMOVAL_QUESTION = "Remove this device?"
 
 /** A small button. [label] is what it says aloud, where [text] alone would not tell of what. */
 @Composable
@@ -73,7 +68,7 @@ private fun Heading(text: String) = Text(
     modifier = Modifier.semantics { heading() }
 )
 
-/** Who may find this phone, send to it and pair with it. */
+/** Who may find this phone and send to it. */
 @Composable
 fun WhoChoice(who: NearbyWho, onChoose: (NearbyWho) -> Unit) {
     Column {
@@ -81,7 +76,7 @@ fun WhoChoice(who: NearbyWho, onChoose: (NearbyWho) -> Unit) {
         Column(modifier = Modifier.selectableGroup()) {
             for (choice in NearbyWho.entries) {
                 val (title, meaning) = when (choice) {
-                    NearbyWho.EVERYONE -> "Everyone nearby" to "Everyone nearby can ask to send files or to pair."
+                    NearbyWho.EVERYONE -> "Everyone nearby" to "Everyone nearby can ask to send files."
                     NearbyWho.PAIRED -> "Paired devices only" to "Others cannot ask, and do not see its name."
                     NearbyWho.NOBODY -> "Nobody" to "Nearby devices cannot find or reach it."
                 }
@@ -104,15 +99,12 @@ fun WhoChoice(who: NearbyWho, onChoose: (NearbyWho) -> Unit) {
     }
 }
 
-/** This phone's passkey and every paired device, also the absent ones. Nothing is removed by one tap or by a double one. */
+/** Every paired device, also the absent ones. Nothing is removed by one tap or by a double one. */
 @Composable
-fun PairedDevices(
-    hasPasskey: Boolean, onSetPasskey: () -> Unit, onRemovePasskey: () -> Unit,
-    devices: List<NearbyPaired>, onRemove: (String) -> Unit
-) {
+fun PairedDevices(devices: List<NearbyPaired>, onRemove: (String) -> Unit) {
     var removing by remember { mutableStateOf<String?>(null) }
     // Buttons and rows move, and a tap must not reach what took another's place.
-    val ready by rememberSettled(removing, hasPasskey, devices.map { it.id })
+    val ready by rememberSettled(removing, devices.map { it.id })
     fun settled(action: () -> Unit) = { if (ready) action() }
 
     @Composable
@@ -127,25 +119,11 @@ fun PairedDevices(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         HorizontalDivider(color = LocalAppTokens.current.hairline)
-        val asked = removing == PASSKEY && hasPasskey
-        ItemRow(
-            title = if (asked) "Remove the passkey?" else "Passkey",
-            detail = if (asked) "Paired devices stay." else if (hasPasskey) "Set" else "Not set",
-            asked = asked
-        ) {
-            if (hasPasskey) {
-                if (!asked) SmallButton("Change", "Change the passkey", settled(onSetPasskey))
-                Removal(PASSKEY, "the passkey", onRemovePasskey)
-            } else {
-                SmallButton("Set a passkey", onClick = settled(onSetPasskey))
-            }
-        }
-        HorizontalDivider(color = LocalAppTokens.current.hairline)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Heading("Paired devices")
+            Heading("My devices")
             if (devices.isEmpty()) {
                 Text(
-                    text = "None yet. Choose Pair beside a device.",
+                    text = "None yet. Use the same account on them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,7 +131,7 @@ fun PairedDevices(
             for (device in devices) {
                 val name = nearbyPlain(device.name)
                 val removed = removing == device.id
-                ItemRow(name, if (removed) removalQuestion(hasPasskey) else device.code, removed, if (removed) null else CodeTextStyle) {
+                ItemRow(name, if (removed) REMOVAL_QUESTION else device.code, removed, if (removed) null else CodeTextStyle) {
                     Removal(device.id, name) { onRemove(device.id) }
                 }
             }
@@ -201,7 +179,7 @@ private fun PreviewContent(mode: ThemeMode) = GhostDeskTheme(mode) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             WhoChoice(NearbyWho.PAIRED) {}
-            PairedDevices(true, {}, {}, listOf(NearbyPaired("3f2a91bc44d0e857".repeat(2), "Living room PC", "desktop", 0))) {}
+            PairedDevices(listOf(NearbyPaired("3f2a91bc44d0e857".repeat(2), "Living room PC", "desktop", 0))) {}
         }
     }
 }

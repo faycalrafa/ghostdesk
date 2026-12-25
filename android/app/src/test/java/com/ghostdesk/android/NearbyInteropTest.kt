@@ -1,6 +1,8 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.nearby.NearbyAccess
+import com.ghostdesk.android.nearby.NearbyAccessState
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyEvents
 import com.ghostdesk.android.nearby.NearbyException
@@ -16,18 +18,21 @@ import com.ghostdesk.android.nearby.NearbyTicket
 import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.NearbyWaits
 import com.ghostdesk.android.nearby.askHello
-import com.ghostdesk.android.nearby.askHelloIfPaired
 import com.ghostdesk.android.nearby.nearbyClock
 import com.ghostdesk.android.nearby.reach
 import com.ghostdesk.android.nearby.receiveFiles
+import com.ghostdesk.android.nearby.requestAccess
+import com.ghostdesk.android.nearby.sendUnpair
 import com.ghostdesk.android.nearby.sendFiles
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -99,12 +104,18 @@ class NearbyInteropTest {
         listener.close()
     }
 
-    /** Both methods from both sides, direct files, and a host that takes only paired devices. */
+    /** What /api/status answers at [url] with the permission [token]. */
+    private fun status(url: String, token: String): Int = (URL("$url/api/status").openConnection() as HttpURLConnection).run {
+        setRequestProperty("Cookie", "tr_auth=$token")
+        responseCode.also { disconnect() }
+    }
+
+    /** One account, asked from both sides, direct files, control and removal; another passkey; then a stranger. */
     private fun pairing(folder: File, peer: String, port: Int, phone: NearbyIdentity, listener: ServerSocket, guard: NearbyGuard) {
         val secret = "correct horse \u0065\u0301" // the script types the accent in one piece
         val trust = NearbyTrust(File(folder, "trust"))
         val seen = CopyOnWriteArrayList<NearbyPairing>()
-        val host = NearbyDevice(peer, "PC", "desktop", here, port)
+        val host = NearbyDevice(peer, "PC", "desktop", here, port).copy(user = "karim")
         val pairer = NearbyPairer(
             { phone }, trust, { NearbyWho.EVERYONE }, { "Zoé's phone" },
             { device, ticket -> reach(device, { null }, phone, ticket, ::nearbyClock, NearbyWaits()) }
@@ -115,61 +126,65 @@ class NearbyInteropTest {
             while (true) listener.accept().let { receiveFiles(it, guard.enter(it.inetAddress)!!, phone, { true }, store, events, pairing = pairer) }
         }
         fun until(what: String, check: () -> Boolean) {
-            val end = System.nanoTime() + 30_000_000_000
+            val end = System.nanoTime() + 45_000_000_000
             while (!check()) {
                 assertTrue("$what: $seen", System.nanoTime() < end)
                 Thread.sleep(20)
             }
         }
-        fun tell(what: String, text: String = "") = File(folder, "$what.tmp").run { writeText(text); renameTo(File(folder, what)) }
+        fun tell(what: String) = File(folder, what).run { createNewFile() }
         fun told(what: String) = until(what) { File(folder, what).exists() }
-        fun ended(): Pair<NearbyPairState, String> {
+        fun join(user: String, passkey: String) = assertTrue(pairer.setAccount(testAccount(user, passkey)))
+        fun ask(): Pair<NearbyPairState, String> {
+            seen.clear()
+            assertEquals(null, pairer.start(host))
             until("the end") { seen.lastOrNull()?.finished == true }
-            return seen.last().run { state to reason }.also { seen.clear() }
+            return seen.last().run { state to reason }
         }
-        fun send() = sendFiles(here, port, peer, phone, "Other name", listOf(source("direct from phone.txt", ByteArray(9))), NearbyTicket(), Recorder())
-        fun compare(step: String) {
-            until("number") { seen.lastOrNull()?.state == NearbyPairState.COMPARE }
-            tell(step, seen.last().number)
-            assertTrue(pairer.answer(seen.last().id, true))
-            assertEquals(NearbyPairState.PAIRED to "", ended())
-            assertEquals(listOf(peer), trust.devices.value.map { it.id })
+        fun connect() = requestAccess(NearbyAccess("1", host), { null }, phone, "Zoé's phone", pairer.user(), NearbyTicket())
+        fun unpair() {
+            assertTrue(trust.block(peer))
+            sendUnpair(host, { null }, phone)
         }
 
-        assertEquals(null, pairer.start(host, null))
-        compare("number 1")
-        assertEquals("direct", done, send())
+        join("karim", secret)
+        told("account")
+        assertEquals(NearbyPairState.PAIRED to "", ask())
+        tell("paired 1")
+        assertEquals("direct", done, sendFiles(
+            here, port, peer, phone, "Other name", listOf(source("direct from phone.txt", ByteArray(9))), NearbyTicket(), Recorder()
+        ))
         tell("sent 1")
         until("a direct file") { events.end.isDone }
         assertEquals(done to false, events.end.soon() to events.request.isDone)
         assertEquals(peer, events.direct.soon().first)
         assertEquals(listOf("direct.txt"), store.saved.keys.toList())
-        told("removed 1"); trust.remove(peer)
+        val access = connect()
+        assertEquals(NearbyAccessState.GRANTED, access.state)
+        assertEquals(200, status(access.url, access.token))
+        unpair()
+        until("the permission ends") { status(access.url, access.token) == 401 }
+        tell("removed 1")
 
-        tell("ready 2")
-        compare("number 2")
-        told("removed 2"); trust.remove(peer)
+        told("removed there")
+        assertTrue(trust.allow(peer))
+        tell("allowed")
+        until("the host asks") { pairer.trusts(peer) }
+        told("paired there")
+        unpair()
+        tell("removed 2")
 
-        assertTrue(trust.setPasskey(secret))
-        tell("ready 3")
-        assertEquals("typed there", NearbyPairState.PAIRED to "", ended())
-        assertTrue(pairer.trusts(peer))
-        told("removed 3"); trust.remove(peer)
+        join("karim", "another horse")
+        told("go 3")
+        assertEquals(NearbyPairState.FAILED to "passkey", ask())
+        assertFalse(pairer.trusts(peer))
+        tell("wrong")
 
-        pairer.start(host, "wrong horse")
-        assertEquals(NearbyPairState.FAILED to "passkey", ended())
-        pairer.start(host, secret)
-        assertEquals(NearbyPairState.PAIRED to "", ended())
-        tell("paired 4")
-        told("paired only")
-        assertEquals(done, send())
-        val hello = NearbyHello("Zoé's phone", "phone", listener.localPort)
-        assertEquals(peer, askHelloIfPaired("127.0.0.1", port, phone, hello, pairer::trusts) { _, _ -> true }.id)
-        assertThrows("a stranger", NearbyException::class.java) { askHello("127.0.0.1", port, phone, NearbyHello()) { _, _ -> true } }
-        tell("sent 4")
-        told("removed 4")
-        assertEquals(NearbyResult(NearbyState.REFUSED, "hidden"), send())
-        pairer.start(host, null)
-        assertEquals(NearbyPairState.FAILED to "hidden", ended())
+        join("mum", "$secret 2")
+        told("go 4")
+        val allowed = connect()
+        assertEquals(NearbyAccessState.GRANTED to 200, allowed.state to status(allowed.url, allowed.token))
+        val refused = connect()
+        assertEquals(NearbyAccessState.REFUSED to "declined", refused.state to refused.reason)
     }
 }

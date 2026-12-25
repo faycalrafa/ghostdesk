@@ -1,6 +1,7 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.nearby.NearbyAccount
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyGuard
 import com.ghostdesk.android.nearby.NearbyIdentity
@@ -15,11 +16,18 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+
+/** Deriving an account takes a moment, so each is made once. */
+private val accounts = ConcurrentHashMap<Pair<String, String>, NearbyAccount>()
+
+internal fun testAccount(user: String, passkey: String) =
+    accounts.getOrPut(user to passkey) { NearbyAccount.make(user, passkey)!! }
 
 /** Two or more devices that all run this code, over real connections. */
 abstract class NearbyPairingPeers {
@@ -33,6 +41,7 @@ abstract class NearbyPairingPeers {
         val seen = CopyOnWriteArrayList<NearbyPairing>()
         val store = MemoryStore()
         val pauses = AtomicInteger()
+        val unpaired = CopyOnWriteArrayList<String>()
 
         @Volatile
         var who = NearbyWho.EVERYONE
@@ -50,7 +59,7 @@ abstract class NearbyPairingPeers {
         var from: () -> InetAddress = { here }
         val pairer = NearbyPairer(
             { identity }, trust, { whoSource() }, { name }, { device, ticket -> reach(device, { null }, identity, ticket, ::now, waits) }, ::now, waits,
-            { pauses.incrementAndGet() }
+            onPause = { pauses.incrementAndGet() }, onUnpaired = { unpaired += it }
         ) { seen += it }
 
         init {
@@ -69,7 +78,15 @@ abstract class NearbyPairingPeers {
             }
         }
 
-        fun device(port: Int = listener.localPort) = NearbyDevice(identity.id, name, "phone", here, port)
+        fun device(port: Int = listener.localPort) =
+            NearbyDevice(identity.id, name, "phone", here, port).copy(user = pairer.user())
+        fun join(user: String = "karim", passkey: String = secret) = apply {
+            assertTrue(pairer.setAccount(testAccount(user, passkey)))
+        }
+
+        /** What the hub does when the list of devices changes. */
+        fun look(vararg others: Peer) = pairer.autoStep(others.map { it.device() })
+        fun paired() = trust.devices.value.map { it.id }
         fun last() = seen.lastOrNull()
         private fun until(what: String, check: (NearbyPairing) -> Boolean): NearbyPairing {
             val end = System.nanoTime() + 20_000_000_000
@@ -101,9 +118,11 @@ abstract class NearbyPairingPeers {
     protected fun failed(reason: String) = NearbyPairState.FAILED to reason
     protected val paired = NearbyPairState.PAIRED to ""
 
-    protected fun compare(a: Peer, b: Peer): Pair<NearbyPairing, NearbyPairing> {
+    /** [a] asks [b]. How it ended for both; the asked side shows only a pairing that reached its end. */
+    protected fun pair(a: Peer, b: Peer): Pair<Pair<NearbyPairState, String>, Pair<NearbyPairState, String>?> {
         a.forget(); b.forget()
-        assertNull(a.pairer.start(b.device(), null))
-        return a.wait(NearbyPairState.COMPARE) to b.wait(NearbyPairState.COMPARE)
+        assertNull(a.pairer.start(b.device()))
+        val mine = a.ended()
+        return mine to if (mine == paired) b.ended() else null
     }
 }

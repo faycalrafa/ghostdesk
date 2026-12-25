@@ -152,6 +152,12 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
         tr_jb_kv_str(&jb, "id", s->id);
         if (s->owner[0]) tr_jb_kv_str(&jb, "clientIp", s->owner);
         tr_jb_kv_bool(&jb, "direct", s->direct);
+        if (local) { /* which nearby device this is; by its address only for display */
+            char device[33];
+            memcpy(device, s->device_id, sizeof(device));
+            if (!device[0]) tr_host_nearby_device_at(host->nearby, s->owner, device);
+            tr_jb_kv_str(&jb, "deviceId", device);
+        }
         tr_jb_kv_str(&jb, "connectionState", rstats.connected ? "connected" : "connecting");
         tr_jb_kv_str(&jb, "iceState", rstats.ice_connected ? "connected" : "checking");
         tr_jb_kv_uint(&jb, "width", frame_w);
@@ -178,12 +184,13 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
     write_update_json(&jb, &host->update, host->ota_state, host->auto_update, host->ota_error);
 
     if (local && !host->cfg.direct_mode) {
-        bool dn_enabled = (host->direct_http != NULL);
+        bool dn_enabled = host->direct_http && !host->direct_access_only;
         uint16_t dn_port = host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT;
         tr_jb_kv_obj_begin(&jb, "direct");
         tr_jb_kv_bool(&jb, "enabled", dn_enabled);
         tr_jb_kv_uint(&jb, "port", dn_port);
         tr_jb_kv_str(&jb, "token", host->direct_token);
+        tr_jb_kv_bool(&jb, "accessOnly", host->direct_access_only);
         if (host->direct_error[0]) tr_jb_kv_str(&jb, "error", host->direct_error);
         tr_jb_obj_end(&jb);
     } else if (local && host->cfg.direct_mode) {

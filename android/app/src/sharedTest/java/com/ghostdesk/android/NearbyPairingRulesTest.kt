@@ -9,9 +9,13 @@ import com.ghostdesk.android.nearby.NearbySrp
 import com.ghostdesk.android.nearby.NearbyStep
 import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.NearbyVerifier
+import com.ghostdesk.android.nearby.NearbyAccount
+import com.ghostdesk.android.nearby.NearbyOffer
+import com.ghostdesk.android.nearby.nearbyAccountProblem
+import com.ghostdesk.android.nearby.nearbySameUser
+import com.ghostdesk.android.nearby.nearbyUser
+import com.ghostdesk.android.nearby.parseNearbyGrant
 import com.ghostdesk.android.nearby.hexBytes
-import com.ghostdesk.android.nearby.nearbyCommit
-import com.ghostdesk.android.nearby.nearbyNumber
 import com.ghostdesk.android.nearby.nearbyPasskeyHash
 import com.ghostdesk.android.nearby.nearbyNewPasskeyProblem
 import com.ghostdesk.android.nearby.nearbyPasskeyProblem
@@ -48,11 +52,33 @@ class NearbyPairingRulesTest {
     private val idB = shared.text("idB")
 
     @Test
-    fun numbersAreTheSameAsOnLinux() {
-        for (case in shared.getValue("compare").jsonArray.map { it.jsonObject }) {
-            assertEquals(case.text("commit"), nearbyCommit(idA, idB, case.hex("nonceA")).toHex())
-            assertEquals(case.text("number"), nearbyNumber(idA, idB, case.hex("nonceA"), case.hex("nonceB")))
+    fun accountsAreTheSameAsOnLinux() {
+        for (case in shared.getValue("accounts").jsonArray.map { it.jsonObject }) {
+            assertEquals(case.text("secret"), NearbyAccount.secret(case.text("user"), case.text("passkey")))
         }
+        val account = NearbyAccount.make("  Karim ", "correct horse")!!
+        assertEquals("Karim", account.user)
+        assertEquals(NearbyAccount.secret("karim", "correct horse"), account.secret)
+        assertNull(NearbyAccount.make("K", "correct horse"))
+    }
+
+    @Test
+    fun whichUsernamesAndPasskeysMakeAnAccount() {
+        for (good in listOf("ab", " ab ", "x".repeat(32), "é".repeat(31), "👻👻", "e\u0301lodie")) assertTrue(good, nearbyUser(good) != null)
+        for (bad in listOf("", "a", " a ", "x".repeat(33), "é".repeat(32), "a\nb", "a\u0000b", "x\u0301b", "ab\uD83D")) {
+            assertNull(bad, nearbyUser(bad))
+        }
+        assertEquals("élodie", nearbyUser("  e\u0301lodie "))
+        assertTrue(nearbySameUser("Karim", "kARIM"))
+        assertFalse("only ASCII is folded", nearbySameUser("Élodie", "élodie"))
+        assertFalse(nearbySameUser("", "") || nearbySameUser(null, null))
+        val username = "A username needs 2 to 32 characters."
+        val length = "A passkey needs 8 to 64 characters."
+        assertEquals(username, nearbyAccountProblem("a", "correct horse"))
+        for (bad in listOf("", "1234567", "abc", "x".repeat(65))) assertEquals(bad, length, nearbyAccountProblem("ab", bad))
+        for (good in listOf("ghost123", "x".repeat(63) + "y", "👻👻👻👻ghos")) assertNull(good, nearbyAccountProblem("ab", good))
+        assertEquals("This passkey is too easy to guess.", nearbyAccountProblem("ab", "12345678"))
+        assertEquals("A passkey cannot contain control characters.", nearbyAccountProblem("ab", "ghost\n123"))
     }
 
     @Test
@@ -117,8 +143,7 @@ class NearbyPairingRulesTest {
             assertNull(good, nearbyNewPasskeyProblem(good))
         }
         assertEquals("A passkey needs 6 to 64 characters.", nearbyNewPasskeyProblem("aaaaa"))
-        assertFalse(NearbyTrust(folder).setPasskey("123456"))
-    }
+            }
 
     /* ---- messages ---- */
 
@@ -126,16 +151,18 @@ class NearbyPairingRulesTest {
     fun messages() {
         val hash = ByteArray(32) { it.toByte() }
         val number = ByteArray(384) { 7 }
-        val compare = NearbyPairAsk("Zoé", "phone", commit = hash).encode()
-        assertEquals("""{"v":1,"type":"pair","name":"Zoé","device":"phone","method":"compare","commit":"${hash.toHex()}"}""", compare)
-        assertEquals(hash.toHex(), NearbyPairAsk.parse(compare).commit!!.toHex())
-        val passkey = NearbyPairAsk("Zoé", "phone", a = number).encode()
-        assertEquals(number.toHex() to null, NearbyPairAsk.parse(passkey).let { it.a!!.toHex() to it.commit })
-        assertEquals("desktop", NearbyPairAsk.parse(compare.replace("\"phone\"", "\"tv\"")).device)
-        assertEquals("a_b", NearbyPairAsk.parse(compare.replace("Zoé", "a\\nb")).name)
+        val ask = NearbyPairAsk("Zoé", "phone", number, "karim").encode()
+        assertEquals(
+            """{"v":1,"type":"pair","name":"Zoé","device":"phone","user":"karim","method":"account","a":"${number.toHex()}"}""", ask
+        )
+        assertEquals(number.toHex() to "karim", NearbyPairAsk.parse(ask).let { it.a!!.toHex() to it.user })
+        assertFalse("user" in NearbyPairAsk("Zoé", "phone", number).encode())
+        assertEquals("desktop", NearbyPairAsk.parse(ask.replace("\"phone\"", "\"tv\"")).device)
+        assertEquals("a_b", NearbyPairAsk.parse(ask.replace("Zoé", "a\\nb")).name)
+        for (old in listOf("compare", "passkey")) assertNull(NearbyPairAsk.parse(ask.replace("account", old)).a)
         for (bad in listOf(
-            compare.replace("\"v\":1", "\"v\":2"), compare.replace("compare", "other"), compare.replace("commit", "a"), compare.replace("0a", "0A"),
-            compare.replace("0a", ""), compare.replace("Zoé", ""), compare.replace("\"device\":\"phone\",", ""), passkey.replace("passkey", "compare"), "{}"
+            ask.replace("\"v\":1", "\"v\":2"), ask.replace("account", "other"), ask.replace("\"a\":", "\"b\":"),
+            ask.replace("Zoé", ""), ask.replace("\"device\":\"phone\",", ""), "{}"
         )) assertThrows(bad, NearbyException::class.java) { NearbyPairAsk.parse(bad) }
 
         for (kind in NearbyStep.Kind.entries) {
@@ -144,15 +171,30 @@ class NearbyPairingRulesTest {
             assertEquals(if (kind.field != null) hash.toHex() else "", step.hash.toHex())
             if (kind == NearbyStep.Kind.CHALLENGE) assertEquals(hash.copyOf(16).toHex() to number.toHex(), step.salt.toHex() to step.b.toHex())
         }
-        for (bad in listOf("""{"type":"nonce"}""", """{"type":"reveal","nonce":"00"}""", """{"type":"other"}""", """{"type":"challenge","salt":""}""", "[]")) {
+        for (bad in listOf("""{"type":"nonce"}""", """{"type":"proof","proof":"00"}""", """{"type":"other"}""", """{"type":"challenge","salt":""}""", "[]")) {
             assertThrows(NearbyException::class.java) { NearbyStep.parse(bad) }
         }
         assertNull("0G".hexBytes(1))
     }
 
+    @Test
+    fun randomFramesAreOnlyRefused() {
+        val random = java.util.Random(1)
+        val parts = listOf("{", "}", "[", "]", ":", ",", "\"type\"", "\"connect\"", "\"access\"", "\"user\"", "\"port\"", "1", "\"a\"", "null")
+        repeat(10_000) {
+            val text = buildString { repeat(random.nextInt(12)) { append(parts[random.nextInt(parts.size)]) } }
+            for (parse in listOf<(String) -> Any>(NearbyPairAsk::parse, NearbyStep::parse, ::parseNearbyGrant, NearbyOffer::parse)) {
+                try {
+                    parse(text)
+                } catch (_: NearbyException) {
+                }
+            }
+        }
+    }
+
     /* ---- storage ---- */
 
-    private fun device(number: Int, name: String = "PC") = NearbyPaired("%032x".format(number), name, "desktop", 1_700_000_000)
+    private fun device(number: Int, name: String = "PC") = NearbyPaired("%032x".format(number), name, "desktop", 1_700_000_000, "karim")
 
     @Test
     fun pairedDevicesAreKept() {
@@ -163,38 +205,51 @@ class NearbyPairingRulesTest {
         assertTrue(trust.remove(device(1).id))
         assertFalse(trust.remove(device(1).id))
         assertNull(trust.find(device(1).id))
-        assertEquals(listOf(device(2)), NearbyTrust(File(folder, "new")).devices.value)
-        for (i in 3..NEARBY_PAIRED_MAX + 1) assertTrue(trust.add(device(i)))
+        assertTrue(trust.block(device(2).id))
+        assertEquals(listOf(device(2).id), NearbyTrust(File(folder, "new")).removedDevices.value)
+        assertTrue(trust.allow(device(2).id) && trust.removedDevices.value.isEmpty())
+        for (i in 1..NEARBY_PAIRED_MAX) assertTrue(trust.add(device(i)))
         assertFalse("the list is full", trust.add(device(1000)))
         assertTrue("one of them again", trust.add(device(5, "Again")))
+        for (i in 1..NEARBY_PAIRED_MAX + 1) assertTrue(trust.block(device(i).id))
+        assertEquals("the oldest falls out", NEARBY_PAIRED_MAX, trust.removedDevices.value.size)
+        assertFalse(trust.removed(device(1).id))
     }
 
     @Test
     fun thePasskeyItselfIsNotKept() {
         val trust = NearbyTrust(folder)
-        assertFalse(trust.setPasskey("short"))
-        assertTrue(trust.setPasskey("correct horse") && trust.hasPasskey.value)
+        File(folder.apply { mkdirs() }, "paired.json").writeText("old")
+        File(folder, "passkey.json").writeText("old")
+        assertTrue(trust.add(device(1)))
+        assertNull("the files of 1.9 are not read", trust.account())
+        assertTrue(trust.setAccount(testAccount("Karim", "correct horse")))
+        assertEquals("Karim", trust.user.value)
+        assertTrue("every pairing ends", trust.devices.value.isEmpty())
+        assertFalse(File(folder, "paired.json").exists() || File(folder, "passkey.json").exists())
         assertFalse(folder.listFiles()!!.any { "horse" in it.readText() })
-        assertEquals(trust.verifier()!!.v.toHex(), NearbyTrust(folder).verifier()!!.v.toHex())
-        assertTrue(trust.setPasskey(null))
-        assertNull(NearbyTrust(folder).verifier())
-        assertFalse(trust.hasPasskey.value)
+        assertEquals(trust.account()!!.secret, NearbyTrust(folder).account()!!.secret)
+        assertTrue(trust.setAccount(null))
+        assertNull(NearbyTrust(folder).account())
+        assertNull(trust.user.value)
     }
 
     @Test
     fun damagedFilesTrustNobodyAndAreSetAside() {
-        NearbyTrust(folder).run { add(device(1)); setPasskey("correct horse") }
-        val good = File(folder, "paired.json").readText()
-        for (bad in listOf("damaged", "", good.replace("\"PC\"", "\"\""), good.replace("desktop", "tv"), """{"devices":[{"id":"1"}]}""")) {
-            File(folder, "paired.json").writeText(bad)
-            File(folder, "passkey.json").writeText("""{"salt":"00","verifier":"$bad"}""")
+        NearbyTrust(folder).run { setAccount(testAccount("Karim", "correct horse")); add(device(1)) }
+        val good = File(folder, "devices.json").readText()
+        for (bad in listOf("damaged", "", good.replace("\"PC\"", "\"\""), good.replace("desktop", "tv"), """{"paired":[]}""")) {
+            File(folder, "devices.json").writeText(bad)
             val trust = NearbyTrust(folder)
-            assertTrue(trust.devices.value.isEmpty() && trust.verifier() == null)
-            assertEquals(bad, File(folder, "paired.json.damaged").readText())
-            assertTrue(File(folder, "passkey.json.damaged").exists())
+            assertTrue(trust.devices.value.isEmpty() && !trust.accountLost)
+            assertEquals(bad, File(folder, "devices.json.damaged").readText())
             assertTrue("pairing works again", trust.add(device(2)))
         }
-        val blocked = NearbyTrust(File(folder, "paired.json/no-folder"))
+        File(folder, "account.json").writeText("""{"user":"Karim","secret":"00","salt":"00","verifier":"00"}""")
+        val lost = NearbyTrust(folder)
+        assertTrue(lost.accountLost && lost.account() == null && lost.devices.value.isEmpty())
+        assertTrue("that holds next time", NearbyTrust(folder).devices.value.isEmpty())
+        val blocked = NearbyTrust(File(folder, "devices.json/no-folder"))
         assertFalse("cannot be saved", blocked.add(device(1)))
         assertTrue(blocked.devices.value.isEmpty())
     }
@@ -224,15 +279,14 @@ class NearbyPairingRulesTest {
         val minute = 60_000L
         val day = 24 * 60 * minute
         val pause = NearbyPause(longest = day)
-        val old = Any()
-        fun lasts(now: Long, minutes: Long, by: NearbyPause = pause, about: Any = old): Long {
+        fun lasts(now: Long, minutes: Long, by: NearbyPause = pause): Long {
             repeat(5) {
-                assertTrue(by.begin(now, about))
+                assertTrue(by.begin(now))
                 assertEquals("told once, when it starts", it == 4, by.end(true, now))
             }
             val end = now + minutes * minute
-            assertFalse("$minutes minutes", by.begin(end - 1, about))
-            assertTrue("$minutes minutes", by.begin(end, about))
+            assertFalse("$minutes minutes", by.begin(end - 1))
+            assertTrue("$minutes minutes", by.begin(end))
             by.end(false, end)
             return end
         }
@@ -242,8 +296,9 @@ class NearbyPairingRulesTest {
         }
         now = lasts(now + day, 10)
         now = lasts(now, 20)
-        now = lasts(now, 10, about = Any()) // a new passkey
-        val byNumber = NearbyPause()
-        lasts(lasts(0, 10, byNumber), 10, byNumber)
+        pause.forget() // a new passkey
+        now = lasts(now, 10)
+        val short = NearbyPause()
+        lasts(lasts(0, 10, short), 10, short)
     }
 }

@@ -96,6 +96,12 @@ Each step is its own spec, plan and release.
 - Removing a device ends its trust on this device only. There is still no "Block"; `Paired devices only` keeps strangers out.
 - Not tried between real devices yet.
 
+## One account (1.10.0)
+
+- One username and passkey per owner; devices with the same pair by themselves. This replaces both ways of step 3.
+- Pairing now covers files and remote control. The rule that pairing is for files only no longer holds.
+- Others ask each time: `Accept` for files, `Allow` for control.
+
 ## Out of scope
 
 - Sending over the open Internet without Tailscale, or through any relay server.
@@ -104,8 +110,8 @@ Each step is its own spec, plan and release.
 
 ## Decision
 
-Pairing trusts a device for files only. Remote control is a second, explicit choice on the controlled
-computer. Recommended on 2026-12-24 and taken as approved by "Go ahead".
+Since 1.10.0, on the owner's request of 2026-12-25, pairing trusts a device for files and remote control, and it follows
+from the shared username and passkey. Everyone else is asked each time. Until 1.9 pairing was for files only.
 
 ## Acceptance
 

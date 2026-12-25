@@ -8,13 +8,16 @@
 #include <arpa/inet.h>
 #include <assert.h>
 #include <netinet/in.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-static bool g_trusted_proxy = true;
+static atomic_bool g_trusted_proxy = true;
+static char g_head[4096]; /* headers of the last reply */
 
 bool tr_tailscale_is_trusted_loopback_proxy(const char *peer_ip, uint16_t peer_port,
                                             uint16_t server_port) {
@@ -70,8 +73,16 @@ void tr_host_handle_wake(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t 
     (void)h; (void)r; (void)d; (void)l;
     tailhttp_send_json(c, 200, "{}", 2, NULL);
 }
-void tr_host_handle_offer(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d, uint64_t g) {
-    (void)h; (void)r; (void)d; (void)g;
+static char g_offer_device[33];
+static uint64_t g_offer_gen;
+static pthread_mutex_t g_offer_mu = PTHREAD_MUTEX_INITIALIZER; /* the reply alone orders nothing */
+void tr_host_handle_offer(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d, uint64_t g,
+                          const char *device_id) {
+    (void)h; (void)r; (void)d;
+    pthread_mutex_lock(&g_offer_mu);
+    g_offer_gen = g;
+    snprintf(g_offer_device, sizeof(g_offer_device), "%s", device_id ? device_id : "");
+    pthread_mutex_unlock(&g_offer_mu);
     tailhttp_send_error(c, 400, "stub", NULL, false);
 }
 void tr_host_handle_control_state(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d) {
@@ -147,6 +158,7 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
     }
     buf[total] = '\0';
     close(fd);
+    snprintf(g_head, sizeof(g_head), "%.*s", (int)sizeof(g_head) - 1, buf);
 
     char *sp = strchr(buf, ' ');
     if (sp) rep.status = atoi(sp + 1);
@@ -155,6 +167,69 @@ static http_reply_t send_http(uint16_t port, const char *raw_req) {
         snprintf(rep.body, sizeof(rep.body), "%s", sep + 4);
     }
     return rep;
+}
+
+#define STRANGER "0000000000000000000000000000000c"
+
+static http_reply_t ask(uint16_t port, const char *method, const char *path, const char *cookie, const char *body) {
+    char req[1024];
+    snprintf(req, sizeof(req),
+             "%s %s HTTP/1.1\r\nHost: 127.0.0.1:%u\r\nOrigin: http://127.0.0.1:%u\r\n%s%s%s"
+             "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
+             method, path, port, port, cookie ? "Cookie: tr_auth=" : "", cookie ? cookie : "", cookie ? "\r\n" : "",
+             strlen(body), body);
+    return send_http(port, req);
+}
+
+static bool ask_access(tr_host_t *host, bool paired, bool via_tailnet, tr_nearby_access_grant_t *out) {
+    tr_nearby_access_ask_t a = {.addr = inet_addr("127.0.0.1"), .paired = paired, .via_tailnet = via_tailnet};
+    snprintf(a.id, sizeof(a.id), "%s", STRANGER);
+    return tr_host_access_grant(host, &a, out);
+}
+
+/* A nearby device that was let in: its token opens the page and the API, on a port that is
+ * open for nothing else. */
+static void test_access(tr_host_t *host) {
+    tr_nearby_access_grant_t g;
+    char path[96];
+    host->direct_port = 0;
+    assert(!ask_access(host, false, true, &g)); /* over Tailscale without Serve */
+    host->serve_started = true;
+    assert(ask_access(host, false, true, &g) && !g.port && !g.token[0] && strcmp(g.url, host->ts.url) == 0);
+    assert(!host->direct_http);
+    host->serve_started = false;
+
+    assert(ask_access(host, false, false, &g) && g.port && strlen(g.token) == 64 && !g.url[0]);
+    assert(host->direct_access_only && host->direct_http);
+    uint16_t port = tailhttp_port(host->direct_http);
+    assert(port == g.port);
+    snprintf(path, sizeof(path), "/t/%s", g.token);
+    assert(ask(port, "GET", path, NULL, "").status == 302);
+    assert(strstr(g_head, g.token) && !strstr(g_head, host->direct_token));
+    assert(ask(port, "GET", "/api/status", g.token, "").status == 200);
+    /* The access token stays shut while the port is open for permissions only. */
+    assert(ask(port, "GET", "/api/status", host->direct_token, "").status == 401);
+    snprintf(path, sizeof(path), "{\"token\":\"%s\"}", host->direct_token);
+    assert(ask(port, "POST", "/api/auth", NULL, path).status == 401);
+    assert(ask(port, "GET", "/T/A3K9M7", NULL, "").status == 302 && !strstr(g_head, "Set-Cookie: tr_auth=A3K9M7"));
+    snprintf(path, sizeof(path), "{\"token\":\"%s\"}", g.token);
+    assert(ask(port, "POST", "/api/auth", NULL, path).status == 200);
+
+    /* An offer carries the device, and what is being set up ends with the permission. */
+    assert(ask(port, "POST", "/api/offer", g.token, "{}").status == 400);
+    pthread_mutex_lock(&g_offer_mu);
+    assert(strcmp(g_offer_device, STRANGER) == 0 && g_offer_gen == host->direct_auth_gen);
+    pthread_mutex_unlock(&g_offer_mu);
+    assert(tr_host_grants_used(&host->grants, STRANGER, tr_host_now_ms()));
+    pthread_mutex_lock(&g_offer_mu);
+    uint64_t offered = g_offer_gen;
+    pthread_mutex_unlock(&g_offer_mu);
+    tr_host_access_revoke(host, STRANGER);
+    assert(offered != host->direct_auth_gen && !tr_host_grants_used(&host->grants, STRANGER, tr_host_now_ms()));
+    assert(ask(port, "GET", "/api/status", g.token, "").status == 401);
+
+    tr_host_access_tick(host); /* nobody is let in any more */
+    assert(!host->direct_http && !host->direct_access_only);
 }
 
 static void assert_peer_row_json(const char *body) {
@@ -203,6 +278,7 @@ int main(void) {
     assert(host != NULL);
     pthread_mutex_init(&host->mu, NULL);
     pthread_mutex_init(&host->direct_ctrl_mu, NULL);
+    tr_host_grants_init(&host->grants);
     snprintf(host->local_key, sizeof(host->local_key),
              "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     snprintf(host->direct_token, sizeof(host->direct_token), "A3K9M7");
@@ -335,9 +411,12 @@ int main(void) {
 
     tailhttp_stop(host->direct_http);
     tailhttp_destroy(host->direct_http);
+    host->direct_http = NULL;
+    test_access(host);
     tailhttp_stop(host->http);
     tailhttp_destroy(host->http);
     pthread_mutex_destroy(&host->direct_ctrl_mu);
+    tr_host_grants_destroy(&host->grants);
     pthread_mutex_destroy(&host->mu);
     free(host);
 

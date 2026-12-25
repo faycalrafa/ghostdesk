@@ -1,5 +1,6 @@
 #include "tr_panel_drop.h"
 #include "tr_panel_nearby.h"
+#include "tr_panel_rows.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -217,8 +218,14 @@ static void track(tr_wl_panel_t *p, wl_fixed_t sx, wl_fixed_t sy, bool force) {
     double pad = (double)p->state.shadow_pad;
     tr_hit_t h = tr_panel_hit_test(&p->layout, &p->state, p->scroll_y, wl_fixed_to_double(sx) - pad,
                                    wl_fixed_to_double(sy) - pad);
-    bool on_device = p->drop.drag && p->drop.drag_files && (h.kind == TR_HIT_NEARBY_ROW || h.kind == TR_HIT_NEARBY_PAIR);
-    set_target(p, on_device ? p->state.nearby[h.peer_index].id : "", force);
+    /* The whole row of a device takes files, its button included. */
+    bool on_device = p->drop.drag && p->drop.drag_files && (h.kind == TR_HIT_NEARBY_ROW || h.kind == TR_HIT_NEARBY_PAIR ||
+                     h.kind == TR_HIT_NEARBY_CONNECT || h.kind == TR_HIT_NEARBY_CANCEL ||
+                     h.kind == TR_HIT_SESSION_DISCONNECT);
+    const char *device = on_device ? tr_panel_rows_device_at(&p->layout, &p->state, p->scroll_y,
+                                                             wl_fixed_to_double(sy) - pad)
+                                   : "";
+    set_target(p, device, force);
 }
 
 static void on_offer_type(void *data, struct wl_data_offer *offer, const char *mime) {

@@ -72,13 +72,16 @@ class ViewerActivity : ComponentActivity() {
         private const val EXTRA_KEEP_AWAKE = "keep_awake"
         private const val EXTRA_AUTO_SYNC_CLIPBOARD = "auto_sync_clipboard"
         private const val EXTRA_THEME_MODE = "theme_mode"
+        private const val EXTRA_TRUSTED = "trusted"
 
         fun createIntent(
             context: Context,
             machine: SavedMachine,
             keepAwake: Boolean,
             autoSyncClipboard: Boolean,
-            themeMode: ThemeMode
+            themeMode: ThemeMode,
+            /** False for another person's computer: then it gets nothing from the phone's clipboard. */
+            trusted: Boolean
         ): Intent = Intent(context, ViewerActivity::class.java).apply {
             putExtra(EXTRA_MACHINE_ID, machine.id)
             putExtra(EXTRA_MACHINE_NAME, machine.name)
@@ -87,6 +90,7 @@ class ViewerActivity : ComponentActivity() {
             putExtra(EXTRA_KEEP_AWAKE, keepAwake)
             putExtra(EXTRA_AUTO_SYNC_CLIPBOARD, autoSyncClipboard)
             putExtra(EXTRA_THEME_MODE, themeMode.name)
+            putExtra(EXTRA_TRUSTED, trusted)
         }
     }
 
@@ -94,6 +98,7 @@ class ViewerActivity : ComponentActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var lastBackMs = 0L
     private var autoSyncClipboard = true
+    private var trusted = false
     private var baseUrl = ""
     private var token = ""
     private var machineName = ""
@@ -130,7 +135,8 @@ class ViewerActivity : ComponentActivity() {
         token = intent.getStringExtra(EXTRA_TOKEN).orEmpty()
         machineName = intent.getStringExtra(EXTRA_MACHINE_NAME).orEmpty().ifBlank { baseUrl }
         val keepAwake = intent.getBooleanExtra(EXTRA_KEEP_AWAKE, true)
-        autoSyncClipboard = intent.getBooleanExtra(EXTRA_AUTO_SYNC_CLIPBOARD, true)
+        trusted = intent.getBooleanExtra(EXTRA_TRUSTED, false)
+        autoSyncClipboard = trusted && intent.getBooleanExtra(EXTRA_AUTO_SYNC_CLIPBOARD, true)
         val themeMode = runCatching {
             ThemeMode.valueOf(intent.getStringExtra(EXTRA_THEME_MODE) ?: ThemeMode.DARK.name)
         }.getOrDefault(ThemeMode.DARK)
@@ -236,7 +242,7 @@ class ViewerActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildWebView(context: Context): WebView {
-        val bridge = ViewerClipboardBridge(context = this) { finish() }
+        val bridge = ViewerClipboardBridge(context = this, readable = trusted) { finish() }
         return WebView(context).apply {
             // Without this Compose uses WRAP_CONTENT, and the page then sees a viewport 0 px high.
             layoutParams = ViewGroup.LayoutParams(

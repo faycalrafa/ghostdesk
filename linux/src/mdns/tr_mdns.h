@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TR_MDNS_TXT_MAX 4
+#define TR_MDNS_TXT_MAX 5
 
 typedef struct {
     char display_name[128];

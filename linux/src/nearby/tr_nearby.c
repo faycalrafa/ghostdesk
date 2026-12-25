@@ -1,11 +1,16 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
 
+#include "mdns/tr_mdns.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <openssl/rand.h>
@@ -61,7 +66,7 @@ void tr_nearby_worker_done(tr_nearby_t *n) {
 
 /* ---- transfer list ---- */
 
-static bool busy_locked(const tr_nearby_t *n, const char *peer_id, uint32_t addr) {
+bool tr_nearby_busy_locked(const tr_nearby_t *n, const char *peer_id, uint32_t addr) {
     size_t waiting = 0;
     for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
         const tr_nearby_entry_t *e = &n->transfers[i];
@@ -70,12 +75,17 @@ static bool busy_locked(const tr_nearby_t *n, const char *peer_id, uint32_t addr
             return true;
         }
     }
+    for (size_t i = 0; i < TR_NEARBY_ACCESS_MAX; ++i) { /* requests to control count too */
+        const tr_nearby_request_t *r = &n->requests[i];
+        if (!r->seq || r->finished || !r->pub.incoming || r->pub.state != TR_NEARBY_ACCESS_WAITING) continue;
+        if (++waiting >= WAITING_MAX || r->addr == addr || strcmp(r->pub.peer_id, peer_id) == 0) return true;
+    }
     return false;
 }
 
 bool tr_nearby_request_busy(tr_nearby_t *n, const char *peer_id, uint32_t addr) {
     pthread_mutex_lock(&n->mu);
-    bool busy = busy_locked(n, peer_id, addr);
+    bool busy = tr_nearby_busy_locked(n, peer_id, addr);
     pthread_mutex_unlock(&n->mu);
     return busy;
 }
@@ -99,7 +109,7 @@ tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transf
 
     pthread_mutex_lock(&n->mu);
     tr_nearby_entry_t *e = NULL;
-    if (stop_fd >= 0 && answer_fd >= 0 && !(asks && busy_locked(n, init->peer_id, addr))) {
+    if (stop_fd >= 0 && answer_fd >= 0 && !(asks && tr_nearby_busy_locked(n, init->peer_id, addr))) {
         for (size_t i = 0; i < TR_NEARBY_TRANSFERS_MAX; ++i) {
             tr_nearby_entry_t *c = &n->transfers[i];
             if (c->seq && !c->finished) continue;
@@ -111,6 +121,7 @@ tr_nearby_entry_t *tr_nearby_transfer_add(tr_nearby_t *n, const tr_nearby_transf
         e->pub = *init;
         memcpy(e->pub.id, id, sizeof(id));
         if (paired) memcpy(e->pub.peer_name, known.name, sizeof(known.name));
+        if (paired && known.user[0]) memcpy(e->pub.user, known.user, sizeof(known.user));
         e->seq = ++n->next_seq;
         e->addr = addr;
         e->stop_fd = stop_fd;
@@ -273,6 +284,7 @@ static void destroy(tr_nearby_t *n) {
     if (n->wake_fd >= 0) close(n->wake_fd);
     if (n->listen_wake_fd >= 0) close(n->listen_wake_fd);
     if (n->tailnet_wake_fd >= 0) close(n->tailnet_wake_fd);
+    if (n->auto_wake_fd >= 0) close(n->auto_wake_fd);
     SSL_CTX_free(n->ctx);
     tr_nearby_identity_free(&n->identity);
     pthread_cond_destroy(&n->idle);
@@ -298,15 +310,20 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->trust = cfg->trust;
     n->on_pairing = cfg->on_pairing;
     n->on_passkey_pause = cfg->on_passkey_pause;
+    n->on_unpaired = cfg->on_unpaired;
+    n->grant = cfg->grant;
+    n->on_access = cfg->on_access;
     n->visible = !cfg->hidden && !(n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_NOBODY);
     tr_nearby_set_name(n, cfg->display_name);
     n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->listen_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->tailnet_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    n->auto_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 
     const char *why = NULL;
-    if (n->stop_fd < 0 || n->wake_fd < 0 || n->listen_wake_fd < 0 || n->tailnet_wake_fd < 0) {
+    if (n->stop_fd < 0 || n->wake_fd < 0 || n->listen_wake_fd < 0 || n->tailnet_wake_fd < 0 ||
+        n->auto_wake_fd < 0) {
         why = "out of file descriptors";
     } else if (!tr_nearby_identity_load(cfg->identity_path, &n->identity)) {
         why = "the device key cannot be read or created";
@@ -315,6 +332,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     } else if (n->visible && !tr_nearby_listen(n)) {
         why = "no port can be opened";
     } else if (!tr_nearby_spawn(n, tr_nearby_listen_main, n) ||
+               (n->trust && !tr_nearby_spawn(n, tr_nearby_auto_main, n)) ||
                (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n)) ||
                (cfg->discovery && n->tailnet && !tr_nearby_spawn(n, tr_nearby_tailnet_main, n))) {
         why = "a thread cannot be started";
@@ -334,4 +352,61 @@ void tr_nearby_stop(tr_nearby_t *n) {
     while (n->workers > 0) pthread_cond_wait(&n->idle, &n->mu);
     pthread_mutex_unlock(&n->mu);
     destroy(n);
+}
+
+/* Everybody on the network can read this. `anonymous`: without our name, for when only paired
+ * devices may know it; they show the one they stored. */
+tr_mdns_t *tr_nearby_announce(const tr_nearby_t *n, const char *service, const char *ip, uint16_t port, bool anonymous,
+                           const char *user) {
+    tr_mdns_config_t c = {.port = port, .txt_count = user[0] ? 5 : 4};
+    if (anonymous) { /* becomes the name of the address record, which must differ between devices */
+        snprintf(c.display_name, sizeof(c.display_name), "GhostDesk-%.8s", n->identity.id);
+    } else {
+        snprintf(c.display_name, sizeof(c.display_name), "%s", n->name);
+    }
+    snprintf(c.host_ip, sizeof(c.host_ip), "%s", ip);
+    snprintf(c.service, sizeof(c.service), "%s", service);
+    snprintf(c.instance, sizeof(c.instance), "GhostDesk %s", n->identity.id);
+    snprintf(c.txt[0], sizeof(c.txt[0]), "v=1");
+    snprintf(c.txt[1], sizeof(c.txt[1]), "id=%s", n->identity.id);
+    snprintf(c.txt[2], sizeof(c.txt[2]), "name=%s", anonymous ? "GhostDesk" : n->name);
+    snprintf(c.txt[3], sizeof(c.txt[3]), "type=desktop");
+    if (user[0]) snprintf(c.txt[4], sizeof(c.txt[4]), "user=%s", user);
+    return tr_mdns_start(&c);
+}
+
+void tr_nearby_own_user(tr_nearby_t *n, char out[64]) {
+    out[0] = '\0';
+    if (n->trust) tr_nearby_trust_user(n->trust, out);
+}
+
+bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out_id[33]) {
+    size_t found = 0;
+    out_id[0] = '\0';
+    pthread_mutex_lock(&n->mu);
+    for (size_t i = 0; ip && i < n->device_count; ++i) {
+        const tr_nearby_route_t *r = n->devices[i].routes;
+        bool there = false;
+        for (int k = 0; k < TR_NEARBY_ROUTES; ++k) there = there || (r[k].port && strcmp(r[k].ip, ip) == 0);
+        if (there && found++ == 0) snprintf(out_id, 33, "%s", n->devices[i].found.id);
+    }
+    pthread_mutex_unlock(&n->mu);
+    if (found != 1) out_id[0] = '\0';
+    return found == 1;
+}
+
+int tr_nearby_open_listener(uint16_t port, uint16_t *actual) {
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    int one = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(port)};
+    socklen_t len = sizeof(sa);
+    if (bind(fd, (const struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(fd, 16) != 0 ||
+        getsockname(fd, (struct sockaddr *)&sa, &len) != 0) {
+        close(fd);
+        return -1;
+    }
+    *actual = ntohs(sa.sin_port);
+    return fd;
 }

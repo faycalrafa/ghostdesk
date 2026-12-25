@@ -1,20 +1,6 @@
 {
   "idA": "0123456789abcdeffedcba9876543210",
   "idB": "7a150ce4b296d83f00112233445566ff",
-  "compare": [
-    {
-      "nonceA": "f6f2e59468f41a887b1acc757466194eea6f80acaaa24ea53dcc0a98c1687eb2",
-      "nonceB": "1990046902b33c50bdb510171f6b5d694bf6f548286ba62110e0b37d3a9686b8",
-      "commit": "6a9d3ff48d0466ce3a0037f6f54c4d0207d6fb43817a576543291b4c613dd666",
-      "number": "871 837"
-    },
-    {
-      "nonceA": "1504c57477b39c74f06b90b2d793df1125e72756012623b4e95fd6369a8d65c2",
-      "nonceB": "0f9957e660e168728b105770ef90f450069dadfe98a351ff6c1ad5f8648fc3f1",
-      "commit": "3b8fd961957274a0cfdf3f9ffd6bba77d9f35e3eb8852e4908f2218fa1dd8a97",
-      "number": "000 036"
-    }
-  ],
   "group": {
     "n": "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca18217c32905e462e36ce3be39e772c180e86039b2783a2ec07a28fb5c55df06f4c52c9de2bcbf6955817183995497cea956ae515d2261898fa051015728e5a8aaac42dad33170d04507a33a85521abdf1cba64ecfb850458dbef0a8aea71575d060c7db3970f85a6e1e4c7abf5ae8cdb0933d71e8c94e04a25619dcee3d2261ad2ee6bf12ffa06d98a0864d87602733ec86a64521f2b18177b200cbbe117577a615d6c770988c0bad946e208e24fa074e5ab3143db5bfce0fd108e4b82d120a93ad2caffffffffffffffff",
     "g": 5,
@@ -68,6 +54,23 @@
       "k": "12ae792ede57e95be91759a604b656ffd663a15a5a1a2ff73a54ecd16543b6d4",
       "m1": "fda63981c8945431fa573d5328adfbb0e57d08ff9f12fa456d79bd7738bc64cb",
       "m2": "9425fdd84c8f722d0de568654e79815f7e3a0cc196cd1272fad8ffb0d005753b"
+    }
+  ],
+  "accounts": [
+    {
+      "user": "Karim",
+      "passkey": "correct horse",
+      "secret": "365e96b4ecafbdba29189cf0cb6691de0a6ff91d9970f2f36de0a3dfae57bd56"
+    },
+    {
+      "user": "karim",
+      "passkey": "correct horse",
+      "secret": "365e96b4ecafbdba29189cf0cb6691de0a6ff91d9970f2f36de0a3dfae57bd56"
+    },
+    {
+      "user": "\u00c9lodie R",
+      "passkey": "Z\u00e9bre \u20ac \ud83d\udc7b 9",
+      "secret": "69e886d634afa8caafa645d7d78cbb64f1bf4c60861de874626e608b49b0ac55"
     }
   ]
 }

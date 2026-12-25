@@ -36,7 +36,12 @@ data class NearbyRoute(val address: InetAddress, val port: Int, val tailnet: Boo
  * [routes] holds at least one, the local network before Tailscale.
  */
 data class NearbyDevice(
-    val id: String, val name: String, val type: String, val routes: List<NearbyRoute>, val paired: Boolean = false
+    val id: String, val name: String, val type: String, val routes: List<NearbyRoute>, val paired: Boolean = false,
+    /** The username it claims, or the stored one of a paired device; empty when it has none. */
+    val user: String = "",
+    /** It has our username, but another passkey. */
+    val mismatch: Boolean = false,
+    val removed: Boolean = false // by the owner of this phone
 ) {
     constructor(id: String, name: String, type: String, address: InetAddress, port: Int) :
         this(id, name, type, listOf(NearbyRoute(address, port)))
@@ -62,7 +67,8 @@ internal fun announcedDevice(
     if (name == null || name.toByteArray().size !in 1..NEARBY_NAME_MAX) return null
     if (address == null || port !in 1..65535) return null
     // An unknown type is shown as a desktop, as in an offer.
-    return NearbyDevice(id, nearbyName(name), if (value("type") == "phone") "phone" else "desktop", address, port)
+    val type = if (value("type") == "phone") "phone" else "desktop"
+    return NearbyDevice(id, nearbyName(name), type, address, port).copy(user = value("user")?.let(::nearbyUser).orEmpty())
 }
 
 /** Whether [others] already list as many devices at its address as one may have. */
@@ -97,7 +103,7 @@ internal class NearbyDiscovery(
         var watcher: Any? = null
     }
 
-    private class Announced(val name: String, val port: Int)
+    private class Announced(val name: String, val port: Int, val user: String)
 
     private val nsd by lazy { attempt("NsdManager") { context.getSystemService(NsdManager::class.java) } }
     private val found = LinkedHashMap<String, Found>()
@@ -124,21 +130,21 @@ internal class NearbyDiscovery(
 
     /* ---- announcing ---- */
 
-    /** Announces [port], or stops when it is null. */
-    fun announce(id: String, name: String, port: Int?) {
-        if (port == announced?.port && name == (announced?.name ?: name)) return
+    /** Announces [port], or stops when it is null. [user] is left out when empty. */
+    fun announce(id: String, name: String, port: Int?, user: String = "") {
+        if (port == announced?.port && (port == null || name == announced?.name && user == announced?.user)) return
         registration?.let { old -> attempt("unregisterService") { nsd?.unregisterService(old) } }
         registration = null
-        announced = port?.let { Announced(name, it) }
-        if (port != null) register(id, name, port)
+        announced = port?.let { Announced(name, it, user) }
+        if (port != null) register(id, name, port, user)
     }
 
-    private fun register(id: String, name: String, port: Int) {
+    private fun register(id: String, name: String, port: Int, user: String) {
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo?) = Unit
             override fun onServiceUnregistered(info: NsdServiceInfo?) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo?, error: Int) = Unit
-            override fun onRegistrationFailed(info: NsdServiceInfo?, error: Int) = retryRegister(this, id, name, port, error)
+            override fun onRegistrationFailed(info: NsdServiceInfo?, error: Int) = retryRegister(this, id, name, port, user, error)
         }
         registration = listener
         attempt("registerService") {
@@ -150,14 +156,15 @@ internal class NearbyDiscovery(
                 setAttribute("id", id)
                 setAttribute("name", name)
                 setAttribute("type", "phone")
+                if (user.isNotEmpty()) setAttribute("user", user)
             }
             nsd?.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        } ?: retryRegister(listener, id, name, port, 0)
+        } ?: retryRegister(listener, id, name, port, user, 0)
     }
 
-    private fun retryRegister(listener: NsdManager.RegistrationListener, id: String, name: String, port: Int, error: Int) {
+    private fun retryRegister(listener: NsdManager.RegistrationListener, id: String, name: String, port: Int, user: String, error: Int) {
         AppLog.w(TAG, "Announcing this phone failed ($error); trying again")
-        later(RETRY_MS) { if (registration === listener) register(id, name, port) }
+        later(RETRY_MS) { if (registration === listener) register(id, name, port, user) }
     }
 
     /* ---- browsing ---- */

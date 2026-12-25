@@ -56,14 +56,17 @@ static size_t others_at_locked(const tr_nearby_t *n, size_t index, const char *i
     return count;
 }
 
-/* The names that paired devices had when they were paired. Read before taking the lock. */
+/* What the trust store knows. Read before taking the lock. */
 typedef struct {
-    tr_nearby_paired_t paired[TR_NEARBY_PAIRED_MAX];
+    tr_nearby_paired_t paired[TR_NEARBY_PAIRED_MAX]; /* with the names they were paired with */
     size_t count;
+    char removed[TR_NEARBY_PAIRED_MAX][TR_NEARBY_ID_LEN + 1];
+    size_t removed_count;
 } names_t;
 
 static void read_names(tr_nearby_t *n, names_t *names) {
     names->count = n->trust ? tr_nearby_trust_list(n->trust, names->paired) : 0;
+    names->removed_count = n->trust ? tr_nearby_trust_removed_list(n->trust, names->removed) : 0;
 }
 
 /* A paired device keeps its stored name, whatever it calls itself now. */
@@ -73,6 +76,7 @@ static void use_names_locked(tr_nearby_t *n, const names_t *names) {
         if (at == n->device_count) continue;
         tr_mdns_found_t *f = &n->devices[at].found;
         snprintf(f->name, sizeof(f->name), "%s", names->paired[i].name);
+        if (names->paired[i].user[0]) memcpy(f->user, names->paired[i].user, sizeof(f->user));
     }
 }
 
@@ -82,6 +86,16 @@ static bool is_named(const names_t *names, const char *id) {
     return i < names->count;
 }
 
+static bool is_removed(const names_t *names, const char *id) {
+    size_t i = 0;
+    while (i < names->removed_count && strcmp(names->removed[i], id) != 0) i++;
+    return i < names->removed_count;
+}
+static bool mismatched_locked(const tr_nearby_t *n, const char *id) {
+    size_t i = 0;
+    while (i < n->candidate_count && strcmp(n->candidates[i].id, id) != 0) i++;
+    return i < n->candidate_count && n->candidates[i].mismatch;
+}
 static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr_nearby_device_t *out, size_t cap) {
     size_t count = n->device_count < cap ? n->device_count : cap;
     for (size_t i = 0; i < count; ++i) {
@@ -89,8 +103,15 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         snprintf(out[i].id, sizeof(out[i].id), "%s", f->id);
         snprintf(out[i].name, sizeof(out[i].name), "%s", f->name);
         snprintf(out[i].type, sizeof(out[i].type), "%s", f->type);
-        out[i].via_tailnet = n->devices[i].routes[TR_NEARBY_LAN].port == 0;
+        const tr_nearby_route_t *r = n->devices[i].routes;
+        out[i].via_tailnet = r[TR_NEARBY_LAN].port == 0;
         out[i].paired = is_named(names, f->id);
+        snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
+        snprintf(out[i].address, sizeof(out[i].address), "%s", r[TR_NEARBY_LAN].port ? r[TR_NEARBY_LAN].ip : "");
+        snprintf(out[i].tailnet_address, sizeof(out[i].tailnet_address), "%s",
+                 r[TR_NEARBY_TAILNET].port ? r[TR_NEARBY_TAILNET].ip : "");
+        out[i].mismatch = !out[i].paired && mismatched_locked(n, f->id);
+        out[i].removed = is_removed(names, f->id);
     }
     return count;
 }
@@ -108,23 +129,30 @@ size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
 /* Pairing and removal are reported on their own. */
 static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b) {
     return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 &&
-           strcmp(a->type, b->type) == 0 && a->via_tailnet == b->via_tailnet;
+           strcmp(a->type, b->type) == 0 && a->via_tailnet == b->via_tailnet && strcmp(a->user, b->user) == 0 &&
+           strcmp(a->address, b->address) == 0 && strcmp(a->tailnet_address, b->tailnet_address) == 0 &&
+           a->mismatch == b->mismatch && a->removed == b->removed;
 }
 
 /* Unlocks, then reports the list if it is not the one reported last. */
 static void unlock_and_tell(tr_nearby_t *n, const names_t *names) {
     use_names_locked(n, names);
-    bool news = false;
-    if (n->on_devices) {
-        tr_nearby_device_t now[TR_NEARBY_DEVICES_MAX];
-        size_t count = copy_devices_locked(n, names, now, TR_NEARBY_DEVICES_MAX);
-        news = count != n->told_count;
-        for (size_t i = 0; i < count && !news; ++i) news = !same_device(&now[i], &n->told[i]);
-        if (news) memcpy(n->told, now, count * sizeof(now[0]));
-        n->told_count = count;
-    }
+    tr_nearby_device_t now[TR_NEARBY_DEVICES_MAX];
+    size_t count = copy_devices_locked(n, names, now, TR_NEARBY_DEVICES_MAX);
+    bool news = count != n->told_count;
+    for (size_t i = 0; i < count && !news; ++i) news = !same_device(&now[i], &n->told[i]);
+    memcpy(n->told, now, count * sizeof(now[0]));
+    n->told_count = count;
     pthread_mutex_unlock(&n->mu);
-    if (news) n->on_devices(n->user);
+    if (news) tr_nearby_auto_wake(n);
+    if (news && n->on_devices) n->on_devices(n->user);
+}
+
+void tr_nearby_devices_changed(tr_nearby_t *n) {
+    names_t names;
+    read_names(n, &names);
+    pthread_mutex_lock(&n->mu);
+    unlock_and_tell(n, &names);
 }
 
 /* The device was announced at this address. What it said of itself over Tailscale, where its
@@ -135,6 +163,7 @@ static void set_lan_locked(tr_nearby_seen_t *d, const tr_mdns_found_t *f, int64_
     if (d->routes[TR_NEARBY_TAILNET].port) {
         memcpy(d->found.name, known.name, sizeof(known.name));
         memcpy(d->found.type, known.type, sizeof(known.type));
+        memcpy(d->found.user, known.user, sizeof(known.user));
     }
     tr_nearby_route_t *r = &d->routes[TR_NEARBY_LAN];
     *r = (tr_nearby_route_t){.port = f->port, .seen_ms = now};
@@ -173,6 +202,9 @@ static void on_found(void *user, const tr_mdns_found_t *f) {
     bool loopback = (ntohl(addr.s_addr) >> 24) == 127;
     names_t names;
     read_names(n, &names);
+    tr_mdns_found_t clean = *f; /* an invalid username counts as none */
+    (void)tr_nearby_user_clean(f->user, clean.user);
+    f = &clean;
 
     pthread_mutex_lock(&n->mu);
     size_t i = device_index_locked(n, f->id);
@@ -233,6 +265,7 @@ void tr_nearby_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *he
         if (may_move_locked(n, d, &r)) {
             snprintf(d->found.name, sizeof(d->found.name), "%s", hello->name);
             snprintf(d->found.type, sizeof(d->found.type), "%s", hello->device);
+            memcpy(d->found.user, hello->user, sizeof(d->found.user));
             d->routes[TR_NEARBY_TAILNET] = r;
         }
     }
@@ -361,31 +394,13 @@ void tr_nearby_test_expire(tr_nearby_t *n) {
 
 /* ---- discovery ---- */
 
-/* Everybody on the network can read this. `anonymous`: without our name, for when only paired
- * devices may know it; they show the one they stored. */
-static tr_mdns_t *announce(const tr_nearby_t *n, const char *ip, uint16_t port, bool anonymous) {
-    tr_mdns_config_t c = {.port = port, .txt_count = 4};
-    if (anonymous) { /* becomes the name of the address record, which must differ between devices */
-        snprintf(c.display_name, sizeof(c.display_name), "GhostDesk-%.8s", n->identity.id);
-    } else {
-        snprintf(c.display_name, sizeof(c.display_name), "%s", n->name);
-    }
-    snprintf(c.host_ip, sizeof(c.host_ip), "%s", ip);
-    snprintf(c.service, sizeof(c.service), SERVICE);
-    snprintf(c.instance, sizeof(c.instance), "GhostDesk %s", n->identity.id);
-    snprintf(c.txt[0], sizeof(c.txt[0]), "v=1");
-    snprintf(c.txt[1], sizeof(c.txt[1]), "id=%s", n->identity.id);
-    snprintf(c.txt[2], sizeof(c.txt[2]), "name=%s", anonymous ? "GhostDesk" : n->name);
-    snprintf(c.txt[3], sizeof(c.txt[3]), "type=desktop");
-    return tr_mdns_start(&c);
-}
-
 /* Follows visibility, who may ask, and address changes, and drops devices that went away. */
 void *tr_nearby_discovery_main(void *arg) {
     tr_nearby_t *n = arg;
     char ip[INET_ADDRSTRLEN] = "";
     uint16_t own_port = 0; /* of `own` */
     bool own_anonymous = false;
+    char own_user[64] = "";
     tr_mdns_t *own = NULL;
     tr_mdns_browse_t *browse = NULL;
     for (;;) {
@@ -404,12 +419,15 @@ void *tr_nearby_discovery_main(void *arg) {
         pthread_mutex_unlock(&n->mu);
         if (ip[0] && !browse) browse = tr_mdns_browse_start(SERVICE, ip, on_found, n);
         bool anonymous = n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_PAIRED;
-        if (own && (port != own_port || anonymous != own_anonymous)) {
+        char user[64] = ""; /* named only when everybody may see us */
+        if (n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE) tr_nearby_own_user(n, user);
+        if (own && (port != own_port || anonymous != own_anonymous || strcmp(user, own_user) != 0)) {
             tr_mdns_stop(own);
             own = NULL;
         }
         if (ip[0] && port != 0 && !own) {
-            own = announce(n, ip, port, anonymous);
+            own = tr_nearby_announce(n, SERVICE, ip, port, anonymous, user);
+            memcpy(own_user, user, sizeof(own_user));
             own_port = port;
             own_anonymous = anonymous;
         }

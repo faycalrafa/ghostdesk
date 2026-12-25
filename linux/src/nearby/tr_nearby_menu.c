@@ -18,6 +18,7 @@
 #define KDE_DIR "kio/servicemenus"
 #define KDE_FILE "ghostdesk-send.desktop"
 #define LABEL_CAP (TR_NEARBY_DISPLAY_CAP + 64)
+#define NAME_BYTES 200
 /* Between two writings, and while the list keeps changing: every one makes the desktop read
  * all its menus again, and anybody nearby can change a name all the time. */
 #define PAUSE_S 1
@@ -61,10 +62,12 @@ static size_t make_entries(const tr_nearby_device_t *devices, size_t count, entr
         const tr_nearby_device_t *d = &devices[i % count];
         entry_t *e = &out[n];
         if (d->paired != (i < count) || !tr_nearby_code(d->id, e->code)) continue;
-        char name[TR_NEARBY_DISPLAY_CAP];
-        tr_nearby_display_name(d->name, name, sizeof(name));
-        snprintf(e->label, sizeof(e->label), "%s · %s%s%s", name, e->code, d->paired ? " · Paired" : "",
-                 d->via_tailnet ? " · Tailscale" : "");
+        char name[TR_NEARBY_PERSON_CAP];
+        tr_nearby_person(d->paired ? "" : d->user, d->name, name);
+        /* The label is also a file name, which the username must not make too long. */
+        if (strlen(name) > NAME_BYTES) tr_nearby_person("", d->name, name);
+        snprintf(e->label, sizeof(e->label), "%.*s · %s%s%s", TR_NEARBY_DISPLAY_CAP - 1, name, e->code,
+                 d->paired ? " · Paired" : "", d->via_tailnet ? " · Tailscale" : "");
         n++;
     }
     if (n > 0) return n;

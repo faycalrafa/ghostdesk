@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -40,11 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.ThemeMode
-import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFile
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbyTransfer
-import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyOutcome
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbySize
@@ -52,35 +48,8 @@ import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
-import java.net.InetAddress
 
 private fun fileCount(count: Int) = if (count == 1) "1 file" else "$count files"
-
-/** The devices found on this network and on Tailscale. [ownCode] is what the owner of the other device compares. */
-@Composable
-fun NearbySection(
-    devices: List<NearbyDevice>, ownCode: String, onPair: (NearbyDevice) -> Unit, onSend: (NearbyDevice) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp)) {
-            Text("NEARBY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (ownCode.isNotEmpty()) {
-                Text(
-                    text = "This phone's code: $ownCode",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        if (devices.isEmpty()) NearbyEmpty(Modifier.padding(horizontal = 4.dp))
-        for (device in devices) {
-            TargetRow(
-                nearbyIcon(device), nearbyPlain(device.name), nearbyCodeLine(device), "Send files",
-                paired = device.paired, onPair = { onPair(device) }
-            ) { onSend(device) }
-        }
-    }
-}
 
 @Composable
 fun NearbyEmpty(modifier: Modifier = Modifier) {
@@ -98,14 +67,11 @@ fun NearbyEmpty(modifier: Modifier = Modifier) {
     }
 }
 
-fun nearbyIcon(device: NearbyDevice): ImageVector =
-    if (device.type == "phone") Icons.Outlined.Smartphone else Icons.Outlined.Computer
-
-/** One device files can be sent to, here and in the share dialog. One that is not [paired] offers it through [onPair]. */
+/** One device something can be sent to, in the share dialog. */
 @Composable
 fun TargetRow(
     icon: ImageVector, name: String, detail: String, action: String,
-    modifier: Modifier = Modifier, enabled: Boolean = true, paired: Boolean = false, onPair: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, enabled: Boolean = true, paired: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -144,9 +110,6 @@ fun TargetRow(
             Spacer(Modifier.width(12.dp))
             if (paired) {
                 Text("Paired", style = MaterialTheme.typography.labelMedium, color = LocalAppTokens.current.success)
-                Spacer(Modifier.width(12.dp))
-            } else if (onPair != null) {
-                SmallButton("Pair", "Pair with $name", onClick = onPair)
                 Spacer(Modifier.width(12.dp))
             }
             Icon(
@@ -269,10 +232,7 @@ private fun NearbyPreview() = GhostDeskTheme(ThemeMode.DARK) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NearbyTransferCard(transfer, {}, {}, {})
             NearbyTransferCard(transfer.copy(state = NearbyState.DONE), {}, {}, {})
-            NearbySection(
-                listOf(NearbyDevice("b41d77e09a52c3f8".repeat(2), "Lina's phone", "phone", InetAddress.getLoopbackAddress(), 1)),
-                "5C08-E2F1-6B7A-90D4", {}
-            ) {}
+            NearbyEmpty()
         }
     }
 }

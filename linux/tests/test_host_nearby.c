@@ -24,14 +24,16 @@ static const atomic_bool *g_stop;
 static char g_nearby; /* stands for the instance */
 static char g_sent[8192];
 static bool g_visible = true;
-static const char *g_answered; /* what was done last to a pairing */
-static char g_passkey[64];
+static const char *g_answered; /* what was done last to a request to control */
+static char g_revoked[64];    /* who was revoked last: a device id, or "all" */
+static int g_grants;
 static tr_nearby_notify_actions_t g_actions;
-static int g_notified, g_pauses;
+static int g_notified, g_pauses, g_access_notified;
 
 #define PEER "00000000000000000000000000000001"
 #define OTHER "00000000000000000000000000000002"
 #define SECRET "s3cret-pass"
+#define ACCESS "00000000000000ee"
 
 tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     g_cfg = *cfg;
@@ -49,31 +51,70 @@ bool tr_nearby_set_who(tr_nearby_t *n, tr_nearby_who_t who) {
     g_visible = who != TR_NEARBY_WHO_NOBODY;
     return n && tr_nearby_trust_set_who(g_cfg.trust, who);
 }
-const char *tr_nearby_passkey_problem(const char *passkey) { return strlen(passkey) < 6 ? "Too short." : NULL; }
-bool tr_nearby_pair(tr_nearby_t *n, const char *id, const char *passkey, char out[17], char *err, size_t cap) {
+bool tr_nearby_pair_account(tr_nearby_t *n, const char *id, char out[17], char *err, size_t cap) {
     (void)n;
-    snprintf(g_passkey, sizeof(g_passkey), "%s", passkey ? passkey : "");
-    snprintf(out, 17, "00000000000000ee");
+    snprintf(out, 17, ACCESS);
     bool ok = strcmp(id, PEER) == 0;
     if (!ok) snprintf(err, cap, "That device is no longer nearby.");
     return ok;
 }
-bool tr_nearby_pair_answer(tr_nearby_t *n, const char *id, bool match) {
+bool tr_nearby_set_account(tr_nearby_t *n, const tr_nearby_account_t *account) {
     (void)n;
-    g_answered = match ? "yes" : "no";
-    return strcmp(id, "00000000000000ee") == 0;
+    return tr_nearby_trust_set_account(g_cfg.trust, account);
 }
-bool tr_nearby_pair_cancel(tr_nearby_t *n, const char *id) {
+bool tr_nearby_unpair(tr_nearby_t *n, const char *id) {
+    (void)n;
+    if (!tr_nearby_trust_block(g_cfg.trust, id)) return false;
+    g_cfg.on_unpaired(g_cfg.user, id);
+    return true;
+}
+bool tr_nearby_connect(tr_nearby_t *n, const char *id, char out[17], char *err, size_t cap) {
+    (void)n;
+    snprintf(out, 17, ACCESS);
+    bool ok = strcmp(id, OTHER) == 0;
+    if (!ok) snprintf(err, cap, "Only a computer can be controlled.");
+    return ok;
+}
+bool tr_nearby_access_answer(tr_nearby_t *n, const char *id, bool accept) {
+    (void)n;
+    g_answered = accept ? "yes" : "no";
+    return strcmp(id, ACCESS) == 0;
+}
+bool tr_nearby_access_cancel(tr_nearby_t *n, const char *id) {
     (void)n;
     g_answered = "cancelled";
-    return strcmp(id, "00000000000000cc") == 0; /* has no number yet */
+    return strcmp(id, ACCESS) == 0;
 }
+size_t tr_nearby_accesses(tr_nearby_t *n, tr_nearby_access_t *out, size_t cap) {
+    (void)n, (void)cap;
+    if (!g_answered) return 0;
+    out[0] = (tr_nearby_access_t){.id = ACCESS, .peer_id = OTHER, .name = "Bob", .user = "karim", .type = "desktop",
+                                  .incoming = true, .state = TR_NEARBY_ACCESS_WAITING};
+    return 1;
+}
+bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out[33]) {
+    (void)n;
+    snprintf(out, 33, "%s", PEER);
+    return strcmp(ip, "192.168.1.9") == 0;
+}
+bool tr_nearby_access_url_ok(const char *url) { return strstr(url, ".ts.net") != NULL; }
 bool tr_nearby_pairing(tr_nearby_t *n, tr_nearby_pairing_t *out) {
     (void)n;
-    *out = (tr_nearby_pairing_t){.id = "00000000000000ee", .peer_id = OTHER, .peer_name = "Bob", .peer_type = "desktop",
-                                 .incoming = true, .state = TR_NEARBY_PAIR_COMPARE, .number = "012 345"};
-    return g_answered != NULL;
+    *out = (tr_nearby_pairing_t){.id = ACCESS, .peer_id = OTHER, .peer_name = "Bob", .peer_type = "desktop",
+                                 .incoming = true, .state = TR_NEARBY_PAIR_PAIRED};
+    return g_notified > 0;
 }
+bool tr_host_access_grant(tr_host_t *host, const tr_nearby_access_ask_t *ask, tr_nearby_access_grant_t *out) {
+    (void)host, (void)ask;
+    g_grants++;
+    *out = (tr_nearby_access_grant_t){.port = 17581, .url = "https://here.example"};
+    return true;
+}
+void tr_host_access_revoke(tr_host_t *host, const char *device_id) {
+    (void)host;
+    snprintf(g_revoked, sizeof(g_revoked), "%s", device_id ? device_id : "all");
+}
+void tr_nearby_notify_access(tr_nearby_notify_t *n, const tr_nearby_access_t *a) { (void)n, (void)a, g_access_notified++; }
 size_t tr_nearby_transfers(tr_nearby_t *n, tr_nearby_transfer_t *out, size_t cap) { return (void)n, (void)out, (void)cap, 0; }
 bool tr_nearby_visible(tr_nearby_t *n) { return (void)n, g_visible; }
 const char *tr_nearby_id(const tr_nearby_t *n) { return (void)n, "0123456789abcdef0123456789abcdef"; }
@@ -168,55 +209,82 @@ static bool listed(tr_host_t *host, const char *text) {
     return strstr(g_sent, text) != NULL;
 }
 
-static void test_pairing(tr_host_t *host) {
-    static const char *const actions[] = {"pair", "pair-answer", "unpair", "who", "passkey"};
-    for (size_t i = 0; i < 5; ++i) {
-        assert(post_as(host, actions[i], "{\"passkey\":null,\"who\":\"nobody\"}", false) == 403);
-        if (i < 4) assert(post(host, actions[i], "no JSON " SECRET) >= 400);
+static void test_account(tr_host_t *host) {
+    static const char *const actions[] = {"pair", "unpair", "who", "account", "connect", "access-answer",
+                                          "access-cancel"};
+    for (size_t i = 0; i < 7; ++i) {
+        assert(post_as(host, actions[i], "{\"user\":null,\"who\":\"nobody\"}", false) == 403);
+        assert(post(host, actions[i], "no JSON " SECRET) >= 400 || i == 6);
     }
-    assert(listed(host, "\"who\":\"everyone\",\"passkey\":false,\"pairedDevices\":[],\"pairing\":null"));
+    g_answered = NULL; /* the last one asked to cancel nothing */
+    assert(post(host, "pair-answer", "") == 404 && post(host, "passkey", "") == 404);
+    assert(listed(host, "\"account\":null,\"suggestedUser\":\"") && strstr(g_sent, "\"setupDone\":false,\"access\":[]"));
+    assert(strstr(g_sent, "\"who\":\"everyone\",\"pairedDevices\":[],\"pairing\":null"));
+    assert(!strstr(g_sent, "\"passkey\""));
 
-    assert(post(host, "pair", "{\"id\":\"" PEER "\"}") == 200 && !g_passkey[0]);
-    assert(strcmp(g_sent, "{\"pairing\":\"00000000000000ee\"}") == 0);
-    assert(post(host, "pair", "{\"id\":\"" PEER "\",\"passkey\":\"" SECRET "\"}") == 200 && strcmp(g_passkey, SECRET) == 0);
+    assert(post(host, "account", "{\"later\":true}") == 200 && listed(host, "\"setupDone\":true"));
+    assert(post(host, "account", "{}") == 400 && post(host, "account", "{\"user\":\"karim\"}") == 400);
+    assert(post(host, "account", "{\"user\":\"karim\",\"passkey\":5}") == 400);
+    assert(post(host, "account", "{\"user\":\"karim\",\"passkey\":\"" SECRET "\\u0000x\"}") == 400);
+    assert(post(host, "account", "{\"user\":\"k\",\"passkey\":\"" SECRET "\"}") == 400);
+    assert(post(host, "account", "{\"user\":\"karim\",\"passkey\":\"short\"}") == 400 &&
+           strcmp(g_sent, "A passkey needs 8 to 64 characters.") == 0);
+    assert(!g_revoked[0] && listed(host, "\"account\":null"));
+    assert(post(host, "account", "{\"user\":\" Karim \",\"passkey\":\"" SECRET "\"}") == 200);
+    assert(strcmp(g_revoked, "all") == 0);
+    assert(listed(host, "\"account\":{\"user\":\"Karim\"},\"suggestedUser\":\"Karim\""));
+
+    assert(post(host, "pair", "{\"id\":\"" PEER "\"}") == 200);
+    assert(strcmp(g_sent, "{\"pairing\":\"" ACCESS "\"}") == 0);
     assert(post(host, "pair", "{\"id\":\"" OTHER "\"}") == 404);
-    assert(post(host, "pair", "{\"id\":\"" PEER "\",\"passkey\":5}") == 400);
-    assert(post(host, "pair", "{\"id\":\"" PEER "\",\"passkey\":\"" SECRET "\\u0000x\"}") == 400);
+    assert(post(host, "connect", "{\"id\":\"" OTHER "\"}") == 200 && strcmp(g_sent, "{\"access\":\"" ACCESS "\"}") == 0);
+    assert(post(host, "connect", "{\"id\":\"" PEER "\"}") == 400);
+    assert(post(host, "access-answer", "{\"access\":\"" ACCESS "\"}") == 400 && !g_answered);
+    assert(post(host, "access-answer", "{\"access\":\"" ACCESS "\",\"accept\":true}") == 200);
+    assert(post(host, "access-answer", "{\"access\":\"x\",\"accept\":false}") == 404);
+    assert(post(host, "access-cancel", "{\"access\":\"" ACCESS "\"}") == 200);
+    assert(post(host, "access-cancel", "{}") == 404);
+    assert(listed(host, "\"access\":[{\"id\":\"" ACCESS "\",\"peerId\":\"" OTHER "\"") &&
+           strstr(g_sent, "\"user\":\"karim\",\"type\":\"desktop\",\"incoming\":true,\"state\":\"waiting\""));
 
-    assert(post(host, "pair-answer", "{\"pairing\":\"00000000000000ee\"}") == 400 && !g_answered);
-    assert(post(host, "pair-answer", "{\"pairing\":\"00000000000000ee\",\"accept\":true}") == 200);
-    assert(strcmp(g_answered, "yes") == 0);
-    assert(post(host, "pair-answer", "{\"pairing\":\"00000000000000cc\",\"accept\":true}") == 404);
-    assert(post(host, "pair-answer", "{\"pairing\":\"00000000000000cc\",\"accept\":false}") == 200);
-    assert(strcmp(g_answered, "cancelled") == 0);
-    assert(listed(host, "\"pairing\":{\"id\":\"00000000000000ee\",\"peerId\":\"" OTHER "\",\"code\":\"0000-0000-0000-0000\","
-                        "\"name\":\"Bob\",\"type\":\"desktop\",\"incoming\":true,\"state\":\"compare\",\"number\":\"012 345\",\"reason\":\"\"}"));
-
-    tr_nearby_paired_t d = {.id = PEER, .name = "Mum", .type = "phone", .since = 7};
+    /* Removing is for good, ends what the device was let do, and "Pair again" undoes it. */
+    tr_nearby_paired_t d = {.id = PEER, .name = "Mum", .type = "phone", .user = "Karim", .since = 7};
     assert(tr_nearby_trust_add(g_cfg.trust, &d));
     assert(listed(host, "\"pairedDevices\":[{\"id\":\"" PEER "\"") && strstr(g_sent, "\"since\":7}]"));
-    assert(strstr(g_sent, "\"name\":\"Mum\",\"type\":\"phone\",\"code\":\"0000-0000-0000-0000\",\"via\":\"lan\",\"paired\":true}"));
-    assert(strstr(g_sent, "\"paired\":false}"));
+    assert(strstr(g_sent, "\"paired\":true,\"user\":\"\",\"address\":\"\",\"tailnetAddress\":\"\",\"mismatch\":false,"
+                          "\"removed\":false}"));
+    g_revoked[0] = '\0';
     assert(post(host, "unpair", "{\"id\":\"" PEER "\"}") == 200 && listed(host, "\"pairedDevices\":[]"));
+    assert(strcmp(g_revoked, PEER) == 0 && tr_nearby_trust_removed(g_cfg.trust, PEER));
     assert(post(host, "unpair", "{\"id\":\"" PEER "\"}") == 404);
-    assert(tr_nearby_trust_add(g_cfg.trust, &d));
-    assert(!g_actions.unpair(g_actions.user, PEER)); /* no passkey is set */
-    assert(listed(host, "\"pairedDevices\":[]"));
-    g_actions.pair_answer(g_actions.user, "00000000000000ee", true);
-    assert(strcmp(g_answered, "yes") == 0);
+    assert(post(host, "pair", "{\"id\":\"" PEER "\"}") == 200 && !tr_nearby_trust_removed(g_cfg.trust, PEER));
+    assert(tr_nearby_trust_add(g_cfg.trust, &d) && g_actions.unpair(g_actions.user, PEER));
+    assert(!g_actions.stranger(g_actions.user, PEER, "other"));
+    assert(g_actions.stranger(g_actions.user, OTHER, "karim"));
+
+    g_actions.access_answer(g_actions.user, ACCESS, false);
+    assert(strcmp(g_answered, "no") == 0);
     tr_nearby_pairing_t p = {.state = TR_NEARBY_PAIR_PAIRED};
     g_cfg.on_pairing(g_cfg.user, &p);
     assert(g_notified == 1);
-
-    assert(post(host, "passkey", "{}") == 400 && post(host, "passkey", "{\"passkey\":\"abc\"}") == 400);
-    assert(post(host, "passkey", "{\"passkey\":\"123456\"}") == 400 && strcmp(g_sent, "This passkey is too easy to guess.") == 0);
-    assert(post(host, "pair", "{\"id\":\"" PEER "\",\"passkey\":\"123456\"}") == 200); /* somebody may have it already */
-    assert(post(host, "passkey", "{\"passkey\":\"" SECRET "\"}") == 200 && listed(host, "\"passkey\":true"));
-    assert(tr_nearby_trust_add(g_cfg.trust, &d) && g_actions.unpair(g_actions.user, PEER));
-    assert(!g_actions.unpair(g_actions.user, PEER)); /* gone already */
+    tr_nearby_access_t a = {.incoming = true};
+    g_cfg.on_access(g_cfg.user, &a);
+    assert(g_access_notified == 1);
     g_cfg.on_passkey_pause(g_cfg.user);
     assert(g_pauses == 1);
-    assert(post(host, "passkey", "{\"passkey\":null}") == 200 && listed(host, "\"passkey\":false"));
+    /* An address that the other side would refuse is left out, not the whole permission. */
+    tr_nearby_access_ask_t ask = {0};
+    tr_nearby_access_grant_t grant;
+    assert(g_cfg.grant(g_cfg.user, &ask, &grant) && g_grants == 1 && grant.port == 17581 && !grant.url[0]);
+    char at[33];
+    tr_host_nearby_device_at(host->nearby, "192.168.1.9", at);
+    assert(strcmp(at, PEER) == 0);
+    tr_host_nearby_device_at(host->nearby, "192.168.1.8", at);
+    assert(!at[0]);
+    tr_host_nearby_device_at(NULL, "192.168.1.9", at);
+    assert(!at[0]);
+
+    assert(post(host, "account", "{\"user\":null}") == 200 && listed(host, "\"account\":null"));
 
     /* The old switch goes on working, and never opens a device to more people by accident. */
     assert(post(host, "who", "{\"who\":\"all\"}") == 400);
@@ -259,7 +327,7 @@ int main(void) {
     assert(net.peers[0].addr == inet_addr("100.64.0.2") && !net.peers[0].is_phone);
     assert(net.peers[1].addr == inet_addr("100.64.0.3") && net.peers[1].is_phone);
 
-    test_pairing(host);
+    test_account(host);
     tr_host_nearby_stop(host);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     assert(system(cmd) == 0);

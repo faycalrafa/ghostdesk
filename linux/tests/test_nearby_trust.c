@@ -39,9 +39,11 @@ static bool private_file(const char *leaf) {
 }
 
 static void clear(void) {
-    static const char *const leaves[] = {"nearby-paired.json", "nearby-paired.json.damaged",
-                                         "nearby.json", "nearby-passkey.json", "elsewhere"};
-    for (size_t i = 0; i < 5; ++i) {
+    static const char *const leaves[] = {"nearby-devices.json", "nearby-devices.json.damaged",
+                                         "nearby.json", "nearby-passkey.json", "elsewhere",
+                                         "nearby-account.json", "nearby-account.json.damaged",
+                                         "nearby-paired.json"};
+    for (size_t i = 0; i < 8; ++i) {
         if (unlink(at(leaves[i])) != 0) (void)rmdir(at(leaves[i]));
     }
 }
@@ -89,7 +91,7 @@ static void test_devices(void) {
     }
     d = device(64);
     assert(!tr_nearby_trust_add(t, &d) && !tr_nearby_trust_find(t, d.id, NULL));
-    assert(private_file("nearby-paired.json"));
+    assert(private_file("nearby-devices.json"));
 
     t = reopen(t);
     assert(tr_nearby_trust_list(t, list) == TR_NEARBY_PAIRED_MAX);
@@ -123,13 +125,13 @@ static void test_devices(void) {
 
     /* what cannot be stored does not count */
     clear();
-    assert(mkdir(at("nearby-paired.json"), 0700) == 0);
+    assert(mkdir(at("nearby-devices.json"), 0700) == 0);
     d = device(1);
     assert(!tr_nearby_trust_add(t, &d) && !tr_nearby_trust_find(t, d.id, NULL));
     clear();
     assert(tr_nearby_trust_add(t, &d));
     clear();
-    assert(mkdir(at("nearby-paired.json"), 0700) == 0);
+    assert(mkdir(at("nearby-devices.json"), 0700) == 0);
     assert(!tr_nearby_trust_remove(t, d.id) && tr_nearby_trust_find(t, d.id, &got) && got.since == 1001);
     tr_nearby_trust_close(t);
     clear();
@@ -137,6 +139,7 @@ static void test_devices(void) {
 
 #define ID "\"id\":\"00000000000000000000000000000001\""
 #define GOOD "{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":1}"
+#define LIST(paired) "{\"paired\":" paired ",\"removed\":[]}"
 
 /* Nobody is trusted, the file is set aside, and only the first start says so. */
 static void set_aside(void) {
@@ -144,7 +147,7 @@ static void set_aside(void) {
     tr_nearby_paired_t list[TR_NEARBY_PAIRED_MAX], d = device(1);
     struct stat st;
     assert(open_lines(&t) == 1 && t && tr_nearby_trust_list(t, list) == 0);
-    assert(lstat(at("nearby-paired.json"), &st) != 0 && lstat(at("nearby-paired.json.damaged"), &st) == 0);
+    assert(lstat(at("nearby-devices.json"), &st) != 0 && lstat(at("nearby-devices.json.damaged"), &st) == 0);
     t = reopen(t);
     assert(tr_nearby_trust_add(t, &d) && tr_nearby_trust_find(t, d.id, NULL));
     tr_nearby_trust_close(t);
@@ -153,24 +156,26 @@ static void set_aside(void) {
 
 static void test_damaged(void) {
     static const char *const bad[] = {
-        "", "[", "null", "{}", "[1]", "[" GOOD, "[" GOOD "," GOOD "]", "[" GOOD ",{}]",
-        "[{" ID ",\"name\":\"a\",\"type\":\"phone\"}]",
-        "[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":\"1\"}]",
-        "[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":-1}]",
-        "[{" ID ",\"name\":\"\",\"type\":\"phone\",\"since\":1}]",
-        "[{" ID ",\"name\":\"a\\u0000b\",\"type\":\"phone\",\"since\":1}]",
-        "[{" ID ",\"name\":\"a\",\"type\":\"tablet\",\"since\":1}]",
-        "[{\"id\":\"0000\",\"name\":\"a\",\"type\":\"phone\",\"since\":1}]",
+        "", "[", "null", "{}", "[]", "[" GOOD "]", "{\"paired\":[]}", LIST("[1]"), LIST("[" GOOD "," GOOD "]"),
+        LIST("[" GOOD ",{}]"), LIST("[{" ID ",\"name\":\"a\",\"type\":\"phone\"}]"),
+        LIST("[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":\"1\"}]"),
+        LIST("[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":-1}]"),
+        LIST("[{" ID ",\"name\":\"\",\"type\":\"phone\",\"since\":1}]"),
+        LIST("[{" ID ",\"name\":\"a\\u0000b\",\"type\":\"phone\",\"since\":1}]"),
+        LIST("[{" ID ",\"name\":\"a\",\"type\":\"tablet\",\"since\":1}]"),
+        LIST("[{" ID ",\"name\":\"a\",\"user\":\" x\",\"type\":\"phone\",\"since\":1}]"),
+        LIST("[{\"id\":\"0000\",\"name\":\"a\",\"type\":\"phone\",\"since\":1}]"),
+        "{\"paired\":[],\"removed\":[\"0000\"]}",
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
-        put("nearby-paired.json", bad[i]);
+        put("nearby-devices.json", bad[i]);
         set_aside();
     }
     /* unknown fields are ignored, and a readable file becomes private */
-    put("nearby-paired.json", "[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":1,\"more\":[]}]");
-    assert(chmod(at("nearby-paired.json"), 0644) == 0);
+    put("nearby-devices.json", LIST("[{" ID ",\"name\":\"a\",\"type\":\"phone\",\"since\":1,\"more\":[]}]"));
+    assert(chmod(at("nearby-devices.json"), 0644) == 0);
     tr_nearby_trust_t *t = reopen(NULL);
-    assert(tr_nearby_trust_find(t, device(1).id, NULL) && private_file("nearby-paired.json"));
+    assert(tr_nearby_trust_find(t, device(1).id, NULL) && private_file("nearby-devices.json"));
     tr_nearby_trust_close(t);
     clear();
 
@@ -181,18 +186,18 @@ static void test_damaged(void) {
     big[0] = '[';
     big[79999] = ']';
     big[80000] = '\0';
-    put("nearby-paired.json", big);
+    put("nearby-devices.json", big);
     free(big);
     set_aside();
 }
 
 static void test_foreign(void) {
-    put("elsewhere", "[" GOOD "]"); /* a link to a list someone else may write */
-    assert(symlink(at("elsewhere"), at("nearby-paired.json")) == 0);
+    put("elsewhere", LIST("[" GOOD "]")); /* a link to a list someone else may write */
+    assert(symlink(at("elsewhere"), at("nearby-devices.json")) == 0);
     set_aside();
-    assert(mkfifo(at("nearby-paired.json"), 0600) == 0); /* must not wait for a writer */
+    assert(mkfifo(at("nearby-devices.json"), 0600) == 0); /* must not wait for a writer */
     set_aside();
-    assert(mkdir(at("nearby-paired.json"), 0700) == 0);
+    assert(mkdir(at("nearby-devices.json"), 0700) == 0);
     set_aside();
 }
 
@@ -235,35 +240,6 @@ static void test_who(void) {
     clear();
 }
 
-static void test_passkey(void) {
-    tr_nearby_trust_t *t = reopen(NULL);
-    tr_nearby_verifier_t v, again;
-    assert(!tr_nearby_trust_verifier(t, &v) && tr_nearby_trust_set_passkey(t, NULL));
-    assert(!tr_nearby_trust_set_passkey(t, "12345") && !tr_nearby_trust_verifier(t, NULL));
-    assert(tr_nearby_trust_set_passkey(t, "clé secrète") && tr_nearby_trust_verifier(t, &v));
-    assert(private_file("nearby-passkey.json"));
-    char buf[4096];
-    slurp("nearby-passkey.json", buf, sizeof(buf));
-    assert(!strstr(buf, "secr") && strstr(buf, "\"salt\"") && strstr(buf, "\"verifier\""));
-    assert(!tr_nearby_trust_set_passkey(t, "short")); /* the old one stays */
-    t = reopen(t);
-    assert(tr_nearby_trust_verifier(t, &again) && memcmp(&v, &again, sizeof(v)) == 0);
-    assert(tr_nearby_trust_set_passkey(t, NULL) && !tr_nearby_trust_verifier(t, NULL));
-    assert(access(at("nearby-passkey.json"), F_OK) != 0);
-    tr_nearby_trust_close(t);
-
-    char *digit = strstr(buf, "\"verifier\":\"");
-    assert(digit);
-    digit[12] = 'G';
-    const char *const bad[] = {buf, "", "{}", "{\"salt\":\"00\",\"verifier\":\"00\"}"};
-    for (size_t i = 0; i < 4; ++i) {
-        put("nearby-passkey.json", bad[i]);
-        assert(open_lines(&t) == 1 && !tr_nearby_trust_verifier(t, NULL));
-        tr_nearby_trust_close(t);
-    }
-    clear();
-}
-
 static tr_nearby_trust_t *g_shared;
 
 static void *worker(void *arg) {
@@ -277,11 +253,10 @@ static void *worker(void *arg) {
             assert(n > 0 && n <= 20);
             assert(tr_nearby_trust_set_who(g_shared, (tr_nearby_who_t)(i % 3)));
             (void)tr_nearby_trust_who(g_shared);
-            (void)tr_nearby_trust_verifier(g_shared, NULL);
+            (void)tr_nearby_trust_account(g_shared, NULL);
             if (round < 9) assert(tr_nearby_trust_remove(g_shared, d.id));
         }
     }
-    assert(tr_nearby_trust_set_passkey(g_shared, base ? "123456" : "654321"));
     return NULL;
 }
 
@@ -293,7 +268,7 @@ static void test_threads(void) {
     for (int i = 0; i < 2; ++i) assert(pthread_join(threads[i], NULL) == 0);
     g_shared = reopen(g_shared);
     tr_nearby_paired_t list[TR_NEARBY_PAIRED_MAX];
-    assert(tr_nearby_trust_list(g_shared, list) == 20 && tr_nearby_trust_verifier(g_shared, NULL));
+    assert(tr_nearby_trust_list(g_shared, list) == 20);
     tr_nearby_trust_close(g_shared);
     clear();
 }
@@ -302,22 +277,24 @@ static void test_threads(void) {
 static void test_admit(void) {
     tr_nearby_trust_t *t = tr_nearby_trust_open(g_dir);
     tr_nearby_paired_t one = device(1), two = device(2), bad = device(3);
-    tr_nearby_verifier_t old, new;
+    tr_nearby_account_t old, new;
     bad.name[0] = '\0';
-    assert(tr_nearby_trust_set_passkey(t, "correct horse") && tr_nearby_trust_verifier(t, &old));
+    assert(tr_nearby_account_make("Karim", "correct horse", &old) && tr_nearby_account_make("Karim", "correct horse", &new));
+    assert(tr_nearby_trust_set_account(t, &old));
     assert(tr_nearby_trust_admit(t, &bad, NULL, false) == TR_NEARBY_NOT_STORED);
-    assert(tr_nearby_trust_admit(t, &one, &old, false) == TR_NEARBY_ADMITTED && tr_nearby_trust_find(t, one.id, NULL));
-    assert(tr_nearby_trust_set_passkey(t, "correct horse") && tr_nearby_trust_verifier(t, &new));
-    assert(tr_nearby_trust_admit(t, &two, &old, true) == TR_NEARBY_OTHER_PASSKEY);
+    assert(tr_nearby_trust_admit(t, &one, &old.verifier, false) == TR_NEARBY_ADMITTED &&
+           tr_nearby_trust_find(t, one.id, NULL));
+    assert(tr_nearby_trust_set_account(t, &new));
+    assert(tr_nearby_trust_admit(t, &two, &old.verifier, true) == TR_NEARBY_OTHER_PASSKEY);
     assert(tr_nearby_trust_set_who(t, TR_NEARBY_WHO_PAIRED));
-    assert(tr_nearby_trust_admit(t, &two, &new, false) == TR_NEARBY_NOT_WELCOME);
-    assert(tr_nearby_trust_admit(t, &one, &new, false) == TR_NEARBY_ADMITTED);
+    assert(tr_nearby_trust_admit(t, &two, &new.verifier, false) == TR_NEARBY_NOT_WELCOME);
+    assert(tr_nearby_trust_add(t, &one) && tr_nearby_trust_admit(t, &one, &new.verifier, false) == TR_NEARBY_ADMITTED);
     assert(tr_nearby_trust_set_who(t, TR_NEARBY_WHO_NOBODY));
     assert(tr_nearby_trust_admit(t, &one, NULL, false) == TR_NEARBY_NOT_WELCOME);
     assert(!tr_nearby_trust_find(t, two.id, NULL));
     assert(tr_nearby_trust_admit(t, &two, NULL, true) == TR_NEARBY_ADMITTED);
-    assert(tr_nearby_trust_set_passkey(t, NULL));
-    assert(tr_nearby_trust_admit(t, &two, &new, true) == TR_NEARBY_OTHER_PASSKEY);
+    assert(tr_nearby_trust_set_account(t, NULL));
+    assert(tr_nearby_trust_admit(t, &two, &new.verifier, true) == TR_NEARBY_OTHER_PASSKEY);
     tr_nearby_trust_close(t);
     clear();
 }
@@ -329,7 +306,6 @@ int main(void) {
     test_damaged();
     test_foreign();
     test_who();
-    test_passkey();
     test_admit();
     test_threads();
     assert(rmdir(g_dir) == 0); /* nothing left behind */

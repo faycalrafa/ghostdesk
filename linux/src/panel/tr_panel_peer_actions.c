@@ -39,7 +39,7 @@ static bool has_flatpak_app_cb(const char *app_id, void *ctx) {
     return tr_panel_flatpak_app_installed(app_id);
 }
 
-static void launch_peer_url(const char *url) {
+void launch_peer_url(const char *url) {
     if (!is_valid_http_url(url)) return;
     char url_buf[300];
     snprintf(url_buf, sizeof(url_buf), "%s", url);

@@ -105,7 +105,10 @@ static void print_help(void) {
         "  ghostdesk update [--check] Check & install GitHub OTA update\n"
         "  ghostdesk screen <cmd>     Physical monitor DPMS: on | off | status\n"
         "  ghostdesk session <cmd>    Mode: open | virtual | new | stop-isolated | status\n"
-        "  ghostdesk nearby [cmd]     Nearby devices: pair | unpair | passkey | who | accept | refuse | on | off\n"
+        "  ghostdesk account [cmd]    Username and passkey of your devices: set <username> | remove\n"
+        "  ghostdesk connect <name or code>\n"
+        "                             Control a nearby computer\n"
+        "  ghostdesk nearby [cmd]     Nearby devices: pair | unpair | who | accept | refuse | on | off\n"
         "  ghostdesk send --to <name or code> <file>...\n"
         "                             Send files to a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
@@ -909,6 +912,12 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "session") == 0) {
         return gd_cmd_session(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "account") == 0) {
+        return gd_cmd_account(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "connect") == 0) {
+        return gd_cmd_connect(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "nearby") == 0) {
         return gd_cmd_nearby(argc - 2, argv + 2);

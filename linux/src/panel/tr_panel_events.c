@@ -1,6 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_drop.h"
-#include "tr_panel_pairing.h"
+#include "tr_panel_account.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #ifdef GHOSTDESK_HAS_FRACTIONAL_SCALE
@@ -460,9 +460,9 @@ static void on_pointer_axis(void *data, struct wl_pointer *pointer, uint32_t tim
     (void)pointer; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (axis != WL_POINTER_AXIS_VERTICAL_SCROLL) return;
-    if (tr_panel_pairing_scroll(p, wl_fixed_to_double(value))) return;
+    if (tr_panel_account_scroll(p, wl_fixed_to_double(value))) return;
     double delta = wl_fixed_to_double(value) * 2.2;
-    double max_sc = tr_panel_max_peers_scroll(&p->layout, tr_panel_row_count(&p->state));
+    double max_sc = tr_panel_max_peers_scroll(&p->layout, &p->state);
     double ns = p->scroll_y + delta;
     if (ns < 0.0) ns = 0.0;
     if (ns > max_sc) ns = max_sc;
@@ -538,7 +538,7 @@ static void on_keyboard_key(void *data, struct wl_keyboard *kbd, uint32_t serial
     (void)kbd; (void)serial; (void)time;
     tr_wl_panel_t *p = (tr_wl_panel_t *)data;
     if (state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
-    if (tr_panel_pairing_key(p, key)) return;
+    if (tr_panel_account_key(p, key)) return;
 
     if (p->state.port_editing) {
         if (key == TR_KEY_ESC) {

@@ -15,4 +15,6 @@
 #include <unistd.h>
 
 
+/* Opens an address in a window of its own; anything that is not a plain web address is ignored. */
+void launch_peer_url(const char *url);
 void tr_panel_action_peer_click(tr_wl_panel_t *p, int idx);

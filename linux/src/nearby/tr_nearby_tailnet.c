@@ -34,6 +34,7 @@ void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms) {
     n->clock_ahead_ms += ms;
     pthread_mutex_unlock(&n->mu);
     (void)eventfd_write(n->tailnet_wake_fd, 1);
+    tr_nearby_auto_wake(n);
 }
 #else
 static const uint16_t g_ask_port = TR_NEARBY_DEFAULT_PORT;
@@ -62,6 +63,22 @@ bool tr_nearby_through_tailnet(tr_nearby_t *n, int fd, uint32_t peer, uint32_t *
     bool ok = tr_nearby_is_tailnet(peer, *local, n->own_tailnet_ip);
     pthread_mutex_unlock(&n->mu);
     return ok;
+}
+
+/* When our address does not fit, Tailscale may have started since: the search looks soon, but
+ * nothing waits here for that. */
+bool tr_nearby_arrived_tailnet(tr_nearby_t *n, uint32_t peer, int fd) {
+    struct sockaddr_in local = {0};
+    socklen_t len = sizeof(local);
+    if (!n->tailnet || getsockname(fd, (struct sockaddr *)&local, &len) != 0) return false;
+    uint32_t here = local.sin_addr.s_addr;
+    pthread_mutex_lock(&n->mu);
+    uint32_t own = n->own_tailnet_ip;
+    bool news = own != here && tr_nearby_in_tailnet_range(here) && !n->own_tailnet_doubted;
+    if (news) n->own_tailnet_doubted = true;
+    pthread_mutex_unlock(&n->mu);
+    if (news) (void)eventfd_write(n->tailnet_wake_fd, 1);
+    return tr_nearby_is_tailnet(peer, here, own) && tr_nearby_arrived_where(fd, own);
 }
 
 /* ---- one hello ---- */
@@ -124,6 +141,7 @@ static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ask_t 
 
     tr_nearby_hello_t own = {.device = "desktop"}, peer;
     memcpy(own.name, n->name, sizeof(own.name));
+    if (open) tr_nearby_own_user(n, own.user);
     /* It may be somebody else now, or we may be hidden meanwhile. */
     own.port = open && open_port(n) == own_port && tr_nearby_welcomes(n, id) ? own_port : 0;
     int64_t left = deadline - tr_nearby_now_ms();

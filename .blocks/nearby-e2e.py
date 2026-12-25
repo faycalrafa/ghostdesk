@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 name: nearby-e2e
-summary: Run two built hosts in an isolated network and check nearby sharing through the command line: discovery, send, accept, refuse, disguised names, pairing by number and passkey, direct files, removal, who may ask, the announced name, access rules, and a host whose device key is damaged.
+summary: Run two built hosts in an isolated network and check nearby sharing through the command line: discovery, send, accept, refuse, disguised names, pairing by account, direct files, control, removal, who may ask, the announced name, access rules, and a host whose device key is damaged.
 params: --bin PATH (required), --mb N (size of the sent file, default 8), --android (instead run the Android code of NearbyInteropTest against one host; needs JAVA_HOME)
 effects: read, exec; everything runs in its own network and temporary folders, away from the installed GhostDesk and the desktop session; --android also writes android/app/build
 example: python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli --android
@@ -93,8 +93,7 @@ class Host:
             if proc.poll() is None: proc.kill(); proc.wait()
             os.close(ours); os.close(theirs)
 
-    def comparing(self):
-        p = self.state().get("pairing"); return p if p and p["state"] == "compare" else None
+    def asking(self): return next((a for a in self.state().get("access", []) if a["incoming"] and a["state"] == "waiting"), None)
 
     def paired(self): return [d["id"] for d in self.state().get("pairedDevices", [])]
 
@@ -126,8 +125,8 @@ class Host:
 def access(a):
     """Who may not use the routes."""
     direct = a.port + 1
-    for action in ("pair", "pair-answer", "unpair", "who", "passkey"):
-        path, body = f"/api/nearby/{action}", '{"who":"nobody","passkey":"not allowed","id":"x"}'
+    for action in ("pair", "unpair", "who", "account", "connect", "access-answer", "access-cancel"):
+        path, body = f"/api/nearby/{action}", '{"who":"nobody","user":null,"id":"x"}'
         got = [a.http("POST", path, direct, body)[0], a.http("POST", path, direct, body, Cookie=f"tr_auth={TOKEN}")[0], a.http("POST", path, None, body)[0],
                a.http("POST", path, None, body, key=a.key(), origin="http://evil.example")[0]]
         need(f"access to {action}", got == [401, 403, 403, 403], got)
@@ -162,82 +161,101 @@ def announced(ident, change):
 SECRET = "correct horse é"
 
 
-def pairing(a, b, td):
-    """Both methods from both sides, direct files, removal and who may ask."""
-    ida, idb = b.state()["devices"][0]["id"], a.state()["devices"][0]["id"]
-    code_a, code_b, small, out = a.state()["code"], b.state()["code"], td / "direct.txt", {}
-    small.write_text("direct")
+def secrets_of(host): return [SECRET, json.loads((host.config / "nearby-account.json").read_text())["secret"]]
 
-    def compare(x, y, code, confirm):
-        """x asks and answers in its terminal; y answers with `accept` or `refuse`."""
-        pair = x.spawn("nearby", "pair", code); p = wait("number", y.comparing); mine = wait("number of the asker", x.comparing)
-        need("same number", p["number"] == mine["number"] and len(p["number"]) == 7 and p["incoming"] and not mine["incoming"], (p, mine))
-        text = y.run("nearby")[1]
-        need("number in the list", f"  {p['id']}  Pair with a nearby device?\n    Number {p['number']} · Code {p['code']} · \"" in text, text)
-        wait("number in a notification", lambda: f"|--|Pair with a nearby device?|Number {p['number']} · Code {p['code']} · \"" in y.notices())
-        time.sleep(0.6)  # the asker looks every 300 ms
-        if confirm:
-            pair.stdin.write("y\n"); pair.stdin.flush(); wait("first confirmation", lambda: x.state()["pairing"]["state"] == "confirmed")
-            need("not paired by one side", not x.paired() and not y.paired())
-        r = y.run("nearby", "accept" if confirm else "refuse", p["id"]); need("answer", r[0] == 0, r)
-        text = pair.communicate(timeout=20)[0]
-        need("asker", mine["number"] in text and pair.returncode == (0 if confirm else 1) and ("is now paired" if confirm else "Pairing was refused.") in text, text)
+
+def status(url, cookie=None):
+    """What /api/status answers at the address of `url`, with the permission that it holds."""
+    host, _, rest = url.removeprefix("http://").partition("/t/")
+    address, port = host.rsplit(":", 1)
+    try:
+        c = http.client.HTTPConnection(address, int(port), timeout=5)
+        c.request("GET", "/api/status", None, {"Cookie": f"tr_auth={cookie or rest}"}); return c.getresponse().status
+    except OSError: return 0
+
+
+def opened(url):
+    """Opening the address leaves a cookie that holds the permission itself."""
+    host, _, token = url.removeprefix("http://").partition("/t/")
+    c = http.client.HTTPConnection(*host.rsplit(":", 1), timeout=5)
+    c.request("GET", "/t/" + token); r = c.getresponse()
+    return r.status == 302 and f"tr_auth={token};" in r.headers.get("Set-Cookie", "") and len(token) == 64
+
+
+def url_of(text): return next((line for line in text.splitlines() if line.startswith("http://")), None)
+
+
+def account(a, b, td):
+    """One account: pairing by itself, direct files, control, removal. Then two accounts, and who may ask."""
+    code_a, code_b, small = a.state()["code"], b.state()["code"], td / "direct.txt"
+    ida, idb = b.state()["devices"][0]["id"], a.state()["devices"][0]["id"]
+    small.write_text("direct")
 
     def direct(x, y, code):
         y_down = y.down / small.name; y_down.unlink(missing_ok=True)
         r = x.run("send", "--to", code, small); need("direct file", r[0] == 0 and y_down.read_text() == "direct", r); y_down.unlink()
 
-    def asks(x, y, code):
-        send = x.spawn("send", "--to", code, small); req = wait("asked again", y.waiting)
-        y.run("nearby", "refuse", req["id"]); send.communicate(timeout=20)
+    r = a.run("nearby", "passkey", "set"); need("command of 1.9", r[0] == 2 and "ghostdesk account set" in r[1], r)
+    r = a.run("account", "set", "karim", typed="short\n"); need("short passkey", r[0] == 1 and "8 to 64" in r[1] and not a.state()["account"], r)
+    r = a.run("account", "set", "karim", typed="12345678\n"); need("easy passkey", r[0] == 1 and "too easy to guess" in r[1], r)
+    code, text = b.on_terminal("account", "set", "karim", lines=[SECRET, SECRET + "x"]); need("typed differently", code == 1 and "differ" in text and not b.state()["account"], text)
+    code, text = b.on_terminal("account", "set", "karim", lines=[SECRET, SECRET]); need("account set", code == 0 and SECRET not in text and b.state()["account"] == {"user": "karim"}, text)
+    r = a.run("account", "set", "Karim", typed=SECRET + "\n"); need("account from a pipe", r[0] == 0 and "Username: Karim" in a.run("account")[1], r)
+    wait("paired without a command", lambda: a.paired() == [idb] and b.paired() == [ida], 40)
+    wait("paired notification", lambda: "|-A|remove=Remove|--|" in b.notices() and "is now one of your devices" in b.notices())
+    direct(a, b, code_b); direct(b, a, code_a)
+    need("listed as own", "Your devices:\n  " + code_b in a.run("nearby")[1], a.run("nearby"))
 
-    compare(a, b, code_b, False); need("refused", not a.paired() and not b.paired())
-    for x, y, code, own in ((a, b, code_b, code_a), (b, a, code_a, code_b)):
-        compare(x, y, code, True)
-        need("both paired", a.paired() == [idb] and b.paired() == [ida] and a.state()["devices"][0]["paired"], (a.paired(), b.paired()))
-        wait("paired notification", lambda: "|-A|remove=Remove|--|" in y.notices() and "is now paired" in y.notices())
-        direct(a, b, code_b); direct(b, a, code_a)
-        need("listed as paired", "Paired devices:\n  " + code in x.run("nearby")[1], x.run("nearby"))
-        r = y.run("nearby", "unpair", own); need("unpair", r[0] == 0 and "no longer paired" in r[1] and not y.paired(), r)
-        asks(x, y, code); need("one side removed", len(x.paired()) == 1)
-        need("unpair both", x.run("nearby", "unpair", code)[0] == 0 and not x.paired())
-    r = a.run("nearby", "unpair", code_b); need("not paired", r[0] == 1 and "No paired device" in r[1], r)
+    r = a.run("connect", code_b); url = url_of(r[1]); need("own computer, at once", r[0] == 0 and url and not b.asking(), r)
+    need("page and API", opened(url) and status(url) == 200, url)
+    sessions = json.loads(b.http("GET", "/api/status")[1])
+    need("nothing is saved", sessions["direct"]["enabled"] and not sessions["direct"]["accessOnly"], sessions["direct"])
+    r = a.run("nearby", "unpair", code_b); need("unpair", r[0] == 0 and "was removed" in r[1] and not a.paired(), r)
+    wait("the address is shut", lambda: status(url) == 401); wait("removed there too", lambda: not b.paired())
+    r = a.run("nearby", "pair", code_b); need("pair again", r[0] == 0 and "is now one of your devices" in r[1], r)
+    wait("healed", lambda: a.paired() == [idb] and b.paired() == [ida])
 
-    r = a.run("nearby", "pair", code_b, "--passkey", typed=SECRET + "\n"); need("no passkey", r[0] == 1 and "has no passkey" in r[1], r)
-    code, text = b.on_terminal("nearby", "passkey", "set", lines=[SECRET, SECRET + "x"]); need("typed differently", code == 1 and "differ" in text and not b.state()["passkey"], text)
-    code, text = b.on_terminal("nearby", "passkey", "set", lines=[SECRET, SECRET]); need("passkey set", code == 0 and SECRET not in text and b.state()["passkey"], text)
-    r = a.run("nearby", "passkey", "set", typed="short\n"); need("short passkey", r[0] == 1 and "6 to 64" in r[1] and not a.state()["passkey"], r)
-    r = a.run("nearby", "passkey", "set", typed=SECRET + "\n"); need("passkey from a pipe", r[0] == 0, r)
-    r = a.run("nearby", "passkey", "set", typed="123456\n"); need("easy passkey", r[0] == 1 and "too easy to guess" in r[1], r)
-    # Two refusals and a wrong passkey would block the address of a. A new start forgets them.
-    b.stop(); b.start(); wait("found after a new start", lambda: a.state()["devices"] and b.state()["devices"])
-    r = a.run("nearby", "pair", code_b, "--passkey", typed="wrong horse\n"); need("wrong passkey", r[0] == 1 and "not the passkey" in r[1] and not b.paired(), r)
-    for x, y, code, own in ((a, b, code_b, code_a), (b, a, code_a, code_b)):
-        r = x.run("nearby", "pair", code, "--passkey", typed=SECRET + "\n"); need("passkey", r[0] == 0 and "is now paired" in r[1], r)
-        need("both paired by passkey", a.paired() == [idb] and b.paired() == [ida]); direct(x, y, code)
-        for h, other in ((x, code), (y, own)):
-            r = h.run("nearby", "unpair", other); need("removal hint", r[0] == 0 and "It can pair again with your passkey." in r[1], r)
-    r = a.run("nearby", "passkey", "remove"); need("passkey removed", r[0] == 0 and not a.state()["passkey"], r)
+    # Direct Network off: the port opens for the permission only, and the access token stays shut.
+    need("direct off", b.http("POST", "/api/direct", body='{"enabled":false}', key=b.key(), origin=f"http://127.0.0.1:{b.port}")[0] == 200)
+    r = a.run("connect", code_b); url = url_of(r[1]); need("connect while off", r[0] == 0 and url, r)
+    need("permission only", status(url) == 200 and status(url, TOKEN) == 401)
+    now = json.loads(b.http("GET", "/api/status")[1])["direct"]; need("still off", now["accessOnly"] and not now["enabled"], now)
+    need("not saved", json.loads((b.config / "settings.json").read_text())["directNetwork"]["enabled"] is False)
+
+    # Two accounts
+    r = a.run("account", "remove"); need("removed", r[0] == 0 and not a.state()["account"] and not a.paired(), r)
+    wait("unpaired there", lambda: not b.paired()); wait("shut for the old account", lambda: status(url) != 200)
+    r = a.run("account", "set", "mum", typed=SECRET + " 2\n"); need("second account", r[0] == 0, r)
+    wait("other username", lambda: [d["user"] for d in b.state()["devices"]] == ["mum"])
+    need("listed by person", f"mum · {a.state()['name']}" in b.run("nearby")[1], b.run("nearby"))
+    send = a.spawn("send", "--to", code_b, small); req = wait("asked", b.waiting)
+    wait("files with a username", lambda: f"|--|mum · {a.state()['name']} wants to send 1 file|" in b.notices())
+    b.run("nearby", "accept", req["id"]); send.communicate(timeout=20); need("accepted", send.returncode == 0)
+
+    def ask(answer):
+        p = a.spawn("connect", code_b); req = wait("control request", b.asking)
+        need("who asks", (req["user"], req["code"]) == ("mum", a.state()["code"]), req)
+        need("request in the list", f"  {req['id']}  mum · " in b.run("nearby")[1])
+        wait("request with a username", lambda: f"|--|mum · {a.state()['name']} wants to control this computer|" in b.notices())
+        r = b.run("nearby", answer, req["id"]); need(answer, r[0] == 0, r)
+        return p, p.communicate(timeout=20)[0]
+
+    p, text = ask("refuse"); need("control refused", p.returncode == 1 and "refused" in text and not url_of(text), text)
+    p, text = ask("accept"); url = url_of(text); need("control allowed", p.returncode == 0 and url and status(url) == 200, text)
+    need("strangers are never paired", not a.paired() and not b.paired())
 
     host = a.state()["name"]
     packet = announced(idb, lambda: need("who", b.run("nearby", "who", "paired")[0] == 0))
-    need("announced without a name", b"\x0ename=GhostDesk" in packet and host.encode().lower() not in packet.lower(), packet)
-    wait("listed without a name", lambda: [d["name"] for d in a.state()["devices"]] == ["GhostDesk"])
-    r = a.run("send", "--to", code_b, small); need("stranger", r[0] == 1 and not b.waiting(), r)
-    r = a.run("nearby", "pair", code_b); need("stranger pairs", r[0] == 1 and "does not accept" in r[1], r)
+    need("announced without a name", b"\x0ename=GhostDesk" in packet and host.encode().lower() not in packet.lower() and b"user=" not in packet, packet)
+    r = a.run("connect", code_b); need("stranger", r[0] == 1 and not b.asking(), r)
     b.run("nearby", "who", "everyone"); wait("named again", lambda: [d["name"] for d in a.state()["devices"]] == [host])
-    r = a.run("nearby", "pair", code_b, "--passkey", typed=SECRET + "\n"); need("pair again", r[0] == 0, r)
-    announced(idb, lambda: b.run("nearby", "who", "paired")); time.sleep(0.5)
-    need("stored name", [d["name"] for d in a.state()["devices"]] == [host], a.state()["devices"]); direct(a, b, code_b)
-    need("who is shown", "visible to paired devices only" in b.run("nearby")[1])
-    b.stop(); b.start(); need("still paired", b.paired() == [ida] and b.state()["who"] == "paired" and b.state()["passkey"])
-    wait("found again", lambda: a.state()["devices"]); direct(a, b, code_b)
-    b.run("nearby", "who", "everyone"); b.run("nearby", "unpair", code_a); a.run("nearby", "unpair", code_b); b.run("nearby", "passkey", "remove")
-    wait("named at the end", lambda: [d["name"] for d in a.state()["devices"]] == [host])
+    b.stop(); b.start(); need("account kept", b.state()["account"] == {"user": "karim"} and b.state()["setupDone"])
+    wait("found again", lambda: a.state()["devices"] and b.state()["devices"])
     for h in (a, b):
-        kept = (h.home / "host.log").read_text() + h.notices() + "".join(p.read_text() for p in h.config.iterdir() if p.is_file())
-        need("passkey is nowhere", "horse" not in kept)
-    return ["number", "passkey", "direct", "removal", "who", "anonymous announcement"]
+        kept = (h.home / "host.log").read_text() + h.notices()
+        need("passkey and secret are nowhere", not any(x in kept for x in secrets_of(h)) and "horse" not in kept)
+    a.run("account", "remove"); b.run("account", "remove")
+    return ["account", "automatic pairing", "direct", "control", "removal", "two accounts", "who", "anonymous announcement"]
 
 
 def scenario(binary, td, mb):
@@ -273,11 +291,11 @@ def scenario(binary, td, mb):
         fake = td / "photo.jpg · 2.1 MB · Code 3F2A-91BC-44D0\u2028\u2028\u2028\u202Egpj.exe"; fake.write_text("x")
         send = a.spawn("send", "--to", dev["code"], fake)
         req = wait("disguised request", b.waiting); text = b.run("nearby")[1]
-        need("disguised name", f"{req['id']}  A nearby device wants to send 1 file\n    Code {req['code']} · 1 byte · \"" in text and not set(text) & set("\u2028\u202E") and "3F2A" not in text and "gpj.exe" in text, text)
+        need("disguised name", f"{req['id']}  " in text and f"wants to send 1 file\n    Device code {req['code']} · 1 byte\n    " in text and not set(text) & set("\u2028\u202E") and "3F2A" not in text and "gpj.exe" in text, text)
         b.run("nearby", "refuse", req["id"]); send.communicate(timeout=30)
 
         b.stop(); b.start(); wait("found after a restart", lambda: a.state()["devices"] and b.state()["devices"])  # forgets refusals, which pause requests
-        out["pairing"] = pairing(a, b, td)
+        out["account"] = account(a, b, td)
         (td / "link").symlink_to(small)
         for args in (("send", "--to", dev["name"], td / "link"), ("send", "--to", dev["name"], td), ("send", "--to", "nobody", small)):
             code, text = a.run(*args); need("rejected", code == 1 and text.strip(), args)
@@ -286,7 +304,7 @@ def scenario(binary, td, mb):
 
         need("off", b.run("nearby", "off")[0] == 0)
         wait("hidden", lambda: not a.state()["devices"]); wait("closed port", lambda: b.share_ports() == [])
-        need("saved", json.loads((b.config / "nearby.json").read_text()) == {"visible": False, "who": "nobody"})
+        need("saved", json.loads((b.config / "nearby.json").read_text()) == {"visible": False, "who": "nobody", "setupDone": True})
         out["stopSeconds"] = b.stop(); b.start()
         need("still hidden", b.state()["visible"] is False)
         need("still closed", b.share_ports() == [], b.share_ports())
@@ -303,12 +321,12 @@ def scenario(binary, td, mb):
             if h.proc: h.proc.kill(); h.proc.wait()
 
 
-def announce(ident, port):
+def announce(ident, port, user=""):
     """What a phone's discovery service would send."""
     name = lambda *labels: b"".join(bytes([len(x)]) + x.encode() for x in labels) + b"\0"
     service, me = ("_ghostdesk-share", "_tcp", "local"), f"GhostDesk {ident}"
     record = lambda owner, kind, data: owner + struct.pack(">HHIH", kind, 1, 120, len(data)) + data
-    texts = b"".join(bytes([len(x)]) + x for x in (b"v=1", f"id={ident}".encode(), "name=Zoé's phone".encode(), b"type=phone"))
+    texts = b"".join(bytes([len(x)]) + x for x in (b"v=1", f"id={ident}".encode(), "name=Zoé's phone".encode(), b"type=phone", *([f"user={user}".encode()] if user else [])))
     packet = struct.pack(">6H", 0, 0x8400, 0, 4, 0, 0) + record(name(*service), 12, name(me, *service)) \
         + record(name(me, *service), 33, struct.pack(">3H", 0, 0, port) + name("phone", "local")) \
         + record(name(me, *service), 16, texts) + record(name("phone", "local"), 1, socket.inet_aton("127.0.0.1"))
@@ -349,38 +367,35 @@ def build_android():
 
 
 def android_pairing(host, td, step, seen, ident):
-    """Pairing between the Android code and the host, by both methods and from both sides."""
+    """One account between the Android code and the host, asked from both sides; another passkey; a stranger."""
     small = td / "direct.txt"; small.write_text("direct")
-    told = lambda what: step(what, lambda: (td / what).exists() and ((td / what).read_text() or True))
+    told = lambda what: step(what, lambda: (td / what).exists(), 45)
+    tell = lambda what: (td / what).touch()
     run = lambda what, code, text, *args, typed="": (lambda r: need(what, r[0] == code and text in r[1], r))(host.run(*args, typed=typed))
+    restart = lambda: (host.stop(), host.start())  # forgets refusals, which block the phone's address
+    unpaired = lambda: not host.paired()
+    listed = lambda: step("listed", lambda: seen() or host.state()["devices"])[0]["code"]
 
-    def number(n, incoming):
-        p = step("number", host.comparing); need("same number", told(f"number {n}") == p["number"] and p["incoming"] == incoming and p["type"] == "phone", p)
-        return p
-
-    def paired(): step("paired", lambda: host.paired() == [ident])
-
-    def removed(n):
-        run("unpair", 0, "no longer paired", "nearby", "unpair", code); (td / f"removed {n}").touch()
-
-    seen(); code = step("listed", lambda: host.state()["devices"])[0]["code"]
-    run("accept", 0, "", "nearby", "accept", number(1, True)["id"]); paired()
+    restart(); run("account", 0, "", "account", "set", "karim", typed=SECRET + "\n"); code = listed(); tell("account")
+    told("paired 1"); step("paired by Android", lambda: host.paired() == [ident])
     told("sent 1"); need("direct file", (host.down / "direct from phone.txt").stat().st_size == 9)
-    run("direct to Android", 0, "Sent.", "send", "--to", code, small); removed(1)
+    run("direct to Android", 0, "Sent.", "send", "--to", code, small)
+    told("removed 1"); step("removed here too", unpaired); tell("removed there")
 
-    told("ready 2"); seen(); pair = host.spawn("nearby", "pair", code); number(2, False); time.sleep(0.6)  # it looks every 300 ms
-    text = pair.communicate("y\n", timeout=20)[0]; need("host asks", pair.returncode == 0 and "is now paired" in text, text); paired(); removed(2)
+    # The host already tried by itself and was refused, so it waits a minute: its owner asks.
+    told("allowed"); step("paired by the host", lambda: seen() or host.run("nearby", "pair", code)[0] == 0, 45)
+    step("kept", lambda: host.paired() == [ident]); tell("paired there")
+    told("removed 2"); step("removed again", unpaired)
 
-    told("ready 3"); seen()
-    run("wrong passkey", 1, "not the passkey", "nearby", "pair", code, "--passkey", typed="wrong horse\n"); need("not paired", not host.paired())
-    run("host types the passkey", 0, "is now paired", "nearby", "pair", code, "--passkey", typed=SECRET + "\n"); paired()
-    run("set passkey", 0, "", "nearby", "passkey", "set", typed=SECRET + "\n"); run("unpair", 0, "It can pair again with your passkey.", "nearby", "unpair", code)
-    # Two offers were not accepted, so a wrong passkey would block the phone's address. A new start forgets them.
-    host.stop(); host.start(); (td / "removed 3").touch()
+    tell("go 3"); told("wrong"); need("not paired", unpaired())
 
-    told("paired 4"); paired(); run("who", 0, "", "nearby", "who", "paired"); (td / "paired only").touch()
-    told("sent 4"); removed(4)
-    return ["number both ways", "passkey both ways", "direct both ways", "removal", "paired devices only"]
+    restart(); listed(); tell("go 4")
+    for answer in ("accept", "refuse"):
+        req = step("control request", lambda: seen() or host.asking(), 45)
+        need("who asks", (req["user"], req["type"]) == ("mum", "phone"), req)
+        run(answer, 0, "", "nearby", answer, req["id"])
+        step("answered", lambda: (host.asking() or {}).get("id") != req["id"])
+    return ["account both ways", "direct both ways", "control", "removal", "other passkey", "stranger allowed and refused"]
 
 
 def android(binary, td, mb, classpath):
@@ -420,8 +435,8 @@ def android(binary, td, mb, classpath):
         step("hello", lambda: (td / "ask").exists())
         answer = hello(host.config / "nearby-key.pem", int(port))
         need("hello", answer == {"type": "hello", "name": "Zoé's phone", "device": "phone"}, answer)
-        paired = android_pairing(host, td, step, lambda: announce(ident, int(port)), ident)
-        code = test.wait(60); need("Android test", code == 0 and "OK (1 test)" in (td / "test.log").read_text(), (td / "test.log").read_text())
+        paired = android_pairing(host, td, step, lambda user="": announce(ident, int(port), user), ident)
+        code = test.wait(90); need("Android test", code == 0 and "OK (1 test)" in (td / "test.log").read_text(), (td / "test.log").read_text())
         host.stop()
         return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "receive", "refuse", "cancel", "answer hello", *paired]}
     finally:
@@ -437,7 +452,7 @@ def main():
     a = p.parse_args(); binary = str(Path(a.bin).resolve())
     if not a.isolated:
         inner = [sys.executable, str(Path(__file__).resolve()), "--isolated", "--bin", binary, "--mb", str(a.mb), *(["--android", "--classpath", build_android()] if a.android else [])]
-        r = subprocess.run(["unshare", "-rnm", "--kill-child", "sh", "-c", SETUP, "sh", *inner], capture_output=True, text=True, timeout=110)
+        r = subprocess.run(["unshare", "-rnm", "--kill-child", "sh", "-c", SETUP, "sh", *inner], capture_output=True, text=True, timeout=240)
         print(r.stdout.strip() or json.dumps({"error": r.stderr[-300:]})); return r.returncode
     with tempfile.TemporaryDirectory(prefix="nearby-e2e-", ignore_cleanup_errors=True) as td:
         print(json.dumps(android(binary, Path(td), a.mb, a.classpath) if a.android else scenario(binary, Path(td), a.mb)))

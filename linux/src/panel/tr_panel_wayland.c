@@ -1,7 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_panel_drop.h"
 #include "tr_panel_nearby.h"
-#include "tr_panel_pairing.h"
+#include "tr_panel_account.h"
 #include "tr_settings.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -797,7 +797,7 @@ int tr_panel_run(const tr_panel_config_t *cfg) {
     }
 
 cleanup:
-    tr_panel_pairing_end(&p);
+    tr_panel_account_end(&p);
     tr_panel_drop_detach(&p);
     tr_panel_cleanup_pending_clips(&p);
     tr_panel_cleanup_refresh(&p);

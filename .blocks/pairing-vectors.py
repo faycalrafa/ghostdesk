@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 name: pairing-vectors
-summary: Compute the nearby pairing test vectors (number and passkey) from the contract with the standard library alone, check the RFC 5054 group from its formula and by primality, and compare them with the fixture.
+summary: Compute the nearby pairing test vectors (passkey and account secret) from the contract with the standard library alone, check the RFC 5054 group from its formula and by primality, and compare them with the fixture.
 params: --fixture PATH (default tests/fixtures/nearby-pairing.json), --write (replace the fixture instead of comparing)
 effects: read; with --write also writes the fixture
 example: python3 .blocks/pairing-vectors.py
@@ -80,13 +80,6 @@ def pbkdf2(password, salt):
     return out
 
 
-def compare(n):
-    a, b, ids = seed(b"nonce-a", n), seed(b"nonce-b", n), (ID_A + ID_B).encode()
-    digits = "%06d" % (num(sha(b"ghostdesk-number", ids, a, b)[:8]) % 1000000)
-    return {"nonceA": a.hex(), "nonceB": b.hex(), "commit": sha(b"ghostdesk-commit", ids, a).hex(),
-            "number": digits[:3] + " " + digits[3:]}
-
-
 def exchange(N, k, passkey, salt, x, attempt):
     ids, v = (ID_A + ID_B).encode(), pow(G, x, N)
     a, b = seed(b"secret-a", attempt), seed(b"secret-b", attempt)
@@ -102,19 +95,28 @@ def exchange(N, k, passkey, salt, x, attempt):
             "m2": sha(b"ghostdesk-m2", ids, m1, K).hex()}
 
 
+# (username, passkey): the case of ASCII letters in a username does not count, all else does.
+ACCOUNTS = [("Karim", "correct horse"), ("karim", "correct horse"), ("\u00c9lodie R", "Z\u00e9bre \u20ac \U0001F47B 9")]
+
+
+def account(user, passkey):
+    folded = "".join(c.lower() if "A" <= c <= "Z" else c for c in user.strip(" "))
+    secret = hashlib.pbkdf2_hmac("sha256", unicodedata.normalize("NFC", passkey).encode(),
+                                 b"ghostdesk-account|" + folded.encode(), ROUNDS, 32)
+    return {"user": user, "passkey": passkey, "secret": secret.hex()}
+
+
 def vectors():
     N = group()
     k = num(sha(pad(N), pad(G)))
-    # The second number is the first one below 1000, so that it needs its zeros.
-    small = next(n for n in range(2, 100000) if compare(n)["number"].startswith("000"))
-    out = {"idA": ID_A, "idB": ID_B, "compare": [compare(1), compare(small)],
-           "group": {"n": pad(N).hex(), "g": G, "k": k.to_bytes(32, "big").hex()}, "passkeys": []}
+    out = {"idA": ID_A, "idB": ID_B, "group": {"n": pad(N).hex(), "g": G, "k": k.to_bytes(32, "big").hex()}, "passkeys": []}
     for i, (typed, attempt) in enumerate(PASSKEYS):
         passkey, salt = unicodedata.normalize("NFC", typed), seed(b"salt", i)[:16]
         x = num(pbkdf2(passkey.encode(), salt))
         out["passkeys"].append({"typed": typed, **exchange(N, k, passkey, salt, x, attempt)})
     if not (out["passkeys"][1]["a"].startswith("00") and out["passkeys"][2]["s"].startswith("00")):
         raise ValueError("the attempts no longer cover a leading zero")
+    out["accounts"] = [account(*a) for a in ACCOUNTS]
     return out
 
 
@@ -126,8 +128,8 @@ def main():
     want, path = vectors(), Path(args.fixture)
     if args.write: path.write_text(json.dumps(want, indent=2) + "\n", encoding="utf-8")
     elif json.loads(path.read_text(encoding="utf-8")) != want: raise ValueError(f"{path} differs")
-    print(json.dumps({"ok": True, "group": "RFC 5054 3072-bit", "compare": len(want["compare"]),
-                      "passkeys": len(want["passkeys"]), "written": args.write}))
+    print(json.dumps({"ok": True, "group": "RFC 5054 3072-bit", "passkeys": len(want["passkeys"]),
+                      "accounts": len(want["accounts"]), "written": args.write}))
 
 
 if __name__ == "__main__":

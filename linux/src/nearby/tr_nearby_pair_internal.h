@@ -19,12 +19,13 @@ tr_pairing_end_t tr_pairing_ended(const char *reason, bool tell);
 tr_pairing_end_t tr_pairing_broken_off(tr_nearby_io_t io);
 
 /* Fills in `p`, whose descriptors tr_pairing_close() ends, also when this fails. */
-bool tr_pairing_open(tr_nearby_t *n, tr_nearby_pair_t *p, const char *peer_id, const char *name, const char *type);
+bool tr_pairing_open(tr_nearby_t *n, tr_nearby_pair_t *p, const char *peer_id, const char *name, const char *type,
+                     const char *user);
 void tr_pairing_close(tr_nearby_pair_t *p);
 
 /* May a request from `peer_id` run? When both owners ask each other at once, the device with
  * the smaller id stays the one that asks, so the other gives up its own request: but never
- * once a number is shown, which its owner may be about to confirm. */
+ * once the other side has proved itself. */
 bool tr_pairing_has_room_locked(const tr_nearby_t *n, const char *peer_id);
 bool tr_pairing_has_room(tr_nearby_t *n, const char *peer_id);
 /* The list is full, and `peer_id` is not in it. */
@@ -40,8 +41,3 @@ void tr_pairing_conclude(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t
 tr_pairing_end_t tr_pairing_say(tr_nearby_tls_t *t, const tr_nearby_step_t *step);
 /* Reads one message, which must be of this kind. Its reason is empty when it is. */
 tr_pairing_end_t tr_pairing_hear(tr_nearby_tls_t *t, tr_nearby_step_kind_t kind, tr_nearby_step_t *out);
-bool tr_pairing_set_number(tr_nearby_t *n, tr_nearby_pair_t *p, const char *id_a, const char *id_b,
-                           const uint8_t *nonce_a, const uint8_t *nonce_b);
-/* The number is known: shows it and waits until both owners confirmed, in any order. The
- * device is still to be stored then. */
-tr_pairing_end_t tr_pairing_compare(tr_nearby_t *n, tr_nearby_pair_t *p, tr_nearby_tls_t *t);

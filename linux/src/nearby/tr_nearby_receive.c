@@ -247,6 +247,7 @@ static void answer_hello(tr_nearby_t *n, const tr_nearby_conn_t *c, tr_nearby_tl
         return;
     }
     memcpy(own.name, n->name, sizeof(own.name));
+    tr_nearby_own_user(n, own.user);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_hello_build(&own, true), (int)left);
     if (io == TR_NEARBY_IO_OK && asker.port != 0) introduced(n, peer_id, c, &asker);
     tr_nearby_tls_close(t, true);
@@ -278,6 +279,16 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
 
     const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
     tr_nearby_message_t type = tr_nearby_message_type(json, len);
+    if (type == TR_NEARBY_MESSAGE_UNPAIR && n->trust) {
+        tr_nearby_unpaired_by(n, t, init.peer_id, refusal);
+        free(json);
+        return;
+    }
+    if (type == TR_NEARBY_MESSAGE_CONNECT) {
+        tr_nearby_access_asked(n, t, init.peer_id, c->addr, json, len, refusal);
+        free(json);
+        return;
+    }
     if (type == TR_NEARBY_MESSAGE_HELLO || (type == TR_NEARBY_MESSAGE_PAIR && n->trust)) {
         if (type == TR_NEARBY_MESSAGE_HELLO) {
             answer_hello(n, c, t, init.peer_id, json, len, refusal, hello_deadline);
@@ -299,6 +310,7 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t) {
     } else if (!(refusal = space_problem(offer.total))) {
         snprintf(init.peer_name, sizeof(init.peer_name), "%s", offer.name);
         snprintf(init.peer_type, sizeof(init.peer_type), "%s", offer.device);
+        memcpy(init.user, offer.user, sizeof(init.user));
         snprintf(init.file, sizeof(init.file), "%s", offer.files[0].name);
         init.count = offer.count;
         init.total = offer.total;
@@ -356,44 +368,12 @@ static tr_nearby_conn_t *claim_conn(tr_nearby_t *n, int fd, uint32_t addr) {
     return slot;
 }
 
-/* When our address does not fit, Tailscale may have started since: the search looks soon, but
- * nothing waits here for that. */
-static bool through_tailnet(tr_nearby_t *n, uint32_t peer, int fd) {
-    struct sockaddr_in local = {0};
-    socklen_t len = sizeof(local);
-    if (!n->tailnet || getsockname(fd, (struct sockaddr *)&local, &len) != 0) return false;
-    uint32_t here = local.sin_addr.s_addr;
-    pthread_mutex_lock(&n->mu);
-    uint32_t own = n->own_tailnet_ip;
-    bool news = own != here && tr_nearby_in_tailnet_range(here) && !n->own_tailnet_doubted;
-    if (news) n->own_tailnet_doubted = true;
-    pthread_mutex_unlock(&n->mu);
-    if (news) (void)eventfd_write(n->tailnet_wake_fd, 1);
-    return tr_nearby_is_tailnet(peer, here, own) && tr_nearby_arrived_where(fd, own);
-}
-
 /* Read each time: networks come and go. */
 static bool may_connect(tr_nearby_t *n, uint32_t addr, int fd) {
-    if (tr_nearby_in_tailnet_range(addr)) return through_tailnet(n, addr, fd);
+    if (tr_nearby_in_tailnet_range(addr)) return tr_nearby_arrived_tailnet(n, addr, fd);
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
     return tr_nearby_ip_allowed(addr) &&
            tr_nearby_peer_allowed(addr, nets, tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX));
-}
-
-int tr_nearby_open_listener(uint16_t port, uint16_t *actual) {
-    int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd < 0) return -1;
-    int one = 1;
-    (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(port)};
-    socklen_t len = sizeof(sa);
-    if (bind(fd, (const struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(fd, 16) != 0 ||
-        getsockname(fd, (struct sockaddr *)&sa, &len) != 0) {
-        close(fd);
-        return -1;
-    }
-    *actual = ntohs(sa.sin_port);
-    return fd;
 }
 
 static void set_port(tr_nearby_t *n, uint16_t port) {

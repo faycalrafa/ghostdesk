@@ -244,9 +244,12 @@ typedef enum {
     TR_HIT_NEARBY_ACCEPT, /* peer_index >= 0 */
     TR_HIT_NEARBY_REFUSE, /* peer_index >= 0 */
     TR_HIT_NEARBY_CANCEL, /* peer_index >= 0 */
-    TR_HIT_NEARBY_PAIR,   /* peer_index >= 0 */
+    TR_HIT_NEARBY_PAIR,   /* peer_index >= 0: pair a removed device again */
+    TR_HIT_NEARBY_CONNECT,       /* peer_index >= 0 */
+    TR_HIT_NEARBY_ACCESS_ALLOW,  /* peer_index >= 0 */
+    TR_HIT_NEARBY_ACCESS_REFUSE, /* peer_index >= 0 */
     TR_HIT_PAIRING_SHEET,  /* between the buttons */
-    TR_HIT_PAIRING_BUTTON, /* peer_index: a TR_PAIR_BTN_ (tr_panel_pairing.h) */
+    TR_HIT_PAIRING_BUTTON, /* peer_index: a TR_ACCOUNT_BTN_ (tr_panel_account.h) */
     TR_HIT_PEER_ACTION, /* peer_index >= 0 */
     TR_HIT_PEER_NAME,   /* peer_index >= 0 */
     TR_HIT_PEER_ROW,    /* peer_index >= 0 */
@@ -264,8 +267,14 @@ typedef struct {
 typedef struct {
     tr_rect_t r;
     const char *label;
-    int id; /* a TR_PAIR_BTN_ */
-    enum { TR_SHEET_BTN_PLAIN, TR_SHEET_BTN_PRIMARY, TR_SHEET_BTN_CHOICE, TR_SHEET_BTN_CHOSEN } style;
+    int id; /* a TR_ACCOUNT_BTN_ */
+    enum {
+        TR_SHEET_BTN_PLAIN,
+        TR_SHEET_BTN_PRIMARY,
+        TR_SHEET_BTN_CHOICE,
+        TR_SHEET_BTN_CHOSEN,
+        TR_SHEET_BTN_FIELD, /* drawn with its text */
+    } style;
 } tr_sheet_btn_t;
 
 typedef struct {
@@ -337,12 +346,11 @@ void tr_panel_build_palette(const tr_omarchy_theme_t *theme, tr_palette_t *p);
 int tr_panel_compute_shadow_pad(bool compositor_sized, bool server_decorations, bool is_omarchy_hypr);
 void tr_panel_preferred_size(const tr_panel_state_t *st, int *out_w, int *out_h);
 void tr_panel_compute_layout(int w, int h, const tr_panel_state_t *st, tr_layout_t *l);
-tr_rect_t tr_panel_peer_row_rect(const tr_layout_t *l, size_t idx, double scroll_y);
 tr_rect_t tr_panel_peer_action_btn_rect(const tr_rect_t *row);
 tr_rect_t tr_panel_peer_name_hit_rect(const tr_rect_t *row, const tr_rect_t *btn);
-/* Sessions, nearby rows and Tailscale computers, listed in this order. */
+/* Rows of the device list (tr_panel_rows.h) */
 size_t tr_panel_row_count(const tr_panel_state_t *st);
-double tr_panel_max_peers_scroll(const tr_layout_t *l, size_t row_count);
+double tr_panel_max_peers_scroll(const tr_layout_t *l, const tr_panel_state_t *st);
 tr_hit_t tr_panel_hit_test(const tr_layout_t *l, const tr_panel_state_t *st,
                            double scroll_y, double x, double y);
 

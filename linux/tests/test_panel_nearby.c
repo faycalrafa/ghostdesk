@@ -11,6 +11,13 @@ int64_t g_now = 10000;
 int g_status = 200, g_requests;
 const char *g_answer = "{}";
 char g_path[64], g_body[4096];
+int g_opened;
+char g_url[300];
+
+void launch_peer_url(const char *url) {
+    g_opened++;
+    snprintf(g_url, sizeof(g_url), "%s", url);
+}
 
 int64_t tr_panel_monotonic_ms(void) { return g_now; }
 void tr_panel_show_toast(tr_wl_panel_t *p, const char *msg, int64_t ms) {
@@ -207,25 +214,35 @@ static void test_clicks(void) {
     st->connected_session_count = 1;
     st->peer_count = 1;
     st->peers[0].online = true;
-    assert(tr_panel_row_count(st) == 6);
+    tr_panel_rows_build(st);
+    /* Two requests, then the heading, the phone, the transfer of an unlisted device, the
+     * session and the computer. */
+    assert(tr_panel_row_count(st) == 6 && st->rows[0].kind == TR_PANEL_ROW_REQUEST &&
+           st->rows[1].kind == TR_PANEL_ROW_REQUEST && st->rows[2].kind == TR_PANEL_ROW_DEVICE &&
+           st->rows[3].kind == TR_PANEL_ROW_TRANSFER && st->rows[4].kind == TR_PANEL_ROW_SESSION &&
+           st->rows[5].kind == TR_PANEL_ROW_PEER);
 
     /* Every width finds the same buttons, and none of them overlap. */
     tr_layout_t l;
     for (int w = TR_PANEL_MIN_W; w <= TR_PANEL_MAX_W; w += 20) {
         tr_rect_t refuse, accept, cancel;
         tr_panel_compute_layout(w, TR_PANEL_MAX_H, st, &l);
-        tr_rect_t row = tr_panel_peer_row_rect(&l, 1, 0.0);
+        tr_rect_t row = tr_panel_row_rect(&l, st, 1, 0.0);
         tr_panel_nearby_buttons(&row, &refuse, &accept, &cancel);
         assert(refuse.x + refuse.w <= accept.x || refuse.y >= accept.y + accept.h);
         assert(refuse.x - row.x >= 60.0 + 190.0); /* room for the whole code */
         assert(hit_at(&l, st, accept).kind == TR_HIT_NEARBY_ACCEPT && hit_at(&l, st, refuse).kind == TR_HIT_NEARBY_REFUSE);
         assert(tr_panel_hit_test(&l, st, 0.0, row.x + 80, row.y + 20).kind == TR_HIT_NONE);
-        row = tr_panel_peer_row_rect(&l, 3, 0.0);
-        tr_panel_nearby_buttons(&row, &refuse, &accept, &cancel);
-        assert(hit_at(&l, st, cancel).kind == TR_HIT_NEARBY_CANCEL && hit_at(&l, st, cancel).peer_index == 2);
-        tr_hit_t h = hit_at(&l, st, tr_panel_peer_row_rect(&l, 4, 0.0));
+        row = tr_panel_row_rect(&l, st, 3, 0.0);
+        tr_hit_t h = hit_at(&l, st, tr_panel_peer_action_btn_rect(&row));
+        assert(h.kind == TR_HIT_NEARBY_CANCEL && h.peer_index == 2);
+        row = tr_panel_row_rect(&l, st, 2, 0.0);
+        row.w = 40.0;
+        h = hit_at(&l, st, row);
         assert(h.kind == TR_HIT_NEARBY_ROW && h.peer_index == 3);
-        row = tr_panel_peer_row_rect(&l, 5, 0.0);
+        row = tr_panel_row_rect(&l, st, 4, 0.0);
+        assert(hit_at(&l, st, tr_panel_peer_action_btn_rect(&row)).kind == TR_HIT_SESSION_DISCONNECT);
+        row = tr_panel_row_rect(&l, st, 5, 0.0);
         row.h = 8.0;
         h = hit_at(&l, st, row);
         assert(h.kind == TR_HIT_PEER_ROW && h.peer_index == 0);
@@ -279,11 +296,13 @@ int main(void) {
     test_outcomes();
     test_clicks();
     test_send();
-    test_pairing();
+    test_setup();
     test_settings();
     test_typing();
-    test_paired_unasked();
-    test_removal_hint();
+    test_one_row();
+    test_combinations();
+    test_groups();
+    test_row_clicks();
     printf("test_panel_nearby: ok\n");
     return 0;
 }

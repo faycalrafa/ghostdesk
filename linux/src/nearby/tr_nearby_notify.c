@@ -74,6 +74,19 @@ void tr_notify_name(const char *name, char out[NAME_CAP]) {
     tr_nearby_escape(shown, out, NAME_CAP);
 }
 
+void tr_notify_person(const char *user, const char *name, char out[TR_NOTIFY_PERSON_CAP]) {
+    char shown[TR_NEARBY_PERSON_CAP];
+    tr_nearby_person(user, name, shown);
+    tr_nearby_escape(shown, out, TR_NOTIFY_PERSON_CAP);
+}
+
+const char *tr_notify_lookalike(const slot_t *s, const char *device_id, const char *user) {
+    const tr_nearby_notify_actions_t *actions = &s->owner->actions;
+    return actions->stranger && actions->stranger(actions->user, device_id, user)
+               ? "\nUses your username, but is not one of your devices."
+               : "";
+}
+
 /* "<first file> and <n-1> more" */
 static void contents_text(const tr_nearby_transfer_t *t, char out[FILE_CAP + 32]) {
     char file[FILE_CAP];
@@ -125,17 +138,16 @@ void tr_notify_end(slot_t *s, const char *button, const char *summary, const cha
 static void show_prompt(slot_t *s) {
     const tr_nearby_notify_actions_t *actions = &s->owner->actions;
     const tr_nearby_transfer_t *t = &s->shown.transfer;
-    char contents[FILE_CAP + 32], size[24], code[TR_NEARBY_CODE_LEN + 1] = "";
-    char shown[TR_NEARBY_DISPLAY_CAP], name[NAME_CAP], summary[64], body[BODY_CAP], out[16] = "";
+    char contents[FILE_CAP + 32], size[24], code[TR_NEARBY_CODE_LEN + 1] = "", files[32];
+    char person[TR_NOTIFY_PERSON_CAP], summary[TR_NOTIFY_PERSON_CAP + 64], body[BODY_CAP], out[16] = "";
     contents_text(t, contents);
     tr_nearby_size_text(t->total, size);
     (void)tr_nearby_code(t->peer_id, code);
-    tr_nearby_quoted_name(t->peer_name, shown, sizeof(shown));
-    tr_nearby_escape(shown, name, sizeof(name));
-    tr_nearby_heading((int64_t)t->count, summary);
-    /* What the sender cannot choose comes first. */
-    snprintf(body, sizeof(body), "Code %s%s · %s · %s · %s", code,
-             t->via_tailnet ? " · Tailscale" : "", size, name, contents);
+    tr_notify_person(t->user, t->peer_name, person);
+    files_text(t, files);
+    snprintf(summary, sizeof(summary), "%s wants to send %s", person, files);
+    snprintf(body, sizeof(body), "%s · %s\nDevice code %s%s%s", contents, size, code,
+             t->via_tailnet ? " · Tailscale" : "", tr_notify_lookalike(s, t->peer_id, t->user));
 
     tr_notify_ask(s, "accept=Accept", "refuse=Refuse", summary, body, out);
     if (strcmp(out, "accept") == 0) actions->answer(actions->user, t->id, true);
@@ -226,7 +238,9 @@ static void show_end(slot_t *s, const char *name) {
 /* ---- threads ---- */
 
 static bool is_over(const slot_t *s, const tr_notify_subject_t *x) {
-    return s->pairing ? x->pairing.state >= TR_NEARBY_PAIR_PAIRED : x->transfer.state > TR_NEARBY_ACTIVE;
+    if (s->kind == TR_NOTIFY_PAIRING) return x->pairing.state >= TR_NEARBY_PAIR_PAIRED;
+    if (s->kind == TR_NOTIFY_ACCESS) return x->access.state != TR_NEARBY_ACCESS_WAITING;
+    return x->transfer.state > TR_NEARBY_ACTIVE;
 }
 
 static void release(slot_t *s) {
@@ -242,8 +256,10 @@ static void release(slot_t *s) {
 static void *show(void *arg) {
     slot_t *s = arg;
     char name[NAME_CAP];
-    if (s->pairing) {
+    if (s->kind == TR_NOTIFY_PAIRING) {
         tr_notify_show_pairing(s);
+    } else if (s->kind == TR_NOTIFY_ACCESS) {
+        tr_notify_show_access(s);
     } else {
         tr_notify_name(s->shown.transfer.peer_name, name);
         tr_nearby_state_t state = s->shown.transfer.state;
@@ -263,10 +279,8 @@ static void *show(void *arg) {
 
 /* Does showing this wait for a click? */
 static bool has_button(const slot_t *s) {
-    if (s->pairing) {
-        tr_nearby_pair_state_t state = s->shown.pairing.state;
-        return state == TR_NEARBY_PAIR_COMPARE || state == TR_NEARBY_PAIR_PAIRED;
-    }
+    if (s->kind == TR_NOTIFY_PAIRING) return s->shown.pairing.state == TR_NEARBY_PAIR_PAIRED;
+    if (s->kind == TR_NOTIFY_ACCESS) return s->shown.access.state == TR_NEARBY_ACCESS_WAITING;
     const tr_nearby_transfer_t *t = &s->shown.transfer;
     return t->state == TR_NEARBY_WAITING || (t->state == TR_NEARBY_DONE && t->incoming) ||
            (t->state == TR_NEARBY_ACTIVE && s->direct && !s->quiet);
@@ -277,7 +291,9 @@ static slot_t *next_due(tr_nearby_notify_t *n, int64_t now, int64_t *wake) {
     for (size_t i = 0; i < TR_NOTIFY_SLOTS; ++i) {
         slot_t *s = &n->slots[i];
         if (!s->used || !s->dirty || s->busy) continue;
-        if (s->pairing || s->latest.transfer.state != TR_NEARBY_ACTIVE || now >= s->next_progress_ms) return s;
+        if (s->kind != TR_NOTIFY_TRANSFER || s->latest.transfer.state != TR_NEARBY_ACTIVE || now >= s->next_progress_ms) {
+            return s;
+        }
         if (s->next_progress_ms < *wake) *wake = s->next_progress_ms;
     }
     return NULL;
@@ -353,18 +369,20 @@ void tr_nearby_notify_stop(tr_nearby_notify_t *n) {
     free(n);
 }
 
-slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, bool pairing, const char *id) {
+slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, tr_notify_kind_t kind, const char *id) {
     slot_t *s = NULL;
     for (size_t i = 0; i < TR_NOTIFY_SLOTS; ++i) {
         slot_t *c = &n->slots[i];
-        const char *known = c->pairing ? c->latest.pairing.id : c->latest.transfer.id;
-        if (c->used && c->pairing == pairing && strcmp(known, id) == 0) return c;
+        const char *known = c->kind == TR_NOTIFY_PAIRING  ? c->latest.pairing.id
+                            : c->kind == TR_NOTIFY_ACCESS ? c->latest.access.id
+                                                          : c->latest.transfer.id;
+        if (c->used && c->kind == kind && strcmp(known, id) == 0) return c;
         if (!c->used && !s) s = c;
     }
     if (s) {
         memset(s, 0, sizeof(*s));
         s->owner = n;
-        s->pairing = pairing;
+        s->kind = kind;
         s->used = true;
     }
     return s;
@@ -374,7 +392,7 @@ void tr_nearby_notify_change(tr_nearby_notify_t *n, const tr_nearby_transfer_t *
     /* Whoever sends from here knows that an answer is awaited. */
     if (!n || (!t->incoming && t->state == TR_NEARBY_WAITING)) return;
     pthread_mutex_lock(&n->mu);
-    slot_t *s = atomic_load(&n->stop) ? NULL : tr_notify_slot_locked(n, false, t->id);
+    slot_t *s = atomic_load(&n->stop) ? NULL : tr_notify_slot_locked(n, TR_NOTIFY_TRANSFER, t->id);
     if (s) {
         if (!s->latest.transfer.id[0]) {
             s->direct = t->incoming && t->state == TR_NEARBY_ACTIVE;

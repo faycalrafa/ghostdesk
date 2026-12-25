@@ -1,0 +1,70 @@
+package com.ghostdesk.android
+
+import android.app.Instrumentation
+import android.content.Intent
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import com.ghostdesk.android.data.ThemeMode
+import com.ghostdesk.android.theme.GhostDeskTheme
+import com.ghostdesk.android.theme.applyThemedSystemBars
+
+/** The app on the screen of a device under test: what it says, and taps on it. */
+class Screens(private val instrumentation: Instrumentation) {
+    private var activity: MainActivity? = null
+
+    fun open(): MainActivity {
+        val intent = Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return (instrumentation.startActivitySync(intent) as MainActivity).also { activity = it }
+    }
+
+    fun show(mode: ThemeMode, content: @Composable () -> Unit) {
+        val screen = open()
+        instrumentation.runOnMainSync {
+            screen.setContent { GhostDeskTheme(mode) { content() } }
+            screen.applyThemedSystemBars(mode)
+        }
+    }
+
+    fun show(content: @Composable () -> Unit) = show(ThemeMode.DARK, content)
+
+    fun close() {
+        activity?.let { instrumentation.runOnMainSync(it::finish) }
+        activity = null
+        instrumentation.waitForIdleSync()
+    }
+
+    /** Compose does not answer Android's own search by text. */
+    fun find(text: String): Rect? {
+        fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+            if (node.text?.contains(text) == true) node
+            else (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let(::search) }
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)?.let { Rect().also(it::getBoundsInScreen) }
+    }
+
+    fun await(text: String): Rect {
+        val end = SystemClock.elapsedRealtime() + 15_000
+        while (SystemClock.elapsedRealtime() < end) {
+            find(text)?.let { return it }
+            Thread.sleep(100)
+        }
+        throw AssertionError("Not on the screen: $text")
+    }
+
+    /** After the time in which dialogs ignore taps. */
+    fun tap(at: Rect) {
+        Thread.sleep(900)
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        instrumentation.waitForIdleSync()
+    }
+}

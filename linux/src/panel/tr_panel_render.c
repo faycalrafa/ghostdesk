@@ -1,11 +1,11 @@
 /* cap-exception: core module exceeding 500 lines */
+#include "tr_panel_account.h"
 #include "tr_panel_nearby.h"
-#include "tr_panel_pairing.h"
+#include "tr_panel_rows.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 static bool is_tailnet_ipv4_str(const char *ip) {
     unsigned a = 0, b = 0, c = 0, d = 0;
@@ -50,9 +50,6 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     const tr_text_style_t f_port    = { "JetBrains Mono, Monospace", 10.5, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_btn     = { "Inter, Sans", 12.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_pill    = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
-    const tr_text_style_t f_peer    = { "Inter, Sans", 13.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
-    const tr_text_style_t f_sub     = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
-    const tr_text_style_t f_pbtn    = { "Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_ver     = { "JetBrains Mono, Monospace", 11.0, TR_PANGO_WEIGHT_MEDIUM, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_footer  = { "Inter, Sans", 12.0, TR_PANGO_WEIGHT_NORMAL, TR_PANGO_ALIGN_LEFT, TR_PANGO_ELLIPSIZE_END };
     const tr_text_style_t f_title_c = { "Inter, Sans", 13.0, TR_PANGO_WEIGHT_SEMIBOLD, TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END };
@@ -320,7 +317,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     {
         tr_panel_draw_text_box(g, cr, "Devices", l->content_x + (double)TR_OUTER_MARGIN + 2.0, l->peers_title_y,
                                240.0, 20.0, &f_section, pal->fg_secondary);
-        tr_panel_pairing_draw_links(g, cr, l, pal, st, hovered);
+        tr_panel_account_draw_links(g, cr, l, pal, st, hovered);
     }
 
     /* 6. Connected Devices & Peers Card */
@@ -332,10 +329,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                (double)TR_CARD_RADIUS - 3.0);
     g->clip(cr);
 
-    size_t sess_n = st->connected_session_count;
-    size_t above_peers = sess_n + st->nearby_count;
-    size_t total_rows = tr_panel_row_count(st);
-    if (total_rows == 0) {
+    if (tr_panel_row_count(st) == 0) {
         tr_text_style_t f_empty = f_hint;
         f_empty.align = TR_PANGO_ALIGN_CENTER;
         tr_panel_draw_text_box(g, cr,
@@ -343,175 +337,11 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
                                l->peers_card.x + 16.0, l->peers_card.y + l->peers_card.h * 0.5 - 12.0,
                                l->peers_card.w - 32.0, 24.0, &f_empty, pal->fg_muted);
     } else {
-        for (size_t s = 0; s < sess_n; ++s) {
-            const tr_panel_session_t *cs = &st->connected_sessions[s];
-            tr_rect_t row = tr_panel_peer_row_rect(l, s, scroll_y);
-            if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) continue;
-            if (s > 0) {
-                tr_panel_draw_hline(g, cr, row.x + 60.0,
-                                    row.x + row.w - ((double)TR_CARD_PAD - 1.0),
-                                    row.y + 0.5, pal->divider);
-            }
-            double tile_x = row.x + ((double)TR_CARD_PAD - 1.0);
-            double tile_y = row.y + (row.h - 34.0) * 0.5;
-            tr_panel_fill_stroke_rounded_rect(g, cr, tile_x, tile_y, 34.0, 34.0, 9.0,
-                                              pal->emerald_bg, pal->emerald_border, 1.0);
-            tr_panel_draw_icon_device(g, cr, tile_x + 17.0, tile_y + 17.0, false, pal->emerald);
-            tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);
-            double text_x = row.x + 60.0;
-            double text_w = btn.x - text_x - 12.0;
-            tr_panel_draw_text_box(g, cr, cs->client_ip[0] ? cs->client_ip : "Viewer",
-                                   text_x, row.y + 9.0, text_w, 21.0, &f_peer, pal->fg);
-            char sub[128];
-            if (cs->width > 0 && cs->height > 0 && cs->fps > 0) {
-                snprintf(sub, sizeof(sub), "%s · %ux%u · %dfps%s%s",
-                         strcmp(cs->connection_state, "connected") == 0 ? "Connected" : "Connecting…",
-                         cs->width, cs->height, cs->fps,
-                         cs->encoder[0] ? " · " : "", cs->encoder);
-            } else {
-                snprintf(sub, sizeof(sub), "%s%s%s",
-                         strcmp(cs->connection_state, "connected") == 0 ? "Connected" : "Connecting…",
-                         cs->direct ? " · Direct" : "", cs->encoder[0] ? " · " : "");
-                if (cs->encoder[0]) strncat(sub, cs->encoder, sizeof(sub) - strlen(sub) - 1);
-            }
-            tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
-                                    pal->emerald, pal->emerald_fg, sub, &f_sub);
-            bool btn_hot = (hovered.kind == TR_HIT_SESSION_DISCONNECT && hovered.peer_index == (int)s);
-            bool btn_prs = (pressed.kind == TR_HIT_SESSION_DISCONNECT && pressed.peer_index == (int)s);
-            tr_panel_draw_secondary_btn(g, cr, btn, "Disconnect", false, btn_hot, btn_prs, &f_pbtn, pal);
-        }
-        for (size_t i = 0; i < st->nearby_count; ++i) {
-            tr_rect_t row = tr_panel_peer_row_rect(l, sess_n + i, scroll_y);
-            if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) continue;
-            tr_panel_nearby_draw_row(g, cr, pal, st, i, &row, sess_n + i > 0, hovered, pressed);
-        }
-        for (size_t i = 0; i < st->peer_count; ++i) {
-            const tr_panel_peer_t *peer = &st->peers[i];
-            tr_rect_t row = tr_panel_peer_row_rect(l, above_peers + i, scroll_y);
-            if (row.y + row.h < l->peers_card.y || row.y > l->peers_card.y + l->peers_card.h) {
-                continue;
-            }
-
-            bool row_hot = ((hovered.kind == TR_HIT_PEER_ROW ||
-                             hovered.kind == TR_HIT_PEER_NAME ||
-                             hovered.kind == TR_HIT_PEER_ACTION) &&
-                            hovered.peer_index == (int)i);
-            if (row_hot) {
-                tr_panel_set_color(g, cr, pal->hover);
-                g->rectangle(cr, row.x, row.y, row.w, row.h);
-                g->fill(cr);
-            }
-
-            if (above_peers + i > 0) {
-                tr_panel_draw_hline(g, cr, row.x + 60.0,
-                                    row.x + row.w - ((double)TR_CARD_PAD - 1.0),
-                                    row.y + 0.5, pal->divider);
-            }
-
-            /* 34x34 device icon tile */
-            double tile_x = row.x + ((double)TR_CARD_PAD - 1.0);
-            double tile_y = row.y + (row.h - 34.0) * 0.5;
-            tr_panel_fill_stroke_rounded_rect(g, cr, tile_x, tile_y, 34.0, 34.0, 9.0,
-                                              peer->online ? pal->accent_bg : tr_panel_rgba_with_alpha(pal->fg, 0.05),
-                                              tr_panel_rgba_make(0, 0, 0, 0), 0.0);
-            tr_panel_draw_icon_device(g, cr, tile_x + 17.0, tile_y + 17.0, peer->is_desktop,
-                                      peer->online ? pal->accent_icon : pal->fg_muted);
-
-            bool has_action = peer->online || peer->can_wake;
-            tr_rect_t btn = tr_panel_peer_action_btn_rect(&row);
-            bool btn_hot = (has_action && hovered.kind == TR_HIT_PEER_ACTION && hovered.peer_index == (int)i);
-            bool btn_prs = (has_action && pressed.kind == TR_HIT_PEER_ACTION && pressed.peer_index == (int)i);
-
-            double text_x = row.x + 60.0;
-            double text_w = has_action
-                ? (btn.x - text_x - 12.0)
-                : ((row.x + row.w - ((double)TR_CARD_PAD - 1.0)) - text_x);
-            tr_panel_draw_text_box(g, cr, peer->hostname, text_x, row.y + 9.0, text_w, 21.0,
-                                   &f_peer, peer->online ? pal->fg : pal->fg_secondary);
-
-            bool peer_copied = (now_ms < peer->copied_until_ms);
-            bool has_wake_fb = (!peer->online && peer->wake_feedback[0] && now_ms < peer->wake_feedback_until_ms);
-
-            if (peer_copied) {
-                tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
-                                        pal->emerald, pal->emerald_fg, "Copied", &f_sub);
-            } else if (has_wake_fb) {
-                tr_rgba_t fb_col = peer->wake_feedback_is_err ? pal->warning : pal->emerald_fg;
-                tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
-                                        fb_col, fb_col, peer->wake_feedback, &f_sub);
-            } else if (peer->incoming) {
-                tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
-                                        pal->accent, pal->accent_icon, "Controlling this PC", &f_sub);
-            } else if (peer->online) {
-                int bars = 3;
-                if (peer->latency_ms >= 0) {
-                    bars = (peer->latency_ms < 60) ? 3 : (peer->latency_ms < 150 ? 2 : 1);
-                } else if (peer->is_relayed) {
-                    bars = 2;
-                }
-                tr_rgba_t bar_col = peer->is_relayed ? pal->warning : pal->emerald;
-                tr_panel_draw_signal_bars(g, cr, text_x, row.y + 42.5, bars,
-                                          bar_col, tr_panel_rgba_with_alpha(pal->fg, 0.18));
-
-                char sub[96];
-                if (peer->latency_ms >= 0 && peer->is_relayed && peer->relay[0]) {
-                    snprintf(sub, sizeof(sub), "%d ms · DERP (%s)", peer->latency_ms, peer->relay);
-                } else if (peer->latency_ms >= 0) {
-                    snprintf(sub, sizeof(sub), "%d ms", peer->latency_ms);
-                } else if (peer->is_relayed && peer->relay[0]) {
-                    snprintf(sub, sizeof(sub), "DERP (%s)", peer->relay);
-                } else {
-                    snprintf(sub, sizeof(sub), "Online");
-                }
-                double sub_x = text_x + 15.0;
-                double sub_avail = text_w - 15.0;
-                if (peer->is_relayed) {
-                    double stw = 0.0, sth = 0.0;
-                    double max_sw = sub_avail - 16.0;
-                    if (max_sw < 30.0) max_sw = 30.0;
-                    tr_panel_measure_text(g, cr, sub, &f_sub, max_sw, &stw, &sth);
-                    tr_panel_draw_text_box(g, cr, sub, sub_x, row.y + 29.0, max_sw, 18.0, &f_sub, pal->warning);
-                    tr_panel_draw_icon_question_circle(g, cr, sub_x + stw + 9.0, row.y + 38.0, pal->warning);
-                } else {
-                    tr_panel_draw_text_box(g, cr, sub, sub_x, row.y + 29.0, sub_avail, 18.0,
-                                           &f_sub, pal->fg_secondary);
-                }
-            } else {
-                char off_sub[64];
-                if (peer->last_seen_epoch > 0) {
-                    int64_t now_sec = (int64_t)time(NULL);
-                    int64_t elapsed = now_sec > peer->last_seen_epoch ? (now_sec - peer->last_seen_epoch) : 0;
-                    if (elapsed < 60) {
-                        snprintf(off_sub, sizeof(off_sub), "Offline · just now");
-                    } else if (elapsed < 3600) {
-                        snprintf(off_sub, sizeof(off_sub), "Offline · %lldm ago", (long long)(elapsed / 60));
-                    } else if (elapsed < 86400) {
-                        snprintf(off_sub, sizeof(off_sub), "Offline · %lldh ago", (long long)(elapsed / 3600));
-                    } else {
-                        snprintf(off_sub, sizeof(off_sub), "Offline · %lldd ago", (long long)(elapsed / 86400));
-                    }
-                } else {
-                    snprintf(off_sub, sizeof(off_sub), "Offline");
-                }
-                tr_panel_draw_dot_label(g, cr, text_x, row.y + 29.0, text_w,
-                                        pal->fg_muted, pal->fg_muted, off_sub, &f_sub);
-            }
-
-            if (peer->online) {
-                bool connecting = (now_ms < peer->connecting_until_ms);
-                const char *plabel = connecting ? "Connecting..." : (peer->viewing ? "Show" : "Connect");
-                tr_panel_draw_secondary_btn(g, cr, btn, plabel, connecting, btn_hot, btn_prs, &f_pbtn, pal);
-            } else if (peer->can_wake) {
-                bool waking = (now_ms < peer->waking_until_ms);
-                tr_panel_draw_secondary_btn(g, cr, btn, waking ? "Waking..." : "Wake",
-                                            waking, btn_hot, btn_prs, &f_pbtn, pal);
-            }
-        }
-
+        tr_panel_rows_draw(g, cr, l, pal, st, scroll_y, hovered, pressed, now_ms);
         /* Subtle overlay scroll indicator if list overflows */
-        double max_sc = tr_panel_max_peers_scroll(l, total_rows);
+        double max_sc = tr_panel_max_peers_scroll(l, st);
         if (max_sc > 0.5) {
-            double total_h = (double)total_rows * (double)TR_PEER_ROW_H;
+            double total_h = tr_panel_rows_height(st);
             double thumb_h = (l->peers_card.h / total_h) * (l->peers_card.h - 12.0);
             if (thumb_h < 24.0) thumb_h = 24.0;
             double frac = scroll_y / max_sc;
@@ -607,7 +437,7 @@ void tr_panel_render(const tr_gfx_t *g, cairo_t *cr, double scale_x, double scal
     }
 
     /* 10. In-panel modals */
-    tr_panel_pairing_draw(g, cr, l, pal, st, hovered, pressed);
+    tr_panel_account_draw(g, cr, l, pal, st, hovered, pressed);
     if (st->update_sheet_open) {
         tr_panel_draw_update_sheet(g, cr, l, pal, st, hovered, pressed);
     }

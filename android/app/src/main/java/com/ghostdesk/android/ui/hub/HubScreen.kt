@@ -1,7 +1,5 @@
 package com.ghostdesk.android.ui.hub
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,23 +15,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -52,55 +41,44 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.MachineStatus
-import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.data.TransferUiState
-import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.flatFabElevation
 import com.ghostdesk.android.theme.hairlineBorder
-import com.ghostdesk.android.theme.ltr
 import com.ghostdesk.android.theme.panelEdge
-import com.ghostdesk.android.ui.nearby.NearbySection
+import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.NearbyTransferCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HubScreen(
-    machines: List<SavedMachine>,
+    groups: List<HubGroup>,
     statuses: Map<String, MachineStatus>,
     transferState: TransferUiState,
     isRefreshing: Boolean,
     message: String?,
     onClearMessage: () -> Unit,
-    onConnect: (SavedMachine) -> Unit,
-    onShareFile: (SavedMachine) -> Unit,
-    onPasteClipboard: (SavedMachine) -> Unit,
+    /** The keys of the cards that wait to be let in. */
+    waiting: Set<String>,
+    actionsFor: (HubItem) -> HubActions,
     onCancelTransfer: () -> Unit,
     onScanQr: () -> Unit,
     onAddManual: () -> Unit,
-    onEdit: (SavedMachine) -> Unit,
-    onDelete: (SavedMachine) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
-    nearbyDevices: List<NearbyDevice>,
     nearbyTransfers: List<NearbyTransfer>,
     ownCode: String,
-    onSendNearby: (NearbyDevice) -> Unit,
-    onPairNearby: (NearbyDevice) -> Unit,
-    /** Saved computers that are nearby and not paired. They have no row of their own in that section. */
-    pairable: Map<String, NearbyDevice>,
     onCancelNearby: (String) -> Unit,
     onDismissNearby: (String) -> Unit,
     onOpenDownloads: () -> Unit
@@ -132,14 +110,15 @@ fun HubScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = "GhostDesk", style = MaterialTheme.typography.titleLarge)
-                        if (machines.isNotEmpty()) {
+                        val count = groups.sumOf { it.items.size }
+                        if (count > 0) {
                             Spacer(Modifier.width(8.dp))
                             Surface(
                                 shape = MaterialTheme.shapes.small,
                                 color = LocalAppTokens.current.codeBackground
                             ) {
                                 Text(
-                                    text = "${machines.size}",
+                                    text = "$count",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -215,7 +194,15 @@ fun HubScreen(
                             )
                         }
                     }
-                    if (machines.isEmpty()) {
+                    if (ownCode.isNotEmpty()) {
+                        Text(
+                            text = "This phone's code: $ownCode",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    if (groups.isEmpty()) {
                         EmptyHubState(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -223,30 +210,26 @@ fun HubScreen(
                             onScanQr = onScanQr,
                             onAddManual = onAddManual
                         )
-                    } else {
-                        Text(
-                            text = "SAVED COMPUTERS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
                     }
                 }
             }
-            items(machines, key = { it.id }) { machine ->
-                MachineCard(
-                    machine = machine,
-                    status = statuses[machine.id] ?: MachineStatus.Unknown,
-                    onClick = { onConnect(machine) },
-                    onShareFile = { onShareFile(machine) },
-                    onPasteClipboard = { onPasteClipboard(machine) },
-                    onPair = pairable[machine.id]?.let { device -> { onPairNearby(device) } },
-                    onEdit = { onEdit(machine) },
-                    onDelete = { onDelete(machine) }
-                )
+            for (group in groups) {
+                item(key = "group:${group.title}:${group.items.first().key}") {
+                    Text(
+                        text = group.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { heading() }
+                    )
+                }
+                items(group.items, key = { it.key }) { item ->
+                    DeviceCard(item, item.machine?.let { statuses[it.id] }, item.key in waiting, actionsFor(item))
+                }
             }
-            item(key = "nearby") {
-                NearbySection(devices = nearbyDevices, ownCode = ownCode, onPair = onPairNearby, onSend = onSendNearby)
+            item(key = "empty-nearby") {
+                if (groups.none { group -> group.items.any { it.device != null } }) {
+                    NearbyEmpty(Modifier.padding(horizontal = 4.dp))
+                }
             }
         }
     }
@@ -339,7 +322,7 @@ private fun EmptyHubState(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("No computers yet", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+        Text("No devices yet", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Scan the QR code on your computer to pair it, or enter its address manually. Saved hosts reconnect in one tap.",
@@ -355,118 +338,6 @@ private fun EmptyHubState(
             }
             OutlinedButton(onClick = onAddManual, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
                 Text("Add manually")
-            }
-        }
-    }
-}
-
-@Composable
-private fun MachineCard(
-    machine: SavedMachine,
-    status: MachineStatus,
-    onClick: () -> Unit,
-    onShareFile: () -> Unit,
-    onPasteClipboard: () -> Unit,
-    onPair: (() -> Unit)?,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val tokens = LocalAppTokens.current
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    val (dotColor, statusText) = when (status) {
-        is MachineStatus.Online -> tokens.success to "Online · ${status.rttMs} ms"
-        is MachineStatus.AuthRequired -> tokens.warning to "Token needed · ${status.rttMs} ms"
-        is MachineStatus.Offline -> tokens.danger to "Offline"
-        MachineStatus.Checking -> MaterialTheme.colorScheme.onSurfaceVariant to "Checking…"
-        MachineStatus.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant to "Tap to connect"
-    }
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = hairlineBorder()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(machine.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(machine.displayHost, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = buildString {
-                            append(statusText)
-                            if (machine.platform.isNotBlank()) {
-                                append(" · ")
-                                append(machine.platform.replaceFirstChar { it.uppercase() })
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "Host options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Share file") },
-                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
-                        onClick = { menuExpanded = false; onShareFile() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Paste to clipboard") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
-                        onClick = { menuExpanded = false; onPasteClipboard() }
-                    )
-                    if (onPair != null) {
-                        DropdownMenuItem(
-                            text = { Text("Pair for nearby sharing") },
-                            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
-                            onClick = { menuExpanded = false; onPair() }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Edit") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                        onClick = { menuExpanded = false; onEdit() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Remove", color = tokens.danger) },
-                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = tokens.danger) },
-                        onClick = { menuExpanded = false; onDelete() }
-                    )
-                }
             }
         }
     }

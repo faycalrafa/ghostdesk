@@ -319,7 +319,7 @@ static void test_command_line(void) {
     close(screen);
     close(file);
     assert(strstr(text, "  " FAR_CODE " · Tailscale  Far (phone)\n") && strstr(text, "  N  Near (desktop)\n"));
-    assert(strstr(text, "    Code F · Tailscale · 5 bytes · \"Far\"\n"));
+    assert(strstr(text, "  1  Far wants to send 1 file\n    Device code F · Tailscale · 5 bytes\n    x\n"));
 }
 
 /* Following a transfer is not looking for devices. */

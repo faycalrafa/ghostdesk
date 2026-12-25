@@ -4,8 +4,6 @@ import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFile
-import com.ghostdesk.android.nearby.NearbyPairState
-import com.ghostdesk.android.nearby.NearbyPairing
 import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbyTailnet
@@ -16,9 +14,6 @@ import com.ghostdesk.android.nearby.savedTailnetHosts
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.hub.nearbyOf
 import com.ghostdesk.android.ui.hub.nearbyWithoutSaved
-import com.ghostdesk.android.ui.nearby.nextPairing
-import com.ghostdesk.android.ui.nearby.offersPasskey
-import com.ghostdesk.android.ui.nearby.removalQuestion
 import com.ghostdesk.android.ui.nearby.transferTitle
 import java.net.InetAddress
 import java.util.concurrent.LinkedBlockingQueue
@@ -121,65 +116,6 @@ class NearbyScreensTest {
         val devices = listOf(device("192.168.1.20"), device("192.168.1.21"))
         assertSame(devices[1], nearbyOf(saved("http://192.168.1.21:7442"), devices))
         assertNull(nearbyOf(saved("http://192.168.1.22:7442"), devices))
-    }
-
-    private val asked = NearbyPairing("1", "0123456789abcdef".repeat(2), "PC", "desktop", true, NearbyPairState.COMPARE, "123 456")
-
-    @Test
-    fun aRequestToPairNeverReplacesAnother() {
-        val other = asked.copy(id = "2", peerId = "fedcba9876543210".repeat(2), number = "654 321")
-        assertSame(asked, nextPairing(null, asked, null, true))
-        assertNull("another dialog is open", nextPairing(null, asked, null, false))
-        for (state in listOf(NearbyPairState.FAILED, NearbyPairState.PAIRED)) {
-            val ended = asked.copy(state = state)
-            assertSame("$state", ended, nextPairing(asked, ended, null, false))
-            assertSame("$state stays until it is closed", ended, nextPairing(ended, other, null, true))
-        }
-        val lost = nextPairing(asked, other, null, true)
-        assertEquals("its end was missed", asked.copy(state = NearbyPairState.FAILED), lost)
-        assertSame(lost, nextPairing(lost, other, null, true))
-        assertSame("after it was closed", other, nextPairing(null, other, null, true))
-    }
-
-    @Test
-    fun whichPairingsOpenTheDialog() {
-        for (state in NearbyPairState.entries.filter { it != NearbyPairState.COMPARE }) {
-            assertNull("$state", nextPairing(null, asked.copy(state = state), null, true))
-        }
-        assertNull("started here, shown by its own tap", nextPairing(null, asked.copy(incoming = false), null, true))
-        assertNull("given up", nextPairing(null, asked, "1", true))
-        assertNull("given up in time", nextPairing(null, asked.copy(state = NearbyPairState.FAILED), "1", true))
-        val paired = asked.copy(incoming = false, state = NearbyPairState.PAIRED)
-        assertSame("given up too late", paired, nextPairing(null, paired, "1", true))
-    }
-
-    @Test
-    fun whoeverPairedByPasskeyIsShownOnce() {
-        val paired = asked.copy(state = NearbyPairState.PAIRED, number = "")
-        assertSame(paired, nextPairing(null, paired, null, true))
-        assertNull("another dialog is open", nextPairing(null, paired, null, false))
-        assertNull("closed before", nextPairing(null, paired, null, true, closed = "1"))
-        assertSame("after another one", paired, nextPairing(null, paired, null, true, closed = "0"))
-        val failed = asked.copy(id = "2", state = NearbyPairState.FAILED)
-        assertSame("it waits", failed, nextPairing(failed, paired, null, true))
-        assertNull("started here", nextPairing(null, paired.copy(incoming = false), null, true))
-        assertNull("compared elsewhere", nextPairing(null, asked.copy(state = NearbyPairState.PAIRED), null, true))
-        assertEquals("Remove this device? It can pair again with your passkey. Change that too to keep it out.", removalQuestion(true))
-        assertEquals("Remove this device?", removalQuestion(false))
-    }
-
-    @Test
-    fun whenTheirPasskeyIsOffered() {
-        val own = asked.copy(incoming = false)
-        fun failed(reason: String) = own.copy(state = NearbyPairState.FAILED, reason = reason)
-        assertEquals(false, offersPasskey(asked, false))
-        assertEquals(true, offersPasskey(own, false))
-        assertEquals(true, offersPasskey(own.copy(state = NearbyPairState.CONNECTING), false))
-        assertEquals("being checked", false, offersPasskey(own.copy(state = NearbyPairState.CONNECTING), true))
-        assertEquals(false, offersPasskey(own.copy(state = NearbyPairState.CONFIRMED), false))
-        assertEquals(false, offersPasskey(own.copy(state = NearbyPairState.PAIRED), false))
-        assertEquals("typed wrong", true, offersPasskey(failed("passkey"), true))
-        for (reason in listOf("nopasskey", "version")) assertEquals(reason, false, offersPasskey(failed(reason), true))
     }
 
     @Test

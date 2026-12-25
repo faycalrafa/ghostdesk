@@ -19,19 +19,16 @@
 static const char k_nearby_help[] =
     "Usage:\n"
     "  ghostdesk nearby [--json]              List nearby devices and waiting requests\n"
-    "  ghostdesk nearby accept <request>      Accept files, or confirm the number of a pairing\n"
+    "  ghostdesk nearby accept <request>      Accept files, or let a device control this computer\n"
     "  ghostdesk nearby refuse <request>      Refuse a waiting request\n"
-    "  ghostdesk nearby pair <name or code>   Pair with a device, whose files then need no answer\n"
+    "  ghostdesk nearby pair <name or code>   Pair again with one of your devices\n"
     "  ghostdesk nearby unpair <name or code> Remove a paired device, also an absent one\n"
-    "  ghostdesk nearby passkey set|remove    Let whoever types this passkey pair at once\n"
     "  ghostdesk nearby who everyone|paired|nobody\n"
     "                                         Who can see and reach this computer\n"
     "  ghostdesk nearby on|off                The same as who everyone and who nobody\n"
     "Options:\n"
-    "  --passkey                              With pair: ask for the passkey of the other device\n"
-    "                                         instead of comparing a number\n"
     "  --port <N>                             Port of the local host (default: 7442)\n"
-    "A passkey is typed when asked for, or read from standard input.\n";
+    "Devices with the same username and passkey pair by themselves: see 'ghostdesk account'.\n";
 
 static const char k_send_help[] =
     "Usage:\n"
@@ -58,14 +55,14 @@ void gd_nearby_catch_signals(void) {
 
 /* ---- options and requests ---- */
 
-static bool wants_help(int argc, char **argv) {
+bool gd_nearby_wants_help(int argc, char **argv) {
     for (int i = 0; i < argc && strcmp(argv[i], "--") != 0; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) return true;
     }
     return false;
 }
 
-static bool parse_port(const char *text, uint16_t *out) {
+bool gd_nearby_parse_port(const char *text, uint16_t *out) {
     char *end = NULL;
     long v = text ? strtol(text, &end, 10) : 0;
     if (!text || end == text || *end || v < 1 || v > 65535) {
@@ -127,14 +124,13 @@ const char *gd_nearby_via(const tr_jv_t *obj) {
 /* ---- nearby ---- */
 
 static void print_waiting(const tr_jv_t *t) {
-    char size[24], heading[64], name[TR_NEARBY_DISPLAY_CAP];
+    char size[24], person[TR_NEARBY_PERSON_CAP];
     int64_t count = tr_jv_i64(tr_jv_get(t, "count"), 0);
     tr_nearby_size_text((uint64_t)tr_jv_i64(tr_jv_get(t, "total"), 0), size);
-    tr_nearby_heading(count, heading);
-    tr_nearby_quoted_name(gd_nearby_field(t, "name"), name, sizeof(name));
-    /* What the sender cannot choose comes first. */
-    printf("  %s  %s\n    Code %s%s · %s · %s\n    %s", gd_nearby_field(t, "id"), heading, gd_nearby_field(t, "code"), gd_nearby_via(t),
-           size, name, gd_nearby_shown(t, "file"));
+    gd_nearby_print_person(t, person);
+    printf("  %s  %s wants to send %lld file%s\n    Device code %s%s · %s\n    %s", gd_nearby_field(t, "id"), person,
+           (long long)count, count == 1 ? "" : "s", gd_nearby_field(t, "code"), gd_nearby_via(t), size,
+           gd_nearby_shown(t, "file"));
     if (count > 1) printf(" and %lld more", (long long)count - 1);
     printf("\n");
 }
@@ -147,8 +143,11 @@ static const char *reach_text(const tr_jv_t *root) {
 
 static void print_list(const tr_jv_t *root) {
     const tr_jv_t *devices = tr_jv_get(root, "devices"), *transfers = tr_jv_get(root, "transfers");
-    printf("This computer: %s, code %s, %s%s\n\n", gd_nearby_field(root, "name"), gd_nearby_field(root, "code"),
-           reach_text(root), tr_jv_bool(tr_jv_get(root, "passkey"), false) ? ", passkey set" : "");
+    const tr_jv_t *account = tr_jv_get(root, "account");
+    printf("This computer: %s, code %s, %s", gd_nearby_field(root, "name"), gd_nearby_field(root, "code"),
+           reach_text(root));
+    if (tr_jv_is_obj(account)) printf(", username %s", gd_nearby_shown(account, "user"));
+    printf("\n\n");
     gd_nearby_print_paired(root);
     if (!tr_jv_len(devices)) {
         puts("No devices found nearby.\nDevices must be on the same Wi-Fi or Tailscale network.");
@@ -157,10 +156,11 @@ static void print_list(const tr_jv_t *root) {
     for (size_t i = 0; i < tr_jv_len(devices); ++i) {
         const tr_jv_t *d = tr_jv_at(devices, i);
         if (tr_jv_bool(tr_jv_get(d, "paired"), false)) continue; /* listed above */
-        if (!others) puts("Devices:");
+        if (!others) puts("Other devices:");
         others = true;
-        printf("  %s%s  %s (%s)\n", gd_nearby_field(d, "code"), gd_nearby_via(d), gd_nearby_shown(d, "name"),
-               gd_nearby_field(d, "type"));
+        char person[TR_NEARBY_PERSON_CAP];
+        gd_nearby_print_person(d, person);
+        printf("  %s%s  %s (%s)\n", gd_nearby_field(d, "code"), gd_nearby_via(d), person, gd_nearby_field(d, "type"));
     }
     bool any = false;
     for (size_t i = 0; i < tr_jv_len(transfers); ++i) {
@@ -171,35 +171,38 @@ static void print_list(const tr_jv_t *root) {
         if (!any) printf("\nWaiting requests:\n");
         any = true;
         print_waiting(t);
+        gd_nearby_print_lookalike(root, t);
     }
     if (any) printf("Answer with: ghostdesk nearby accept|refuse <request>\n");
-    gd_nearby_print_pairing(root);
+    gd_nearby_print_control(root);
 }
 
 int gd_cmd_nearby(int argc, char **argv) {
-    if (wants_help(argc, argv)) {
+    if (gd_nearby_wants_help(argc, argv)) {
         fputs(k_nearby_help, stdout);
         return 0;
     }
     uint16_t port = 7442;
-    bool json = false, passkey = false;
-    const char *words[2] = {NULL, NULL};
+    bool json = false;
+    const char *words[3] = {NULL, NULL, NULL};
     int count = 0;
     for (int i = 0; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0) {
-            if (!parse_port(i + 1 < argc ? argv[++i] : NULL, &port)) return 1;
+            if (!gd_nearby_parse_port(i + 1 < argc ? argv[++i] : NULL, &port)) return 1;
         } else if (strcmp(argv[i], "--json") == 0) {
             json = true;
-        } else if (strcmp(argv[i], "--passkey") == 0) {
-            passkey = true;
-        } else if (argv[i][0] != '-' && count < 2) {
+        } else if (argv[i][0] != '-' && count < 3) {
             words[count++] = argv[i];
         } else {
-            count = 3;
+            count = 4;
             break;
         }
     }
-    if (count == 0 && !passkey) {
+    if (count > 0 && count < 4 && strcmp(words[0], "passkey") == 0) { /* of 1.9 */
+        fprintf(stderr, "Use: ghostdesk account set <username>\n");
+        return 2;
+    }
+    if (count == 0) {
         tr_jv_t *root = gd_nearby_request(port, "GET", "/api/nearby", NULL, false);
         if (!root) return 1;
         char *text = json ? gd_local_http_req(port, "GET", "/api/nearby", NULL) : NULL;
@@ -210,23 +213,18 @@ int gd_cmd_nearby(int argc, char **argv) {
         tr_json_free(root);
         return ok ? 0 : 1;
     }
-    const char *verb = !json && count > 0 && count < 3 ? words[0] : "", *what = count == 2 ? words[1] : NULL;
-    if (what && strcmp(verb, "pair") == 0) return gd_nearby_pair(port, what, passkey);
-    if (passkey) verb = "";
+    const char *verb = !json && count < 3 ? words[0] : "", *what = count == 2 ? words[1] : NULL;
+    if (what && strcmp(verb, "pair") == 0) return gd_nearby_pair(port, what);
     bool accept = strcmp(verb, "accept") == 0;
     if (what && (accept || strcmp(verb, "refuse") == 0)) {
         int result = 1;
-        if (gd_nearby_answer_pairing(port, what, accept, &result)) return result;
+        if (gd_nearby_answer_control(port, what, accept, &result)) return result;
         if (!gd_nearby_act(port, "/api/nearby/answer", "transfer", what, "accept", accept, false)) return 1;
         puts(accept ? "Accepted. The files are saved in Downloads." : "Refused.");
         return 0;
     }
     if (what && strcmp(verb, "unpair") == 0) return gd_nearby_unpair(port, what);
     if (what && strcmp(verb, "who") == 0) return gd_nearby_set_who(port, what);
-    if (what && strcmp(verb, "passkey") == 0) {
-        bool remove = strcmp(what, "remove") == 0;
-        if (remove || strcmp(what, "set") == 0) return gd_nearby_set_passkey(port, remove);
-    }
     if (!what && strcmp(verb, "on") == 0) return gd_nearby_set_who(port, "everyone");
     if (!what && strcmp(verb, "off") == 0) return gd_nearby_set_who(port, "nobody");
     fputs(k_nearby_help, stderr);
@@ -369,7 +367,7 @@ static void notify_not_sent(const char *why) {
 }
 
 int gd_cmd_send(int argc, char **argv) {
-    if (wants_help(argc, argv)) {
+    if (gd_nearby_wants_help(argc, argv)) {
         fputs(k_send_help, stdout);
         return 0;
     }
@@ -383,7 +381,7 @@ int gd_cmd_send(int argc, char **argv) {
         } else if (options && strcmp(argv[i], "--notify") == 0) {
             notify = true;
         } else if (options && strcmp(argv[i], "--port") == 0) {
-            if (!parse_port(i + 1 < argc ? argv[++i] : NULL, &port)) return 1;
+            if (!gd_nearby_parse_port(i + 1 < argc ? argv[++i] : NULL, &port)) return 1;
         } else if (options && strcmp(argv[i], "--to") == 0) {
             valid = i + 1 < argc;
             if (valid) to = argv[++i];

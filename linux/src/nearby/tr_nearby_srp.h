@@ -1,10 +1,20 @@
 #pragma once
 
 #include "tr_nearby_identity.h"
-#include "tr_nearby_number.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#define TR_NEARBY_HASH_LEN 32
+
+typedef struct {
+    const void *data;
+    size_t len;
+} tr_nearby_part_t;
+
+/* SHA-256 of the parts one after the other; false, with `out` zeroed, on failure. */
+bool tr_nearby_hash(const tr_nearby_part_t *parts, size_t count, uint8_t out[TR_NEARBY_HASH_LEN]);
 
 /* Pairing by passkey: SRP-6a with the 3072-bit group of RFC 5054. The asker (A) knows the
  * passkey, the asked (B) keeps only a verifier. Neither the exchange nor a listener learns

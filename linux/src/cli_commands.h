@@ -32,6 +32,12 @@ int gd_cmd_session(int argc, char **argv);
 /* Devices on this network and waiting requests: list | accept | refuse | on | off. */
 int gd_cmd_nearby(int argc, char **argv);
 
+/* Username and passkey of the owner's devices: show | set | remove. */
+int gd_cmd_account(int argc, char **argv);
+
+/* Ask to control a nearby computer and open it. */
+int gd_cmd_connect(int argc, char **argv);
+
 /* Send files to a nearby device and wait for the result. */
 int gd_cmd_send(int argc, char **argv);
 

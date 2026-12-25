@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tr_nearby_account.h"
 #include "tr_nearby_srp.h"
 
 #include <stdbool.h>
@@ -22,6 +23,7 @@ typedef struct {
 typedef struct {
     char name[64];
     char device[8]; /* "desktop" or "phone" */
+    char user[TR_NEARBY_USER_CAP]; /* this and every `user` below: empty when absent */
     tr_nearby_file_t *files;
     size_t count;
     uint64_t total;
@@ -32,6 +34,7 @@ typedef struct {
 typedef struct {
     char name[64];
     char device[8]; /* "desktop" or "phone" */
+    char user[TR_NEARBY_USER_CAP]; /* only with the name */
     uint16_t port;
 } tr_nearby_hello_t;
 
@@ -39,7 +42,9 @@ typedef enum {
     TR_NEARBY_MESSAGE_OTHER,
     TR_NEARBY_MESSAGE_OFFER,
     TR_NEARBY_MESSAGE_HELLO,
-    TR_NEARBY_MESSAGE_PAIR
+    TR_NEARBY_MESSAGE_PAIR,
+    TR_NEARBY_MESSAGE_CONNECT,
+    TR_NEARBY_MESSAGE_UNPAIR
 } tr_nearby_message_t;
 
 typedef struct {
@@ -80,15 +85,12 @@ char *tr_nearby_reply_build(const char *type, const char *reason, int64_t saved)
 typedef struct {
     char name[64];
     char device[8]; /* "desktop" or "phone" */
-    bool passkey;   /* or by comparing a number */
-    uint8_t commit[TR_NEARBY_HASH_LEN]; /* only when comparing */
-    uint8_t a[TR_NEARBY_SRP_LEN];       /* only by passkey */
+    char user[TR_NEARBY_USER_CAP];
+    bool account; /* method "account"; false: a method of 1.9, which is refused */
+    uint8_t a[TR_NEARBY_SRP_LEN]; /* only with "account" */
 } tr_nearby_pair_ask_t;
 
 typedef enum {
-    TR_NEARBY_STEP_NONCE,
-    TR_NEARBY_STEP_REVEAL,
-    TR_NEARBY_STEP_CONFIRM,
     TR_NEARBY_STEP_CHALLENGE,
     TR_NEARBY_STEP_PROOF,
     TR_NEARBY_STEP_PAIRED,
@@ -97,7 +99,7 @@ typedef enum {
 /* Any later message, apart from a refusal, which is a tr_nearby_reply_t */
 typedef struct {
     tr_nearby_step_kind_t kind;
-    uint8_t hash[TR_NEARBY_HASH_LEN];     /* the nonce or proof; not in confirm and challenge */
+    uint8_t hash[TR_NEARBY_HASH_LEN];     /* the proof; not in a challenge */
     uint8_t salt[TR_NEARBY_SRP_SALT_LEN]; /* this and `b` only in a challenge */
     uint8_t b[TR_NEARBY_SRP_LEN];
 } tr_nearby_step_t;
@@ -107,6 +109,75 @@ bool tr_nearby_pair_parse(const char *json, size_t len, tr_nearby_pair_ask_t *ou
 char *tr_nearby_pair_build(const tr_nearby_pair_ask_t *ask);
 bool tr_nearby_step_parse(const char *json, size_t len, tr_nearby_step_t *out);
 char *tr_nearby_step_build(const tr_nearby_step_t *step);
+
+/* ---- control and unpairing (tr_nearby_wire_access.c) ---- */
+
+/* The first message, from the device that asks to control a computer */
+typedef struct {
+    char name[64];
+    char device[8]; /* "desktop" or "phone" */
+    char user[TR_NEARBY_USER_CAP];
+} tr_nearby_connect_t;
+
+/* What lets a device in: `port` with `token` on the local network, `url` over Tailscale.
+ * Each is 0 or empty when absent. */
+typedef struct {
+    uint16_t port;
+    char token[65];
+    char url[256];
+} tr_nearby_access_grant_t;
+
+/* Who is asking, for the one that gives the permission */
+typedef struct {
+    char id[TR_NEARBY_ID_LEN + 1];
+    char name[64];
+    char user[TR_NEARBY_USER_CAP];
+    char type[8];
+    uint32_t addr; /* IPv4 in network byte order */
+    bool via_tailnet;
+    bool paired;
+} tr_nearby_access_ask_t;
+
+#define TR_NEARBY_ACCESS_MAX 8
+
+typedef enum {
+    TR_NEARBY_ACCESS_WAITING,
+    TR_NEARBY_ACCESS_GRANTED,
+    TR_NEARBY_ACCESS_REFUSED,
+    TR_NEARBY_ACCESS_FAILED,
+} tr_nearby_access_state_t;
+
+/* One request to control a computer, in either direction */
+typedef struct {
+    char id[17];
+    char peer_id[TR_NEARBY_ID_LEN + 1];
+    char name[64]; /* chosen by the peer unless paired: show as plain text */
+    char user[TR_NEARBY_USER_CAP];
+    char type[8];
+    bool incoming;
+    tr_nearby_access_state_t state;
+    char reason[16]; /* as of a transfer; "cancelled" when withdrawn or given up */
+    char url[256];   /* asking side, once granted: what to open */
+} tr_nearby_access_t;
+
+/* A request to control, as `tr_nearby_entry_t` is for a transfer */
+typedef struct {
+    tr_nearby_access_t pub;
+    uint64_t seq; /* 0: free */
+    bool finished;
+    int answer;
+    int stop_fd, answer_fd;
+    uint32_t addr; /* of an incoming request */
+} tr_nearby_request_t;
+
+bool tr_nearby_connect_parse(const char *json, size_t len, tr_nearby_connect_t *out);
+/* "https://<labels>.ts.net[:port]" and nothing after it */
+bool tr_nearby_access_url_ok(const char *url);
+bool tr_nearby_access_parse(const char *json, size_t len, tr_nearby_access_grant_t *out);
+/* Caller frees; NULL for what the parsers would not accept. */
+char *tr_nearby_connect_build(const tr_nearby_connect_t *ask);
+char *tr_nearby_access_build(const tr_nearby_access_grant_t *grant);
+char *tr_nearby_unpair_build(void);
 
 #ifdef TR_NEARBY_WIRE_INTERNAL
 /* Shared by tr_nearby_wire.c and tr_nearby_wire_pair.c only. */
@@ -118,4 +189,6 @@ tr_jv_t *tr_nearby_wire_parse(const char *json, size_t len);
 bool tr_nearby_wire_text(const char *src, size_t len, char *dst, size_t cap);
 /* Is `v` exactly this string? */
 bool tr_nearby_wire_is(const tr_jv_t *v, const char *want);
+/* The "user" field of a message; empty when absent or invalid. */
+void tr_nearby_wire_user(const tr_jv_t *root, char out[TR_NEARBY_USER_CAP]);
 #endif

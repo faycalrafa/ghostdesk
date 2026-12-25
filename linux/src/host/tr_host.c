@@ -486,6 +486,7 @@ static void *reaper_thread_main(void *arg) {
         pthread_mutex_unlock(&host->reaper_mu);
 
         tr_host_reap_stale_sessions(host);
+        tr_host_access_tick(host);
         cleanup_idle_virtual_display(host);
         uint64_t now = tr_host_now_ms();
         bool periodic_check = (now >= last_ts_check_ms && (now - last_ts_check_ms) >= 30000ULL);
@@ -561,6 +562,7 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     pthread_mutex_init(&host->sleep_inhibit_mu, NULL);
     pthread_mutex_init(&host->reaper_mu, NULL);
     pthread_mutex_init(&host->clip_mu, NULL);
+    tr_host_grants_init(&host->grants);
     pthread_condattr_t cv_attr;
     pthread_condattr_init(&cv_attr);
     pthread_condattr_setclock(&cv_attr, CLOCK_MONOTONIC);
@@ -728,6 +730,8 @@ void tr_host_stop(tr_host_t *host) {
         host->direct_http = NULL;
         host->direct_port = 0;
     }
+    host->direct_access_only = false;
+    tr_host_grants_forget_all(&host->grants);
     if (host->serve_owned || host->serve_started) {
         tr_tailscale_serve_stop(host->cfg.https_port);
         host->serve_started = false;
@@ -771,6 +775,7 @@ void tr_host_destroy(tr_host_t *host) {
     pthread_mutex_destroy(&host->vdisp_mu);
     pthread_mutex_destroy(&host->direct_ctrl_mu);
     pthread_mutex_destroy(&host->mu);
+    tr_host_grants_destroy(&host->grants);
     free(host);
 }
 
@@ -820,7 +825,8 @@ void tr_host_sync_direct_mdns(tr_host_t *host) {
                      host->ts.url[0] != '\0' && (host->cfg.no_serve || host->serve_started) &&
                      host->ts.error[0] == '\0';
     bool direct_active = !host->stopping &&
-                         ((host->cfg.direct_mode && host->http != NULL) || host->direct_http != NULL);
+                         ((host->cfg.direct_mode && host->http != NULL) ||
+                          (host->direct_http != NULL && !host->direct_access_only));
     uint16_t ts_port = host->cfg.https_port ? host->cfg.https_port : TR_TS_DEFAULT_HTTPS_PORT;
     uint16_t direct_port = host->cfg.direct_mode
                                ? (host->http ? tailhttp_port(host->http) : host->cfg.port)

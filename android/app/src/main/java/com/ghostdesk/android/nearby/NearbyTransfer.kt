@@ -47,7 +47,11 @@ data class NearbyTransfer(
     /** It arrived through Tailscale. */
     val overTailnet: Boolean = false,
     /** From a paired device, so nobody was asked. */
-    val direct: Boolean = false
+    val direct: Boolean = false,
+    /** The stored one of a paired device and otherwise the claimed one; empty when there is none. */
+    val peerUser: String = "",
+    /** Somebody who is not paired uses this phone's username. */
+    val claimsOwnUser: Boolean = false
 ) {
     val total: Long get() = files.sumOf { it.size }
     val finished: Boolean get() = state != null && state != NearbyState.ACTIVE
@@ -129,9 +133,9 @@ internal val cancelled = NearbyResult(NearbyState.CANCELLED)
 fun sendFiles(
     address: InetAddress, port: Int, expectedId: String, identity: NearbyIdentity,
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
-    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = ""
 ): NearbyResult = sendFiles(
-    NearbyDevice(expectedId, "", "", address, port), { null }, identity, name, sources, ticket, events, clock, waits
+    NearbyDevice(expectedId, "", "", address, port), { null }, identity, name, sources, ticket, events, clock, waits, user
 )
 
 /**
@@ -142,10 +146,10 @@ fun sendFiles(
 fun sendFiles(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
-    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = ""
 ): NearbyResult {
     val result = try {
-        val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }).encode()
+        val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user).encode()
         val link = reach(device, ownTailnet, identity, ticket, clock, waits)
         Sending(link, ticket, waits, events).run(offer, sources)
     } catch (e: NearbyException) {
@@ -156,13 +160,16 @@ fun sendFiles(
 
 internal fun reach(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
-    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
+    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits,
+    /** Gets the route that worked. */
+    used: (NearbyRoute) -> Unit = {}
 ): NearbyLink {
     var problem = NearbyException("unreachable")
     for ((index, route) in device.routes.withIndex()) {
         if (ticket.cancelled) break
         try {
             return reach(device.id, route, index == device.routes.lastIndex, ownTailnet, identity, ticket, clock, waits)
+                .also { used(route) }
         } catch (e: NearbyException) {
             // That another device answered matters more than that a later route is dead.
             if (problem.reason != "identity") problem = e

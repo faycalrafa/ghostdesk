@@ -143,14 +143,12 @@ internal class NearbyNotifications(private val context: Context) {
     private fun files(count: Int) = if (count == 1) "1 file" else "$count files"
 
     private fun request(transfer: NearbyTransfer) {
-        val facts = nearbyRequestLine(transfer)
-        val name = nearbyQuoted(transfer.peerName)
-        val first = nearbyPlain(transfer.files.first().name)
-        val more = if (transfer.files.size > 1) " and ${transfer.files.size - 1} more" else ""
+        val summary = nearbyRequestSummary(transfer)
+        val body = nearbyRequestBody(transfer)
         val notification = builder(REQUESTS, android.R.drawable.stat_sys_download)
-            .setContentTitle(nearbyRequestTitle(transfer.files.size))
-            .setContentText("$facts · $name · $first$more")
-            .setStyle(NotificationCompat.BigTextStyle().bigText((listOf(facts, name) + nearbyFileLines(transfer.files)).joinToString("\n")))
+            .setContentTitle(summary)
+            .setContentText(body.joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setTimeoutAfter(60_000)
@@ -167,32 +165,11 @@ internal class NearbyNotifications(private val context: Context) {
         return NotificationCompat.Action.Builder(0, text, intent).setAuthenticationRequired(true).build()
     }
 
-    /** Only a pairing that another device started: whoever started one here is looking at it. */
-    fun show(pairing: NearbyPairing) = attempt {
-        if (!pairing.incoming) return@attempt
-        if (pairing.state == NearbyPairState.COMPARE) askToPair(pairing) else removeRequest(pairing.id)
-        if (pairing.state == NearbyPairState.PAIRED) paired(pairing)
-    }
-
-    private fun askToPair(pairing: NearbyPairing) {
-        val facts = nearbyPairingFacts(pairing)
+    /** A device was paired, from either side: nobody was asked, so the owner is told and can undo it. */
+    fun showPaired(pairing: NearbyPairing) = attempt {
+        val text = "It can send files to this phone."
         val notification = builder(REQUESTS, android.R.drawable.stat_sys_download_done)
-            .setContentTitle(NEARBY_PAIR_TITLE)
-            .setContentText(facts.joinToString(" · "))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(facts.joinToString("\n")))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setTimeoutAfter(60_000)
-            .addAction(agree("They match", NearbyActionReceiver.MATCH, pairing.id))
-            .addAction(0, "Refuse", action(NearbyActionReceiver.MISMATCH, pairing.id))
-            .build()
-        manager?.notify(pairing.id, REQUEST_ID, notification)
-    }
-
-    private fun paired(pairing: NearbyPairing) {
-        val text = "Code ${pairing.code}. Its files are received without asking."
-        val notification = builder(REQUESTS, android.R.drawable.stat_sys_download_done)
-            .setContentTitle("${nearbyPlain(pairing.name)} is now paired")
+            .setContentTitle("${nearbyPlain(pairing.name)} is now one of your devices")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -202,11 +179,7 @@ internal class NearbyNotifications(private val context: Context) {
         manager?.notify(pairing.peerId, PAIRED_ID, notification)
     }
 
-    /** Takes the notice away, or with [hint] replaces it by what the owner should know. */
-    fun removePaired(device: NearbyPaired, hint: Boolean) = attempt {
-        if (hint) note(device.id, PAIRED_ID, "${nearbyPlain(device.name)} is no longer paired", NEARBY_REMOVED_HINT)
-        else manager?.cancel(device.id, PAIRED_ID)
-    }
+    fun removePaired(id: String) = attempt { manager?.cancel(id, PAIRED_ID) }
 
     fun showPause() = attempt { note(null, PAUSE_ID, "Nearby sharing", NEARBY_PAUSE_TEXT) }
 

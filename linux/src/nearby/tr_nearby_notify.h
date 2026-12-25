@@ -4,7 +4,7 @@
 
 #include <stdbool.h>
 
-/* Desktop notifications for transfers and pairing, through notify-send. Without it, or
+/* Desktop notifications for transfers, pairing and requests to control, through notify-send. Without it, or
  * without a notification service, requests wait for the panel or a command. */
 
 typedef struct tr_nearby_notify tr_nearby_notify_t;
@@ -13,9 +13,11 @@ typedef struct tr_nearby_notify tr_nearby_notify_t;
 typedef struct {
     void (*answer)(void *user, const char *transfer_id, bool accept);
     void (*cancel)(void *user, const char *transfer_id);
-    void (*pair_answer)(void *user, const char *pairing_id, bool match);
-    /* True when that device can pair again with the passkey. */
+    void (*access_answer)(void *user, const char *access_id, bool accept);
+    /* Removes a paired device. True when it was removed. */
     bool (*unpair)(void *user, const char *device_id);
+    /* Is this a device that is not paired but uses our username? Optional. */
+    bool (*stranger)(void *user, const char *device_id, const char *peer_user);
     void *user;
 } tr_nearby_notify_actions_t;
 
@@ -28,11 +30,14 @@ void tr_nearby_notify_stop(tr_nearby_notify_t *n);
 void tr_nearby_notify_change(tr_nearby_notify_t *n, const tr_nearby_transfer_t *t);
 void tr_nearby_notify_pairing(tr_nearby_notify_t *n, const tr_nearby_pairing_t *p);
 
-/* Wrong passkeys pause pairing by passkey. */
+/* A request to control this computer, in each of its states. */
+void tr_nearby_notify_access(tr_nearby_notify_t *n, const tr_nearby_access_t *a);
+
+/* Wrong passkeys pause automatic pairing. */
 void tr_nearby_notify_pause(tr_nearby_notify_t *n);
 
 #ifdef TR_NEARBY_NOTIFY_INTERNAL
-/* Shared by tr_nearby_notify.c and tr_nearby_notify_pair.c only. */
+/* Shared by tr_nearby_notify.c, tr_nearby_notify_pair.c and tr_nearby_notify_access.c only. */
 
 #include "tr_nearby_text.h"
 
@@ -45,12 +50,16 @@ void tr_nearby_notify_pause(tr_nearby_notify_t *n);
 #define TR_NOTIFY_PROMPT_MS 60000
 #define TR_NOTIFY_OPEN_MS (10 * 60 * 1000)
 #define TR_NOTIFY_NAME_CAP (TR_NEARBY_DISPLAY_CAP * 5)
-#define TR_NOTIFY_BODY_CAP (TR_NOTIFY_NAME_CAP * 2 + 160)
+#define TR_NOTIFY_PERSON_CAP (TR_NEARBY_PERSON_CAP * 5)
+#define TR_NOTIFY_BODY_CAP (TR_NOTIFY_NAME_CAP + 256)
 
 typedef union {
     tr_nearby_transfer_t transfer;
     tr_nearby_pairing_t pairing;
+    tr_nearby_access_t access;
 } tr_notify_subject_t;
+
+typedef enum { TR_NOTIFY_TRANSFER, TR_NOTIFY_PAIRING, TR_NOTIFY_ACCESS } tr_notify_kind_t;
 
 /* The notices of one transfer or pairing, which replace each other */
 typedef struct {
@@ -58,7 +67,7 @@ typedef struct {
     bool used;
     bool dirty; /* `latest` was not shown yet */
     bool busy;  /* being shown: the fields from `shown` on belong to that thread */
-    bool pairing; /* which of the two the subjects are */
+    tr_notify_kind_t kind; /* what the subjects are */
     bool direct;  /* files that nobody was asked about: they can be cancelled */
     tr_notify_subject_t latest;
     int64_t next_progress_ms;
@@ -67,7 +76,6 @@ typedef struct {
     tr_notify_subject_t shown;
     char notice[16]; /* id of the notification on screen, empty when none */
     bool quiet;      /* no more notices, except how a transfer ended */
-    bool asked;      /* the owner was asked to compare the number */
 } tr_notify_slot_t;
 
 struct tr_nearby_notify {
@@ -101,7 +109,13 @@ void tr_notify_end(tr_notify_slot_t *s, const char *button, const char *summary,
 void tr_notify_name(const char *name, char out[TR_NOTIFY_NAME_CAP]);
 
 /* The slot with this id, or a new one; NULL when all are taken. With the lock held. */
-tr_notify_slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, bool pairing, const char *id);
+tr_notify_slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, tr_notify_kind_t kind, const char *id);
+/* "Karim · Pixel 8", from another device, ready for a notification */
+void tr_notify_person(const char *user, const char *name, char out[TR_NOTIFY_PERSON_CAP]);
+/* The line that warns of a stranger with our username, or "". */
+const char *tr_notify_lookalike(const tr_notify_slot_t *s, const char *device_id, const char *user);
+/* tr_nearby_notify_access.c: shows what `s->shown.access` says. */
+void tr_notify_show_access(tr_notify_slot_t *s);
 /* tr_nearby_notify_pair.c: shows what `s->shown.pairing` says. */
 void tr_notify_show_pairing(tr_notify_slot_t *s);
 #endif

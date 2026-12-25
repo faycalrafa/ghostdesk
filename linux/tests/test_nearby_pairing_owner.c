@@ -10,25 +10,22 @@
 
 /* ---- the latest decision ---- */
 
-/* Asks B by passkey, up to its challenge. */
-static tr_nearby_step_t raw_passkey(int host, tr_nearby_srp_t *side) {
+/* Asks B with the account, up to its challenge. */
+static tr_nearby_step_t raw_challenged(int host, tr_nearby_srp_t *side) {
     raw_open(host);
-    assert(tr_nearby_srp_begin_a(side, NULL));
-    tr_nearby_pair_ask_t ask = {.name = "raw", .device = "phone", .passkey = true};
-    memcpy(ask.a, side->pub, sizeof(ask.a));
-    OK(tr_nearby_frame_write(&g_raw.t, tr_nearby_pair_build(&ask), 5000));
+    raw_pair_ask(&g_raw.t, side);
     return hear(&g_raw.t, TR_NEARBY_STEP_CHALLENGE);
 }
 
 /* The rest, knowing the passkey */
 static void raw_prove(tr_nearby_srp_t *side, const tr_nearby_step_t *c) {
     uint8_t m1[32], m2[32];
-    assert(tr_nearby_srp_finish_a(side, g_raw.identity.id, tr_nearby_id(B), KEY, c->salt, c->b, m1, m2));
+    assert(tr_nearby_srp_finish_a(side, g_raw.identity.id, tr_nearby_id(B), g_acct.secret, c->salt, c->b, m1, m2));
     say(&g_raw.t, TR_NEARBY_STEP_PROOF, m1);
 }
 
-static void no_passkey(void) { assert(tr_nearby_trust_set_passkey(g_tb, NULL)); }
-static void same_passkey_again(void) { assert(tr_nearby_trust_set_passkey(g_tb, KEY)); }
+static void no_account(void) { account(g_tb, NULL); }
+static void other_account(void) { account(g_tb, &g_other); }
 static void hide(void) { assert(tr_nearby_set_who(B, TR_NEARBY_WHO_NOBODY)); }
 static void paired_only(void) { assert(tr_nearby_set_who(B, TR_NEARBY_WHO_PAIRED)); }
 
@@ -43,12 +40,12 @@ void test_late_choice(void) {
     static const struct {
         void (*change)(void);
         const char *reason;
-    } changes[] = {{no_passkey, "passkey"}, {same_passkey_again, "passkey"}, {hide, "hidden"}, {paired_only, "hidden"}};
+    } changes[] = {{no_account, "passkey"}, {other_account, "passkey"}, {hide, "hidden"}, {paired_only, "hidden"}};
     begin_trust(0, 0);
     tr_nearby_srp_t side;
     for (size_t i = 0; i < 4; ++i) {
-        assert(tr_nearby_trust_set_passkey(g_tb, KEY));
-        tr_nearby_step_t c = raw_passkey(1, &side);
+        account(g_tb, &g_acct);
+        tr_nearby_step_t c = raw_challenged(1, &side);
         changes[i].change();
         raw_prove(&side, &c);
         raw_expect(&g_raw, "refuse", changes[i].reason);
@@ -56,45 +53,11 @@ void test_late_choice(void) {
         assert(none_paired());
         visible_again();
     }
-
-    /* By number: before anything is shown, and while the owner looks at it */
-    uint8_t nonce[32] = {4};
-    raw_open(1);
-    raw_pair_on(&g_raw.t, nonce);
-    (void)hear(&g_raw.t, TR_NEARBY_STEP_NONCE);
-    int told = g_told;
-    hide();
-    say(&g_raw.t, TR_NEARBY_STEP_REVEAL, nonce);
-    raw_expect(&g_raw, "refuse", "hidden");
-    raw_close(&g_raw);
-    assert(g_told == told);
-    visible_again();
-    for (int i = 0; i < 2; ++i) {
-        pair_with(A, tr_nearby_id(B), NULL);
-        both_compare();
-        answer(A, true);
-        i ? hide() : paired_only();
-        pair_ends(B, TR_NEARBY_PAIR_FAILED, "cancelled");
-        pair_ends(A, TR_NEARBY_PAIR_FAILED, "declined");
-        assert(none_paired());
-        visible_again();
-    }
-
-    /* What the choice allows goes on: a device that is paired already, and the owner's own request. */
+    /* What the choice allows goes on: a device that is paired already. */
+    account(g_tb, &g_acct);
     add(g_tb, tr_nearby_id(A));
-    pair_with(A, tr_nearby_id(B), NULL);
-    both_compare();
     paired_only();
-    answer(A, true);
-    answer(B, true);
-    pair_ends(A, TR_NEARBY_PAIR_PAIRED, "");
-    pair_ends(B, TR_NEARBY_PAIR_PAIRED, "");
-    assert(tr_nearby_trust_remove(g_ta, tr_nearby_id(B)) && tr_nearby_trust_remove(g_tb, tr_nearby_id(A)));
-    pair_with(B, tr_nearby_id(A), NULL);
-    both_compare();
-    hide();
-    answer(A, true);
-    answer(B, true);
+    pair_with(A, tr_nearby_id(B));
     pair_ends(A, TR_NEARBY_PAIR_PAIRED, "");
     pair_ends(B, TR_NEARBY_PAIR_PAIRED, "");
     end_trust(0);
@@ -126,20 +89,15 @@ void test_silent_crowd(void) {
     raw_offer_from(&w[0], 2, "w0", ONE);
     raw_offer_from(&w[1], 3, "w1", ONE);
     WAIT(waiting() == 2);
-    uint8_t nonce[32] = {4};
-    raw_open(4);
-    raw_pair_on(&g_raw.t, nonce);
-    (void)hear(&g_raw.t, TR_NEARBY_STEP_NONCE);
+    tr_nearby_srp_t side;
+    (void)raw_challenged(4, &side);
     for (int i = 0; i < 24; ++i) fds[i] = connect_from(40 + i / 3);
     WAIT(is_closed(fds[18]));
-    say(&g_raw.t, TR_NEARBY_STEP_REVEAL, nonce);
-    WAIT(now(B).state == TR_NEARBY_PAIR_COMPARE);
     assert(waiting() == 2 && !is_closed(w[0].t.fd) && !is_closed(w[1].t.fd));
     for (int i = 0; i < 24; ++i) close(fds[i]);
     raw_close(&w[0]);
     raw_close(&w[1]);
     raw_close(&g_raw);
-    pair_ends(B, TR_NEARBY_PAIR_FAILED, "connection");
     WAIT(waiting() == 0);
 
     /* So does a paired device that has said nothing yet. */
@@ -174,7 +132,7 @@ void test_silent_crowd(void) {
 /* `wrong`: sends a wrong proof, otherwise leaves after the challenge */
 static void raw_guess(int host, bool wrong) {
     tr_nearby_srp_t side;
-    (void)raw_passkey(host, &side);
+    (void)raw_challenged(host, &side);
     if (wrong) {
         say(&g_raw.t, TR_NEARBY_STEP_PROOF, side.pub);
         raw_expect(&g_raw, "refuse", "passkey");
@@ -185,19 +143,18 @@ static void raw_guess(int host, bool wrong) {
 
 void test_wrong_passkeys(void) {
     begin_trust(0, 0);
-    assert(tr_nearby_trust_set_passkey(g_tb, KEY));
     /* One address cannot cause the pause for everybody. */
     for (int i = 0; i < 3; ++i) raw_guess(10, i % 2);
     raw_first(10, HELLO, "limit");
     assert(g_pauses == 0);
-    pair_with(A, tr_nearby_id(B), KEY);
+    pair_with(A, tr_nearby_id(B));
     pair_ends(A, TR_NEARBY_PAIR_PAIRED, "");
     raw_guess(11, true);
     assert(g_pauses == 0);
     raw_guess(12, false);
     WAIT(g_pauses == 1);
     for (int i = 0; i < 3; ++i) {
-        pair_with(A, tr_nearby_id(B), KEY);
+        pair_with(A, tr_nearby_id(B));
         pair_ends(A, TR_NEARBY_PAIR_FAILED, "limit");
     }
     /* The second pause lasts twice as long. */
@@ -206,17 +163,11 @@ void test_wrong_passkeys(void) {
     for (int i = 0; i < 5; ++i) raw_guess(20 + i, true);
     WAIT(g_pauses == 2);
     tr_nearby_test_advance(B, TR_NEARBY_GUARD_WINDOW_MS);
-    pair_with(A, tr_nearby_id(B), KEY);
+    pair_with(A, tr_nearby_id(B));
     pair_ends(A, TR_NEARBY_PAIR_FAILED, "limit");
-    /* A new passkey starts anew. */
-    assert(tr_nearby_trust_set_passkey(g_tb, KEY "2"));
-    pair_with(A, tr_nearby_id(B), KEY "2");
-    pair_ends(A, TR_NEARBY_PAIR_PAIRED, "");
-    forgive(B);
-    for (int i = 0; i < 5; ++i) raw_guess(30 + i, true);
-    WAIT(g_pauses == 3);
-    tr_nearby_test_advance(B, TR_NEARBY_GUARD_WINDOW_MS);
-    pair_with(A, tr_nearby_id(B), KEY "2");
+    /* A new account starts anew. */
+    assert(tr_nearby_set_account(A, &g_other) && tr_nearby_set_account(B, &g_other));
+    pair_with(A, tr_nearby_id(B));
     pair_ends(A, TR_NEARBY_PAIR_PAIRED, "");
     end_trust(0);
 }
@@ -258,7 +209,6 @@ void test_easy_passkeys(void) {
         const char *problem = tr_nearby_easy_passkey(easy[i]);
         if (!problem) fprintf(stderr, "%s should be too easy\n", easy[i]);
         assert(problem && strcmp(problem, "This passkey is too easy to guess.") == 0);
-        assert(!tr_nearby_passkey_problem(easy[i])); /* another device may have it from before */
     }
     for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i) {
         if (tr_nearby_easy_passkey(good[i])) fprintf(stderr, "%s should be allowed\n", good[i]);

@@ -16,8 +16,9 @@ import com.ghostdesk.android.nearby.announcedDevice
 import com.ghostdesk.android.nearby.mergedDevices
 import com.ghostdesk.android.nearby.nearbyFileLines
 import com.ghostdesk.android.nearby.nearbyOutcome
-import com.ghostdesk.android.nearby.nearbyPairingFacts
-import com.ghostdesk.android.nearby.nearbyPairingFailure
+import com.ghostdesk.android.nearby.nearbyPerson
+import com.ghostdesk.android.nearby.nearbyRequestBody
+import com.ghostdesk.android.nearby.nearbyRequestSummary
 import com.ghostdesk.android.nearby.nearbySavedName
 import com.ghostdesk.android.nearby.nearbySize
 import com.ghostdesk.android.nearby.sentName
@@ -101,15 +102,18 @@ class NearbyHubTest {
     }
 
     @Test
-    fun aPairingEndsWithTheScreenUnlessItWaitsInANotification() {
+    fun aPairingEndsWithTheScreenUnlessTheHubStillRuns() {
         val background = AppSettings(receiveInBackground = true)
-        val own = NearbyPairing("1", id, "Zoé", "desktop", false, NearbyPairState.COMPARE)
+        val own = NearbyPairing("1", id, "Zoé", "desktop", false, NearbyPairState.CONNECTING)
         val theirs = own.copy(incoming = true)
         fun allowed(needs: NearbyNeeds) = needs.allows(own) to needs.allows(theirs)
         assertEquals(true to true, allowed(NearbyNeeds(1)))
-        assertEquals(false to false, allowed(NearbyNeeds(service = true, busy = true)))
-        assertEquals(false to true, allowed(NearbyNeeds(service = true, settings = background)))
+        assertEquals(true to false, allowed(NearbyNeeds(service = true, busy = true)))
+        assertEquals(true to true, allowed(NearbyNeeds(service = true, settings = background)))
         assertEquals("hidden", true to false, allowed(NearbyNeeds(1, settings = AppSettings(who = NearbyWho.NOBODY))))
+        assertTrue("to pair by itself", NearbyNeeds(service = true, settings = background, account = true).browse)
+        assertFalse(NearbyNeeds(service = true, settings = background).browse)
+        assertFalse(NearbyNeeds(service = true, busy = true, account = true).browse)
     }
 
     @Test
@@ -129,11 +133,18 @@ class NearbyHubTest {
     }
 
     @Test
-    fun pairingTexts() {
-        val asked = NearbyPairing("1", id, "a\" · Number 111 111", "phone", true, NearbyPairState.COMPARE, "123 456")
-        assertEquals(listOf("Number 123 456", "Code 0123-4567-89AB-CDEF", "\"a' · Number 111 111\""), nearbyPairingFacts(asked))
-        assertEquals("Pairing was refused.", nearbyPairingFailure("declined"))
-        assertEquals("Pairing failed.", nearbyPairingFailure("new"))
+    fun requestTextsNameThePerson() {
+        assertEquals("Karim · Pixel 8", nearbyPerson("Karim", "Pixel 8"))
+        assertEquals("Pixel 8", nearbyPerson("", "Pixel 8"))
+        assertEquals("Ka rim · a   b", nearbyPerson("Ka·rim", "a · b"))
+        val files = listOf(NearbyFile("holiday.zip", 24_000_000), NearbyFile("b", 100_000), NearbyFile("c", 0))
+        val asked = NearbyTransfer("1", true, id, "Pixel 8", files, peerUser = "Karim")
+        assertEquals("Karim · Pixel 8 wants to send 3 files", nearbyRequestSummary(asked))
+        assertEquals(listOf("holiday.zip and 2 more · 24.1 MB", "Device code 0123-4567-89AB-CDEF"), nearbyRequestBody(asked))
+        assertEquals(
+            "Uses your username, but is not one of your devices.", nearbyRequestBody(asked.copy(claimsOwnUser = true)).last()
+        )
+        assertEquals("Pixel 8 wants to send 1 file", nearbyRequestSummary(asked.copy(peerUser = "", files = files.take(1))))
     }
 
     @Test

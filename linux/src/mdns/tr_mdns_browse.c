@@ -145,6 +145,11 @@ static bool read_txt(const uint8_t *data, size_t len, instance_t *in) {
     in->version_ok = txt_value(data, len, "v=", &v, &n) && n == 1 && v[0] == '1';
     if (txt_value(data, len, "id=", &v, &n) && n == ID_LEN) copy_id((const char *)v, in->found.id);
     if (txt_value(data, len, "name=", &v, &n)) copy_name(v, n, in->found.name);
+    if (txt_value(data, len, "user=", &v, &n)) {
+        copy_name(v, n, in->found.user);
+        /* A name with characters that had to be replaced is no username. */
+        if (strlen(in->found.user) != n || memcmp(in->found.user, v, n) != 0) in->found.user[0] = '\0';
+    }
     if (txt_value(data, len, "type=", &v, &n) && n == 5 && memcmp(v, "phone", 5) == 0) {
         memcpy(in->found.type, "phone", 6);
     }

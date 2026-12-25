@@ -162,6 +162,21 @@ const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nea
     return stranger ? "identity" : why;
 }
 
+bool tr_nearby_target(tr_nearby_t *n, const char *device_id, tr_nearby_target_t *to, char name[64], char type[8],
+                      char user[64]) {
+    pthread_mutex_lock(&n->mu);
+    const tr_nearby_seen_t *d = tr_nearby_listed_locked(n, device_id);
+    if (d) {
+        memcpy(to->id, d->found.id, sizeof(to->id));
+        memcpy(to->routes, d->routes, sizeof(to->routes));
+        snprintf(name, 64, "%s", d->found.name);
+        snprintf(type, 8, "%s", strcmp(d->found.type, "phone") == 0 ? "phone" : "desktop");
+        snprintf(user, 64, "%s", d->found.user);
+    }
+    pthread_mutex_unlock(&n->mu);
+    return d != NULL;
+}
+
 const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char *id) {
     for (size_t i = 0; id && i < n->device_count; ++i) {
         if (strcmp(n->devices[i].found.id, id) == 0) return &n->devices[i];
@@ -290,6 +305,7 @@ static bool prepare(job_t *j, const char *const *paths, size_t count, char *err,
     tr_nearby_offer_t *offer = &j->offer;
     snprintf(offer->name, sizeof(offer->name), "%s", j->owner->name);
     snprintf(offer->device, sizeof(offer->device), "desktop");
+    tr_nearby_own_user(j->owner, offer->user);
     offer->files = calloc(count, sizeof(*offer->files));
     j->sources = calloc(count, sizeof(*j->sources));
     if (!offer->files || !j->sources) {
@@ -327,6 +343,7 @@ static bool claim_send(tr_nearby_t *n, const char *device_id, job_t *j, tr_nearb
         snprintf(init->peer_id, sizeof(init->peer_id), "%s", f->id);
         snprintf(init->peer_name, sizeof(init->peer_name), "%s", f->name);
         snprintf(init->peer_type, sizeof(init->peer_type), "%s", f->type);
+        memcpy(init->user, f->user, sizeof(init->user));
     }
     pthread_mutex_unlock(&n->mu);
     if (!d) {

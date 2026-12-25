@@ -17,6 +17,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -33,7 +34,7 @@ class NearbyException(val reason: String, cause: Throwable? = null) : Exception(
 
 private val json = Json { ignoreUnknownKeys = true }
 private val reasons =
-    setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage", "nopasskey", "passkey")
+    setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage", "nopasskey", "passkey", "unavailable")
 
 /** Only digits: kotlinx alone would also take `"5"` and `5e0`, which other devices refuse. */
 private object WholeNumber : KSerializer<Long> {
@@ -56,7 +57,9 @@ data class NearbyOffer(
     val device: String,
     val files: List<NearbyFile>,
     @EncodeDefault @Serializable(WholeNumber::class) val v: Long = 1,
-    @EncodeDefault val type: String = "offer"
+    @EncodeDefault val type: String = "offer",
+    /** Left out when there is no account. */
+    val user: String = ""
 ) {
     val total: Long get() = files.sumOf { it.size }
 
@@ -85,7 +88,8 @@ data class NearbyOffer(
         fun parse(text: String): NearbyOffer {
             // Neither may be left out, though both have a default here.
             val offer = decode(Fields.serializer(), text)
-            return NearbyOffer(offer.name, offer.device, offer.files, offer.v, offer.type).checked()
+            val user = (offer.user as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.let(::nearbyUser).orEmpty()
+            return NearbyOffer(offer.name, offer.device, offer.files, offer.v, offer.type, user).checked()
         }
     }
 
@@ -95,7 +99,8 @@ data class NearbyOffer(
         val type: String,
         val name: String,
         val device: String,
-        val files: List<NearbyFile>
+        val files: List<NearbyFile>,
+        val user: JsonElement? = null
     )
 }
 
@@ -130,13 +135,14 @@ data class NearbyReply(
  * Asks who a device is, or answers that. [port] is where the asker can be reached; it is 0 unless the asker told
  * its name, type and port, and then [name] and [device] are empty. An answer has both and no port.
  */
-data class NearbyHello(val name: String = "", val device: String = "", val port: Int = 0) {
+data class NearbyHello(val name: String = "", val device: String = "", val port: Int = 0, val user: String = "") {
     fun encode(answer: Boolean = false): String = buildJsonObject {
         if (!answer) put("v", 1)
         put("type", "hello")
         if (answer || port != 0) {
             put("name", cleanText(name, NEARBY_NAME_MAX))
             put("device", if (device == "phone") "phone" else "desktop")
+            if (user.isNotEmpty()) put("user", user)
             if (!answer) put("port", port)
         }
     }.toString()
@@ -152,7 +158,7 @@ data class NearbyHello(val name: String = "", val device: String = "", val port:
             val port = if (answer) null else fields.number("port")
             if (fields.string("type") != "hello" || !answer && fields.number("v") != 1L) throw NearbyException("invalid")
             if (port != null && port !in 1..65535) throw NearbyException("invalid")
-            if (name != null && device != null && (answer || port != null)) return NearbyHello(name, device, port?.toInt() ?: 0)
+            if (name != null && device != null && (answer || port != null)) return NearbyHello(name, device, port?.toInt() ?: 0, fields.user())
             if (answer) throw NearbyException("invalid")
             return NearbyHello() // part of an introduction is none
         }
@@ -169,6 +175,10 @@ internal fun messageType(text: String): String? = try {
 internal fun JsonObject.string(key: String): String? = get(key)?.let {
     (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: throw NearbyException("invalid")
 }
+
+/** The "user" field of a message; empty when absent or invalid, which never spoils the message. */
+internal fun JsonObject.user(): String =
+    (get("user") as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.let(::nearbyUser).orEmpty()
 
 internal fun JsonObject.number(key: String): Long? = get(key)?.let {
     (it as? JsonPrimitive)?.wholeNumber() ?: throw NearbyException("invalid")

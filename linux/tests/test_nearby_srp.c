@@ -1,4 +1,4 @@
-#include "nearby/tr_nearby_number.h"
+#include "nearby/tr_nearby_srp.h"
 #include "nearby/tr_nearby_srp.h"
 #include "tr_json.h"
 
@@ -57,28 +57,6 @@ static void load(void) {
     assert(n < sizeof(buf) && (g_root = tr_json_parse(buf, n)));
     g_a = text(g_root, "idA");
     g_b = text(g_root, "idB");
-}
-
-static void test_number(void) {
-    const tr_jv_t *cases = tr_jv_get(g_root, "compare");
-    assert(tr_jv_len(cases) == 2);
-    for (size_t i = 0; i < tr_jv_len(cases); ++i) {
-        const tr_jv_t *v = tr_jv_at(cases, i);
-        uint8_t na[TR_NEARBY_NONCE_LEN], nb[TR_NEARBY_NONCE_LEN], commit[HASH];
-        char number[TR_NEARBY_NUMBER_LEN + 1];
-        hex(v, "nonceA", na, sizeof(na));
-        hex(v, "nonceB", nb, sizeof(nb));
-        assert(tr_nearby_commit(g_a, g_b, na, commit));
-        is(v, "commit", commit, sizeof(commit));
-        assert(tr_nearby_number(g_a, g_b, na, nb, number) && strcmp(number, text(v, "number")) == 0);
-        assert(tr_nearby_commit_check(commit, g_a, g_b, na));
-        assert(!tr_nearby_commit_check(commit, g_b, g_a, na));
-        assert(!tr_nearby_commit_check(commit, g_a, g_b, nb));
-        commit[31] ^= 1;
-        assert(!tr_nearby_commit_check(commit, g_a, g_b, na));
-        assert(!tr_nearby_commit(g_a, "short", na, commit) && all_zero(commit, sizeof(commit)));
-        assert(!tr_nearby_number(NULL, g_b, na, nb, number) && number[0] == '\0');
-    }
 }
 
 /* The fixture's prime comes from the formula of the RFC; both tables of OpenSSL agree. */
@@ -201,7 +179,6 @@ static void test_passkey_rules(void) {
 
 int main(void) {
     load();
-    test_number();
     test_group();
     const tr_jv_t *passkeys = tr_jv_get(g_root, "passkeys");
     assert(tr_jv_len(passkeys) == 3);

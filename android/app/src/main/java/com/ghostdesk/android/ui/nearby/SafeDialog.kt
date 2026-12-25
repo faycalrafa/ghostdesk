@@ -31,8 +31,8 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyFileLines
-import com.ghostdesk.android.nearby.nearbyQuoted
-import com.ghostdesk.android.nearby.nearbyRequestTitle
+import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
+import com.ghostdesk.android.nearby.nearbyRequestSummary
 import com.ghostdesk.android.nearby.nearbySize
 import com.ghostdesk.android.nearby.nearbyVia
 import com.ghostdesk.android.theme.CodeTextStyle
@@ -115,7 +115,7 @@ fun NearbyRequestDialog(request: NearbyTransfer, onAnswer: (accept: Boolean) -> 
         onDismissRequest = {},
         title = {
             Text(
-                text = nearbyRequestTitle(request.files.size),
+                text = nearbyRequestSummary(request),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -137,13 +137,20 @@ fun NearbyRequestDialog(request: NearbyTransfer, onAnswer: (accept: Boolean) -> 
                     )
                 }
                 cover.Notice()
+                if (request.claimsOwnUser) {
+                    Text(
+                        text = NEARBY_OWN_USER_WARNING,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 // Above the names, which a small screen may cut off.
                 Text(
                     text = "Total ${nearbySize(request.total)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                FileLines(listOf(nearbyQuoted(request.peerName)) + nearbyFileLines(request.files))
+                FileLines(nearbyFileLines(request.files))
             }
         },
         dismissButton = {

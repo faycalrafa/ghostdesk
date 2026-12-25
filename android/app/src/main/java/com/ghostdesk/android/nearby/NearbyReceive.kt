@@ -94,6 +94,10 @@ private class Receiving(
             !direct && visit.blocked(clock()) -> "limit" // an address says nothing about a known key
             else -> null
         }
+        if (pairing != null && messageType(text) == "unpair") {
+            unpaired(pairing, closed)
+            return null
+        }
         if (NearbyHello.isHello(text)) {
             answerHello(text, closed)
             return null
@@ -143,6 +147,12 @@ private class Receiving(
         return result
     }
 
+    /** A device says that it is no longer paired with this one. */
+    private fun unpaired(pairing: NearbyPairer, closed: String?) {
+        val was = pairing.unpaired(link.peerId)
+        close(if (!was && closed != null) NearbyReply.refuse(closed) else NearbyReply.done(0))
+    }
+
     /** Somebody asks who this is. Nothing is shown to the user, and nothing counts against them. */
     private fun answerHello(text: String, closed: String?) {
         val hello = try {
@@ -153,7 +163,7 @@ private class Receiving(
         val left = helloEnd - clock()
         if (left <= 0) return
         val refusal = closed ?: if (hello == null) "invalid" else null
-        val answer = refusal?.let { NearbyReply.refuse(it).encode() } ?: NearbyHello(nearbyName(name()), "phone").encode(answer = true)
+        val answer = refusal?.let { NearbyReply.refuse(it).encode() } ?: NearbyHello(nearbyName(name()), "phone", user = pairing?.user().orEmpty()).encode(answer = true)
         if (hello != null && refusal == null && hello.port != 0) events.onHello(link.peerId, hello)
         close(answer, minOf(left, LINGER_MS))
     }

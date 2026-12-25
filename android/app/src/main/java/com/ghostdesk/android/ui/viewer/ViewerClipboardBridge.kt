@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit
 
 class ViewerClipboardBridge(
     private val context: Context,
+    /** False for another person's computer, which may not read the phone's clipboard. */
+    private val readable: Boolean,
     private val onOpenHosts: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -23,6 +25,7 @@ class ViewerClipboardBridge(
 
     @JavascriptInterface
     fun readClipboard(): String {
+        if (!readable) return emptyJson()
         return try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 ?: return emptyJson()

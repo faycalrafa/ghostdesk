@@ -1,7 +1,8 @@
 #pragma once
 
-/* Shared by cli_nearby.c and cli_nearby_pair.c only. */
+/* Shared by cli_nearby.c, cli_nearby_pair.c and cli_account.c only. */
 
+#include "nearby/tr_nearby_text.h"
 #include "tr_json.h"
 
 #include <signal.h>
@@ -25,13 +26,19 @@ const tr_jv_t *gd_nearby_find(const tr_jv_t *root, const char *key, const char *
 void gd_nearby_catch_signals(void);
 extern volatile sig_atomic_t gd_nearby_interrupted;
 
-/* The paired devices, and a pairing whose number waits to be compared, for the list. */
-void gd_nearby_print_paired(const tr_jv_t *root);
-void gd_nearby_print_pairing(const tr_jv_t *root);
-/* True when `id` is the present pairing, which then was answered: `result` is the exit code. */
-bool gd_nearby_answer_pairing(uint16_t port, const char *id, bool match, int *result);
+bool gd_nearby_wants_help(int argc, char **argv);
+bool gd_nearby_parse_port(const char *text, uint16_t *out);
+/* The person behind a listed device, a request or a transfer. */
+void gd_nearby_print_person(const tr_jv_t *obj, char out[TR_NEARBY_PERSON_CAP]);
 
-int gd_nearby_pair(uint16_t port, const char *to, bool with_passkey);
+/* The paired devices, and the requests to control that wait, for the list. */
+void gd_nearby_print_paired(const tr_jv_t *root);
+void gd_nearby_print_control(const tr_jv_t *root);
+/* Under a request of a device that only claims the own username. */
+void gd_nearby_print_lookalike(const tr_jv_t *root, const tr_jv_t *obj);
+/* True when `id` is a request to control, which then was answered: `result` is the exit code. */
+bool gd_nearby_answer_control(uint16_t port, const char *id, bool accept, int *result);
+
+int gd_nearby_pair(uint16_t port, const char *to);
 int gd_nearby_unpair(uint16_t port, const char *to);
-int gd_nearby_set_passkey(uint16_t port, bool remove);
 int gd_nearby_set_who(uint16_t port, const char *who);

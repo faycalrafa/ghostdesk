@@ -170,9 +170,30 @@ fun nearbyPlain(name: String): String {
 internal fun nearbyQuoted(name: String): String =
     "\"" + nearbyPlain(name).map { if (it in "\"\u201C\u201D") '\'' else it }.joinToString("") + "\""
 
-/** Every request starts with this, so that nothing the sender chose comes before its code. */
-internal fun nearbyRequestTitle(files: Int): String =
-    "A nearby device wants to send ${if (files == 1) "1 file" else "$files files"}"
+/** `Karim · Pixel 8`, or only the device name. Neither part can bring a `·` of its own. */
+internal fun nearbyPerson(user: String, name: String): String {
+    fun part(text: String) = nearbyPlain(text).replace('·', ' ')
+    return if (user.isEmpty()) part(name) else "${part(user)} · ${part(name)}"
+}
+
+internal const val NEARBY_OWN_USER_WARNING = "Uses your username, but is not one of your devices."
+
+/** `Karim · Pixel 8 wants to send 3 files` */
+internal fun nearbyRequestSummary(request: NearbyTransfer): String {
+    val count = request.files.size
+    return "${nearbyPerson(request.peerUser, request.peerName)} wants to send ${if (count == 1) "1 file" else "$count files"}"
+}
+
+/** `holiday.zip and 2 more · 24.1 MB`, then the code, and the warning about a borrowed username. */
+internal fun nearbyRequestBody(request: NearbyTransfer): List<String> {
+    val first = nearbyPlain(request.files.first().name)
+    val more = if (request.files.size > 1) " and ${request.files.size - 1} more" else ""
+    return listOfNotNull(
+        "$first$more · ${nearbySize(request.total)}",
+        "Device code ${nearbyCode(request.peerId).orEmpty()}${nearbyVia(request.overTailnet)}",
+        NEARBY_OWN_USER_WARNING.takeIf { request.claimsOwnUser }
+    )
+}
 
 /** What the sender of a request cannot choose. Shown before every name, which may look like it. */
 internal fun nearbyRequestFacts(request: NearbyTransfer): String =

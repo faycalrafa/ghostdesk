@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,11 +20,14 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.ui.hub.AddEditMachineDialog
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
-import com.ghostdesk.android.ui.hub.nearbyOf
+import com.ghostdesk.android.ui.account.AccountScreen
+import com.ghostdesk.android.ui.hub.HubActions
+import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPurpose
+import com.ghostdesk.android.ui.hub.StrangerSheet
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
-import com.ghostdesk.android.ui.nearby.PairingDialogs
 import com.ghostdesk.android.ui.qr.QrScannerScreen
 import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
@@ -43,26 +47,28 @@ fun AppNav(
     onSendFiles: (ShareTarget, List<Uri>) -> Unit
 ) {
     val context = LocalContext.current
-    val machines by viewModel.machines.collectAsState()
     val statuses by viewModel.statuses.collectAsState()
     val transferState by TransferStateStore.state.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val message by viewModel.message.collectAsState()
-    val nearbyDevices by viewModel.nearbyDevices.collectAsState()
+    val groups by viewModel.groups.collectAsState()
+    val pending by viewModel.connect.pending.collectAsState()
+    val grant by viewModel.connect.grant.collectAsState()
+    val account by NearbyHub.account.collectAsState()
+    val accountBusy by viewModel.accountBusy.collectAsState()
+    val accountError by viewModel.accountError.collectAsState()
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
     val ownCode by viewModel.ownCode.collectAsState()
     val share by viewModel.share.collectAsState()
-    val allNearby by NearbyHub.devices.collectAsState()
     val pairedDevices by NearbyHub.pairedDevices.collectAsState()
-    val hasPasskey by NearbyHub.hasPasskey.collectAsState()
-    val pairing by viewModel.pairing.shown.collectAsState()
-    val passkeyPrompt by viewModel.pairing.prompt.collectAsState()
 
     var route by remember { mutableStateOf(AppRoute.HUB) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingMachine by remember { mutableStateOf<SavedMachine?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val changingAccount by viewModel.changingAccount.collectAsState()
+    var strangerKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -79,41 +85,89 @@ fun AppNav(
         filePickerLauncher.launch(arrayOf("*/*"))
     }
 
-    when (route) {
+    fun itemActions(item: HubItem): HubActions {
+        val device = item.device
+        val machine = item.machine
+        val name = item.name
+        val sendFiles: (() -> Unit)? = (device?.let(ShareTarget::Nearby) ?: machine?.let(ShareTarget::Computer))
+            ?.let { target -> { pickFilesFor(target) } }
+        fun absent() = viewModel.postMessage("$name is not nearby")
+        return HubActions(
+            onOpen = {
+                when {
+                    !item.computer -> sendFiles?.invoke() ?: absent()
+                    item.own && device != null -> viewModel.connect.start(item, HubPurpose.View)
+                    machine != null -> onLaunchViewer(machine)
+                    device != null -> strangerKey = item.key
+                    else -> absent()
+                }
+            },
+            onSendFiles = sendFiles,
+            onPaste = when {
+                !item.computer -> null
+                item.own && device != null -> {
+                    { viewModel.connect.start(item, HubPurpose.Paste) }
+                }
+                machine != null -> {
+                    { viewModel.pasteLocalClipboardToMachine(machine) }
+                }
+                else -> null
+            },
+            onPairAgain = device?.takeIf { item.removed }?.let { { NearbyHub.pairAgain(it)?.let(viewModel::postMessage) } },
+            onEdit = machine?.let {
+                {
+                    editingMachine = it
+                    showAddDialog = true
+                }
+            },
+            onRemove = machine?.let { { viewModel.deleteMachine(it.id) } }
+        )
+    }
+
+    LaunchedEffect(grant) {
+        val granted = grant ?: return@LaunchedEffect
+        viewModel.connect.taken()
+        if (granted.purpose == HubPurpose.View) {
+            strangerKey = null
+            launchViewerActivity(context, viewModel, granted.machine, granted.trusted)
+        } else {
+            viewModel.useGrant(granted)
+        }
+    }
+
+    if (!settings.setupDone || changingAccount) {
+        AccountScreen(
+            current = account,
+            changing = changingAccount,
+            busy = accountBusy,
+            error = accountError,
+            onSave = viewModel::saveAccount,
+            onLater = {
+                viewModel.clearAccountError()
+                if (changingAccount) viewModel.changingAccount.value = false else NearbyHub.setupLater()
+            }
+        )
+    } else when (route) {
         AppRoute.HUB -> {
             HubScreen(
-                machines = machines,
+                groups = groups,
                 statuses = statuses,
                 transferState = transferState,
                 isRefreshing = isRefreshing,
                 message = message,
                 onClearMessage = viewModel::clearMessage,
-                onConnect = onLaunchViewer,
-                onShareFile = { machine ->
-                    pickFilesFor(ShareTarget.Computer(machine))
-                },
-                onPasteClipboard = viewModel::pasteLocalClipboardToMachine,
+                waiting = pending.map { it.key }.toSet(),
+                actionsFor = ::itemActions,
                 onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
                 onScanQr = { route = AppRoute.QR_SCANNER },
                 onAddManual = {
                     editingMachine = null
                     showAddDialog = true
                 },
-                onEdit = { machine ->
-                    editingMachine = machine
-                    showAddDialog = true
-                },
-                onDelete = { machine -> viewModel.deleteMachine(machine.id) },
                 onRefresh = viewModel::refreshAllStatuses,
                 onOpenSettings = { showSettings = true },
-                nearbyDevices = nearbyDevices,
                 nearbyTransfers = shownTransfers(nearbyTransfers),
                 ownCode = ownCode,
-                onSendNearby = { device -> pickFilesFor(ShareTarget.Nearby(device)) },
-                onPairNearby = { device -> viewModel.pairing.start(device)?.let(viewModel::postMessage) },
-                pairable = remember(machines, allNearby) {
-                    machines.mapNotNull { machine -> nearbyOf(machine, allNearby)?.takeIf { !it.paired }?.let { machine.id to it } }.toMap()
-                },
                 onCancelNearby = NearbyHub::cancel,
                 onDismissNearby = viewModel::dismissTransfer,
                 onOpenDownloads = {
@@ -172,10 +226,14 @@ fun AppNav(
         SettingsSheet(
             settings = settings,
             onUpdate = viewModel::updateSettings,
-            hasPasskey = hasPasskey,
-            onSetPasskey = viewModel.pairing::askOwnPasskey,
-            onRemovePasskey = viewModel.pairing::removePasskey,
             pairedDevices = pairedDevices,
+            account = account,
+            onChangeAccount = {
+                showSettings = false
+                viewModel.clearAccountError()
+                viewModel.changingAccount.value = true
+            },
+            onRemoveAccount = viewModel::removeAccount,
             onUnpair = NearbyHub::unpair,
             onOpenLogs = {
                 showSettings = false
@@ -185,15 +243,31 @@ fun AppNav(
         )
     }
 
+    groups.flatMap { it.items }.find { it.key == strangerKey }?.let { item ->
+        StrangerSheet(
+            item = item,
+            waiting = pending.any { it.key == item.key },
+            onSendFiles = {
+                strangerKey = null
+                item.device?.let { pickFilesFor(ShareTarget.Nearby(it)) }
+            },
+            onAsk = { viewModel.connect.start(item, HubPurpose.View) },
+            onCancel = { viewModel.connect.cancel(item.key) },
+            onDismiss = {
+                strangerKey = null
+                viewModel.connect.cancel(item.key)
+            }
+        )
+    }
+
     share?.let { waiting ->
         ShareFlow(
             share = waiting,
-            machines = machines,
-            devices = nearbyDevices,
+            groups = groups,
             onSelect = { target ->
                 viewModel.share.value = null
                 if (waiting.uris.isNotEmpty()) onSendFiles(target, waiting.uris)
-                else if (target is ShareTarget.Computer) viewModel.sendText(target.machine, waiting.text.orEmpty())
+                else viewModel.sendText(target, waiting.text.orEmpty())
             },
             onDismiss = { viewModel.share.value = null },
             onMessage = viewModel::postMessage
@@ -202,8 +276,7 @@ fun AppNav(
 
     // Last, so these lie above everything else, but only one at a time: the others wait. The oldest request comes first.
     val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }
-    PairingDialogs(viewModel.pairing, hasPasskey, free = request == null && share == null && !showAddDialog)
-    if (request != null && pairing == null && passkeyPrompt == null) {
+    if (request != null) {
         NearbyRequestDialog(request, onAnswer = { NearbyHub.answer(request.id, it) })
     }
 }
@@ -211,16 +284,19 @@ fun AppNav(
 fun launchViewerActivity(
     context: android.content.Context,
     viewModel: HubViewModel,
-    machine: SavedMachine
+    machine: SavedMachine,
+    /** False for another person's computer. Its granted address is never saved. */
+    trusted: Boolean = true
 ) {
     val s = viewModel.settings.value
-    viewModel.machineRepo.markConnected(machine.id)
+    if (machine.id.isNotEmpty()) viewModel.machineRepo.markConnected(machine.id)
     val intent = ViewerActivity.createIntent(
         context = context,
         machine = machine,
         keepAwake = s.keepScreenAwake,
         autoSyncClipboard = s.autoSyncClipboard,
-        themeMode = s.themeMode
+        themeMode = s.themeMode,
+        trusted = trusted
     )
     context.startActivity(intent)
 }

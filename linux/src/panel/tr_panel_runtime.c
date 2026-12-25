@@ -1,4 +1,5 @@
 #include "tr_panel_nearby.h"
+#include "tr_panel_rows.h"
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -245,7 +246,8 @@ void tr_panel_fuzz_step(tr_wl_panel_t *p, uint64_t *rng) {
         break;
     case 7:
         if (tr_panel_row_count(&p->state) > 0) {
-            tr_rect_t row = tr_panel_peer_row_rect(&p->layout, (size_t)(fuzz_next(rng) % tr_panel_row_count(&p->state)), p->scroll_y);
+            tr_rect_t row = tr_panel_row_rect(&p->layout, &p->state, (size_t)(fuzz_next(rng) % tr_panel_row_count(&p->state)),
+                                              p->scroll_y);
             if (row.y >= p->layout.peers_card.y && row.y + row.h <= p->layout.peers_card.y + p->layout.peers_card.h) {
                 tr_rect_t btn = tr_panel_peer_action_btn_rect(&row), refuse, accept, cancel;
                 tr_panel_nearby_buttons(&row, &refuse, &accept, &cancel);

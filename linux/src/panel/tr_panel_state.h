@@ -56,10 +56,12 @@ typedef struct {
     uint32_t height;
     int fps;
     bool direct;
+    char device_id[33]; /* the nearby device, when the host knows it */
 } tr_panel_session_t;
 
 typedef enum {
-    TR_PANEL_NEARBY_REQUEST,
+    TR_PANEL_NEARBY_CONTROL, /* a request to control this computer */
+    TR_PANEL_NEARBY_REQUEST, /* a request to send files */
     TR_PANEL_NEARBY_TRANSFER,
     TR_PANEL_NEARBY_DEVICE,
     TR_PANEL_NEARBY_NONE, /* says that no device was found */
@@ -69,19 +71,60 @@ typedef enum {
 typedef struct {
     tr_panel_nearby_kind_t kind;
     bool is_phone;
-    char id[33]; /* of the device */
-    char transfer[17];
+    char id[33];       /* of the device */
+    char transfer[17]; /* or, for a request to control, its id */
     char name[64];
+    char user[64];
     char file[256]; /* first file */
     char more[32];  /* " and 3 more", or empty */
     char detail[96];
     char code[20];  /* of a device */
     bool tailscale; /* a device reached over Tailscale only */
     bool paired;    /* of a device */
+    bool mismatch;  /* of a device: our username, another passkey */
+    bool removed;   /* of a device */
+    char tailnet_address[46];
     char heading[64]; /* of a request: what is asked, without any name */
     char size[24];    /* of a request */
     int percent; /* of a transfer that is moving, otherwise -1 */
 } tr_panel_nearby_row_t;
+
+/* One line of the device list. tr_panel_rows.c alone decides what is one device. */
+typedef enum {
+    TR_PANEL_ROW_HEADING,
+    TR_PANEL_ROW_REQUEST, /* for control or for files: `nearby` */
+    TR_PANEL_ROW_DEVICE,  /* `nearby`, with whatever else belongs to it */
+    TR_PANEL_ROW_SESSION, /* `session` alone */
+    TR_PANEL_ROW_TRANSFER,
+    TR_PANEL_ROW_PEER, /* a Tailscale computer that is not listed nearby */
+    TR_PANEL_ROW_NONE,
+} tr_panel_row_kind_t;
+
+/* Indexes are -1 where there is none. */
+typedef struct {
+    tr_panel_row_kind_t kind;
+    char label[80]; /* of a heading, or of a session's row */
+    int nearby;     /* a device or a request */
+    int transfer;   /* into `nearby` */
+    int session;
+    int peer;
+    double y; /* from the top of the list */
+    double h;
+} tr_panel_row_t;
+
+#define TR_PANEL_ROWS_MAX 128
+#define TR_PANEL_HEADING_H 26
+
+/* A request to control, in either direction */
+#define TR_PANEL_ACCESS_MAX 8
+typedef struct {
+    char id[17];
+    char peer_id[33];
+    char state[12]; /* "waiting", "granted", "refused" or "failed" */
+    char reason[16];
+    char url[300];
+    bool incoming;
+} tr_panel_access_t;
 
 #define TR_PANEL_NEARBY_ENDED_MAX 16
 typedef struct {
@@ -101,25 +144,21 @@ typedef struct {
     char id[33];
     char code[20];
     char name[64];
+    char user[64];
+    bool is_phone;
 } tr_panel_paired_t;
 
+/* The host's latest pairing */
 typedef struct {
     char id[17];
-    char peer_id[33];
-    char code[20];
-    char name[64];
     char state[12]; /* a tr_nearby_pair_state_name() */
-    char number[8]; /* "123 456" */
     char reason[16];
-    bool incoming;
 } tr_panel_pairing_t;
 
 typedef enum {
     TR_PANEL_SHEET_NONE,
+    TR_PANEL_SHEET_SETUP, /* username and passkey */
     TR_PANEL_SHEET_SETTINGS,
-    TR_PANEL_SHEET_PAIR,
-    TR_PANEL_SHEET_PEER_PASSKEY,
-    TR_PANEL_SHEET_OWN_PASSKEY,
 } tr_panel_sheet_t;
 
 typedef struct {
@@ -173,7 +212,6 @@ typedef struct {
     /* Nearby sharing: requests first, then transfers, then devices */
     bool nearby_available;
     tr_panel_who_t nearby_who;
-    bool nearby_passkey; /* one is set */
     char nearby_code[20]; /* this computer's own, to compare with the other screen */
     tr_panel_nearby_row_t nearby[24];
     size_t nearby_count;
@@ -184,23 +222,39 @@ typedef struct {
     char nearby_drop_id[33];                             /* device under dragged files */
     tr_panel_paired_t nearby_paired[TR_PANEL_PAIRED_MAX];
     size_t nearby_paired_count;
-    tr_panel_pairing_t nearby_pairing; /* the host's latest; without `id` when there was none */
+    tr_panel_pairing_t nearby_pairing; /* without `id` when there was none */
+    char account_user[64];             /* empty without an account */
+    char suggested_user[64];
+    bool setup_done;
+    tr_panel_access_t access[TR_PANEL_ACCESS_MAX];
+    size_t access_count;
+    /* Requests to control that this panel made: their page is opened once */
+    struct {
+        char id[17];
+        char peer_id[33];
+    } asking[4];
+    char pair_again[17]; /* a pairing this panel asked for, until its end is known */
 
-    /* What the open sheet shows (tr_panel_pairing.c) */
+    /* The device list, built by tr_panel_rows_build() */
+    tr_panel_row_t rows[TR_PANEL_ROWS_MAX];
+    size_t row_count;
+    uint64_t rows_signature;
+
+    /* What the open sheet shows (tr_panel_account.c). A typed passkey is never here. */
     struct {
         tr_panel_sheet_t sheet;
-        tr_panel_pairing_t with;
-        bool by_passkey;
-        bool followed;      /* the host has said once what its last pairing was */
-        char dismissed[17]; /* pairing whose sheet was left, or that is no news */
-        int64_t moved_ms;   /* when the sheet last changed by itself */
-        size_t top;         /* first paired device in view */
-        char removing[33];  /* what is asked about: a device, or "passkey" */
+        int64_t moved_ms;  /* when the sheet last changed by itself */
+        size_t top;        /* first paired device in view */
+        char removing[33]; /* what is asked about: a device, or "account" */
+        bool offered;      /* the setup has opened by itself */
+        bool changing;     /* the setup replaces an account */
+        bool typing_ready; /* the keyboard was asked for */
         bool can_type;
-        bool again;   /* the new passkey is typed for the second time */
-        size_t typed; /* characters */
+        int field;          /* 0 username, 1 passkey, 2 repeat */
+        char user[64];      /* as typed: drawn */
+        size_t typed, repeated; /* characters of the passkey fields */
         char error[320];
-    } pair;
+    } acct;
 
     uint8_t qr_buf[MINIQR_BUF_LEN];
     bool qr_valid;

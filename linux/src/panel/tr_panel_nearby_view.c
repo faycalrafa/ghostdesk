@@ -18,10 +18,6 @@ static const tr_text_style_t k_file = {"Inter, Sans", 11.5, TR_PANGO_WEIGHT_NORM
 static const tr_text_style_t k_button = {"Inter, Sans", 11.5, TR_PANGO_WEIGHT_SEMIBOLD,
                                          TR_PANGO_ALIGN_CENTER, TR_PANGO_ELLIPSIZE_END};
 
-size_t tr_panel_row_count(const tr_panel_state_t *st) {
-    return st->connected_session_count + st->nearby_count + st->peer_count;
-}
-
 /* ---- geometry ---- */
 
 static bool inside(tr_rect_t r, double x, double y) {
@@ -47,19 +43,10 @@ tr_hit_t tr_panel_nearby_hit(const tr_panel_state_t *st, size_t index, const tr_
     tr_rect_t refuse, accept, cancel;
     tr_panel_nearby_buttons(row, &refuse, &accept, &cancel);
     tr_hit_t h = {TR_HIT_NONE, (int)index};
-    switch (st->nearby[index].kind) {
-    case TR_PANEL_NEARBY_REQUEST:
-        if (inside(accept, x, y)) h.kind = TR_HIT_NEARBY_ACCEPT;
-        if (inside(refuse, x, y)) h.kind = TR_HIT_NEARBY_REFUSE;
-        break;
-    case TR_PANEL_NEARBY_TRANSFER:
-        if (inside(cancel, x, y)) h.kind = TR_HIT_NEARBY_CANCEL;
-        break;
-    case TR_PANEL_NEARBY_DEVICE:
-        h.kind = !st->nearby[index].paired && inside(cancel, x, y) ? TR_HIT_NEARBY_PAIR : TR_HIT_NEARBY_ROW;
-        break;
-    case TR_PANEL_NEARBY_NONE:
-        break;
+    bool control = st->nearby[index].kind == TR_PANEL_NEARBY_CONTROL;
+    if (control || st->nearby[index].kind == TR_PANEL_NEARBY_REQUEST) {
+        if (inside(accept, x, y)) h.kind = control ? TR_HIT_NEARBY_ACCESS_ALLOW : TR_HIT_NEARBY_ACCEPT;
+        if (inside(refuse, x, y)) h.kind = control ? TR_HIT_NEARBY_ACCESS_REFUSE : TR_HIT_NEARBY_REFUSE;
     }
     if (h.kind == TR_HIT_NONE) h.peer_index = -1;
     return h;
@@ -67,7 +54,11 @@ tr_hit_t tr_panel_nearby_hit(const tr_panel_state_t *st, size_t index, const tr_
 
 /* ---- drawing ---- */
 
-static void draw_phone(const tr_gfx_t *g, cairo_t *cr, double cx, double cy, tr_rgba_t col) {
+void tr_panel_nearby_draw_icon(const tr_gfx_t *g, cairo_t *cr, double cx, double cy, bool phone, tr_rgba_t col) {
+    if (!phone) {
+        tr_panel_draw_icon_device(g, cr, cx, cy, true, col);
+        return;
+    }
     g->save(cr);
     tr_panel_set_color(g, cr, col);
     g->set_line_width(cr, 1.45);
@@ -82,8 +73,8 @@ static void draw_phone(const tr_gfx_t *g, cairo_t *cr, double cx, double cy, tr_
 
 /* `parts` in one line. What does not fit is taken from the names: from part `last`,
  * then from part `first` once `last` has no more than half of their room. */
-static void draw_parts(const tr_gfx_t *g, cairo_t *cr, const char *const *parts, int count, int first,
-                       int last, double x, double y, double w, tr_rgba_t col) {
+void tr_panel_nearby_draw_parts(const tr_gfx_t *g, cairo_t *cr, const char *const *parts, int count, int first,
+                                int last, double x, double y, double w, tr_rgba_t col) {
     double widths[6], h, room = w - 2.0;
     for (int i = 0; i < count; ++i) {
         tr_panel_measure_text(g, cr, parts[i], &k_sub, 0.0, &widths[i], &h);
@@ -119,18 +110,25 @@ static void draw_request(const tr_gfx_t *g, cairo_t *cr, const tr_panel_nearby_r
         tr_panel_draw_text_box(g, cr, " · ", x + code_w, y + 20.0, dot_w + 1.0, 16.0, &k_sub, pal->fg_secondary);
         tr_panel_draw_text_box(g, cr, r->size, x + code_w + dot_w, y + 20.0, size_w + 1.0, 16.0, &k_sub, pal->fg_secondary);
     }
-    char lead[32], name[TR_NEARBY_DISPLAY_CAP];
+    char lead[32], name[TR_NEARBY_DISPLAY_CAP], who[2 * TR_NEARBY_DISPLAY_CAP + 8], user[TR_NEARBY_DISPLAY_CAP];
     snprintf(lead, sizeof(lead), "%s%s", beside ? "" : r->size, beside ? "" : " · ");
     tr_nearby_quoted_name(r->name, name, sizeof(name));
-    const char *const parts[] = {lead, name, " · ", r->file, r->more};
-    draw_parts(g, cr, parts, 5, 1, 3, x, y + 36.0, w, pal->fg_secondary);
+    if (r->user[0]) { /* "Karim" · "Pixel 8": neither part can end its quotes */
+        tr_nearby_quoted_name(r->user, user, sizeof(user));
+        snprintf(who, sizeof(who), "%s · %s", user, name);
+    } else {
+        snprintf(who, sizeof(who), "%s", name);
+    }
+    bool files = r->kind == TR_PANEL_NEARBY_REQUEST;
+    const char *const parts[] = {lead, who, files ? " · " : "", files ? r->file : "", files ? r->more : ""};
+    tr_panel_nearby_draw_parts(g, cr, parts, 5, 1, files ? 3 : 1, x, y + 36.0, w, pal->fg_secondary);
 }
 
 static void draw_button(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, const char *label, tr_hit_kind_t kind,
                         size_t index, tr_hit_t hovered, tr_hit_t pressed, const tr_palette_t *pal) {
     bool hot = hovered.kind == kind && hovered.peer_index == (int)index;
     bool down = pressed.kind == kind && pressed.peer_index == (int)index;
-    if (kind != TR_HIT_NEARBY_ACCEPT) {
+    if (kind != TR_HIT_NEARBY_ACCEPT && kind != TR_HIT_NEARBY_ACCESS_ALLOW) {
         tr_panel_draw_secondary_btn(g, cr, r, label, false, hot, down, &k_button, pal);
         return;
     }
@@ -139,25 +137,7 @@ static void draw_button(const tr_gfx_t *g, cairo_t *cr, tr_rect_t r, const char 
     tr_panel_draw_text_box(g, cr, label, r.x, r.y, r.w, r.h, &k_button, pal->accent_fg);
 }
 
-/* The whole code always; the rest as far as there is room. */
-static void draw_device(const tr_gfx_t *g, cairo_t *cr, const tr_panel_nearby_row_t *r, double x, double y,
-                        tr_rect_t button, size_t index, tr_hit_t hovered, tr_hit_t pressed,
-                        const tr_palette_t *pal) {
-    double w = button.x - x - 12.0, need, h;
-    char line[96];
-    int len = snprintf(line, sizeof(line), "%s%s", r->code, r->tailscale ? " · Tailscale" : "");
-    snprintf(line + len, sizeof(line) - (size_t)len, " · Drop files here");
-    tr_panel_measure_text(g, cr, line, &k_sub, 0.0, &need, &h);
-    if (need > w) line[len] = '\0';
-    tr_panel_draw_text_box(g, cr, r->name, x, y + 9.0, w, 21.0, &k_name, pal->fg);
-    tr_panel_draw_text_box(g, cr, line, x, y + 29.0, w, 18.0, &k_sub, pal->fg_secondary);
-    if (r->paired) {
-        tr_panel_draw_text_box(g, cr, "Paired", button.x, button.y, button.w, button.h, &k_button, pal->emerald_fg);
-    } else {
-        draw_button(g, cr, button, "Pair", TR_HIT_NEARBY_PAIR, index, hovered, pressed, pal);
-    }
-}
-
+/* A request, or the line that says no device was found */
 void tr_panel_nearby_draw_row(const tr_gfx_t *g, cairo_t *cr, const tr_palette_t *pal,
                               const tr_panel_state_t *st, size_t index, const tr_rect_t *row,
                               bool divider, tr_hit_t hovered, tr_hit_t pressed) {
@@ -165,58 +145,26 @@ void tr_panel_nearby_draw_row(const tr_gfx_t *g, cairo_t *cr, const tr_palette_t
     const tr_rgba_t none = tr_panel_rgba_make(0, 0, 0, 0);
     double x = row->x + TEXT_X, right = row->x + row->w - PAD, y = row->y;
     if (divider) tr_panel_draw_hline(g, cr, x, right, y + 0.5, pal->divider);
-    if (r->kind == TR_PANEL_NEARBY_DEVICE && strcmp(st->nearby_drop_id, r->id) == 0) {
-        tr_panel_fill_stroke_rounded_rect(g, cr, row->x + 4.0, y + 3.0, row->w - 8.0, row->h - 6.0, 9.0,
-                                          pal->hover, pal->accent, 1.5);
-    }
 
     bool found = r->kind != TR_PANEL_NEARBY_NONE;
     double cx = row->x + PAD + 17.0, cy = y + row->h * 0.5;
-    tr_rgba_t icon = found ? pal->accent_icon : pal->fg_muted;
     tr_panel_fill_stroke_rounded_rect(g, cr, cx - 17.0, cy - 17.0, 34.0, 34.0, 9.0,
                                       found ? pal->accent_bg : tr_panel_rgba_with_alpha(pal->fg, 0.05), none, 0.0);
-    if (r->is_phone) {
-        draw_phone(g, cr, cx, cy, icon);
-    } else {
-        tr_panel_draw_icon_device(g, cr, cx, cy, true, icon);
-    }
+    tr_panel_nearby_draw_icon(g, cr, cx, cy, r->is_phone, found ? pal->accent_icon : pal->fg_muted);
 
-    tr_rect_t refuse, accept, cancel;
-    tr_panel_nearby_buttons(row, &refuse, &accept, &cancel);
-    if (r->kind == TR_PANEL_NEARBY_REQUEST) {
-        double w = refuse.x - x - 12.0;
-        draw_request(g, cr, r, x, y, w, pal);
-        draw_button(g, cr, refuse, "Refuse", TR_HIT_NEARBY_REFUSE, index, hovered, pressed, pal);
-        draw_button(g, cr, accept, "Accept", TR_HIT_NEARBY_ACCEPT, index, hovered, pressed, pal);
+    if (found) {
+        bool control = r->kind == TR_PANEL_NEARBY_CONTROL;
+        tr_hit_kind_t no = control ? TR_HIT_NEARBY_ACCESS_REFUSE : TR_HIT_NEARBY_REFUSE;
+        tr_hit_kind_t yes = control ? TR_HIT_NEARBY_ACCESS_ALLOW : TR_HIT_NEARBY_ACCEPT;
+        tr_rect_t refuse, accept, cancel;
+        tr_panel_nearby_buttons(row, &refuse, &accept, &cancel);
+        draw_request(g, cr, r, x, y, refuse.x - x - 12.0, pal);
+        draw_button(g, cr, refuse, "Refuse", no, index, hovered, pressed, pal);
+        draw_button(g, cr, accept, control ? "Allow" : "Accept", yes, index, hovered, pressed, pal);
         return;
     }
-    if (r->kind == TR_PANEL_NEARBY_TRANSFER) {
-        double w = cancel.x - x - 12.0;
-        bool moving = r->percent >= 0;
-        tr_panel_draw_text_box(g, cr, r->name, x, y + (moving ? 5.0 : 9.0), w, 20.0, &k_name, pal->fg);
-        if (moving) {
-            const char *const parts[] = {r->detail, r->file, r->more};
-            draw_parts(g, cr, parts, 3, 1, 1, x, y + 25.0, w, pal->fg_secondary);
-            tr_panel_fill_stroke_rounded_rect(g, cr, x, y + 45.0, w, 3.0, 1.5,
-                                              tr_panel_rgba_with_alpha(pal->fg, 0.16), none, 0.0);
-            double filled = w * r->percent / 100.0;
-            if (filled >= 3.0) {
-                tr_panel_fill_stroke_rounded_rect(g, cr, x, y + 45.0, filled, 3.0, 1.5, pal->accent, none, 0.0);
-            }
-        } else {
-            tr_panel_draw_text_box(g, cr, r->detail, x, y + 29.0, w, 18.0, &k_sub, pal->fg_secondary);
-        }
-        draw_button(g, cr, cancel, "Cancel", TR_HIT_NEARBY_CANCEL, index, hovered, pressed, pal);
-        return;
-    }
-    if (r->kind == TR_PANEL_NEARBY_DEVICE) {
-        draw_device(g, cr, r, x, y, cancel, index, hovered, pressed, pal);
-        return;
-    }
-    tr_panel_draw_text_box(g, cr, r->name, x, y + 9.0, right - x, 21.0, &k_name,
-                           found ? pal->fg : pal->fg_secondary);
-    tr_panel_draw_text_box(g, cr, r->detail, x, y + 29.0, right - x, 18.0, &k_sub,
-                           found ? pal->fg_secondary : pal->fg_muted);
+    tr_panel_draw_text_box(g, cr, r->name, x, y + 9.0, right - x, 21.0, &k_name, pal->fg_secondary);
+    tr_panel_draw_text_box(g, cr, r->detail, x, y + 29.0, right - x, 18.0, &k_sub, pal->fg_muted);
 }
 
 void tr_panel_draw_toast(const tr_gfx_t *g, cairo_t *cr, const tr_layout_t *l,

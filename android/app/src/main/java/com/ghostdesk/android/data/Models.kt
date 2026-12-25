@@ -26,7 +26,11 @@ data class SavedMachine(
     val platform: String = "",
     val deviceType: String = "",
     val lastConnectedMs: Long = 0L,
-    val addedAtMs: Long = System.currentTimeMillis()
+    val addedAtMs: Long = System.currentTimeMillis(),
+    /** The nearby device that this computer is; empty when none is known. */
+    val deviceId: String = "",
+    /** Its address on Tailscale, when known. */
+    val tailnetUrl: String = ""
 ) {
     val displayHost: String
         get() = baseUrl
@@ -42,7 +46,9 @@ data class AppSettings(
     val keepScreenAwake: Boolean = true,
     val autoSyncClipboard: Boolean = true,
     val receiveInBackground: Boolean = false,
-    val who: NearbyWho = NearbyWho.EVERYONE
+    val who: NearbyWho = NearbyWho.EVERYONE,
+    /** The owner was asked for a username and passkey, or has set them. */
+    val setupDone: Boolean = false
 )
 
 sealed interface MachineStatus {

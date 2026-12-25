@@ -1,10 +1,19 @@
 package com.ghostdesk.android.nearby
 
+import java.security.MessageDigest
+import java.security.SecureRandom
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /* The messages of pairing. */
+
+internal const val NEARBY_HASH_LEN = 32
+
+internal fun nearbyHash(vararg parts: ByteArray): ByteArray =
+    MessageDigest.getInstance("SHA-256").run { parts.forEach(::update); digest() }
+
+internal fun nearbyRandom(size: Int): ByteArray = ByteArray(size).also(SecureRandom()::nextBytes)
 
 internal fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
@@ -16,15 +25,19 @@ internal fun String.hexBytes(size: Int): ByteArray? =
 private fun JsonObject.bytes(key: String, size: Int): ByteArray =
     string(key)?.hexBytes(size) ?: throw NearbyException("invalid")
 
-/** Asks to pair: by passkey with [a], or by comparing a number with [commit]. Exactly one of them is there. */
-internal class NearbyPairAsk(val name: String, val device: String, val commit: ByteArray? = null, val a: ByteArray? = null) {
+/**
+ * Asks to pair. [a] is there with the method `account`; without it, the method was one of 1.9, which is refused.
+ * [user] is empty when the device has no account.
+ */
+internal class NearbyPairAsk(val name: String, val device: String, val a: ByteArray?, val user: String = "") {
     fun encode(): String = buildJsonObject {
         put("v", 1)
         put("type", "pair")
         put("name", cleanText(name, NEARBY_NAME_MAX))
         put("device", if (device == "phone") "phone" else "desktop")
-        put("method", if (a != null) "passkey" else "compare")
-        if (a != null) put("a", a.toHex()) else put("commit", requireNotNull(commit).toHex())
+        if (user.isNotEmpty()) put("user", user)
+        put("method", "account")
+        put("a", requireNotNull(a).toHex())
     }.toString()
 
     companion object {
@@ -36,25 +49,24 @@ internal class NearbyPairAsk(val name: String, val device: String, val commit: B
             if (fields.number("v") != 1L || fields.string("type") != "pair") throw NearbyException("invalid")
             val name = cleanText(fields.string("name") ?: throw NearbyException("invalid"), NEARBY_NAME_MAX)
             val device = if ((fields.string("device") ?: throw NearbyException("invalid")) == "phone") "phone" else "desktop"
-            return when (fields.string("method")) {
-                "passkey" -> NearbyPairAsk(name, device, a = fields.bytes("a", NEARBY_SRP_LEN))
-                "compare" -> NearbyPairAsk(name, device, commit = fields.bytes("commit", NEARBY_HASH_LEN))
+            val a = when (fields.string("method")) {
+                "account" -> fields.bytes("a", NEARBY_SRP_LEN)
+                "compare", "passkey" -> null
                 else -> throw NearbyException("invalid")
             }
+            return NearbyPairAsk(name, device, a, fields.user())
         }
     }
 }
 
-/** Every later message. [hash] holds the nonce or the proof. */
+/** Every later message. [hash] holds the proof. */
 internal class NearbyStep(
     val kind: Kind, val hash: ByteArray = none, val salt: ByteArray = none, val b: ByteArray = none
 ) {
     /** [field] is what the message calls [hash]. */
     enum class Kind(val type: String, val field: String? = null) {
-        NONCE("nonce", "nonce"), REVEAL("reveal", "nonce"), CONFIRM("confirm"), CHALLENGE("challenge"),
-        PROOF("proof", "proof"), PAIRED("paired", "proof")
+        CHALLENGE("challenge"), PROOF("proof", "proof"), PAIRED("paired", "proof")
     }
-
     fun encode(): String = buildJsonObject {
         put("type", kind.type)
         kind.field?.let { put(it, hash.toHex()) }

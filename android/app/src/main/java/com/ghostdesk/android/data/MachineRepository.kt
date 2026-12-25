@@ -112,6 +112,17 @@ class MachineRepository private constructor(private val store: Store) {
         _machines.value = updated
     }
 
+    /** Notes which nearby device the computer [id] is. An empty [tailnetUrl] keeps the known one. */
+    @Synchronized
+    fun link(id: String, deviceId: String, tailnetUrl: String = "") {
+        val updated = _machines.value.map {
+            if (it.id == id) it.copy(deviceId = deviceId, tailnetUrl = tailnetUrl.trimEnd('/').ifEmpty { it.tailnetUrl }) else it
+        }
+        if (updated == _machines.value) return
+        persist(updated)
+        _machines.value = updated
+    }
+
     @Synchronized
     fun delete(id: String) {
         val updated = _machines.value.filterNot { it.id == id }

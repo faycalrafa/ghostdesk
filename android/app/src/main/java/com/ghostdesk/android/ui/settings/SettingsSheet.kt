@@ -59,6 +59,7 @@ import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.ui.account.AccountSetting
 import com.ghostdesk.android.ui.nearby.PairedDevices
 import com.ghostdesk.android.ui.nearby.WhoChoice
 import kotlinx.coroutines.launch
@@ -68,10 +69,10 @@ import kotlinx.coroutines.launch
 fun SettingsSheet(
     settings: AppSettings,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
-    hasPasskey: Boolean,
-    onSetPasskey: () -> Unit,
-    onRemovePasskey: () -> Unit,
     pairedDevices: List<NearbyPaired>,
+    account: String?,
+    onChangeAccount: () -> Unit,
+    onRemoveAccount: () -> Unit,
     onUnpair: (String) -> Unit,
     onOpenLogs: () -> Unit,
     onDismiss: () -> Unit
@@ -162,8 +163,9 @@ fun SettingsSheet(
                     }
                 }
             )
+            AccountSetting(account, onChangeAccount, onRemoveAccount)
             WhoChoice(settings.who, onChoose = { who -> onUpdate { it.copy(who = who) } })
-            PairedDevices(hasPasskey, onSetPasskey, onRemovePasskey, pairedDevices, onUnpair)
+            PairedDevices(pairedDevices, onUnpair)
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 

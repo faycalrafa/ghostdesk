@@ -277,7 +277,7 @@ static int test_steady_routes(void) {
         set_post(&req, "/api/offer", body);
         reset_rec();
         host.sessions[0] = NULL;
-        tr_host_handle_offer(&host, NULL, &req, false, 0);
+        tr_host_handle_offer(&host, NULL, &req, false, 0, NULL);
         CHECK(g_rec.http_status == 500 && g_rec.steady_calls == 1);
         CHECK(g_rec.steady == c->offer_steady);
 
