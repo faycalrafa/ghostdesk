@@ -16,3 +16,4 @@ slice 14: pass — full and headless builds exit 0; ctest test_host_hub, test_ho
 slice 15: pass — node tests hub, i18n passed; full and headless builds exit 0; ctest test_panel_nearby 1/1 passed; minify-web.py self-test and check, links.py, check_caps.py exit 0
 slice 16: pass — full and headless builds 0 warnings; ctest test_chat|test_nearby_channel 2/2; full suite 45/46 (test_mdns fails, links none of the changed files); check_caps.py, links.py ok
 slice 17: pass — node tests hub-chat, i18n passed; minify-web.py --check, check_caps.py, links.py exit 0
+slice 18: pass — gradlew :app:testDebugUnitTest (ChatTest 4, NearbyChannelTest 6) :app:assembleDebug exit 0; all unit tests and :app:compileDebugAndroidTestKotlin exit 0; links.py, check_caps.py exit 0

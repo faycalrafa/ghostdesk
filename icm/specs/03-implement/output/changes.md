@@ -196,3 +196,18 @@ Deviations:
 - decided: addresses end at control, invisible and reorder characters, and links are isolated left to right.
 - minify-web.py needed no change: it bundles hub/hub.js with its imports (no esbuild on this machine, so the bundle step did not run here).
 - Checked in the browser against a mock of the API: thread, send by Enter, link, markup shown as text, offline line, badges.
+
+## Slice 18 — Chat on Android
+
+Files: android/app/src/main/java/com/ghostdesk/android/chat/{ChatStore,ChatService}.kt, ui/chat/{ChatListScreen,ChatScreen}.kt, AppRoutes.kt (new), AppNav.kt, ui/hub/{DeviceCard,HubScreen}.kt, nearby/{NearbyHub,NearbyNotifications,NearbyService}.kt, android/CONTEXT.md.
+Tests added: android/app/src/test/java/com/ghostdesk/android/ChatTest.kt.
+
+Deviations:
+- decided: nearby/NearbyService.kt changed too (not listed): the reply of a notification needs a branch in `NearbyActionReceiver`, which is not exported; the reply action asks for unlock.
+- decided: `Block` on the chat request also stores the block, as slice 16 instruction 1 says; gd_chat.c only refuses that one request today (Linux follow-up).
+- decided: a tapped message notification opens its thread through an intent listener in AppRoutes.kt, so MainActivity is unchanged.
+- decided: the route stack is saved across screen recreation.
+- decided: a block also closes a channel that opens afterwards, so nothing more is sent over it.
+- decided: chat channels stay open as on Linux, so an open one keeps the foreground service running after the app is left.
+- ChatService.kt is 282 lines (planned about 230).
+- Not run: emulator or device; the screens and notifications are only compiled.

@@ -1,5 +1,6 @@
 package com.ghostdesk.android.nearby
 
+import androidx.core.app.RemoteInput
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -127,6 +128,7 @@ class NearbyActionReceiver : BroadcastReceiver() {
                 NearbyHub.answer(id, intent.action == ACCEPT)
                 NearbyNotifications(context).removeRequest(id) // also when its request is long gone
             }
+            REPLY -> reply(context, id, RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NEARBY_REPLY_TEXT))
             CANCEL -> NearbyHub.cancel(id)
             UNPAIR -> {
                 NearbyHub.settings(context)
@@ -135,7 +137,18 @@ class NearbyActionReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Sent before this returns: Android may end the process right after. */
+    private fun reply(context: Context, id: String, text: CharSequence?) {
+        NearbyHub.settings(context)
+        val problem = NearbyHub.chat.send(id, text?.toString().orEmpty())
+        if (problem != null) AppLog.w("Chat", "A reply was not sent: $problem")
+        NearbyHub.chat.read(id)
+        // Shown again, with the reply, or the field would keep waiting.
+        NearbyNotifications(context).showChat(NearbyHub.chat.threadOf(id))
+    }
+
     internal companion object {
+        const val REPLY = "com.ghostdesk.android.nearby.REPLY"
         const val TURN_OFF = "com.ghostdesk.android.nearby.TURN_OFF"
         const val ACCEPT = "com.ghostdesk.android.nearby.ACCEPT"
         const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"

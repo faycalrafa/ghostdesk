@@ -11,7 +11,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import com.ghostdesk.android.MainActivity
+import com.ghostdesk.android.chat.ChatThread
+import com.ghostdesk.android.chat.chatCut
 import com.ghostdesk.android.data.AppLog
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +29,12 @@ private const val PROGRESS_ID = 4203
 private const val RESULT_ID = 4204
 private const val PAIRED_ID = 4205
 private const val PAUSE_ID = 4206
+private const val MESSAGES = "ghostdesk_nearby_messages"
+private const val CHAT_ID = 4207
+private const val CHAT_SHOWN = 6
+private const val CHAT_CUT = 120
+internal const val NEARBY_REPLY_TEXT = "reply"
+internal const val NEARBY_CHAT_ACTION = "com.ghostdesk.android.CHAT"
 private const val PROGRESS_EVERY_MS = 500L
 
 /** How a transfer ended, in the words of the desktop. */
@@ -110,6 +120,7 @@ internal class NearbyNotifications(private val context: Context) {
         channel(READY, "Ready to receive", NotificationManager.IMPORTANCE_LOW)
         channel(REQUESTS, "Nearby requests", NotificationManager.IMPORTANCE_HIGH)
         channel(TRANSFERS, "Nearby transfers", NotificationManager.IMPORTANCE_LOW)
+        channel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH)
     }
 
     private fun attempt(block: () -> Unit) {
@@ -183,6 +194,43 @@ internal class NearbyNotifications(private val context: Context) {
             .build()
         manager?.notify(prompt.id, REQUEST_ID, notification)
     }
+
+    /** The last messages of a chat, with a direct reply. The lock screen shows only that there is one. */
+    fun showChat(thread: ChatThread) = attempt {
+        val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "GhostDesk" }).setKey(thread.id).build()
+        val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+        for (m in thread.messages.takeLast(CHAT_SHOWN)) {
+            style.addMessage(chatCut(m.text, CHAT_CUT), m.at, if (m.out) null else them)
+        }
+        val open = Intent(context, MainActivity::class.java)
+            .setAction(NEARBY_CHAT_ACTION).setData(Uri.fromParts("chat", thread.id, null))
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // The system writes the typed text into the intent, so it must be mutable; it names our own receiver.
+        val answer = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(NearbyActionReceiver.REPLY, Uri.fromParts("nearby", thread.id, null), context, NearbyActionReceiver::class.java),
+            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        )
+        val reply = NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, "Reply", answer)
+            .addRemoteInput(RemoteInput.Builder(NEARBY_REPLY_TEXT).setLabel("Reply").build())
+            .setAuthenticationRequired(true)
+            .setAllowGeneratedReplies(false)
+            .build()
+        val notification = builder(MESSAGES, android.R.drawable.stat_notify_chat)
+            .setContentIntent(activity(open))
+            .setStyle(style)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(builder(MESSAGES, android.R.drawable.stat_notify_chat).setContentTitle("New message").build())
+            .setOnlyAlertOnce(thread.messages.lastOrNull()?.out == true)
+            .setAutoCancel(true)
+            .addAction(reply)
+            .build()
+        manager?.notify(thread.id, CHAT_ID, notification)
+    }
+
+    fun removeChat(id: String) = attempt { manager?.cancel(id, CHAT_ID) }
 
     fun removeRequest(id: String) = attempt { manager?.cancel(id, REQUEST_ID) }
 

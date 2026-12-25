@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import com.ghostdesk.android.chat.CHAT_SERVICE
+import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.NearbyWho
@@ -66,6 +68,10 @@ object NearbyHub {
     lateinit var services: NearbyServices
         private set
 
+    /** Messages and their history. Only after [settings]. */
+    lateinit var chat: ChatService
+        private set
+
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
@@ -121,6 +127,12 @@ object NearbyHub {
             services.register(
                 NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice)
             )
+            chat = ChatService(
+                File(this.context.noBackupFilesDir, "chat"), services,
+                { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
+                notify = { notifications.showChat(it) }, unnotify = { notifications.removeChat(it) }
+            )
+            services.register(chat)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
@@ -225,6 +237,7 @@ object NearbyHub {
         deviceList.value = mergedDevices(
             onNetwork, onTailnet, trust.devices.value, trust.removedDevices.value, pairer::mismatched
         )
+        chat.devicesChanged(deviceList.value)
         look()
     }
 
@@ -298,8 +311,24 @@ object NearbyHub {
     }
 
     /** Of a transfer or of a service. False when the request has already ended or been answered. */
-    fun answer(id: String, accept: Boolean): Boolean =
-        kept.ticket(id)?.answer(accept) == true || ::services.isInitialized && services.answer(id, accept)
+    fun answer(id: String, accept: Boolean): Boolean {
+        if (kept.ticket(id)?.answer(accept) == true) return true
+        if (!::services.isInitialized) return false
+        val asked = services.prompts.value.find { it.id == id }
+        if (!services.answer(id, accept)) return false
+        // The other button of a chat request is "Block".
+        if (!accept && asked?.service == CHAT_SERVICE) inChat { block(asked.peer.id, asked.peer.name) }
+        return true
+    }
+
+    /** Runs [action] away from the screen, since it writes files. */
+    fun inChat(action: ChatService.() -> Unit): Unit = worker.execute {
+        try {
+            chat.action()
+        } catch (e: Exception) {
+            AppLog.e(TAG, "Chat failed: ${e.javaClass.simpleName}")
+        }
+    }
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
     fun cancel(id: String): Unit = kept.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit

@@ -68,7 +68,7 @@ verification passes.
 
 - [x] Slice 16 — Chat service on Linux
 - [x] Slice 17 — Chat page on Linux
-- [ ] Slice 18 — Chat on Android
+- [x] Slice 18 — Chat on Android
 
 **Remote and gamepad**
 

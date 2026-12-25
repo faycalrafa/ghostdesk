@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -66,7 +67,8 @@ data class HubActions(
     val onRemove: (() -> Unit)? = null,
     val onAddFriend: (() -> Unit)? = null,
     /** Asked about first. */
-    val onEndFriend: (() -> Unit)? = null
+    val onEndFriend: (() -> Unit)? = null,
+    val onChat: (() -> Unit)? = null
 )
 
 fun hubIcon(item: HubItem): ImageVector = if (item.computer) Icons.Outlined.Computer else Icons.Outlined.Smartphone
@@ -170,6 +172,7 @@ private fun CardMenu(name: String, actions: HubActions) {
     var expanded by remember { mutableStateOf(false) }
     var ending by remember { mutableStateOf(false) }
     val entries = listOf(
+        Triple("Chat", Icons.Outlined.ChatBubbleOutline, actions.onChat),
         Triple("Send files", Icons.Outlined.UploadFile, actions.onSendFiles),
         Triple("Paste to clipboard", Icons.Outlined.ContentPaste, actions.onPaste),
         Triple("Pair again", Icons.Outlined.Link, actions.onPairAgain),

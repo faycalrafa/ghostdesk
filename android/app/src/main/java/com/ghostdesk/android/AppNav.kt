@@ -3,6 +3,7 @@ package com.ghostdesk.android
 import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -34,11 +35,6 @@ import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.viewer.ViewerActivity
 
-private enum class AppRoute {
-    HUB,
-    LOGS
-}
-
 @Composable
 fun AppNav(
     viewModel: HubViewModel,
@@ -63,7 +59,12 @@ fun AppNav(
     val pairedDevices by NearbyHub.pairedDevices.collectAsState()
     val prompts by NearbyHub.services.prompts.collectAsState()
 
-    var route by remember { mutableStateOf(AppRoute.HUB) }
+    val stack = rememberRouteStack()
+    val chats by NearbyHub.chat.threads.collectAsState()
+    fun back() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+    BackHandler(enabled = stack.size > 1) { back() }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingMachine by remember { mutableStateOf<SavedMachine?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -130,7 +131,10 @@ fun AppNav(
             },
             onRemove = machine?.let { { viewModel.deleteMachine(it.id) } },
             onAddFriend = addFriendOf(item),
-            onEndFriend = item.takeIf { it.friend }?.let { { NearbyHub.endFriend(it.key.removePrefix("d:")) } }
+            onEndFriend = item.takeIf { it.friend }?.let { { NearbyHub.endFriend(it.key.removePrefix("d:")) } },
+            onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
+            }
         )
     }
 
@@ -157,8 +161,8 @@ fun AppNav(
                 if (changingAccount) viewModel.changingAccount.value = false else NearbyHub.setupLater()
             }
         )
-    } else when (route) {
-        AppRoute.HUB -> {
+    } else when (val route = stack.last()) {
+        AppRoute.Hub -> {
             HubScreen(
                 groups = groups,
                 statuses = statuses,
@@ -182,12 +186,15 @@ fun AppNav(
                 onOpenDownloads = {
                     runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
                         .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                }
+                },
+                unreadChats = chats.filterNot { it.blocked }.sumOf { it.unread },
+                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) }
             )
         }
-        AppRoute.LOGS -> {
-            LogsScreen(onBack = { route = AppRoute.HUB })
+        AppRoute.Logs -> {
+            LogsScreen(onBack = ::back)
         }
+        is AppRoute.Feature -> FeatureRoute(route, stack, ::back)
     }
 
     if (showAddDialog) {
@@ -230,7 +237,7 @@ fun AppNav(
             onUnpair = NearbyHub::unpair,
             onOpenLogs = {
                 showSettings = false
-                route = AppRoute.LOGS
+                stack.add(AppRoute.Logs)
             },
             onDismiss = { showSettings = false }
         )
