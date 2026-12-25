@@ -97,7 +97,7 @@ verification passes.
 **Speaker, microphone, webcam**
 
 - [x] Slice 34 — Speaker, microphone, webcam on Linux
-- [ ] Slice 35 — Speaker, microphone, webcam on Android
+- [x] Slice 35 — Speaker, microphone, webcam on Android
 - [ ] Slice 36 — Sound and camera controls
 
 **Casting**

@@ -511,3 +511,15 @@ Deviations:
 - decided: the old default output is put back only while ours is still set, so a later choice of the owner stays;
   without a saved old value the output is not changed.
 - decided: `gd_vcam` has a test hook (`GD_VCAM_TEST_HOOKS`) that replaces both outputs, so tests open no device.
+
+## Slice 35 — Speaker, microphone, webcam on Android
+
+- Files: `android/app/src/main/java/com/ghostdesk/android/av/{AvService,AvCamera,AvAudio,AvForegroundService,ConsentActivity}.kt` (new), `AndroidManifest.xml`, `nearby/NearbyHub.kt`, `android/CONTEXT.md`.
+- Tests added: `android/app/src/test/java/com/ghostdesk/android/AvTest.kt`. Not run on a device.
+- decided: only `ConsentActivity` grants microphone or camera (one channel, within 30 s); an answer given any other way, such as the general prompt dialog under it, ends the channel with `permission`.
+- decided: `NearbyHub` also sends microphone and camera requests to their own notification and screen, not the general "Allow" notification.
+- decided: without allowed notifications, microphone, camera and sound sharing are refused, so the notice is always visible.
+- decided: the notice has one "Stop" that ends every use; this phone's sound goes to one device at a time; if Android refuses the foreground service, only playing goes on, under a plain notification.
+- decided: added `WAKE_LOCK` and the four `FOREGROUND_SERVICE_*` permissions the service types need.
+- Deviations: `AvService.kt` is 467 lines (~320), `AvForegroundService.kt` 247 (~140), `AvAudio.kt` 253 (~240); all under 500. No screen calls the sharing actions yet (no UI file in this slice). Pictures keep the sensor's landscape orientation.
+- Open risk: an own device that already controls this phone remotely may be able to press "Allow" (certainly not checked on any Android version); friends are kept out by the existing guard.

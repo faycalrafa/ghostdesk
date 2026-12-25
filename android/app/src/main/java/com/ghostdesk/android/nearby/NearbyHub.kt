@@ -6,6 +6,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import com.ghostdesk.android.av.AV_SERVICE
+import com.ghostdesk.android.av.AndroidAvDevices
+import com.ghostdesk.android.av.AvAsks
+import com.ghostdesk.android.av.AvForegroundService
+import com.ghostdesk.android.av.AvService
+import com.ghostdesk.android.av.avNeedsConsent
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.data.AppLog
@@ -89,6 +95,10 @@ object NearbyHub {
     lateinit var folders: FolderHost
         private set
 
+    /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
+    lateinit var av: AvService
+        private set
+
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
@@ -106,6 +116,7 @@ object NearbyHub {
     private lateinit var trust: NearbyTrust
     private lateinit var pairer: NearbyPairer
     private lateinit var friendStore: NearbyFriends
+    private lateinit var avAsks: AvAsks
 
     // Only on the worker.
     private var needs = NearbyNeeds()
@@ -163,6 +174,15 @@ object NearbyHub {
                 NearbyStorage(this.context), release = { DocumentsTree.release(this.context, it) }
             )
             services.register(folders)
+            avAsks = AvAsks(this.context)
+            av = AvService(
+                { device, args, tag, failed ->
+                    services.open(device, AV_SERVICE, args, tag) { channel, _ -> if (channel == null) failed("") }
+                },
+                { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
+                { AvForegroundService.start(this.context) }
+            )
+            services.register(av)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
@@ -262,7 +282,10 @@ object NearbyHub {
 
     /** Without the app on screen a request waits in a notification. Only on the worker. */
     private fun showPrompts() {
-        val waiting = if (needs.app) emptyList() else services.prompts.value
+        // Microphone and camera have their own screen, also while the app is open.
+        val (consent, others) = services.prompts.value.partition(::avNeedsConsent)
+        avAsks.show(consent, needs.app)
+        val waiting = if (needs.app) emptyList() else others
         val ids = waiting.map { it.id }.toSet()
         (notified - ids).forEach(notifications::removeRequest)
         waiting.filter { it.id !in notified }.forEach { notifications.showPrompt(it, trust.user.value) }
