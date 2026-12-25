@@ -43,7 +43,7 @@ verification passes.
 **Rules and mascot**
 
 - [x] Slice 1 — Cut testing rules, one release
-- [ ] Slice 2 — Same rules in ICM template
+- [x] Slice 2 — Same rules in ICM template
 - [ ] Slice 3 — Mascot pack in ICM template
 - [ ] Slice 4 — Ghost in the web viewer
 - [ ] Slice 5 — Ghost in the Android app
