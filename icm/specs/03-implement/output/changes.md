@@ -22,3 +22,12 @@
 - decided: loops for one-shot moods: POOF 1.7 s (0.44 s burst), POP 1.26 s, BOO 1.5 s, umbrella 7 s. TALKING's 0.18 s is each way. BOO lightning is left out of the drawing.
 - decided: removed one blank line in the template `AGENTS.md` to stay under its 60-line cap with the new row.
 - decided: the template `README.md` still says rules `00`–`13`; not in this slice's files, left unchanged.
+
+## Slice 4 — Ghost in the web viewer
+
+- Created: `icm/_rules/14-mascot.md`, `web/ghost.js`, `web/ghost.css`, `tests/ghost.test.mjs`. Edited: `icm/_rules/00-invariants.md`, `11-stack-adapters.md`, `web/index.html`, `web/overlay.js`, `web/surfaces.css`, `web/CONTEXT.md`, `VERSION`, `linux/CMakeLists.txt`, `android/app/build.gradle.kts`.
+- Tests added: `tests/ghost.test.mjs` (markup of the 17 moods, unknown mood, distinct ids). All moods also rendered still and moving in headless Chrome and looked at (first two rows fully, third row partly cut by the window).
+- decided: `00-invariants.md` now says rules run `00`-`14` (`13` does not exist yet in GhostDesk).
+- decided: `.alertIcon` is hidden from `ghost.css` and the now unused `.spinner` / `.alertIcon` rules stay in `style.css` (not a listed file); the `.spinner` rule in `surfaces.css` is removed.
+- decided: `index.html` also gets a `modulepreload` for `ghost.js` (required by `web/CONTEXT.md`), and the ghost is drawn when the overlay starts, so the boot card is not empty.
+- decided: `tests/site.test.mjs` "the site names one version" now fails because `VERSION` is 2.0.0 and `site/` is changed only in slice 44. It is not in this slice's verification; slice 44 must add the `#next` section. Do not push before that.

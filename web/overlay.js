@@ -1,6 +1,7 @@
 /* cap-exception: core module exceeding 500 lines */
 import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
+import { setGhost } from './ghost.js';
 import { getLanguage, localizeError, t } from './i18n.js';
 import { createLatencyMeter } from './latency.js';
 import { formatNetworkPath } from './panels.js';
@@ -199,6 +200,7 @@ export function initOverlay({
   let hostUpdating = false;
   let completedUpdateVersion = sessionStorage.getItem('ghostdesk-updated-version');
   sessionStorage.removeItem('ghostdesk-updated-version');
+  setGhost($('connectionGhost'), completedUpdateVersion ? 'searching' : 'working');
   let updatePollTimer;
   let updatePollGeneration = 0;
   let hudTimer;
@@ -287,6 +289,7 @@ export function initOverlay({
     sessionStorage.setItem('ghostdesk-updated-version', update.available || '');
     showConnection(t('update.reconnectingTitle', { version: update.available || '' }));
     hostUpdating = true;
+    setGhost($('connectionGhost'), 'searching');
     $('connectionSub').textContent = t('update.reconnectingSub');
     $('connectionSub').hidden = false;
     const expectedVersion = update.available;
@@ -567,6 +570,7 @@ export function initOverlay({
     clearConnectOverlay();
     $('connection').hidden = false;
     $('connection').classList.toggle('failed', failed);
+    setGhost($('connectionGhost'), failed ? 'offline' : completedUpdateVersion ? 'searching' : 'working');
     $('connectionTitle').textContent = title;
     $('authForm').hidden = true;
     $('authError').hidden = true;

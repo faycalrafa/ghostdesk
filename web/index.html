@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/theme.css" />
     <link rel="stylesheet" href="/surfaces.css" />
+    <link rel="stylesheet" href="/ghost.css" />
     <link rel="stylesheet" href="/dock.css" />
     <link rel="stylesheet" href="/controls.css" />
     <link rel="stylesheet" href="/gamepad.css" />
@@ -31,6 +32,7 @@
     <link rel="modulepreload" href="/gamepad-physical.js" />
     <link rel="modulepreload" href="/gamepad-view.js" />
     <link rel="modulepreload" href="/gamepad-wire.js" />
+    <link rel="modulepreload" href="/ghost.js" />
     <link rel="modulepreload" href="/ghostdesk-ui.js" />
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
@@ -159,7 +161,7 @@
             <span>GhostDesk</span>
           </div>
           <div class="connectionBadge" aria-hidden="true">
-            <div class="spinner"></div>
+            <div class="gdGhost" id="connectionGhost"></div>
             <svg class="alertIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10" cy="10" r="7.5" />
               <path d="M10 6.5v4.2M10 13.5h.01" />

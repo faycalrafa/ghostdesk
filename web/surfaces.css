@@ -146,19 +146,6 @@ dialog,
   display: grid;
   flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--bg-active);
-  border: 1px solid var(--border-hairline);
-}
-#connection.failed .connectionBadge {
-  color: var(--status-err);
-  border-color: var(--status-err-muted);
-}
-.spinner {
-  border-color: var(--border-strong);
-  border-top-color: var(--text-primary);
 }
 #connectionTitle {
   max-width: 100%;
