@@ -50,7 +50,11 @@ data class AppSettings(
     /** The owner was asked for a username and passkey, or has set them. */
     val setupDone: Boolean = false,
     /** The labels of the on-screen gamepad and the kind it asks for: 1 Xbox, 2 PlayStation. */
-    val gamepadType: Int = 1
+    val gamepadType: Int = 1,
+    /** The walkie-talkie is switched on. */
+    val walkieOn: Boolean = false,
+    /** What the walkie-talkie calls this phone; empty: the device name. */
+    val callsign: String = ""
 )
 
 sealed interface MachineStatus {

@@ -12,7 +12,9 @@ internal data class NearbyNeeds(
     val busy: Boolean = false,
     val settings: AppSettings = AppSettings(),
     /** There is a username and passkey. */
-    val account: Boolean = false
+    val account: Boolean = false,
+    /** In a walkie-talkie channel, whose voice still plays without the app. */
+    val walkie: Boolean = false
 ) {
     val app: Boolean get() = activities > 0
     val run: Boolean get() = app || service
@@ -23,7 +25,7 @@ internal data class NearbyNeeds(
     val browse: Boolean get() = app || account && service && settings.receiveInBackground
 
     /** Android lets only an app on screen start the service, so this waits for that. */
-    val startService: Boolean get() = app && !service && (settings.receiveInBackground || busy)
+    val startService: Boolean get() = app && !service && (settings.receiveInBackground || busy || walkie)
 
     /** Whether a pairing may go on. One that the other device started also waits in a notification. */
     fun allows(pairing: NearbyPairing): Boolean = if (pairing.incoming) visible else run

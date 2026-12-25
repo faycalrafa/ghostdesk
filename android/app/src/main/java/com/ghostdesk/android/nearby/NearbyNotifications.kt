@@ -147,15 +147,26 @@ internal class NearbyNotifications(private val context: Context) {
         PendingIntent.FLAG_IMMUTABLE
     )
 
-    /** For the service, which must have one. */
-    fun service(ready: Boolean): Notification = builder(READY, android.R.drawable.stat_sys_download_done)
-        .setContentTitle(if (ready) "Ready to receive files" else "Transferring files")
+    /** For the service, which must have one. [walkie] is the name of the walkie-talkie channel, if in one. */
+    fun service(ready: Boolean, walkie: String? = null): Notification = builder(READY, android.R.drawable.stat_sys_download_done)
+        .setContentTitle(
+            when {
+                walkie != null -> "Walkie-talkie: channel ${nearbyPlain(walkie)}"
+                ready -> "Ready to receive files"
+                else -> "Transferring files"
+            }
+        )
         .setOngoing(true)
         .setShowWhen(false)
-        .apply { if (ready) addAction(0, "Turn off", action(NearbyActionReceiver.TURN_OFF)) }
+        .apply {
+            if (walkie != null) {
+                addAction(0, "Leave", action(NearbyActionReceiver.WALKIE_LEAVE))
+                addAction(0, "Turn off", action(NearbyActionReceiver.WALKIE_OFF))
+            } else if (ready) addAction(0, "Turn off", action(NearbyActionReceiver.TURN_OFF))
+        }
         .build()
 
-    fun changeService(ready: Boolean) = attempt { manager?.notify(SERVICE_ID, service(ready)) }
+    fun changeService(notification: Notification) = attempt { manager?.notify(SERVICE_ID, notification) }
 
     fun show(transfer: NearbyTransfer) = attempt {
         when (transfer.state) {

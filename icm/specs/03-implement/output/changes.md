@@ -378,3 +378,23 @@ Deviations:
 - decided: talk on and off are posted one after the other; a closing page also sends off with `keepalive`.
 - decided: a click without a pointer (screen reader, Enter) starts the talk and the next one ends it.
 - decided: the page shows no callsign editor and no kick button (not asked); `walkie.js` is ~330 lines.
+
+## Slice 28 — Walkie-talkie service on Android
+
+- Files: `android/.../walkie/{WalkieRoom,WalkieLine,WalkieService,WalkieWords,WalkieSound,JitterBuffer}.kt` (new);
+  `data/Models.kt`, `nearby/{NearbyHub,NearbyNeeds,NearbyService,NearbyNotifications}.kt`, `AndroidManifest.xml`,
+  `android/CONTEXT.md`.
+- Tests added: `WalkieTest.kt` (room, jitter, two services over the real channels).
+
+Deviations:
+- decided: `WalkieService.kt` would pass the 500-line cap, so it is split into `WalkieLine.kt` (channel, floor,
+  button) and `WalkieWords.kt` (constants, JSON helpers).
+- decided: `NearbyService.kt` and `NearbyNotifications.kt` are edited too, for "Walkie-talkie: channel <name>" with
+  "Leave" and "Turn off".
+- decided: `walkie` keeps the service running only while in a channel, and does not make the phone findable: in the
+  background that still needs "Receive in the background", so nothing is exposed that the owner did not switch on.
+- decided: the manifest marks the microphone as not required, so a TV can still install the app.
+- decided: playing picks a headset or the loudspeaker with `preferredDevice`; the audio mode is never set.
+- For slice 29: `NearbyHub.walkie` has `state`, `mic()` (ask for the permission when `ASK`), `setOn`,
+  `setCallsign`, `create`, `join`, `leave`, `talk`, `invite`, `kick`, `scan` (repeat while the screen is open).
+- Not run: a device, the real microphone and speaker.

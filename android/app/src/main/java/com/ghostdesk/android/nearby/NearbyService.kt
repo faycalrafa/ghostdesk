@@ -24,11 +24,11 @@ import kotlinx.coroutines.launch
  * service is stopped between its start and its notification.
  */
 class NearbyService : Service() {
-    private enum class Role { READY, TRANSFER, NONE }
+    private enum class Role { READY, TRANSFER, WALKIE, NONE }
 
     private val scope = MainScope()
     private var lastStart = 0
-    private var shown: Role? = null
+    private var shown: Pair<Role, String>? = null
     private var watching = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -37,35 +37,43 @@ class NearbyService : Service() {
         lastStart = startId
         val settings = NearbyHub.settings(this).settings
         val busy = NearbyHub.services.busy
-        val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value, busy.value)
+        val walkie = NearbyHub.walkie.state
+        val channel = walkie.value.channel?.name
+        val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value, busy.value, channel)
         // Shown even when there is nothing left to do: Android demands it after every start.
-        if (!show(role)) return START_NOT_STICKY
+        if (!show(role, channel.orEmpty())) return START_NOT_STICKY
         if (role == Role.NONE) {
             end()
         } else if (!watching) {
             watching = true
             NearbyHub.serviceStarted(this)
             scope.launch {
-                combine(settings, NearbyHub.transfers, busy) { now, transfers, open -> role(now.receiveInBackground, transfers, open) }
+                combine(settings, NearbyHub.transfers, busy, walkie) { now, transfers, open, talk ->
+                    role(now.receiveInBackground, transfers, open, talk.channel?.name) to talk.channel?.name.orEmpty()
+                }
                     .distinctUntilChanged()
-                    .collect { if (it == Role.NONE) end() else if (it != shown) change(it) }
+                    .collect { if (it.first == Role.NONE) end() else if (it != shown) change(it.first, it.second) }
             }
         }
-        return if (role == Role.READY) START_STICKY else START_NOT_STICKY
+        return if (settings.value.receiveInBackground) START_STICKY else START_NOT_STICKY
     }
 
-    private fun role(background: Boolean, transfers: List<NearbyTransfer>, channel: Boolean) = when {
+    private fun role(background: Boolean, transfers: List<NearbyTransfer>, channel: Boolean, walkie: String?) = when {
+        walkie != null -> Role.WALKIE
         background -> Role.READY
         channel || transfers.any { it.running } -> Role.TRANSFER
         else -> Role.NONE
     }
 
-    private fun show(role: Role): Boolean = try {
+    private fun notification(role: Role, walkie: String) =
+        NearbyNotifications(this).service(role == Role.READY, walkie.takeIf { role == Role.WALKIE })
+
+    private fun show(role: Role, walkie: String): Boolean = try {
         ServiceCompat.startForeground(
-            this, NearbyNotifications.SERVICE_ID, NearbyNotifications(this).service(role == Role.READY),
+            this, NearbyNotifications.SERVICE_ID, notification(role, walkie),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         )
-        shown = role
+        shown = role to walkie
         true
     } catch (e: Exception) {
         NearbyHub.serviceRefused(this, e)
@@ -74,9 +82,9 @@ class NearbyService : Service() {
     }
 
     /** Asking for the foreground again could be refused while the app is not on screen, so only the text changes. */
-    private fun change(role: Role) {
-        shown = role
-        NearbyNotifications(this).changeService(role == Role.READY)
+    private fun change(role: Role, walkie: String) {
+        shown = role to walkie
+        NearbyNotifications(this).changeService(notification(role, walkie))
     }
 
     /** Does nothing when another start is on its way; that one decides again. */
@@ -124,6 +132,14 @@ class NearbyActionReceiver : BroadcastReceiver() {
         val id = intent.data?.schemeSpecificPart.orEmpty()
         when (intent.action) {
             TURN_OFF -> NearbyHub.settings(context).update { it.copy(receiveInBackground = false) }
+            WALKIE_LEAVE -> {
+                NearbyHub.settings(context)
+                NearbyHub.walkie.leave()
+            }
+            WALKIE_OFF -> {
+                NearbyHub.settings(context)
+                NearbyHub.walkie.setOn(false)
+            }
             ACCEPT, REFUSE -> {
                 NearbyHub.answer(id, intent.action == ACCEPT)
                 NearbyNotifications(context).removeRequest(id) // also when its request is long gone
@@ -154,5 +170,7 @@ class NearbyActionReceiver : BroadcastReceiver() {
         const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"
         const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
         const val UNPAIR = "com.ghostdesk.android.nearby.UNPAIR"
+        const val WALKIE_LEAVE = "com.ghostdesk.android.nearby.WALKIE_LEAVE"
+        const val WALKIE_OFF = "com.ghostdesk.android.nearby.WALKIE_OFF"
     }
 }

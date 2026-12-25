@@ -14,6 +14,8 @@ import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
+import com.ghostdesk.android.walkie.AndroidWalkieSound
+import com.ghostdesk.android.walkie.WalkieService
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
@@ -28,6 +30,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val TAG = "Nearby"
@@ -72,6 +76,10 @@ object NearbyHub {
 
     /** Messages and their history. Only after [settings]. */
     lateinit var chat: ChatService
+        private set
+
+    /** The walkie-talkie. Only after [settings]. */
+    lateinit var walkie: WalkieService
         private set
 
     /** Also the absent ones. Only after [settings]. */
@@ -137,6 +145,11 @@ object NearbyHub {
             services.register(chat)
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find)
             services.register(RemoteLinks)
+            walkie = WalkieService(
+                services, AndroidWalkieSound(this.context), { repository.settings.value }, repository::update, ::ownName,
+                { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }
+            )
+            services.register(walkie)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
@@ -147,6 +160,7 @@ object NearbyHub {
             scope.launch { services.prompts.collect { showPrompts() } }
             scope.launch { trust.user.collect { change() } }
             scope.launch { services.busy.collect { change() } }
+            scope.launch { walkie.state.map { it.channel != null }.distinctUntilChanged().collect { change() } }
         }
         return repository
     }
@@ -160,7 +174,10 @@ object NearbyHub {
     }
 
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */
-    fun appStopped() = change(2_000) { it.copy(activities = maxOf(0, it.activities - 1)) }
+    fun appStopped() {
+        if (::walkie.isInitialized) walkie.talk(false) // the microphone does not wait
+        change(2_000) { it.copy(activities = maxOf(0, it.activities - 1)) }
+    }
 
     internal fun serviceStarted(context: Context) {
         settings(context)
@@ -180,8 +197,9 @@ object NearbyHub {
             try {
                 needs = edit(needs).copy(
                     settings = repository.settings.value, busy = transfers.value.any { it.running } || services.busy.value,
-                    account = trust.user.value != null
+                    account = trust.user.value != null, walkie = walkie.state.value.channel != null
                 )
+                walkie.screen(needs.app)
                 refresh()
                 showPrompts()
             } catch (e: Exception) {
@@ -217,6 +235,7 @@ object NearbyHub {
         visibleNow.value = false
         listener.close()
         kept.cancelAll()
+        walkie.leave()
         pairer.cancel { true }
         listener.cancelAll()
         services.closeAll()
