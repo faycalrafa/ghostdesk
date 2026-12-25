@@ -56,7 +56,7 @@ verification passes.
 
 **Foundation: channels, friends, local page**
 
-- [ ] Slice 9 — Service protocol document and parser
+- [x] Slice 9 — Service protocol document and parser
 - [ ] Slice 10 — Service channels on Linux
 - [ ] Slice 11 — Service channels on Android
 - [ ] Slice 12 — Friends on Linux

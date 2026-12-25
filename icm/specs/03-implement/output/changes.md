@@ -70,3 +70,12 @@
 - decided: `handleQrPayload` is deleted, not renamed to `openLink`: the scanner was its only caller, and the dialog saves through `saveFromInput`.
 - decided: a pasted text is a link only if it is one word with `.`, `:` or `/` that `UrlParser` accepts (it takes any single word as a host). The parsing rules are unchanged.
 - decided: a pasted link replaces the token field, also with nothing, so a token is never sent to another host. The error shows under the address field.
+
+## Slice 9 — Service protocol document and parser
+
+- Created: `icm/docs/nearby-services.md`, `linux/src/nearby/tr_nearby_wire_service.c`, `linux/tests/test_nearby_service_wire.c`, `tests/fixtures/nearby-services.json`. Edited: `linux/src/nearby/tr_nearby_wire.{h,c}`, `linux/CMakeLists.txt`, `icm/docs/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- Tests added: `test_nearby_service_wire`.
+- decided: an `args` array parses with empty `args` (edit 3), although edit 4 counts it among the invalid ones; the fixture has 7 accepted opens and 8 refused ones, "no device" taking its place.
+- decided: in the fixture, the non-UTF-8 case is raw bytes in `hex` (the file stays valid UTF-8 for Kotlin) and the oversized one is `message` padded with spaces to `length`.
+- decided: `tr_nearby_wire.h` now includes `tr_json.h` for every user, as the open message holds `tr_jv_t *args`.
+- decided: `icm/_rules/11-stack-adapters.md` got its row, as Context Sync asks (not in the file table).

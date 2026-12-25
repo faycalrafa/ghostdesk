@@ -11,6 +11,7 @@ One job: route to the detailed documentation packs and the change ledger.
 | `features.md` | Canonical catalog of every user-facing and system feature and its purpose (`icm/_rules/12-feature-catalog.md`) |
 | `file-transfer-feasibility.md` | Feasibility study for drag-and-drop, remote-to-local transfer, and mounted-drive options |
 | `linux-portability-feasibility.md` | Feasibility study for installing on any Wayland Linux distribution |
+| `nearby-services.md` | Protocol of the nearby services: opening, packets, payloads and who may do what |
 | `nearby-sharing-draft.md` | Draft requirements for nearby discovery, pairing and direct file sharing |
 | `history.md` | Change ledger, newest first |
 

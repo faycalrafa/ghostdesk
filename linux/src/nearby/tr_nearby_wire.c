@@ -188,6 +188,7 @@ tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
                               : tr_nearby_wire_is(type, "pair")  ? TR_NEARBY_MESSAGE_PAIR
                               : tr_nearby_wire_is(type, "connect") ? TR_NEARBY_MESSAGE_CONNECT
                               : tr_nearby_wire_is(type, "unpair")  ? TR_NEARBY_MESSAGE_UNPAIR
+                              : tr_nearby_wire_is(type, "service") ? TR_NEARBY_MESSAGE_SERVICE
                                                                    : TR_NEARBY_MESSAGE_OTHER;
     tr_json_free(root);
     return out;
@@ -245,7 +246,8 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
 static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
                                           "hidden", "invalid", "size", "storage",
-                                          "nopasskey", "passkey", "unavailable"};
+                                          "nopasskey", "passkey", "unavailable",
+                                          "unpaired", "off", "full", "permission"};
     for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
         if (strcmp(reason, reasons[i]) == 0) return reasons[i];
     }

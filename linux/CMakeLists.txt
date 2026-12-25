@@ -148,6 +148,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_auto.c
   src/nearby/tr_nearby_access.c
   src/nearby/tr_nearby_wire_access.c
+  src/nearby/tr_nearby_wire_service.c
   src/nearby/tr_nearby_devices.c
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_receive.c
@@ -764,6 +765,33 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_nearby_wire PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_nearby_wire COMMAND test_nearby_wire)
+
+  add_executable(test_nearby_service_wire
+    tests/test_nearby_service_wire.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_account.c
+    src/nearby/tr_nearby_srp.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_wire_pair.c
+    src/nearby/tr_nearby_wire_service.c
+    src/nearby/tr_nearby_identity.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_nearby_service_wire PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_nearby_service_wire PRIVATE
+    _GNU_SOURCE
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures"
+  )
+  target_compile_options(test_nearby_service_wire PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_nearby_service_wire PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_nearby_service_wire COMMAND test_nearby_service_wire)
 
   add_executable(test_nearby_srp
     tests/test_nearby_srp.c

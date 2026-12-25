@@ -1,5 +1,6 @@
 #pragma once
 
+#include "tr_json.h"
 #include "tr_nearby_account.h"
 #include "tr_nearby_srp.h"
 
@@ -44,7 +45,8 @@ typedef enum {
     TR_NEARBY_MESSAGE_HELLO,
     TR_NEARBY_MESSAGE_PAIR,
     TR_NEARBY_MESSAGE_CONNECT,
-    TR_NEARBY_MESSAGE_UNPAIR
+    TR_NEARBY_MESSAGE_UNPAIR,
+    TR_NEARBY_MESSAGE_SERVICE
 } tr_nearby_message_t;
 
 typedef struct {
@@ -179,9 +181,30 @@ char *tr_nearby_connect_build(const tr_nearby_connect_t *ask);
 char *tr_nearby_access_build(const tr_nearby_access_grant_t *grant);
 char *tr_nearby_unpair_build(void);
 
+/* ---- services (tr_nearby_wire_service.c, icm/docs/nearby-services.md) ---- */
+
+/* The first message, from the device that asks to open a service */
+typedef struct {
+    char service[16]; /* 1 to 15 of a-z; it may name a service this version lacks */
+    char name[64];
+    char device[8]; /* "desktop" or "phone" */
+    char form[8];   /* "tv" or empty */
+    char user[TR_NEARBY_USER_CAP];
+    tr_jv_t *args; /* always an object after a parse */
+} tr_nearby_service_open_t;
+
+/* On success the caller owns `out` and calls tr_nearby_service_free(); `out` is empty on failure. */
+bool tr_nearby_service_parse(const char *json, size_t len, tr_nearby_service_open_t *out);
+void tr_nearby_service_free(tr_nearby_service_open_t *open);
+/* Caller frees. A NULL `args` is an empty object. NULL for what the parser would not accept. */
+char *tr_nearby_service_build(const tr_nearby_service_open_t *open);
+/* The answer that lets the asker in. Caller frees; NULL unless `args_json` is NULL or an object. */
+char *tr_nearby_service_accept(const char *args_json);
+/* True for an accept; the caller then frees `*args`, an object, with tr_json_free(). */
+bool tr_nearby_service_accepted(const char *json, size_t len, tr_jv_t **args);
+
 #ifdef TR_NEARBY_WIRE_INTERNAL
-/* Shared by tr_nearby_wire.c and tr_nearby_wire_pair.c only. */
-#include "tr_json.h"
+/* Shared by the tr_nearby_wire*.c files only. */
 
 /* A JSON object no longer than a frame, or NULL. */
 tr_jv_t *tr_nearby_wire_parse(const char *json, size_t len);

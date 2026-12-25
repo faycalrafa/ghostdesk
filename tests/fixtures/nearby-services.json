@@ -1,0 +1,18 @@
+{"note":"message: the text. hex: raw bytes instead. length: pad with spaces to this many bytes.",
+ "opens":[
+  {"what":"chat","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"name\":\"Desk\",\"device\":\"desktop\"}","ok":true,"service":"chat","name":"Desk","device":"desktop","form":"","user":"","args":{}},
+  {"what":"friend from a phone","message":"{\"v\":1,\"type\":\"service\",\"service\":\"friend\",\"name\":\"Zoé's phone\",\"device\":\"phone\",\"user\":\"zoe\",\"args\":{\"op\":\"ask\"}}","ok":true,"service":"friend","name":"Zoé's phone","device":"phone","form":"","user":"zoe","args":{"op":"ask"}},
+  {"what":"remote to a TV","message":"{\"v\":1,\"type\":\"service\",\"service\":\"remote\",\"name\":\"Desk\",\"device\":\"desktop\",\"form\":\"tv\",\"args\":{\"use\":\"gamepad\"}}","ok":true,"service":"remote","name":"Desk","device":"desktop","form":"tv","user":"","args":{"use":"gamepad"}},
+  {"what":"walkie, unknown form","message":"{\"v\":1,\"type\":\"service\",\"service\":\"walkie\",\"name\":\"Desk\",\"device\":\"desktop\",\"form\":\"watch\",\"args\":{\"op\":\"join\",\"channel\":\"0123456789abcdef\",\"callsign\":\"Zoé\"}}","ok":true,"service":"walkie","name":"Desk","device":"desktop","form":"","user":"","args":{"op":"join","channel":"0123456789abcdef","callsign":"Zoé"}},
+  {"what":"cast without args","message":"{\"v\":1,\"type\":\"service\",\"service\":\"cast\",\"name\":\"Desk\",\"device\":\"desktop\"}","ok":true,"service":"cast","name":"Desk","device":"desktop","form":"","user":"","args":{}},
+  {"what":"unknown service","message":"{\"v\":1,\"type\":\"service\",\"service\":\"teleport\",\"name\":\"Desk\",\"device\":\"desktop\",\"args\":{\"a\":[1,true,null],\"b\":{}}}","ok":true,"service":"teleport","name":"Desk","device":"desktop","form":"","user":"","args":{"a":[1,true,null],"b":{}}},
+  {"what":"args that is an array becomes empty","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"name\":\"Desk\",\"device\":\"desktop\",\"args\":[1]}","ok":true,"service":"chat","name":"Desk","device":"desktop","form":"","user":"","args":{}},
+  {"what":"wrong v","message":"{\"v\":2,\"type\":\"service\",\"service\":\"chat\",\"name\":\"Desk\",\"device\":\"desktop\"}","ok":false},
+  {"what":"no name","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"device\":\"desktop\"}","ok":false},
+  {"what":"name of 64 bytes","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"device\":\"desktop\"}","ok":false},
+  {"what":"name that is not UTF-8","hex":"7b2276223a312c2274797065223a2273657276696365222c2273657276696365223a2263686174222c226e616d65223a22ff222c22646576696365223a226465736b746f70227d","ok":false},
+  {"what":"no device","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"name\":\"Desk\"}","ok":false},
+  {"what":"service with capitals","message":"{\"v\":1,\"type\":\"service\",\"service\":\"Chat\",\"name\":\"Desk\",\"device\":\"desktop\"}","ok":false},
+  {"what":"service of 17 bytes","message":"{\"v\":1,\"type\":\"service\",\"service\":\"aaaaaaaaaaaaaaaaa\",\"name\":\"Desk\",\"device\":\"desktop\"}","ok":false},
+  {"what":"65537 bytes","message":"{\"v\":1,\"type\":\"service\",\"service\":\"chat\",\"name\":\"Desk\",\"device\":\"desktop\"}","length":65537,"ok":false}
+ ]}
