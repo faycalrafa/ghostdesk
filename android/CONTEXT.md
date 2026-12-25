@@ -13,7 +13,7 @@ native clipboard bridging.
 - `ViewerHaptics` — one-shot vibration clamped to 1-50 ms; needs the `VIBRATE` permission.
 - `HostApiClient` — `POST /api/auth`, `GET /api/status`, `POST /api/files/upload`, `POST /api/clipboard` (sends matching `Origin` header).
 - `nearby/` — nearby sharing with the same protocol as `linux/src/nearby/`: `NearbyHub` (the one entry point: state, settings, `setAccount`, `send`, `answer`, `connect`, `pairAgain`, `unpair`), `NearbyDiscovery`, `NearbyTailnet` (asks saved computers on Tailscale, keeps devices that call), `NearbyIdentity`, `NearbyTransfer`, `NearbyReceive`, `NearbyTracker`, `NearbyGuard`, `NearbyWatchdog`, `NearbyNames`, `NearbyStorage`, `NearbyService`, `NearbyNotifications`. Account and pairing: `NearbyAccount`, `NearbyAuto` (pairs by itself), `NearbyPairer`, `NearbyPairing`, `NearbySrp`, `NearbyTrust`; asking to control: `NearbyAccess`; messages `NearbyWire*`.
-- `ui/hub/HubDevices` (`hubGroups`, the only place that says what is one device), `DeviceCard`, `StrangerSheet`, `HubConnect`; `ui/account/AccountScreen` (first start and settings); `ui/share/ShareTargetDialog`; `ui/nearby/` (transfers, `PairedDevices` as `My devices`, `SafeDialog` against early and covered taps).
+- `ui/hub/HubDevices` (`hubGroups`, the only place that says what is one device), `DeviceCard`, `StrangerSheet`, `HubConnect`; `ui/account/AccountScreen` (first start and settings); `ui/share/ShareTargetDialog`; `ui/ghost/` (`GhostCanvas`, `GhostState`: the mascot, still when system animations are off; `ui/viewer/ViewerCover` uses it while loading or unreachable); `ui/nearby/` (transfers, `PairedDevices` as `My devices`, `SafeDialog` against early and covered taps).
 
 ## Invariants and gotchas
 

@@ -32,26 +32,13 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,7 +48,6 @@ import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
-import com.ghostdesk.android.theme.hairlineBorder
 
 class ViewerActivity : ComponentActivity() {
     companion object {
@@ -104,6 +90,7 @@ class ViewerActivity : ComponentActivity() {
     private var machineName = ""
     private val mainHandler = Handler(Looper.getMainLooper())
     private var loadError by mutableStateOf<String?>(null)
+    private var loading by mutableStateOf(true)
     private var controller: ViewerController? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -204,12 +191,13 @@ class ViewerActivity : ComponentActivity() {
                     )
 
                     val err = loadError
-                    if (err != null) {
-                        ErrorOverlay(
+                    if (err != null || loading) {
+                        ViewerCover(
                             machineName = machineName,
-                            detail = err,
+                            error = err,
                             onRetry = {
                                 loadError = null
+                                loading = true
                                 webView?.let {
                                     seedAuthCookie(it)
                                     it.loadUrl(baseUrl)
@@ -270,6 +258,11 @@ class ViewerActivity : ComponentActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     loadError = null
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    loading = false
                 }
 
                 override fun onReceivedError(
@@ -428,60 +421,5 @@ class ViewerActivity : ComponentActivity() {
         }
         webView = null
         super.onDestroy()
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun ErrorOverlay(
-    machineName: String,
-    detail: String,
-    onRetry: () -> Unit,
-    onBackToHosts: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = hairlineBorder()
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Can't reach $machineName",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = onBackToHosts,
-                        shape = MaterialTheme.shapes.small,
-                        border = hairlineBorder()
-                    ) {
-                        Text("Computers")
-                    }
-                    Button(
-                        onClick = onRetry,
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text("Retry")
-                    }
-                }
-            }
-        }
     }
 }

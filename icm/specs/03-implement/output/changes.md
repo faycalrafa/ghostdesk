@@ -31,3 +31,13 @@
 - decided: `.alertIcon` is hidden from `ghost.css` and the now unused `.spinner` / `.alertIcon` rules stay in `style.css` (not a listed file); the `.spinner` rule in `surfaces.css` is removed.
 - decided: `index.html` also gets a `modulepreload` for `ghost.js` (required by `web/CONTEXT.md`), and the ghost is drawn when the overlay starts, so the boot card is not empty.
 - decided: `tests/site.test.mjs` "the site names one version" now fails because `VERSION` is 2.0.0 and `site/` is changed only in slice 44. It is not in this slice's verification; slice 44 must add the `#next` section. Do not push before that.
+
+## Slice 5 — Ghost in the Android app
+
+- Created: `android/app/src/main/java/com/ghostdesk/android/ui/ghost/{GhostMood,GhostCanvas,GhostFaces,GhostState}.kt`, `ui/viewer/ViewerCover.kt`. Edited: `ui/hub/HubScreen.kt`, `ui/account/AccountScreen.kt`, `ui/share/ShareTargetDialog.kt`, `ui/viewer/ViewerActivity.kt`, `android/CONTEXT.md`.
+- Tests added: none. Not seen on a screen (no phone or emulator used).
+- decided: `GhostState`'s button is a content slot, so the unreachable cover keeps `Computers` beside `Try again` (it replaces the old `ErrorOverlay`), and the empty hub keeps `Scan QR` beside `Add manually`.
+- decided: the loading cover is black-theme background at once and shows the ghost after 300 ms (moods.md: a ghost only when waiting exceeds 300 ms).
+- decided: the account header shows the ghost above the existing title (POP for 500 ms, then CALM); the progress bar stays while busy, as the ghost can be scrolled away.
+- decided: the share dialog's waiting state keeps the old `NearbyEmpty` wording as the ghost's title and text.
+- decided: `ui/ghost` also uses the platform `Settings.Global` (required by the slice) and `android.graphics` paint for the letters z.

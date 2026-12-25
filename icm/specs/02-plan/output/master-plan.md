@@ -46,7 +46,7 @@ verification passes.
 - [x] Slice 2 — Same rules in ICM template
 - [x] Slice 3 — Mascot pack in ICM template
 - [x] Slice 4 — Ghost in the web viewer
-- [ ] Slice 5 — Ghost in the Android app
+- [x] Slice 5 — Ghost in the Android app
 - [ ] Slice 6 — Ghost in the Linux panel
 
 **No QR**

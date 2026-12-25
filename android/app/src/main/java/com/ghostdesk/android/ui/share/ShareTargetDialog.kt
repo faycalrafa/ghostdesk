@@ -3,13 +3,11 @@ package com.ghostdesk.android.ui.share
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,12 +26,13 @@ import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyNameLines
 import com.ghostdesk.android.nearby.sharedName
 import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.ui.ghost.GhostMood
+import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.hubIcon
 import com.ghostdesk.android.ui.nearby.DialogCover
 import com.ghostdesk.android.ui.nearby.FileLines
-import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.TargetRow
 import com.ghostdesk.android.ui.nearby.rememberSettled
 import kotlinx.coroutines.Dispatchers
@@ -144,8 +143,11 @@ fun ShareTargetDialog(
                     }
                 }
                 if (shown.isEmpty()) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
-                    NearbyEmpty()
+                    GhostState(
+                        GhostMood.SEARCHING,
+                        "No devices found nearby",
+                        "Devices must be on the same Wi-Fi or Tailscale network."
+                    )
                 }
             }
         },

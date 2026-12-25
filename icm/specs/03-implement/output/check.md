@@ -3,3 +3,4 @@ slice 1: pass — links.py, check_caps.py, check_icm.py exit 0; the old "every n
 slice 2: pass — template links.py, check_caps.py, check_icm.py exit 0; grep for ghostdesk|7442 in template rules finds nothing
 slice 3: pass — ghost-svg --check ok (17 moods, 17 rows); 17 assets; template links.py, check_caps.py, check_icm.py exit 0
 slice 4: pass — ghost, version and i18n tests 8/8; links.py, check_caps.py, check_icm.py exit 0; full JS suite 103/104 (site version test waits for slice 44)
+slice 5: pass — gradlew :app:testDebugUnitTest --tests NearbyScreensTest :app:assembleDebug exit 0

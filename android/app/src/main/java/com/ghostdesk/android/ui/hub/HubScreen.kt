@@ -1,7 +1,6 @@
 package com.ghostdesk.android.ui.hub
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -57,6 +55,8 @@ import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.flatFabElevation
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.ui.ghost.GhostMood
+import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.NearbyTransferCard
 
@@ -301,35 +301,12 @@ private fun EmptyHubState(
     onScanQr: () -> Unit,
     onAddManual: () -> Unit
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    GhostState(
+        GhostMood.SEARCHING,
+        "Looking for devices",
+        "Open GhostDesk on another device in this network. It appears here by itself.",
+        modifier
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = hairlineBorder()
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Computer,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Text("No devices yet", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Scan the QR code on your computer to pair it, or enter its address manually. Saved hosts reconnect in one tap.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onScanQr, shape = MaterialTheme.shapes.small) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))

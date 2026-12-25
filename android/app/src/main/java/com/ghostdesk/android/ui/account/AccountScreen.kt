@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +43,11 @@ import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.ui.ghost.GhostCanvas
+import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.nearby.SmallButton
 import com.ghostdesk.android.ui.nearby.rememberSettled
+import kotlinx.coroutines.delay
 
 private const val MISMATCH = "The two passkeys differ. Type them again."
 
@@ -71,6 +76,11 @@ fun AccountScreen(
         }
     }
     BackHandler(enabled = changing, onBack = onLater)
+    var arrived by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(500L)
+        arrived = true
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -81,6 +91,14 @@ fun AccountScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            GhostCanvas(
+                mood = when {
+                    busy -> GhostMood.WORKING
+                    arrived -> GhostMood.CALM
+                    else -> GhostMood.POP
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp).size(112.dp)
+            )
             Text(
                 text = if (changing) "Username and passkey" else "Set up your devices",
                 style = MaterialTheme.typography.headlineSmall,
