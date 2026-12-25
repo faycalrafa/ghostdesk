@@ -266,6 +266,17 @@ static void d_expect(int n, const char *want) {
 
 /* ---- the cases ---- */
 
+/* A stand-in dialog: the files it names reach the page; a line that is no path spoils all. */
+static void test_pick_files(void) {
+    for (int i = 0; i < 2; ++i) {
+        FILE *fake = fopen(in_root("zenity"), "w");
+        assert(fake && fputs(i ? "#!/bin/sh\nprintf '/a\\nb\\n'\n" : "#!/bin/sh\nprintf '/a\\n/b c\\n'\n", fake) >= 0);
+        assert(fclose(fake) == 0 && chmod(in_root("zenity"), 0700) == 0 && act(&g_a, "pick", "{\"files\":true}") == 200);
+        IS(&g_a, "pick", "state", i ? "idle" : "done");
+        IS(&g_a, "pick", "files", i ? "0" : "2");
+    }
+    assert(unlink(in_root("zenity")) == 0);
+}
 static void test_looking(const char *id) {
     const char *b = tr_nearby_id(g_b.n);
     /* A stranger gets nothing at all. */
@@ -461,7 +472,7 @@ int main(void) {
     assert(act(&g_a, "add", "{\"path\":\"%s\",\"name\":\"x\",\"level\":\"read\"}", g_a.config) == 400);
     assert(act(&g_a, "add", "{\"path\":\"%s\",\"name\":\"\",\"level\":\"read\"}", g_share) == 400);
     assert(act(&g_a, "add", "{\"path\":\"%s\",\"name\":\"x\",\"level\":\"all\"}", g_share) == 400);
-    assert(act(&g_a, "pick", "{}") == 503);
+    assert(act(&g_a, "pick", "{}") == 503), test_pick_files();
     assert(symlink("/etc/passwd", in("passwd")) == 0 && symlink(g_root, in("out")) == 0);
     assert(mkfifo(in("pipe"), 0600) == 0);
     assert(act(&g_a, "add", "{\"path\":\"%s\",\"name\":\"Stuff\",\"level\":\"read\"}", g_share) == 200);

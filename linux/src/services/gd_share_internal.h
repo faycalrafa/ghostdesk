@@ -17,6 +17,7 @@
 #define IDLE_MS 60000 /* a transfer that moves no byte for this long is given up */
 #define ENTRIES_MAX 2000 /* of one folder, as the page holds them */
 #define PUTS_MAX 64
+#define PICKED_MAX 32768 /* chosen paths, one in each line */
 
 /* Bytes going out of a file, at either end. */
 typedef struct {
@@ -93,7 +94,9 @@ struct gd_folder {
     visit_t visit;
     bool progress; /* the page has not heard of the newest bytes */
     pick_state_t pick;
-    char picked[PATH_MAX];
+    bool pick_files; /* files to upload, else a folder to share */
+    uint64_t pick_n; /* counts the dialogs, so that a page knows its own */
+    char picked[PICKED_MAX];
 };
 
 uint64_t gd_share_now_ms(void);

@@ -29,3 +29,4 @@ slice 27: pass — node tests hub-walkie, i18n 8/8; all hub tests, minify-web.py
 slice 28: pass — gradlew :app:testDebugUnitTest --tests WalkieTest :app:assembleDebug exit 0 (5 tests, 5 repeats); all unit tests, :app:compileDebugAndroidTestKotlin, :app:lintDebug exit 0; check_caps.py, links.py, check_icm.py ok; not run on a device
 slice 29: pass — gradlew :app:testDebugUnitTest --tests WalkieTest :app:assembleDebug exit 0; all unit tests, :app:compileDebugAndroidTestKotlin, :app:lintDebug exit 0; check_caps.py, links.py ok; not run on a device
 slice 30: pass — both builds exit 0; ctest test_share_fs and test_share 2/2 passed (also under ASan/UBSan); full suite without mdns 50/50
+slice 31: pass — node tests hub-folders, i18n 10/10 (all hub tests ok); both linux builds, ctest test_share_fs and test_share 2/2; minify-web.py --check, links.py, check_caps.py ok; hub-shots no errors or overflow

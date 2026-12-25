@@ -90,7 +90,7 @@ verification passes.
 **Shared folders**
 
 - [x] Slice 30 — Shared folders on Linux
-- [ ] Slice 31 — Shared folders page on Linux
+- [x] Slice 31 — Shared folders page on Linux
 - [ ] Slice 32 — Shared folders engine on Android
 - [ ] Slice 33 — Shared folders screens on Android
 

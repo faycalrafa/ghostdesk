@@ -440,3 +440,17 @@ Deviations:
 - decided: `pick` without a dialog answers 503 `unavailable` and sets `pick.state`.
 - decided: C7 now says `mtime` is in seconds, a page may be shorter than 500, `to` is a path in the share, a full
   folder without `recursive` is `exists`.
+
+## Slice 31 — Shared folders page on Linux
+
+- Files: `web/hub/{folders,shares,folders-model}.js` (new), `web/hub/{hub.js,hub.css,index.html}`, `web/i18n.js`, `web/i18n/*.json`, `linux/src/services/gd_share_page.c`, `gd_share_internal.h`, `linux/tests/test_share.c`.
+- Tests added: `tests/hub-folders.test.mjs`; `test_pick_files` in `test_share.c`. Screens looked at with `hub-shots` on a mock host.
+- Not run: the real file choosers; two computers.
+
+Deviations:
+- decided: the host had no chooser for files, which "Upload" needs: `pick {files:true}` opens one; the action answers `{n}` and the state has `pick {state,n,path,files}`, so a page takes only its own dialog's result. Lines that are not absolute paths drop the whole answer; chosen files go only to the device they were chosen for.
+- decided: `index.html` holds the "Shared by me" entry, and the English strings are in `web/i18n.js`; neither is in the slice table. No bundling change is needed: `hub.js` imports are bundled.
+- decided: files can be ticked in a `Full` share so that several can be deleted; they go one at a time, and stop at the first refusal.
+- decided: a new share starts as "Download only" with no device and the folder's name (48 characters).
+- decided: opening the tab does not end a transfer running with another device.
+- decided: `folders.js` is ~400 lines (guide ~280, cap 500); `hub.css` stays under 480, so no `files.css`.

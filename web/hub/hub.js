@@ -6,6 +6,8 @@ import { setGhost } from '../ghost.js';
 import { mountChat } from './chat.js';
 import { mountRemote } from './remote.js';
 import { mountWalkie } from './walkie.js';
+import { mountFolders } from './folders.js';
+import { mountShares } from './shares.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
@@ -14,6 +16,7 @@ import { deviceActions, shownName, sortDevices } from './hub-model.js';
 // adds its line.
 let chat = null;
 let remote = null;
+let folders = null;
 const say = (text) => { $('message').textContent = text; };
 const HUB_TABS = [
   {
@@ -34,6 +37,15 @@ const HUB_TABS = [
     },
     leave: () => chat?.leave(),
   },
+  {
+    id: 'folders',
+    label: 'hub.folders.title',
+    render(panel, device, state) {
+      folders ??= mountFolders(panel, { post: hubPost, say });
+      folders.update(device, state);
+    },
+    leave: () => folders?.leave(),
+  },
 ];
 const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
 const SETTLE_MS = 500; // a request that has just appeared takes no click
@@ -41,6 +53,7 @@ const SETTLE_MS = 500; // a request that has just appeared takes no click
 const $ = (id) => document.getElementById(id);
 
 let walkie = null;
+let shares = null;
 let state = null;
 let problem = null; // 'offline' or 'forbidden'
 let tab = '';
@@ -54,6 +67,15 @@ function chosenId() {
 
 function walkieChosen() {
   return new URLSearchParams(location.hash.slice(1)).has('walkie');
+}
+
+function sharesChosen() {
+  return new URLSearchParams(location.hash.slice(1)).has('shares');
+}
+
+// An entry above the list takes the place of a device.
+function entryChosen() {
+  return walkieChosen() || sharesChosen();
 }
 
 function element(tag, className, text) {
@@ -178,7 +200,6 @@ function renderWalkie() {
   if (open) entry.setAttribute('aria-current', 'true');
   else entry.removeAttribute('aria-current');
   $('walkie').hidden = !open;
-  $('detail').setAttribute('aria-labelledby', open ? 'walkieTitle' : 'deviceName');
   if (open) {
     walkie ??= mountWalkie($('walkie'), { post: hubPost, say });
     walkie.update(state);
@@ -187,11 +208,34 @@ function renderWalkie() {
   }
 }
 
+// "Shared by me" has its entry there too.
+function renderShares() {
+  const service = state?.services?.folder;
+  const open = Boolean(service) && sharesChosen();
+  const entry = $('sharesEntry');
+  entry.hidden = !service;
+  if (service) {
+    const status = t('hub.folders.count', { count: service.shares.length });
+    rebuild(entry, JSON.stringify([t('hub.folders.mine'), status]),
+      () => [element('span', '', t('hub.folders.mine')), element('small', '', status)]);
+  }
+  if (open) entry.setAttribute('aria-current', 'true');
+  else entry.removeAttribute('aria-current');
+  $('shares').hidden = !open;
+  if (open) {
+    shares ??= mountShares($('shares'), { post: hubPost, say });
+    shares.update(state);
+  }
+  let heading = walkieChosen() ? 'walkieTitle' : 'deviceName';
+  if (open) heading = 'sharesTitle';
+  $('detail').setAttribute('aria-labelledby', heading);
+}
+
 function renderDevice(devices) {
   const id = chosenId();
   const device = devices.find((d) => d.id === id);
-  $('layout').classList.toggle('chosen', Boolean(id) || walkieChosen());
-  $('choose').hidden = Boolean(device) || walkieChosen();
+  $('layout').classList.toggle('chosen', Boolean(id) || entryChosen());
+  $('choose').hidden = Boolean(device) || entryChosen();
   $('choose').textContent = t(id && state ? 'hub.gone' : 'hub.choose');
   $('device').hidden = !device;
   if (!device) {
@@ -243,6 +287,7 @@ function render() {
   renderNotice();
   renderList(devices);
   renderWalkie();
+  renderShares();
   renderDevice(devices);
   renderPrompt();
 }
@@ -252,6 +297,10 @@ $('refuse').addEventListener('click', () => answer(false));
 $('walkieEntry').addEventListener('click', () => {
   location.hash = 'walkie';
   $('walkieTitle')?.focus();
+});
+$('sharesEntry').addEventListener('click', () => {
+  location.hash = 'shares';
+  $('sharesTitle')?.focus();
 });
 $('back').addEventListener('click', () => { location.hash = ''; });
 // A request is answered with a button; it does not go away with Escape.

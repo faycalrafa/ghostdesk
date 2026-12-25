@@ -78,7 +78,17 @@ void gd_share_state(void *self, tr_jb_t *jb) {
     add_shares(f, jb);
     tr_jb_kv_obj_begin(jb, "pick");
     tr_jb_kv_str(jb, "state", PICKS[f->pick]);
-    tr_jb_kv_str(jb, "path", f->picked);
+    tr_jb_kv_uint(jb, "n", f->pick_n);
+    tr_jb_kv_str(jb, "path", f->pick_files ? "" : f->picked);
+    tr_jb_kv_arr_begin(jb, "files");
+    for (const char *p = f->picked; f->pick_files && *p;) {
+        const size_t len = strcspn(p, "\n");
+        char one[PATH_MAX];
+        snprintf(one, sizeof(one), "%.*s", (int)len, p);
+        tr_jb_str(jb, one);
+        p += len + (p[len] == '\n');
+    }
+    tr_jb_arr_end(jb);
     tr_jb_obj_end(jb);
     const visit_t *v = &f->visit;
     add_visit(v, jb);
@@ -99,22 +109,38 @@ void gd_share_state(void *self, tr_jb_t *jb) {
     pthread_mutex_unlock(&f->mu);
 }
 
-/* ---- choosing a folder ---- */
+/* ---- choosing a folder, or files to upload ---- */
+
+/* Every line is an absolute path that the page may be told. */
+static bool chosen_ok(const char *text, bool files) {
+    if (!files && strchr(text, '\n')) return false;
+    for (const char *p = text; *p;) {
+        const size_t len = strcspn(p, "\n");
+        if (p[0] != '/' || len >= PATH_MAX || gd_share_text(p, len) < 0) return false;
+        p += len + (p[len] == '\n');
+    }
+    return text[0] != '\0';
+}
 
 static void *pick_main(void *arg) {
     gd_folder_t *f = arg;
+    pthread_mutex_lock(&f->mu);
+    const bool files = f->pick_files;
+    pthread_mutex_unlock(&f->mu);
     const bool kde = tr_proc_find_in_path("kdialog");
-    const char *const kdialog[] = {"kdialog", "--getexistingdirectory", NULL};
-    const char *const zenity[] = {"zenity", "--file-selection", "--directory", NULL};
+    const char *const kfolder[] = {"kdialog", "--getexistingdirectory", NULL};
+    const char *const zfolder[] = {"zenity", "--file-selection", "--directory", NULL};
+    const char *const kfiles[] = {"kdialog", "--getopenfilename", "--multiple", "--separate-output", NULL};
+    const char *const zfiles[] = {"zenity", "--file-selection", "--multiple", "--separator=\n", NULL};
     char *out = NULL;
     size_t len = 0;
     int code = 1;
-    const bool ran = tr_proc_capture_cancellable(kde ? kdialog : zenity, PICK_MS, PATH_MAX, false, &f->stopping, &out,
-                                                 &len, &code) == 0;
+    const bool ran = tr_proc_capture_cancellable(files ? (kde ? kfiles : zfiles) : (kde ? kfolder : zfolder), PICK_MS,
+                                                 PICKED_MAX, false, &f->stopping, &out, &len, &code) == 0;
     while (ran && out && len && out[len - 1] == '\n') out[--len] = '\0';
     pthread_mutex_lock(&f->mu);
-    const bool chosen = ran && code == 0 && out && len && len < sizeof(f->picked) && strlen(out) == len &&
-                        gd_share_text(out, len) >= 0;
+    const bool chosen = ran && code == 0 && out && len && len < (files ? sizeof(f->picked) : (size_t)PATH_MAX) &&
+                        strlen(out) == len && chosen_ok(out, files);
     snprintf(f->picked, sizeof(f->picked), "%s", chosen ? out : "");
     f->pick = chosen ? PICK_DONE : PICK_IDLE;
     pthread_mutex_unlock(&f->mu);
@@ -123,11 +149,14 @@ static void *pick_main(void *arg) {
     return NULL;
 }
 
-static void pick(gd_folder_t *f) {
+/* One dialog at a time; an open one stays what it is. */
+static void pick(gd_folder_t *f, bool files) {
     if (f->pick == PICK_OPEN) return;
     if (f->picking) pthread_join(f->picker, NULL); /* it has said its result already */
     f->picking = false;
     f->picked[0] = '\0';
+    f->pick_files = files;
+    f->pick_n++;
     if (!tr_proc_find_in_path("kdialog") && !tr_proc_find_in_path("zenity")) {
         f->pick = PICK_UNAVAILABLE;
         return;
@@ -291,13 +320,17 @@ static int visit(gd_folder_t *f, const char *what, const tr_jv_t *body, char *er
 }
 
 /* With the lock held. */
-static int run(gd_folder_t *f, const char *what, const tr_jv_t *body, char *err, size_t cap) {
+static int run(gd_folder_t *f, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     if (!strcmp(what, "add")) return add_or_edit(f, body, true, err, cap);
     if (!strcmp(what, "edit")) return add_or_edit(f, body, false, err, cap);
     if (!strcmp(what, "remove")) return remove_share(f, body, err, cap);
     if (!strcmp(what, "pick")) {
-        pick(f);
-        return f->pick == PICK_UNAVAILABLE ? fail(503, "unavailable", err, cap) : 200;
+        pick(f, tr_jv_bool(tr_jv_get(body, "files"), false));
+        if (f->pick == PICK_UNAVAILABLE) return fail(503, "unavailable", err, cap);
+        tr_jb_obj_begin(out);
+        tr_jb_kv_uint(out, "n", f->pick_n);
+        tr_jb_obj_end(out);
+        return 200;
     }
     if (!strcmp(what, "browse")) return browse(f, body, err, cap);
     if (!strcmp(what, "cancel")) {
@@ -313,9 +346,8 @@ static int run(gd_folder_t *f, const char *what, const tr_jv_t *body, char *err,
 
 int gd_share_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_folder_t *f = self;
-    (void)out;
     pthread_mutex_lock(&f->mu);
-    const int status = run(f, what, body, err, cap);
+    const int status = run(f, what, body, out, err, cap);
     pthread_cond_signal(&f->cond); /* shares may have changed, or bytes may wait */
     pthread_mutex_unlock(&f->mu);
     gd_services_changed(f->services);
