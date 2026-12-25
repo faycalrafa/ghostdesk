@@ -132,3 +132,21 @@ Deviations:
 - decided: a friend that claims the own username is listed under "Friends", not "My devices"; an absent friend shows "Offline".
 - decided: removed devices get no "Add friend"; the prompt also warns when a stranger or friend uses the own username.
 - Fixed (agreed): the old `HubScreen` call in `AccountScreensTest.kt`.
+
+## Slice 14 — Local hub API on Linux
+
+Files: linux/src/services/gd_services.{h,c} and host/tr_host_hub.{h,c} (new), host/tr_host_http.c, tr_host_internal.h, tr_host_nearby.c, tr_host_nearby_internal.h, tr_host_nearby_access.c, nearby/tr_nearby.{h,c}, tr_nearby_service.c, tr_nearby_friends.c, tr_nearby_notify.{h,c}, tr_nearby_notify_access.c, linux/CMakeLists.txt, linux/CONTEXT.md, icm/_rules/11-stack-adapters.md.
+Tests added: linux/tests/test_host_hub.c; prompt cases in test_host_nearby.c, test_nearby_notify.c, test_nearby_channel.c; a hub stub in test_peers_auth.c.
+
+Deviations:
+- decided: `tr_nearby_config_t.on_prompts` (new) tells the host that a prompt appeared or ended; it raises the hub version and feeds `tr_nearby_notify_prompts`, with Allow/Refuse on the desktop notification. This needed tr_nearby.{h,c}, tr_nearby_service.c and tr_nearby_notify.{h,c}.
+- decided: `tr_nearby_friends_of()` is the public way to the friends list, for the hub.
+- decided: the two host callbacks for prompts are in `tr_host_nearby_access.c`, to keep `tr_host_nearby.c` under 395 (387).
+- decided: the hub is routed before the host's private-connection gate, because a browser holding only the cookie would be refused there.
+- decided: for slice 15, the hub handler also serves `/hub/*` and public `.js .css .json .svg .png` files to a loopback browser with a local `Host` and no proxy header. Everything else stays as closed as before; never on the direct listener.
+- decided: `Tailscale-Funnel-Request` and direct mode are refused too.
+- decided: state devices also carry `code` and `remote`; `form` is always empty (the device list has none); prompt `args` is JSON text.
+- decided: a full ticket or cookie list drops the one that ends first.
+- decided: a waiting request looks every 200 ms whether the host stops, so shutdown does not wait 25 s.
+- `gd_services.c` is 267 lines (plan: ~150).
+- Open for slice 19: switching a friend's `remote` off does not end a running control session.

@@ -5,6 +5,7 @@
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_nearby_menu.h"
 #include "nearby/tr_nearby_notify.h"
+#include "services/gd_services.h"
 #include "tailhttp/tailhttp.h"
 #include "tr_json.h"
 
@@ -18,6 +19,7 @@ struct tr_host_nearby {
     tr_nearby_t *n;
     tr_nearby_notify_t *notify;
     tr_nearby_menu_t *menu;
+    gd_services_t *services; /* set before the struct is used by requests */
 };
 
 #define TR_HOST_NEARBY_GONE "That device is no longer nearby."
@@ -36,6 +38,8 @@ void tr_host_nearby_on_unpaired(void *user, const char *device_id);
 bool tr_host_nearby_grant(void *user, const tr_nearby_access_ask_t *ask, tr_nearby_access_grant_t *out);
 void tr_host_nearby_on_access(void *user, const tr_nearby_access_t *access);
 void tr_host_nearby_on_access_answer(void *user, const char *access_id, bool accept);
+void tr_host_nearby_on_prompts(void *user);
+void tr_host_nearby_on_prompt_answer(void *user, const char *prompt_id, bool accept);
 bool tr_host_nearby_on_unpair(void *user, const char *device_id);
 bool tr_host_nearby_on_stranger(void *user, const char *device_id, const char *peer_user);
 

@@ -65,6 +65,21 @@ void tr_host_nearby_device_at(struct tr_host_nearby *h, const char *ip, char out
     if (n && !tr_nearby_device_at(n, ip, out_id)) out_id[0] = '\0';
 }
 
+/* A request of a service started or stopped waiting. The lock keeps an older list from winning. */
+void tr_host_nearby_on_prompts(void *user) {
+    struct tr_host_nearby *h = user;
+    tr_nearby_prompt_t list[TR_NEARBY_PROMPTS_MAX];
+    pthread_mutex_lock(&h->mu);
+    if (h->n) tr_nearby_notify_prompts(h->notify, list, tr_nearby_prompts(h->n, list, TR_NEARBY_PROMPTS_MAX));
+    gd_services_changed(h->services);
+    pthread_mutex_unlock(&h->mu);
+}
+
+void tr_host_nearby_on_prompt_answer(void *user, const char *prompt_id, bool accept) {
+    tr_nearby_t *n = engine(user);
+    if (n) (void)tr_nearby_prompt_answer(n, prompt_id, accept);
+}
+
 /* ---- what is listed ---- */
 
 /* The login name, when it can be a username. */

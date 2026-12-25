@@ -78,8 +78,11 @@ static void reset(side_t *s) {
     s->last = -1;
 }
 
+static atomic_int g_prompt_changes; /* one when a request starts to wait, one when it stops */
+static void on_prompts(void *user) { (void)user, g_prompt_changes++; }
+
 static tr_nearby_t *start_with(const char *key, tr_nearby_trust_t *trust, int answer_ms) {
-    tr_nearby_config_t cfg = {.identity_path = in_root(key), .display_name = key, .transfer = g_transfer,
+    tr_nearby_config_t cfg = {.identity_path = in_root(key), .display_name = key, .transfer = g_transfer, .on_prompts = on_prompts,
                               .answer_timeout_ms = answer_ms, .trust = trust};
     tr_nearby_t *n = tr_nearby_start(&cfg);
     assert(n);
@@ -417,6 +420,7 @@ int main(void) {
     int fds = count_fds();
     test_turned_away();
     test_prompts();
+    assert(g_prompt_changes > 1 && g_prompt_changes % 2 == 0);
     test_prompts_full();
     test_overflow();
     test_close_both();

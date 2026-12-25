@@ -240,6 +240,7 @@ static void show_end(slot_t *s, const char *name) {
 static bool is_over(const slot_t *s, const tr_notify_subject_t *x) {
     if (s->kind == TR_NOTIFY_PAIRING) return x->pairing.state >= TR_NEARBY_PAIR_PAIRED;
     if (s->kind == TR_NOTIFY_ACCESS) return x->access.state != TR_NEARBY_ACCESS_WAITING;
+    if (s->kind == TR_NOTIFY_PROMPT) return x->prompt.over;
     return x->transfer.state > TR_NEARBY_ACTIVE;
 }
 
@@ -260,6 +261,8 @@ static void *show(void *arg) {
         tr_notify_show_pairing(s);
     } else if (s->kind == TR_NOTIFY_ACCESS) {
         tr_notify_show_access(s);
+    } else if (s->kind == TR_NOTIFY_PROMPT) {
+        tr_notify_show_request(s);
     } else {
         tr_notify_name(s->shown.transfer.peer_name, name);
         tr_nearby_state_t state = s->shown.transfer.state;
@@ -281,6 +284,7 @@ static void *show(void *arg) {
 static bool has_button(const slot_t *s) {
     if (s->kind == TR_NOTIFY_PAIRING) return s->shown.pairing.state == TR_NEARBY_PAIR_PAIRED;
     if (s->kind == TR_NOTIFY_ACCESS) return s->shown.access.state == TR_NEARBY_ACCESS_WAITING;
+    if (s->kind == TR_NOTIFY_PROMPT) return !s->shown.prompt.over;
     const tr_nearby_transfer_t *t = &s->shown.transfer;
     return t->state == TR_NEARBY_WAITING || (t->state == TR_NEARBY_DONE && t->incoming) ||
            (t->state == TR_NEARBY_ACTIVE && s->direct && !s->quiet);
@@ -375,6 +379,7 @@ slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, tr_notify_kind_t kind, cons
         slot_t *c = &n->slots[i];
         const char *known = c->kind == TR_NOTIFY_PAIRING  ? c->latest.pairing.id
                             : c->kind == TR_NOTIFY_ACCESS ? c->latest.access.id
+                            : c->kind == TR_NOTIFY_PROMPT ? c->latest.prompt.ask.id
                                                           : c->latest.transfer.id;
         if (c->used && c->kind == kind && strcmp(known, id) == 0) return c;
         if (!c->used && !s) s = c;

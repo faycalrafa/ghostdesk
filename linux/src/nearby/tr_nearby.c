@@ -328,6 +328,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->on_unpaired = cfg->on_unpaired;
     n->grant = cfg->grant;
     n->on_access = cfg->on_access;
+    n->on_prompts = cfg->on_prompts;
     n->visible = !cfg->hidden && !(n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_NOBODY);
     tr_nearby_set_name(n, cfg->display_name);
     open_friends(n, cfg->friends_dir, cfg->identity_path);

@@ -1,0 +1,49 @@
+#pragma once
+
+#include "nearby/tr_nearby.h"
+#include "tr_json.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* The features on top of nearby channels, and what the local hub page sees of them
+ * (icm/docs/nearby-services.md, C3). Safe from any thread. */
+
+#define GD_SERVICES_MAX 8
+#define GD_SERVICES_WAITING_MAX 8
+
+typedef struct {
+    const char *name; /* 1 to 15 of a-z, not "ticket", "state", "prompt" or "friend"; kept */
+    /* Writes the members of the object "<name>" in the state. */
+    void (*state)(void *self, tr_jb_t *jb);
+    /* Returns the HTTP status: 200 with an object in `out` or nothing, else a sentence in `err`.
+     * `body` is an object; `action` is 1 to 31 of a-z, 0-9, "-" and "_". */
+    int (*action)(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t err_cap);
+    /* The last call: after the nearby engine stopped. */
+    void (*stop)(void *self);
+} gd_service_ops_t;
+
+typedef struct gd_services gd_services_t;
+
+/* `n` and `trust` must outlive every call but gd_services_free(). */
+gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust);
+/* Stops the services. No other call may be running or follow. */
+void gd_services_free(gd_services_t *s);
+/* Only before the registry is used by others. */
+bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self);
+tr_nearby_t *gd_services_nearby(const gd_services_t *s);
+
+/* Something in the state changed: raises the version and wakes who waits. */
+void gd_services_changed(gd_services_t *s);
+/* Returns once the version is not `since`, after `timeout_ms`, or soon after `stopping` says
+ * so. False, at once, when GD_SERVICES_WAITING_MAX others wait already. */
+bool gd_services_wait(gd_services_t *s, uint64_t since, int timeout_ms, bool (*stopping)(void *), void *user);
+/* The whole state object. */
+void gd_services_state(gd_services_t *s, tr_jb_t *jb);
+
+/* These return the HTTP status, with a sentence in `err` unless 200. */
+int gd_services_prompt(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap);
+int gd_services_friend(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap);
+int gd_services_action(gd_services_t *s, const char *service, const char *action, const tr_jv_t *body,
+                       tr_jb_t *out, char *err, size_t err_cap);

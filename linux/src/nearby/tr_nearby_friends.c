@@ -187,6 +187,8 @@ size_t tr_nearby_friends_list(tr_nearby_friends_t *f, tr_nearby_friend_t out[TR_
 
 /* ---- the service ---- */
 
+tr_nearby_friends_t *tr_nearby_friends_of(tr_nearby_t *n) { return n->friends; }
+
 bool tr_nearby_is_friend(tr_nearby_t *n, const char *id) { return tr_nearby_friends_find(n->friends, id, NULL); }
 
 static bool removed(tr_nearby_t *n, const char *id) { return n->trust && tr_nearby_trust_removed(n->trust, id); }

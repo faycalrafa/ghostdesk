@@ -1,4 +1,5 @@
 #include "host/tr_host_internal.h"
+#include "host/tr_host_nearby_internal.h"
 #include "host/tr_ota.h"
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_nearby_menu.h"
@@ -29,6 +30,8 @@ static char g_revoked[64];    /* who was revoked last: a device id, or "all" */
 static int g_grants;
 static tr_nearby_notify_actions_t g_actions;
 static int g_notified, g_pauses, g_access_notified;
+static size_t g_waiting, g_prompts_notified; /* requests of services for the owner */
+static int g_prompts_calls;
 
 #define PEER "00000000000000000000000000000001"
 #define OTHER "00000000000000000000000000000002"
@@ -123,6 +126,77 @@ bool tr_nearby_answer(tr_nearby_t *n, const char *id, bool accept) { return (voi
 bool tr_nearby_cancel(tr_nearby_t *n, const char *id) { return (void)n, (void)id, true; }
 bool tr_nearby_send(tr_nearby_t *n, const char *id, const char *const *paths, size_t count, char out[17], char *err, size_t cap) {
     return (void)n, (void)id, (void)paths, (void)count, (void)out, (void)err, (void)cap, false;
+}
+
+size_t tr_nearby_prompts(tr_nearby_t *n, tr_nearby_prompt_t *out, size_t cap) {
+    (void)n, (void)cap;
+    if (g_waiting) out[0] = (tr_nearby_prompt_t){.id = ACCESS, .service = "chat", .peer_id = OTHER, .name = "Bob"};
+    return g_waiting;
+}
+bool tr_nearby_prompt_answer(tr_nearby_t *n, const char *id, bool accept) {
+    (void)n;
+    g_answered = accept ? "yes" : "no";
+    return strcmp(id, ACCESS) == 0;
+}
+void tr_nearby_notify_prompts(tr_nearby_notify_t *n, const tr_nearby_prompt_t *list, size_t count) {
+    (void)n;
+    assert(!count || strcmp(list[0].id, ACCESS) == 0);
+    g_prompts_notified = count;
+    g_prompts_calls++;
+}
+tr_nearby_friends_t *tr_nearby_friends_of(tr_nearby_t *n) { return (void)n, NULL; }
+size_t tr_nearby_friends_list(tr_nearby_friends_t *f, tr_nearby_friend_t out[TR_NEARBY_FRIENDS_MAX]) {
+    return (void)f, (void)out, 0;
+}
+bool tr_nearby_friends_find(tr_nearby_friends_t *f, const char *id, tr_nearby_friend_t *out) {
+    return (void)f, (void)id, (void)out, false;
+}
+bool tr_nearby_friends_set_remote(tr_nearby_friends_t *f, const char *id, bool remote) {
+    return (void)f, (void)id, (void)remote, false;
+}
+bool tr_nearby_friend_ask(tr_nearby_t *n, const char *id, char out[17], char *err, size_t cap) {
+    return (void)n, (void)id, (void)out, (void)err, (void)cap, false;
+}
+bool tr_nearby_friend_end(tr_nearby_t *n, const char *id) { return (void)n, (void)id, false; }
+bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
+    return (void)host, (void)req, (void)is_direct_req, false;
+}
+bool tr_host_generate_random_hex(char *out, size_t nbytes) { return (void)out, (void)nbytes, false; }
+uint64_t tr_host_now_ms(void) { return 1000; }
+int tailhttp_send_bytes(tailhttp_conn_t *conn, int status, const char *type, const void *data, size_t len,
+                        const char *extra) {
+    return (void)conn, (void)type, (void)data, (void)len, (void)extra, status;
+}
+int tailhttp_serve_static(tailhttp_conn_t *conn, const char *dir, const char *path) {
+    return (void)conn, (void)dir, (void)path, 0;
+}
+const char *tailhttp_header(const tailhttp_req_t *req, const char *name) { return (void)req, (void)name, NULL; }
+bool tailhttp_cookie(const tailhttp_req_t *req, const char *name, char *out, size_t cap) {
+    return (void)req, (void)name, (void)out, (void)cap, false;
+}
+bool tailhttp_query_param(const tailhttp_req_t *req, const char *key, char *out, size_t cap) {
+    return (void)req, (void)key, (void)out, (void)cap, false;
+}
+bool tailhttp_const_time_eq(const char *a, const char *b) { return strcmp(a, b) == 0; }
+
+/* A request of a service reaches the hub and the notifications, which may answer it. */
+static void test_prompts(tr_host_t *host) {
+    struct tr_host_nearby *h = host->nearby;
+    assert(h->services && host->hub && g_cfg.on_prompts);
+    tr_jb_t jb;
+    tr_jb_init(&jb, 256);
+    g_waiting = 1;
+    g_cfg.on_prompts(g_cfg.user);
+    assert(g_prompts_calls == 1 && g_prompts_notified == 1);
+    gd_services_state(h->services, &jb);
+    char *json = tr_jb_take(&jb, NULL);
+    assert(json && strstr(json, "\"version\":") && strstr(json, "\"prompts\":[{\"id\":\"" ACCESS "\""));
+    free(json);
+    g_actions.prompt_answer(g_actions.user, ACCESS, true);
+    assert(strcmp(g_answered, "yes") == 0);
+    g_waiting = 0;
+    g_cfg.on_prompts(g_cfg.user);
+    assert(g_prompts_calls == 2 && g_prompts_notified == 0);
 }
 
 tr_nearby_notify_t *tr_nearby_notify_start(const char *d, const tr_nearby_notify_actions_t *actions) {
@@ -328,6 +402,7 @@ int main(void) {
     assert(net.peers[1].addr == inet_addr("100.64.0.3") && net.peers[1].is_phone);
 
     test_account(host);
+    test_prompts(host);
     tr_host_nearby_stop(host);
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
     assert(system(cmd) == 0);

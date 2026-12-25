@@ -95,8 +95,13 @@ static bool on_stranger(void *user, const char *id, const char *peer_user) {
     return strcmp(peer_user, "karim") == 0;
 }
 
-static const tr_nearby_notify_actions_t k_actions = {on_answer, on_cancel, on_access_answer,
-                                                     on_unpair, on_stranger, g_dir};
+static void on_prompt_answer(void *user, const char *id, bool accept) {
+    assert(user == g_dir && strcmp(id, "00000000000000cc") == 0);
+    atomic_fetch_add(accept ? &g_allowed : &g_denied, 1);
+}
+
+static const tr_nearby_notify_actions_t k_actions = {on_answer,   on_cancel,        on_access_answer, on_unpair,
+                                                     on_stranger, on_prompt_answer, g_dir};
 
 static tr_nearby_transfer_t incoming(void) {
     return (tr_nearby_transfer_t){.id = "00000000000000aa", .incoming = true, .peer_name = "-<Bob>",
@@ -382,6 +387,30 @@ static void test_pairing(void) {
     tr_nearby_notify_pairing(NULL, &p);
 }
 
+/* What a service asks: shown once, answered by a button, ended when it is gone. */
+static void test_prompt(void) {
+    clear();
+    put("click", "allow\n", 0600);
+    tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
+    tr_nearby_prompt_t p = {.id = "00000000000000cc", .service = "av", .name = "<Bob>",
+                            .peer_id = "0123456789abcdef0123456789abcdef", .args = "{\"mode\":\"camera\"}"};
+    tr_nearby_notify_prompts(n, &p, 1);
+    WAIT(g_allowed == 1);
+    assert(logged("|-A|allow=Allow|-A|refuse=Refuse|--|&lt;Bob&gt; wants to see your camera|Device code 0123-4567-89AB-CDEF"));
+    tr_nearby_notify_prompts(n, NULL, 0);
+    usleep(100000);
+    unlink(in_dir("log"));
+    unlink(in_dir("click"));
+    snprintf(p.service, sizeof(p.service), "friend");
+    tr_nearby_notify_prompts(n, &p, 1);
+    WAIT(logged("refuse=Refuse"));
+    tr_nearby_notify_prompts(n, &p, 1);
+    tr_nearby_notify_prompts(n, NULL, 0); /* answered in the page */
+    WAIT(logged("wants to be your friend|The request ended."));
+    tr_nearby_notify_stop(n);
+    assert(g_allowed == 1 && g_denied == 0);
+}
+
 int main(void) {
     snprintf(g_dir, sizeof(g_dir), "/tmp/tr-notify-XXXXXX");
     assert(mkdtemp(g_dir));
@@ -399,6 +428,7 @@ int main(void) {
     test_old_notify_send();
     test_direct();
     test_access();
+    test_prompt();
     test_pairing();
 
     char cmd[128];

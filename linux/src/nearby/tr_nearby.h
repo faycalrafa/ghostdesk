@@ -120,6 +120,9 @@ typedef struct {
     bool (*grant)(void *user, const tr_nearby_access_ask_t *ask, tr_nearby_access_grant_t *out);
     /* Each new state of a request to control, in either direction. Optional. */
     void (*on_access)(void *user, const tr_nearby_access_t *access);
+    /* Called without a lock from worker threads after a request has started or stopped
+     * waiting for the owner; read tr_nearby_prompts() again. May do what on_change may. Optional. */
+    void (*on_prompts)(void *user);
     void *user;
     char *err; /* optional: why starting failed */
     size_t err_cap;
@@ -179,6 +182,8 @@ bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17]
 /* Ends the friendship here, with its channels, and tells the other device if it is listed.
  * False unless a friend, and saved. */
 bool tr_nearby_friend_end(tr_nearby_t *n, const char *device_id);
+/* The friends of this instance, for as long as it runs. */
+tr_nearby_friends_t *tr_nearby_friends_of(tr_nearby_t *n);
 /* Asks a listed computer to let this one control it. */
 bool tr_nearby_connect(tr_nearby_t *n, const char *device_id, char out_access_id[17], char *err,
                        size_t err_cap);
@@ -334,6 +339,7 @@ struct tr_nearby {
     void (*on_unpaired)(void *, const char *);
     bool (*grant)(void *, const tr_nearby_access_ask_t *, tr_nearby_access_grant_t *);
     void (*on_access)(void *, const tr_nearby_access_t *);
+    void (*on_prompts)(void *);
     void *user;
     uint16_t wanted_port;
     int listen_fd; /* -1 while hidden; after starting for the listening thread only */

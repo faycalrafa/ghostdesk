@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
+#include "tr_host_hub.h"
 #include "tr_settings.h"
 #include "tr_tailscale_proxy_peer.h"
 
@@ -363,6 +364,9 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         tailhttp_send_error(conn, 403, "Host header required.", NULL, false);
         return;
     }
+
+    /* The local hub page checks its own callers, who hold no key. */
+    if (tr_host_handle_hub(host, conn, req, is_direct_req)) return;
 
     bool local = tr_host_is_local_request(host, req, is_direct_req);
     char expected_origin[320];

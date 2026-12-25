@@ -1,5 +1,6 @@
 #include "tr_host_internal.h"
 #include "tr_host_nearby_internal.h"
+#include "tr_host_hub.h"
 #include "host/tr_ota.h"
 #include "nearby/tr_nearby_identity.h"
 #include "nearby/tr_nearby_text.h"
@@ -31,6 +32,7 @@ void tr_host_nearby_refresh(struct tr_host_nearby *h) {
     if (h->n && h->menu) {
         tr_nearby_menu_update(h->menu, devices, tr_nearby_devices(h->n, devices, TR_NEARBY_DEVICES_MAX));
     }
+    gd_services_changed(h->services);
     pthread_mutex_unlock(&h->mu);
 }
 
@@ -98,6 +100,7 @@ static void destroy(struct tr_host_nearby *h) {
     tr_nearby_notify_stop(notify);
     tr_nearby_menu_stop(menu);
     tr_nearby_stop(h->n);
+    gd_services_free(h->services); /* after the engine: no callback of theirs is left */
     tr_nearby_trust_close(h->trust);
     pthread_mutex_destroy(&h->mu);
     free(h);
@@ -145,6 +148,7 @@ void tr_host_nearby_start(tr_host_t *host) {
                                                 .access_answer = tr_host_nearby_on_access_answer,
                                                 .unpair = tr_host_nearby_on_unpair,
                                                 .stranger = tr_host_nearby_on_stranger,
+                                                .prompt_answer = tr_host_nearby_on_prompt_answer,
                                                 .user = h};
     h->notify = tr_nearby_notify_start(downloads, &actions);
     tr_nearby_config_t cfg = {
@@ -162,6 +166,7 @@ void tr_host_nearby_start(tr_host_t *host) {
         .on_unpaired = tr_host_nearby_on_unpaired,
         .grant = tr_host_nearby_grant,
         .on_access = tr_host_nearby_on_access,
+        .on_prompts = tr_host_nearby_on_prompts,
         .user = h,
         .err = err,
         .err_cap = sizeof(err),
@@ -175,6 +180,12 @@ void tr_host_nearby_start(tr_host_t *host) {
         destroy(h);
         return;
     }
+    /* Right away: services must be registered before their first channel. */
+    gd_services_t *services = gd_services_new(n, h->trust);
+    tr_host_hub_t *hub = services ? tr_host_hub_new() : NULL;
+    pthread_mutex_lock(&h->mu);
+    h->services = services;
+    pthread_mutex_unlock(&h->mu);
     tr_nearby_menu_t *menu = start_menu(host);
     pthread_mutex_lock(&h->mu);
     h->menu = menu;
@@ -182,6 +193,7 @@ void tr_host_nearby_start(tr_host_t *host) {
     on_devices(h);
     pthread_mutex_lock(&host->mu);
     host->nearby = h;
+    host->hub = hub;
     pthread_mutex_unlock(&host->mu);
 }
 
@@ -189,7 +201,10 @@ void tr_host_nearby_stop(tr_host_t *host) {
     pthread_mutex_lock(&host->mu);
     struct tr_host_nearby *h = host->nearby;
     host->nearby = NULL;
+    tr_host_hub_t *hub = host->hub;
+    host->hub = NULL;
     pthread_mutex_unlock(&host->mu);
+    tr_host_hub_free(hub);
     if (h) destroy(h);
 }
 

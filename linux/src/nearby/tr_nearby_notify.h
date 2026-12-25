@@ -18,6 +18,8 @@ typedef struct {
     bool (*unpair)(void *user, const char *device_id);
     /* Is this a device that is not paired but uses our username? Optional. */
     bool (*stranger)(void *user, const char *device_id, const char *peer_user);
+    /* A service asked the owner. Optional with tr_nearby_notify_prompts() unused. */
+    void (*prompt_answer)(void *user, const char *prompt_id, bool accept);
     void *user;
 } tr_nearby_notify_actions_t;
 
@@ -32,6 +34,10 @@ void tr_nearby_notify_pairing(tr_nearby_notify_t *n, const tr_nearby_pairing_t *
 
 /* A request to control this computer, in each of its states. */
 void tr_nearby_notify_access(tr_nearby_notify_t *n, const tr_nearby_access_t *a);
+
+/* The requests of services that wait for the owner now: new ones are shown, and the
+ * notices of those that are gone end. */
+void tr_nearby_notify_prompts(tr_nearby_notify_t *n, const tr_nearby_prompt_t *list, size_t count);
 
 /* Wrong passkeys pause automatic pairing. */
 void tr_nearby_notify_pause(tr_nearby_notify_t *n);
@@ -57,9 +63,13 @@ typedef union {
     tr_nearby_transfer_t transfer;
     tr_nearby_pairing_t pairing;
     tr_nearby_access_t access;
+    struct {
+        tr_nearby_prompt_t ask;
+        bool over;
+    } prompt;
 } tr_notify_subject_t;
 
-typedef enum { TR_NOTIFY_TRANSFER, TR_NOTIFY_PAIRING, TR_NOTIFY_ACCESS } tr_notify_kind_t;
+typedef enum { TR_NOTIFY_TRANSFER, TR_NOTIFY_PAIRING, TR_NOTIFY_ACCESS, TR_NOTIFY_PROMPT } tr_notify_kind_t;
 
 /* The notices of one transfer or pairing, which replace each other */
 typedef struct {
@@ -114,7 +124,8 @@ tr_notify_slot_t *tr_notify_slot_locked(tr_nearby_notify_t *n, tr_notify_kind_t 
 void tr_notify_person(const char *user, const char *name, char out[TR_NOTIFY_PERSON_CAP]);
 /* The line that warns of a stranger with our username, or "". */
 const char *tr_notify_lookalike(const tr_notify_slot_t *s, const char *device_id, const char *user);
-/* tr_nearby_notify_access.c: shows what `s->shown.access` says. */
+/* tr_nearby_notify_access.c: show what `s->shown.prompt` and `s->shown.access` say. */
+void tr_notify_show_request(tr_notify_slot_t *s);
 void tr_notify_show_access(tr_notify_slot_t *s);
 /* tr_nearby_notify_pair.c: shows what `s->shown.pairing` says. */
 void tr_notify_show_pairing(tr_notify_slot_t *s);

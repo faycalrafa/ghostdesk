@@ -120,6 +120,7 @@ struct tr_host {
     char direct_error[192];
     tr_transfer_t *transfer;
     struct tr_host_nearby *nearby; /* NULL when unavailable; guarded by mu */
+    struct tr_host_hub *hub; /* likewise; lives as long as `nearby` */
     tr_input_t *input;
     tr_ts_status_t ts;
     tr_omarchy_theme_t omarchy;

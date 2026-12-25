@@ -1,3 +1,4 @@
+#include "host/tr_host_hub.h"
 #include "host/tr_host_internal.h"
 #include "host/tr_tailscale_proxy_peer.h"
 #include "tr_json.h"
@@ -120,6 +121,11 @@ void tr_host_handle_upload(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_
 void tr_host_handle_nearby(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool allowed) {
     (void)h; (void)r;
     tailhttp_send_error(c, allowed ? 200 : 403, "stub", NULL, false);
+}
+
+bool tr_host_handle_hub(tr_host_t *h, tailhttp_conn_t *c, const tailhttp_req_t *r, bool d) {
+    (void)h; (void)c; (void)r; (void)d;
+    return false; /* test_host_hub runs the real one */
 }
 
 typedef struct {

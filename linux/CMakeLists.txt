@@ -181,6 +181,8 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_nearby_access.c
   src/host/tr_host_grants.c
   src/host/tr_host_access.c
+  src/host/tr_host_hub.c
+  src/services/gd_services.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -1060,6 +1062,41 @@ if(BUILD_TESTING)
   )
   add_test(NAME test_nearby_arrival COMMAND test_nearby_arrival)
 
+  # The hub with the real routes of the host, over real sockets; the nearby engine is faked.
+  add_executable(test_host_hub
+    tests/test_host_hub.c
+    src/host/tr_host_hub.c
+    src/services/gd_services.c
+    src/host/tr_host_http.c
+    src/host/tr_host_grants.c
+    src/host/tr_host_access.c
+    src/host/tr_host_peers.c
+    src/host/tr_host_session_ctrl.c
+    src/session/tr_kde_power.c
+    src/session/tr_session_lock.c
+    src/session/tr_isolated_session.c
+    src/mdns/tr_mdns.c
+    ${TR_WOL_SOURCES}
+    src/util/tr_curl.c
+    src/tr_tailscale.c
+    src/tr_settings.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_host_hub PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_host_hub PRIVATE _GNU_SOURCE)
+  target_compile_options(test_host_hub PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_host_hub PRIVATE tailhttp OpenSSL::Crypto dl pthread)
+  add_test(NAME test_host_hub COMMAND test_host_hub)
+
   add_executable(test_host_nearby
     tests/test_host_nearby.c
     src/host/tr_host_nearby.c
@@ -1071,6 +1108,8 @@ if(BUILD_TESTING)
     src/nearby/tr_nearby_text.c
     src/nearby/tr_nearby_identity.c
     src/tr_settings.c
+    src/host/tr_host_hub.c
+    src/services/gd_services.c
     src/tr_json.c
   )
   target_include_directories(test_host_nearby PRIVATE

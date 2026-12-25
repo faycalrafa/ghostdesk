@@ -122,6 +122,10 @@ static tr_nearby_waiting_t *wait_place(tr_nearby_t *n, const tr_nearby_prompt_t 
     return w;
 }
 
+static void prompts_changed(tr_nearby_t *n) {
+    if (n->on_prompts) n->on_prompts(n->user);
+}
+
 /* NULL when the owner allowed it; otherwise why not. The asker must stay silent meanwhile. */
 static const char *wait_for_owner(tr_nearby_t *n, tr_nearby_waiting_t *w, tr_nearby_tls_t *t) {
     int64_t deadline = tr_nearby_now_ms() + n->answer_timeout_ms;
@@ -141,6 +145,7 @@ static const char *wait_for_owner(tr_nearby_t *n, tr_nearby_waiting_t *w, tr_nea
     close(w->answer_fd);
     w->used = false;
     pthread_mutex_unlock(&n->mu);
+    prompts_changed(n);
     return why;
 }
 
@@ -164,6 +169,7 @@ static const char *admit(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ser
         if (!args_text(args, p.args, sizeof(p.args))) return "invalid";
         tr_nearby_waiting_t *w = wait_place(n, &p, ask->addr);
         if (!w) return "busy";
+        prompts_changed(n);
         const char *why = wait_for_owner(n, w, t);
         if (why) {
             if (strcmp(why, "unpaired") != 0) { /* a withdrawn request counts too */
