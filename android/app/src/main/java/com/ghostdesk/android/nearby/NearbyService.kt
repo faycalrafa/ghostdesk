@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Keeps [NearbyHub] running without the app: always while "Receive in the background" is on, otherwise
- * until the running transfers end. Only the service stops itself. Android ends the whole app when a
+ * until the running transfers and open service channels end. Only the service stops itself. Android ends the whole app when a
  * service is stopped between its start and its notification.
  */
 class NearbyService : Service() {
@@ -35,7 +35,8 @@ class NearbyService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
         val settings = NearbyHub.settings(this).settings
-        val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value)
+        val busy = NearbyHub.services.busy
+        val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value, busy.value)
         // Shown even when there is nothing left to do: Android demands it after every start.
         if (!show(role)) return START_NOT_STICKY
         if (role == Role.NONE) {
@@ -44,7 +45,7 @@ class NearbyService : Service() {
             watching = true
             NearbyHub.serviceStarted(this)
             scope.launch {
-                combine(settings, NearbyHub.transfers) { now, transfers -> role(now.receiveInBackground, transfers) }
+                combine(settings, NearbyHub.transfers, busy) { now, transfers, open -> role(now.receiveInBackground, transfers, open) }
                     .distinctUntilChanged()
                     .collect { if (it == Role.NONE) end() else if (it != shown) change(it) }
             }
@@ -52,9 +53,9 @@ class NearbyService : Service() {
         return if (role == Role.READY) START_STICKY else START_NOT_STICKY
     }
 
-    private fun role(background: Boolean, transfers: List<NearbyTransfer>) = when {
+    private fun role(background: Boolean, transfers: List<NearbyTransfer>, channel: Boolean) = when {
         background -> Role.READY
-        transfers.any { it.running } -> Role.TRANSFER
+        channel || transfers.any { it.running } -> Role.TRANSFER
         else -> Role.NONE
     }
 

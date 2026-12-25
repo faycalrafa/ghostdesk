@@ -39,13 +39,13 @@ fun receiveFiles(
     socket: Socket, visit: NearbyGuard.Visit, identity: NearbyIdentity, visible: () -> Boolean,
     store: NearbyStore, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket(),
-    name: () -> String = { "" }, pairing: NearbyPairer? = null
+    name: () -> String = { "" }, pairing: NearbyPairer? = null, services: NearbyServices? = null
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
         val helloEnd = clock() + HELLO_MS
         val link = nearbyAccept(socket, identity, clock, waits.handshake)
-        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, helloEnd).run(visible)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -60,7 +60,7 @@ private class Receiving(
     private val link: NearbyLink, private val visit: NearbyGuard.Visit, private val store: NearbyStore,
     private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
     private val ticket: NearbyTicket, private val name: () -> String, private val pairing: NearbyPairer?,
-    private val helloEnd: Long
+    private val services: NearbyServices?, private val helloEnd: Long
 ) {
     private var done = 0L
 
@@ -104,6 +104,10 @@ private class Receiving(
         }
         if (pairing != null && NearbyPairAsk.isPair(text)) {
             pairing.asked(link, visit, ticket, text, closed)
+            return null
+        }
+        if (services != null && messageType(text) == "service") {
+            services.asked(link, visit, ticket, text, closed)
             return null
         }
         val offer = try {

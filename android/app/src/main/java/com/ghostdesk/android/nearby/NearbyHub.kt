@@ -62,6 +62,10 @@ object NearbyHub {
     /** The pairing that runs, or the last one. */
     val pairing: StateFlow<NearbyPairing?> = pairingNow.asStateFlow()
 
+    /** The service channels and the requests for one. Only after [settings]. */
+    lateinit var services: NearbyServices
+        private set
+
     /** Also the absent ones. Like [account] and everything about pairing, only after [settings]. */
     val pairedDevices: StateFlow<List<NearbyPaired>> get() = trust.devices
 
@@ -100,6 +104,12 @@ object NearbyHub {
                 }, SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
                 onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing
             )
+            services = NearbyServices(
+                ::ownName, { pairer.user() },
+                { device, ticket, used ->
+                    reach(device, { ownTailnetAddress(this.context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), used)
+                }, trust::find, trust::removed, pairer::admits, visibleNow::value, SystemClock::elapsedRealtime
+            )
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
@@ -108,6 +118,7 @@ object NearbyHub {
             scope.launch { trust.devices.collect { mergeDevices() } }
             scope.launch { trust.removedDevices.collect { mergeDevices() } }
             scope.launch { trust.user.collect { change() } }
+            scope.launch { services.busy.collect { change() } }
         }
         return repository
     }
@@ -140,7 +151,7 @@ object NearbyHub {
         worker.schedule({
             try {
                 needs = edit(needs).copy(
-                    settings = repository.settings.value, busy = transfers.value.any { it.running },
+                    settings = repository.settings.value, busy = transfers.value.any { it.running } || services.busy.value,
                     account = trust.user.value != null
                 )
                 refresh()
@@ -179,6 +190,7 @@ object NearbyHub {
         kept.cancelAll()
         pairer.cancel { true }
         listener.cancelAll()
+        services.closeAll()
         discovery.announce("", "", null)
         discovery.browse(false, "")
         tailnet.browse(false, "")
@@ -225,7 +237,7 @@ object NearbyHub {
     private fun serve(socket: Socket, visit: NearbyGuard.Visit, ticket: NearbyTicket) {
         receiveFiles(
             socket, visit, identity, visibleNow::value, NearbyStorage(context), tracker(from = socket),
-            SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer
+            SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer, services = services
         )
     }
 

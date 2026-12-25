@@ -58,7 +58,7 @@ verification passes.
 
 - [x] Slice 9 — Service protocol document and parser
 - [x] Slice 10 — Service channels on Linux
-- [ ] Slice 11 — Service channels on Android
+- [x] Slice 11 — Service channels on Android
 - [ ] Slice 12 — Friends on Linux
 - [ ] Slice 13 — Friends on Android
 - [ ] Slice 14 — Local hub API on Linux

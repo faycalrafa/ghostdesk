@@ -92,3 +92,16 @@
 - decided: a channel opened here always ends in one `on_close`, also when it never opened; `stop` ends channels with `ended`.
 - decided: a packet that must not be dropped also pushes out droppable ones before the channel closes with `slow`; a peer that takes no bytes for 30 s ends it with `connection`.
 - decided: the test is split into two files and a header to stay within 500 lines; `tr_nearby_channel.c` is 477 lines (plan: ~330).
+
+## Slice 11 — Service channels on Android
+
+- Created: `nearby/NearbyWireService.kt`, `NearbyChannel.kt`, `NearbyServices.kt`, `NearbyServiceWireTest.kt`, `NearbyChannelTest.kt`. Edited: `NearbyReceive.kt`, `NearbyHub.kt`, `NearbyWire.kt`, `NearbyService.kt`, `android/CONTEXT.md`.
+- Tests added: `NearbyServiceWireTest`, `NearbyChannelTest` (6); all unit tests pass.
+- decided: `NearbyService.kt` (not in the file table) counts an open channel like a running transfer; without that, `busy` would start the service and the service would stop itself again and again.
+- decided: an open incoming channel ends with `hidden` when the owner's `who` choice no longer includes the device, not merely because the app left the screen (as an accepted transfer goes on); new requests and accepted prompts still need the phone to be visible.
+- decided: `NearbyGuard.kt` is unchanged, as `Visit.close` already releases once however often it is called.
+- decided: a channel opened here that never opens calls only `onResult(null, reason)`, not `onClose`, as no channel object exists then.
+- decided: `open` takes an optional `ticket` to cancel a pending request and returns the error sentence or null.
+- decided: a prompt whose `args` are 1 024 bytes or more is refused `invalid`, as on Linux.
+- decided: `NearbyServices.kt` is 352 lines (plan: ~260).
+- Found, not from this slice and not fixed: `:app:compileDebugAndroidTestKotlin` fails in `androidTest/AccountScreensTest.kt:133` (old `HubScreen` arguments).
