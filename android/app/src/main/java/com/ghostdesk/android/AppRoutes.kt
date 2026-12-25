@@ -14,11 +14,13 @@ import com.ghostdesk.android.chat.chatIdOk
 import com.ghostdesk.android.nearby.NEARBY_CHAT_ACTION
 import com.ghostdesk.android.ui.chat.ChatListScreen
 import com.ghostdesk.android.ui.chat.ChatScreen
+import com.ghostdesk.android.ui.folders.FolderScreen
+import com.ghostdesk.android.ui.folders.SharesScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES }
 
 internal sealed interface AppRoute {
     data object Hub : AppRoute
@@ -72,5 +74,7 @@ internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppR
         FeatureRoutes.CHAT -> ChatScreen(route.id, onBack)
         FeatureRoutes.REMOTE -> RemoteScreen(route.id.ifEmpty { null }, onBack)
         FeatureRoutes.WALKIE -> WalkieScreen(onBack)
+        FeatureRoutes.FOLDERS -> FolderScreen(route.id, onBack)
+        FeatureRoutes.SHARES -> SharesScreen(onBack)
     }
 }

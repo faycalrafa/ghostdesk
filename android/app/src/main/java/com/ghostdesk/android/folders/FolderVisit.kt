@@ -49,7 +49,11 @@ data class FolderView(
     val share: String = "", val path: String = "", val entries: List<FolderEntry> = emptyList(), val more: Boolean = false,
     val transfer: FolderTransfer? = null,
     /** Why the last request did not work. */
-    val note: String = ""
+    val note: String = "",
+    /** A list was asked for and has not come: an empty folder looks the same otherwise. */
+    val loading: Boolean = false,
+    /** A new folder, rename or delete waits for its answer. */
+    val busy: Boolean = false
 )
 
 /** The one device whose folders this phone looks into. Every function is safe from any thread. */
@@ -125,7 +129,7 @@ class FolderVisit(
         val after = if (append) view.entries.lastOrNull()?.name else null
         view = view.copy(
             share = share, path = path, entries = if (append) view.entries else emptyList(),
-            more = append && view.more, note = ""
+            more = append && view.more, note = "", loading = true
         )
         listing = number()
         val message = request("list", listing, share, path)
@@ -169,7 +173,7 @@ class FolderVisit(
         val open = channel ?: return false
         if (changing != 0L) return false
         changing = number()
-        view = view.copy(note = "")
+        view = view.copy(note = "", busy = true)
         return open.send(JsonObject(request(t, changing, share, path) + more))
     }
 
@@ -213,7 +217,7 @@ class FolderVisit(
             view = view.copy(shares = offers(root))
             if (view.share.isNotEmpty() && view.shares.none { it.id == view.share }) {
                 listing = 0
-                view = view.copy(share = "", path = "", entries = emptyList(), more = false)
+                view = view.copy(share = "", path = "", entries = emptyList(), more = false, loading = false)
             }
             return
         }
@@ -232,6 +236,7 @@ class FolderVisit(
             }
             t == "ok" && r == changing -> {
                 changing = 0
+                view = view.copy(busy = false)
                 relist()
             }
             t == "no" -> {
@@ -239,10 +244,10 @@ class FolderVisit(
                 if (m != null) finish(FolderMove.FAILED, why)
                 else if (r == listing) {
                     listing = 0
-                    view = view.copy(note = why)
+                    view = view.copy(note = why, loading = false)
                 } else if (r == changing) {
                     changing = 0
-                    view = view.copy(note = why)
+                    view = view.copy(note = why, busy = false)
                 }
             }
         }
@@ -260,7 +265,7 @@ class FolderVisit(
             FolderEntry(name, e.flag("dir"), maxOf(0, e.num("size") ?: 0), e.num("mtime") ?: 0)
         }
         val all = ((if (append) view.entries else emptyList()) + list).take(ENTRIES_MAX)
-        view = view.copy(entries = all, more = root.flag("more") && all.size < ENTRIES_MAX)
+        view = view.copy(entries = all, more = root.flag("more") && all.size < ENTRIES_MAX, loading = false)
     }
 
     /* ---- the transfer ---- */

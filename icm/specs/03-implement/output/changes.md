@@ -475,3 +475,20 @@ Deviations:
 - decided: no own list of folders never shared: Android's picker and the granted tree are the limit (before Android 11
   the picker may offer all of shared storage; app-private data is never reachable).
 - decided: `FolderHost.kt` (~390), `ShareTree.kt` (~395) and `FolderVisit.kt` (~400) are over the guides, under 500.
+
+## Slice 33 — Shared folders screens on Android
+
+- Files: `android/.../ui/folders/{FolderScreen,SharesScreen,FolderParts}.kt` (new), `ui/hub/DeviceCard.kt`,
+  `ui/settings/SettingsSheet.kt`, `AppRoutes.kt`, `AppNav.kt`, `folders/FolderVisit.kt`.
+- Tests added: none.
+- Not run: a device or emulator; no screen was seen.
+
+Deviations:
+- decided: `AppNav.kt` (not in the slice table) wires the card menu and the settings entry to the two routes.
+- decided: `FolderView` in `folders/FolderVisit.kt` (do-not-touch) gains `loading` and `busy`: an empty folder gave
+  the same state as a loading one, and several deletions could not be sent one after the other.
+- decided: "Open" after a download opens the system's Downloads list, as the hub does: `NearbyStorage` does not
+  give back the saved file's address.
+- decided: several downloads and deletions go one at a time and stop at the first failure; leaving the screen drops
+  the queued downloads, and the running transfer finishes before the connection closes.
+- decided: `FolderScreen.kt` (~390) is over the guide (~320), under 500.

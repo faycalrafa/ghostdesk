@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,7 +76,8 @@ fun SettingsSheet(
     onRemoveAccount: () -> Unit,
     onUnpair: (String) -> Unit,
     onOpenLogs: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenShares: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -170,6 +172,19 @@ fun SettingsSheet(
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
             RemoteSettings()
+
+            HorizontalDivider(color = LocalAppTokens.current.hairline)
+
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                border = hairlineBorder(),
+                onClick = onOpenShares
+            ) {
+                Icon(Icons.Outlined.FolderShared, contentDescription = null)
+                Spacer(Modifier.padding(start = 8.dp))
+                Text("Folders I share")
+            }
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 

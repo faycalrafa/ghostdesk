@@ -136,6 +136,9 @@ fun AppNav(
             onRemote = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE, it.key.removePrefix("d:"))) }
             },
+            onFolders = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it.key.removePrefix("d:"))) }
+            },
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
             }
@@ -247,7 +250,11 @@ fun AppNav(
                 showSettings = false
                 stack.add(AppRoute.Logs)
             },
-            onDismiss = { showSettings = false }
+            onDismiss = { showSettings = false },
+            onOpenShares = {
+                showSettings = false
+                stack.add(AppRoute.Feature(FeatureRoutes.SHARES))
+            }
         )
     }
 
