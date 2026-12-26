@@ -197,3 +197,24 @@
 - Still open: a removed device with changed software, or on which the owner's devices are removed by hand before it hears of its own removal, can
   still claim a higher `gen` at a device that has not heard. K1 has no proof of who may remove whom.
 - Android does not send or read `left` before slice 11: until then a phone's sign-out makes a computer a new person.
+
+## Slice 9 — Linux: voice messages, live talk, hub API
+
+- Files: new `gd_chat_voice.{h,c}`, `gd_chat_actions.c`, `gd_chat_compose.c`, `tests/test_chat_page.h`; edited
+  `gd_chat.{h,c}`, `gd_chat_page.c`, `gd_chat_internal.h`, `gd_walkie.{h,c}`, `gd_walkie_channel.c`, `gd_walkie_page.c`,
+  `gd_walkie_internal.h`, `tr_host_hub.c`, `CMakeLists.txt`, `test_chat.c`, `test_host_hub.c`, `tests/hub-chat.test.mjs`.
+- Tests added: in `test_chat` reactions, reply, remove, 1000 messages with `limit`, voice record and play, version 1
+  refusal, `direct` with ask, off, on and two devices; in `test_host_hub` the media route (HTML named as a picture,
+  foreign Host, no key). `test_walkie.c` is unchanged: `direct` needs persons and the chat, which `test_chat` has.
+- Deviations, each needed:
+  - `gd_chat_compose.c` and `test_chat_page.h` keep the files under their caps.
+  - `gd_services.{h,c}`: `gd_services_chat_media`, the walkie-talkie learns of the chat, and `chat` and `sync` are atomic
+    (ThreadSanitizer: a service's thread read them while they were freed).
+  - `gd_chat.{h,c}`: the voice thread's start and stop, and whether a contact's last channel was version 1.
+  - `gd_walkie.h`: `gd_walkie_people_t`. `gd_chat_msg.c`, `gd_chat_store.h`: `mine`, `theirs`, `here`, `saved` for the
+    page. `gd_chat_media.c`: `gd_chat_saved_read`. `gd_chat_sync.c`, `test_chat_store.c`: the new argument.
+  - `test_chat_sides.h`: fake sound streams.
+- Choices: a live talk is refused (`busy`) while the asked device is in a channel; nobody can be invited into one.
+  Voice recording also ends before the content would pass 1 MiB. `remove` keeps the media file until it is trimmed.
+- Not tested: a real microphone and speaker, Bluetooth.
+- Open: a device of a friend's person that is not itself a friend gets `unpaired` for a live talk, as C6 says for strangers.

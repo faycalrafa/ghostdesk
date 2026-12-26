@@ -100,6 +100,35 @@ static void send_picture(void *user, const uint8_t *png, size_t len) {
     tailhttp_send_bytes(user, 200, "image/png", png, len, "Cache-Control: no-store\r\n");
 }
 
+/* Only pictures, and only when the first bytes are what the message says they are. */
+static bool send_media(void *user, const char *mime, const uint8_t *data, size_t len) {
+    static const struct {
+        const char *mime, *start;
+        size_t at, n;
+    } types[] = {{"image/jpeg", "\xff\xd8\xff", 0, 3}, {"image/png", "\x89PNG\r\n\x1a\n", 0, 8},
+                 {"image/webp", "WEBP", 8, 4},          {"image/gif", "GIF8", 0, 4}};
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); ++i) {
+        if (strcmp(mime, types[i].mime) != 0 || len < types[i].at + types[i].n ||
+            memcmp(data + types[i].at, types[i].start, types[i].n) != 0 ||
+            (types[i].at && memcmp(data, "RIFF", 4) != 0)) {
+            continue;
+        }
+        tailhttp_send_bytes(user, 200, types[i].mime, data, len, "Cache-Control: no-store\r\n");
+        return true;
+    }
+    return false;
+}
+
+/* "<contact>/<message>" */
+static bool media(gd_services_t *s, const char *rest, tailhttp_conn_t *conn) {
+    char contact[33], message[33];
+    if (strlen(rest) != 65 || rest[32] != '/') return false;
+    memcpy(contact, rest, 32);
+    memcpy(message, rest + 33, 33);
+    contact[32] = '\0';
+    return gd_services_chat_media(s, contact, message, send_media, conn);
+}
+
 static void handle_post(gd_services_t *s, tailhttp_conn_t *conn, const tailhttp_req_t *req, const char *rest) {
     tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
     const char *slash = strchr(rest, '/');
@@ -138,6 +167,7 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
 
     const char *rest = req->path + strlen("/api/hub/");
     const char *picture = "screen/picture/"; /* then the channel */
+    const char *file = "chat/media/";        /* then the contact and the message */
     if (!s || !hub) {
         tailhttp_send_error(conn, 503, "Nearby sharing is not available.", NULL, false);
     } else if (strcmp(rest, "ticket") == 0) {
@@ -147,6 +177,10 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
     } else if (get && strncmp(rest, picture, strlen(picture)) == 0) {
         if (!gd_services_picture(s, rest + strlen(picture), send_picture, conn)) {
             tailhttp_send_error(conn, 404, "That picture is no longer here.", NULL, false);
+        }
+    } else if (get && strncmp(rest, file, strlen(file)) == 0) {
+        if (!media(s, rest + strlen(file), conn)) {
+            tailhttp_send_error(conn, 404, "This file is not here.", NULL, false);
         }
     } else if (post) {
         handle_post(s, conn, req, rest);

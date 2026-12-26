@@ -73,8 +73,14 @@ bool gd_chat_msg_parse(const tr_jv_t *v, gd_chat_msg_t *m);
 void gd_chat_msg_free(gd_chat_msg_t *m);
 /* A deep copy; false with nothing to free. */
 bool gd_chat_msg_copy(gd_chat_msg_t *to, const gd_chat_msg_t *from);
-/* The message as the page gets it: without c, told and sort, the text cut after `max_points`. */
-void gd_chat_msg_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points);
+/* What the page gets of a message beyond the message itself. */
+typedef struct {
+    const char *mine, *theirs; /* the reactions, "" for none */
+    bool here, saved;          /* of its file */
+} gd_chat_view_t;
+/* The message as the page gets it: without c, told and sort, the text cut after `max_points`, with
+ * `view` unless that is NULL. */
+void gd_chat_msg_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points, const gd_chat_view_t *view);
 /* The message as its line holds it: everything. */
 void gd_chat_msg_line(tr_jb_t *jb, const gd_chat_msg_t *m);
 

@@ -1,13 +1,16 @@
 #pragma once
 
 /* Shared by gd_chat.c (contacts and channels), gd_chat_deliver.c (what goes over them),
- * gd_chat_page.c (what the hub page sees and does), and for files gd_chat_media.c (the folder
+ * gd_chat_page.c (what the hub page sees), gd_chat_actions.c and gd_chat_compose.c (what it does),
+ * gd_chat_voice.c (voice messages), and for files gd_chat_media.c (the folder
  * and the lists of files), gd_chat_blob.c (small files, and sending) and gd_chat_fetch.c. What the
  * owner's other devices get and bring is in gd_chat_sync.c. */
 
 #include "gd_chat.h"
 #include "gd_chat_contacts.h"
 #include "gd_chat_media.h"
+#include "gd_chat_voice.h"
+#include "gd_walkie.h"
 #include "nearby/tr_nearby_notify.h"
 #include "transfer/tr_transfer.h"
 
@@ -26,6 +29,7 @@
 typedef struct {
     gd_chat_log_t log; /* log.device is the contact id */
     int64_t noticed_ms;
+    bool old; /* the last channel was one of version 1 */
 } thread_t;
 
 /* An open channel and what the other side showed when it was opened. */
@@ -98,6 +102,8 @@ struct gd_chat {
     char listed[TR_NEARBY_DEVICES_MAX][GD_CHAT_ID_LEN + 1];   /* the devices when last looked */
     size_t listed_count;
     char open[GD_CHAT_ID_LEN + 1]; /* what the page shows: a contact or device id */
+    size_t limit;                  /* how many of its messages */
+    gd_chat_voice_t *voice;
     int64_t looked_ms;             /* when the page last asked for the state */
     struct {                       /* cards of strangers who wait for the owner, for "Block" */
         char device[GD_CHAT_ID_LEN + 1];
@@ -156,17 +162,35 @@ bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name
 /* "seen" and "seenok" */
 void gd_chat_seen(gd_chat_t *c, thread_t *t, const link_t *l, const tr_jv_t *root, bool answer);
 
-/* gd_chat_page.c: the service's part of the hub state, and its actions; these lock. */
+/* gd_chat_page.c and gd_chat_actions.c: the service's part of the hub state, and its actions; these
+ * lock. */
 void gd_chat_state(void *self, tr_jb_t *jb);
+gd_talk_t gd_chat_talk_of(gd_chat_t *c, const char *device_id, char contact[GD_CHAT_ID_LEN + 1]);
 int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
 
 /* Closes the channels of this contact. */
 void gd_chat_end(gd_chat_t *c, const char *contact);
 
+/* gd_chat_compose.c: new messages, for gd_chat_actions.c; with the lock held. `id` is the contact of
+ * `given`, which may be a device. */
+/* The device's name, or else what the contact or the lists call it; false when nobody knows it. */
+bool gd_chat_known(gd_chat_t *c, const char *id, char name[64]);
+/* The contact that is there, or one for a device that is known; NULL else. */
+gd_contact_t *gd_chat_reach(gd_chat_t *c, const char *given, const char *id);
+gd_chat_msg_t *gd_chat_message_of(const thread_t *t, const char *id);
+int gd_chat_send_text(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);
+int gd_chat_react(gd_chat_t *c, const char *given, const char *id, const char *message, const tr_jv_t *body,
+                  char *err, size_t cap);
+int gd_chat_send_file(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);
+/* chat/record */
+int gd_chat_record(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);
+
 /* gd_chat_media.c. offers.json and saved.json: */
 /* The file offered with this message, if it is still the same; -1 else. */
 int gd_chat_offer_open(const gd_chat_t *c, const char *id, uint64_t size);
 void gd_chat_saved_put(const gd_chat_t *c, const char *id, const char *path);
+/* {message id: path}; NULL without one. The caller frees it. */
+tr_jv_t *gd_chat_saved_read(const gd_chat_t *c);
 /* A new file in Downloads under a cleaned, free form of the name; 0 when it was made. */
 int gd_chat_download_begin(gd_chat_t *c, const char *name, tr_upload_handle_t *h);
 /* Notes what is offered with a message: the path, and the size and time it has now. */

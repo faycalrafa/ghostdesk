@@ -269,6 +269,8 @@ int gd_chat_offer_open(const gd_chat_t *c, const char *id, uint64_t size) {
     return fd;
 }
 
+tr_jv_t *gd_chat_saved_read(const gd_chat_t *c) { return map_read(c, "saved.json"); }
+
 void gd_chat_saved_put(const gd_chat_t *c, const char *id, const char *path) {
     tr_jv_t *old = map_read(c, "saved.json");
     size_t count = tr_jv_is_obj(old) ? old->u.obj.count : 0;

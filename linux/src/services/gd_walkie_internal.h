@@ -40,6 +40,7 @@ typedef struct {
     char device[ID_LEN + 1];
     char room[17]; /* empty for a status question */
     bool answered;
+    bool direct; /* an invitation of a live talk */
 } pending_t;
 
 typedef struct {
@@ -77,6 +78,8 @@ struct gd_walkie {
     gd_voice_enc_t *enc; /* ours, when we speak */
     gd_voice_dec_t *dec; /* of who speaks now */
     char note[16]; /* why the last thing did not work */
+    gd_walkie_people_t people;
+    char direct[GD_CHAT_ID_LEN + 1]; /* the contact of a live talk; "" for another channel */
 
     pending_t pending[PENDING_MAX];
     found_t found[FOUND_MAX];
@@ -97,6 +100,10 @@ void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, i
 void gd_walkie_send_denied(tr_nearby_channel_t *ch, const char *why);
 void gd_walkie_tell_members(gd_walkie_t *w);
 void gd_walkie_close_mic(gd_walkie_t *w);
+/* The chat learns what the microphone and the floor do. */
+void gd_walkie_tell(gd_walkie_t *w);
+/* A live talk ends when nobody is left or still asked. */
+void gd_walkie_direct_over(gd_walkie_t *w, const char *why);
 void gd_walkie_set_floor(gd_walkie_t *w, int n);
 bool gd_walkie_sync_floor(gd_walkie_t *w);
 void gd_walkie_refused(gd_walkie_t *w, const char *why);

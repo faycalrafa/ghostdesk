@@ -18,14 +18,22 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     gd_walkie_t *w = user;
     const char *op = tr_jv_str(tr_jv_get(ask->args, "op"), "");
     const bool status = strcmp(op, "status") == 0, join = strcmp(op, "join") == 0;
+    /* A live talk from a chat: the contact answers for itself, the switch does not matter. */
+    char contact[GD_CHAT_ID_LEN + 1] = "";
+    gd_talk_t talk = GD_TALK_ASK;
+    if (strcmp(op, "invite") == 0 && w->people.talk_of && tr_jv_bool(tr_jv_get(ask->args, "direct"), false)) {
+        talk = w->people.talk_of(w->people.user, ask->id, contact);
+    }
+    const bool direct = contact[0] != '\0';
     char mine[GD_WALKIE_CALLSIGN_CAP];
     tr_jb_t jb;
     gd_walkie_begin(&jb, NULL);
     pthread_mutex_lock(&w->mu);
     if (ask->relation == TR_NEARBY_STRANGER) *reason = "unpaired";
-    else if (!w->on) *reason = "off";
+    else if (direct ? talk == GD_TALK_OFF : !w->on) *reason = "off";
+    else if (direct && w->role != IDLE) *reason = "busy";
     else if (!status && !join && strcmp(op, "invite") != 0) *reason = "invalid";
-    else if (join && (w->role != OWNER || strcmp(tr_jv_str(tr_jv_get(ask->args, "channel"), ""), w->id) != 0))
+    else if (join && (w->role != OWNER || w->direct[0] || strcmp(tr_jv_str(tr_jv_get(ask->args, "channel"), ""), w->id) != 0))
         *reason = "ended";
     else if (join && gd_walkie_room_count(&w->room) >= MEMBERS) *reason = "full";
     else if (ask->via_bluetooth && (join || strcmp(op, "invite") == 0) &&
@@ -38,7 +46,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     if (!status) gd_walkie_add_codecs(&jb, "codecs");
     if (status) {
         tr_jb_kv_arr_begin(&jb, "channels");
-        if (w->role == OWNER) {
+        if (w->role == OWNER && !w->direct[0]) {
             tr_jb_obj_begin(&jb);
             tr_jb_kv_str(&jb, "id", w->id);
             tr_jb_kv_str(&jb, "name", w->name);
@@ -53,19 +61,20 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     free(*answer_args);
     *answer_args = tr_jb_take(&jb, NULL);
     if (*reason) return TR_NEARBY_TURN_AWAY;
-    return status || join ? TR_NEARBY_LET_IN : TR_NEARBY_ASK_OWNER;
+    return status || join || (direct && talk == GD_TALK_ON) ? TR_NEARBY_LET_IN : TR_NEARBY_ASK_OWNER;
 }
 
 /* A device that asked here. Returns why the channel ends at once, or NULL. */
-static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask) {
+static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
+                         const char *contact) {
     const char *op = tr_jv_str(tr_jv_get(ask->args, "op"), "");
     const char *room = tr_jv_str(tr_jv_get(ask->args, "channel"), "");
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_text_of(tr_jv_get(ask->args, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
     if (strcmp(op, "status") == 0) return "ended";
-    if (!w->on) return "off";
+    if (!w->on && !contact[0]) return "off";
     if (strcmp(op, "join") == 0) {
-        if (w->role != OWNER || strcmp(room, w->id) != 0) return "ended";
+        if (w->role != OWNER || w->direct[0] || strcmp(room, w->id) != 0) return "ended";
         const bool has_opus = gd_walkie_has_opus(tr_jv_get(ask->args, "codecs"));
         if (tr_nearby_channel_via_bluetooth(ch) && (!gd_voice_available() || !has_opus || !w->opus)) return "slow";
         return gd_walkie_take(w, ch, callsign, ask->name, has_opus);
@@ -77,7 +86,9 @@ static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearb
     char name[GD_WALKIE_NAME_CAP];
     gd_walkie_text_of(tr_jv_get(ask->args, "name"), GD_WALKIE_NAME_MAX, name);
     if (strlen(room) != 16 || !name[0]) return "invalid";
+    if (contact[0] && w->role != IDLE) return "busy";
     gd_walkie_leave(w, "");
+    memcpy(w->direct, contact, sizeof(w->direct));
     w->link = tr_nearby_channel_ref(ch);
     memcpy(w->id, room, 17);
     memcpy(w->name, name, sizeof(name));
@@ -113,14 +124,25 @@ static const char *accepted(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_ne
     gd_walkie_text_of(tr_jv_get(args, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
     const bool has_opus = gd_walkie_has_opus(tr_jv_get(args, "codecs"));
     if (tr_nearby_channel_via_bluetooth(ch) && (!gd_voice_available() || !has_opus || !w->opus)) return "slow";
-    return gd_walkie_take(w, ch, callsign, ask->name, has_opus);
+    if (w->direct[0] && gd_walkie_room_count(&w->room) > 1) return "ended"; /* another device was first */
+    const char *why = gd_walkie_take(w, ch, callsign, ask->name, has_opus);
+    for (size_t i = 0; !why && w->direct[0] && i < PENDING_MAX; ++i) { /* the other invitations end */
+        if (strcmp(w->pending[i].room, w->id) == 0) memset(&w->pending[i], 0, sizeof(w->pending[i]));
+    }
+    return why;
 }
 
 static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
                     const tr_jv_t *answer_args) {
     gd_walkie_t *w = user;
+    char contact[GD_CHAT_ID_LEN + 1] = "";
+    if (tr_nearby_channel_incoming(ch) && w->people.talk_of && tr_jv_bool(tr_jv_get(ask->args, "direct"), false) &&
+        strcmp(tr_jv_str(tr_jv_get(ask->args, "op"), ""), "invite") == 0) {
+        (void)w->people.talk_of(w->people.user, ask->id, contact); /* before the lock: it takes the chat's */
+    }
     pthread_mutex_lock(&w->mu);
-    const char *why = tr_nearby_channel_incoming(ch) ? admit(w, ch, ask) : accepted(w, ch, ask, answer_args);
+    const char *why =
+        tr_nearby_channel_incoming(ch) ? admit(w, ch, ask, contact) : accepted(w, ch, ask, answer_args);
     pthread_mutex_unlock(&w->mu);
     if (why) tr_nearby_channel_close(ch, why);
     gd_services_changed(w->services);
@@ -182,7 +204,7 @@ static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data
         gd_walkie_sync_codec(w);
         return false;
     }
-    if (strcmp(t, "invite") == 0) {
+    if (strcmp(t, "invite") == 0 && !w->direct[0]) {
         const tr_jv_t *v = tr_jv_get(root, "device");
         const char *device = tr_jv_str(v, "");
         char err[96];
@@ -267,6 +289,7 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
         else if (!p->answered) snprintf(w->note, sizeof(w->note), "%s", reason);
         memset(p, 0, sizeof(*p));
     }
+    gd_walkie_direct_over(w, reason);
     pthread_mutex_unlock(&w->mu);
     gd_services_changed(w->services);
 }
@@ -394,6 +417,12 @@ gd_walkie_t *gd_walkie_new(gd_services_t *s, tr_nearby_trust_t *trust) {
         return NULL;
     }
     return w;
+}
+
+void gd_walkie_people(gd_walkie_t *w, gd_walkie_people_t people) {
+    pthread_mutex_lock(&w->mu);
+    w->people = people;
+    pthread_mutex_unlock(&w->mu);
 }
 
 void gd_walkie_serve(gd_walkie_t *w) {

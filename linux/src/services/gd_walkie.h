@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gd_chat_contacts.h" /* gd_talk_t */
 #include "gd_services.h"
 
 #include <stdbool.h>
@@ -16,6 +17,20 @@ typedef struct gd_walkie gd_walkie_t;
 gd_walkie_t *gd_walkie_new(gd_services_t *s, tr_nearby_trust_t *trust);
 /* Registers with the nearby engine; channels may come from here on. */
 void gd_walkie_serve(gd_walkie_t *w);
+
+/* The people of the chat, for a live talk from a chat (C6). None of these may be called with a
+ * lock of the chat held; `busy` is called with the walkie-talkie's held and takes none. */
+typedef struct {
+    /* The contact of a device, "" for none, and how a talk from them is answered. */
+    gd_talk_t (*talk_of)(void *user, const char *device_id, char contact[GD_CHAT_ID_LEN + 1]);
+    /* The devices of a contact that are in reach, at most TR_NEARBY_DEVICES_MAX; -1 for no such
+     * contact, -2 for a blocked one. */
+    int (*devices_of)(void *user, const char *contact, char (*ids)[GD_CHAT_ID_LEN + 1]);
+    void (*busy)(void *user, bool recording, bool talking);
+    void *user;
+} gd_walkie_people_t;
+/* Before gd_walkie_serve(). */
+void gd_walkie_people(gd_walkie_t *w, gd_walkie_people_t people);
 
 /* ---- gd_walkie_sound.c: recording, playing and tones ---- */
 

@@ -310,6 +310,7 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
         if (changed) gd_contacts_changed(c->contacts, k);
         (void)gd_chat_save(c);
         thread_t *t = gd_chat_thread_of(c, l.contact);
+        if (t) t->old = !l.v2;
         if (t) gd_chat_flush(c, t, &l);
     }
     pthread_mutex_unlock(&c->mu);
@@ -413,7 +414,8 @@ static void files_stop(gd_chat_t *c) {
 /* After the nearby engine stopped, so no channel calls back any more. */
 static void stop(void *self) {
     gd_chat_t *c = self;
-    files_stop(c);
+    gd_chat_voice_free(c->voice); /* first: its thread calls into the chat */
+    if (c->files.watching) files_stop(c);
     tr_nearby_notify_stop(c->notify);
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) tr_nearby_channel_unref(c->links[i].ch);
     for (size_t i = 0; i < c->count; ++i) {
@@ -458,7 +460,7 @@ gd_chat_t *gd_chat_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     for (size_t i = 0; i < c->contacts->count; ++i) {
         if (!c->contacts->list[i]->to[0]) (void)gd_chat_thread_of(c, c->contacts->list[i]->id);
     }
-    if (!files_start(c)) {
+    if (!files_start(c) || !(c->voice = gd_chat_voice_new(s))) {
         stop(c);
         return NULL;
     }

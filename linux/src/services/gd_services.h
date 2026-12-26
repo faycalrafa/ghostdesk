@@ -46,6 +46,11 @@ void gd_services_still(gd_services_t *s, gd_still_fn fn, void *user);
  * False when there is none (any more). */
 typedef void (*gd_picture_fn)(void *user, const uint8_t *png, size_t len);
 bool gd_services_picture(gd_services_t *s, const char *channel, gd_picture_fn fn, void *user);
+/* A small file of a chat message: its type as the message says, and its bytes. Returns whether it
+ * was taken. */
+typedef bool (*gd_chat_media_fn)(void *user, const char *mime, const uint8_t *data, size_t len);
+bool gd_services_chat_media(gd_services_t *s, const char *contact, const char *message, gd_chat_media_fn fn,
+                            void *user);
 /* The web folder of the host, for the features that serve pages of their own. */
 void gd_services_web_dir(gd_services_t *s, const char *dir);
 

@@ -4,6 +4,7 @@
 #include "host/tr_host_internal.h"
 #include "host/tr_host_nearby_internal.h"
 #include "host/tr_tailscale_proxy_peer.h"
+#include "services/gd_chat.h"
 #include "services/gd_screen.h"
 #include "tr_settings.h"
 
@@ -180,6 +181,27 @@ bool gd_screen_picture(gd_screen_t *g, const char *channel, gd_picture_fn fn, vo
     return true;
 }
 
+/* ---- a picture of a chat message: the registry's chat is faked ---- */
+
+#define MEDIA "0123456789abcdef0123456789abcdef/0000000000000000000000000000000"
+
+static const char PNG[] = "\x89PNG\r\n\x1a\nrest", HTML[] = "<html><script>alert(1)</script>";
+
+gd_chat_t *gd_chat_new(gd_services_t *s, tr_nearby_trust_t *t) { return (void)s, (void)t, (gd_chat_t *)(void *)&g_nearby; }
+void gd_chat_serve(gd_chat_t *c) { (void)c; }
+void gd_chat_devices_changed(gd_chat_t *c) { (void)c; }
+void gd_chat_block(gd_chat_t *c, const char *device_id, const char *name) { (void)c, (void)device_id, (void)name; }
+/* Message ...1: a picture; ...2: an HTML file named x.png; ...3: says it is HTML. */
+bool gd_chat_media_read(gd_chat_t *c, const char *contact, const char *message, gd_chat_media_fn fn, void *user) {
+    (void)c, (void)contact;
+    switch (message[31]) {
+    case '1': return fn(user, "image/png", (const uint8_t *)PNG, sizeof(PNG) - 1);
+    case '2': return fn(user, "image/png", (const uint8_t *)HTML, sizeof(HTML) - 1);
+    case '3': return fn(user, "text/html", (const uint8_t *)HTML, sizeof(HTML) - 1);
+    default: return false;
+    }
+}
+
 /* ---- asking ---- */
 
 typedef struct {
@@ -239,7 +261,8 @@ static const struct {
               {"POST", "/api/hub/prompt", "{\"id\":\"" PROMPT "\",\"accept\":true}"},
               {"POST", "/api/hub/friend", "{\"id\":\"" OTHER "\",\"op\":\"remote\",\"on\":true}"},
               {"POST", "/api/hub/echo/say", "{}"},
-              {"POST", "/api/hub/ticket", ""}};
+              {"POST", "/api/hub/ticket", ""},
+              {"GET", "/api/hub/chat/media/" MEDIA "1", ""}};
 #define ROUTE_COUNT (sizeof(ROUTES) / sizeof(ROUTES[0]))
 
 /* Every route refuses, even with the local key. */
@@ -295,7 +318,7 @@ static void test_refusals(tr_host_t *host) {
     const char *origins[] = {NULL, "null", "http://127.0.0.1:1", "https://127.0.0.1:%u", "http://localhost:%u",
                              "http://127.0.0.1:%u.evil.example", "http://evil.example"};
     for (size_t o = 0; o < sizeof(origins) / sizeof(origins[0]); ++o) {
-        for (size_t i = 2; i < ROUTE_COUNT; ++i) {
+        for (size_t i = 2; i < ROUTE_COUNT - 1; ++i) { /* the last is a GET */
             assert(ask_at(g_port, "127.0.0.1", "POST", ROUTES[i].path, "127.0.0.1:%u", origins[o], KEYED, ROUTES[i].body)
                        .status == 403);
         }
@@ -351,6 +374,17 @@ static void test_routes(tr_host_t *host) {
     assert(get("/api/hub/screen/picture/", KEYED).status == 404 && get("/api/hub/screen/picture", KEYED).status == 404);
     assert(get("/api/hub/screen/picture/" SHOT "/", KEYED).status == 404);
     assert(post("/api/hub/screen/picture/" SHOT, KEYED, "{}").status == 404);
+
+    r = get("/api/hub/chat/media/" MEDIA "1", KEYED);
+    assert(r.status == 200 && strstr(r.text, "Content-Type: image/png\r\n") && strstr(r.text, "Cache-Control: no-store\r\n"));
+    assert(strstr(r.text, "\r\n\r\n\x89PNG"));
+    const char *none[] = {"2", "3", "4", "1/", ""};
+    for (size_t i = 0; i < sizeof(none) / sizeof(none[0]); ++i) {
+        char path[160];
+        snprintf(path, sizeof(path), "/api/hub/chat/media/" MEDIA "%s", none[i]);
+        r = get(path, KEYED);
+        assert(r.status == 404 && !strstr(r.text, "<script>"));
+    }
 
     assert(post("/api/hub/prompt", KEYED, "{\"id\":\"" PROMPT "\"}").status == 400);
     assert(post("/api/hub/prompt", KEYED, "{\"id\":\"" PROMPT "\\u0000\",\"accept\":true}").status == 400);

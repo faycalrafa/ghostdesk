@@ -25,6 +25,9 @@
 #pragma weak gd_chat_serve
 #pragma weak gd_chat_devices_changed
 #pragma weak gd_chat_block
+#pragma weak gd_chat_people
+#pragma weak gd_chat_media_read
+#pragma weak gd_walkie_people
 #pragma weak gd_sync_new
 #pragma weak gd_sync_serve
 #pragma weak gd_sync_changed
@@ -62,8 +65,8 @@ struct gd_services {
     gd_service_ops_t ops[GD_SERVICES_MAX]; /* never changed once others use it */
     void *self[GD_SERVICES_MAX];
     size_t count;
-    gd_chat_t *chat; /* likewise */
-    gd_sync_t *sync;
+    _Atomic(gd_chat_t *) chat; /* atomic: a service's thread may look while they are freed */
+    _Atomic(gd_sync_t *) sync;
     gd_remote_t *remote;
     gd_cast_t *cast;
     gd_link_t *link;
@@ -92,6 +95,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (s->sync) gd_sync_serve(s->sync);
     if (gd_remote_new && n && trust && (s->remote = gd_remote_new(s, trust))) gd_remote_serve(s->remote);
     gd_walkie_t *walkie = gd_walkie_new && n && trust ? gd_walkie_new(s, trust) : NULL;
+    if (walkie && s->chat && gd_chat_people) gd_walkie_people(walkie, gd_chat_people(s->chat));
     if (walkie) gd_walkie_serve(walkie);
     gd_folder_t *folders = gd_share_new && n && trust ? gd_share_new(s, trust) : NULL;
     if (folders) gd_share_serve(folders);
@@ -158,6 +162,11 @@ bool gd_services_picture(gd_services_t *s, const char *channel, gd_picture_fn fn
     return s && s->screen && gd_screen_picture(s->screen, channel, fn, user);
 }
 
+bool gd_services_chat_media(gd_services_t *s, const char *contact, const char *message, gd_chat_media_fn fn,
+                            void *user) {
+    return s && s->chat && gd_chat_media_read && gd_chat_media_read(s->chat, contact, message, fn, user);
+}
+
 void gd_services_web_dir(gd_services_t *s, const char *dir) {
     if (s && s->cast) gd_cast_web(s->cast, dir);
 }
@@ -168,8 +177,10 @@ void gd_services_changed(gd_services_t *s) {
     s->version++;
     pthread_cond_broadcast(&s->cond);
     pthread_mutex_unlock(&s->mu);
-    if (s->chat) gd_chat_devices_changed(s->chat); /* also how it learns of a device that appeared */
-    if (s->sync) gd_sync_changed(s->sync);
+    gd_chat_t *chat = s->chat;
+    gd_sync_t *sync = s->sync;
+    if (chat) gd_chat_devices_changed(chat); /* also how it learns of a device that appeared */
+    if (sync) gd_sync_changed(sync);
 }
 
 static int64_t now_ms(void) {

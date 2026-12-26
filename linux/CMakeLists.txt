@@ -200,6 +200,9 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat.c
   src/services/gd_chat_deliver.c
   src/services/gd_chat_page.c
+  src/services/gd_chat_actions.c
+  src/services/gd_chat_compose.c
+  src/services/gd_chat_voice.c
   src/services/gd_chat_store.c
   src/services/gd_chat_msg.c
   src/services/gd_chat_contacts.c
@@ -1147,6 +1150,16 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
+    src/services/gd_chat_actions.c
+    src/services/gd_chat_compose.c
+    src/services/gd_chat_voice.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
+    src/services/gd_jitter.c
+    src/services/gd_walkie.c
+    src/services/gd_walkie_channel.c
+    src/services/gd_walkie_page.c
+    src/services/gd_walkie_room.c
     src/services/gd_chat_store.c
     src/services/gd_chat_msg.c
     src/services/gd_chat_contacts.c
@@ -1169,7 +1182,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_chat PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  target_link_libraries(test_chat PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_chat COMMAND test_chat)
 
   add_executable(test_chat_media
@@ -1178,6 +1191,12 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
+    src/services/gd_chat_actions.c
+    src/services/gd_chat_compose.c
+    src/services/gd_chat_voice.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
+    src/services/gd_jitter.c
     src/services/gd_chat_store.c
     src/services/gd_chat_msg.c
     src/services/gd_chat_contacts.c
@@ -1200,7 +1219,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_chat_media PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  target_link_libraries(test_chat_media PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_chat_media COMMAND test_chat_media)
 
   add_executable(test_sync
@@ -1209,6 +1228,12 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
+    src/services/gd_chat_actions.c
+    src/services/gd_chat_compose.c
+    src/services/gd_chat_voice.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
+    src/services/gd_jitter.c
     src/services/gd_chat_store.c
     src/services/gd_chat_msg.c
     src/services/gd_chat_contacts.c
@@ -1234,7 +1259,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_sync PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  target_link_libraries(test_sync PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_sync COMMAND test_sync)
 
   add_executable(test_chat_store

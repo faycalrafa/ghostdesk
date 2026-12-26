@@ -209,7 +209,7 @@ bool gd_chat_msg_copy(gd_chat_msg_t *to, const gd_chat_msg_t *from) {
 
 /* ---- writing ---- */
 
-static void file_json(tr_jb_t *jb, const gd_chat_file_t *f) {
+static void file_json(tr_jb_t *jb, const gd_chat_file_t *f, const gd_chat_view_t *view) {
     tr_jb_kv_obj_begin(jb, "file");
     tr_jb_kv_str(jb, "name", f->name);
     tr_jb_kv_str(jb, "mime", f->mime);
@@ -220,11 +220,15 @@ static void file_json(tr_jb_t *jb, const gd_chat_file_t *f) {
     if (f->ms) tr_jb_kv_int(jb, "ms", f->ms);
     if (f->thumb) tr_jb_kv_str(jb, "thumb", f->thumb);
     if (f->holder[0]) tr_jb_kv_str(jb, "holder", f->holder);
+    if (view) {
+        tr_jb_kv_bool(jb, "here", view->here);
+        tr_jb_kv_bool(jb, "saved", view->saved);
+    }
     tr_jb_obj_end(jb);
 }
 
 /* The fields the page and the line share. */
-static void common_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points) {
+static void common_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points, const gd_chat_view_t *view) {
     tr_jb_kv_str(jb, "id", m->id);
     tr_jb_kv_bool(jb, "out", m->out);
     tr_jb_key(jb, "text");
@@ -233,21 +237,25 @@ static void common_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points) 
     tr_jb_kv_str(jb, "state", STATES[m->state]);
     if (m->kind != GD_KIND_TEXT) tr_jb_kv_str(jb, "kind", KINDS[m->kind]);
     if (m->reply[0]) tr_jb_kv_str(jb, "reply", m->reply);
-    if (m->file) file_json(jb, m->file);
+    if (m->file) file_json(jb, m->file, view);
     if (m->gone) tr_jb_kv_bool(jb, "gone", true);
     if (m->lost) tr_jb_kv_bool(jb, "lost", true);
     if (m->held) tr_jb_kv_bool(jb, "held", true);
 }
 
-void gd_chat_msg_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points) {
+void gd_chat_msg_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points, const gd_chat_view_t *view) {
     tr_jb_obj_begin(jb);
-    common_json(jb, m, max_points);
+    common_json(jb, m, max_points, view);
+    if (view) {
+        tr_jb_kv_str(jb, "mine", view->mine);
+        tr_jb_kv_str(jb, "theirs", view->theirs);
+    }
     tr_jb_obj_end(jb);
 }
 
 void gd_chat_msg_line(tr_jb_t *jb, const gd_chat_msg_t *m) {
     tr_jb_obj_begin(jb);
-    common_json(jb, m, GD_CHAT_TEXT_MAX);
+    common_json(jb, m, GD_CHAT_TEXT_MAX, NULL);
     tr_jb_kv_int(jb, "sort", m->sort);
     if (m->told) tr_jb_kv_bool(jb, "told", true);
     tr_jb_kv_uint(jb, "c", m->c);

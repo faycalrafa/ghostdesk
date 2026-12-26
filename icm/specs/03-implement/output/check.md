@@ -8,3 +8,4 @@ pass
 - Slice 6: pass — cmake build; ctest chat, chat_store, nearby*, host_nearby, host_hub 21/21; ASan and UBSan run clean; TSan: 2 races in unchanged test_host_hub.c only; check_caps 0 violations; exit 0.
 - Slice 7: pass — `missing` added to `tr_nearby_wire.c`; cmake build; ctest chat*, nearby*, host_nearby, host_hub, person 23/23; ASan+UBSan and TSan clean (scratch copy with the same word); check_caps 0 violations; links 0 broken; exit 0.
 - Slice 8: pass — cmake build; ctest sync, chat*, person, service 6/6; Linux full suite 69/69 (without test_mdns); ASan+UBSan and TSan clean on test_sync; check_caps 0 violations; links 0 broken; exit 0. Open: K1 lets a removed device win (changes.md).
+- Slice 9: pass — cmake build; ctest chat*, walkie*, voice, host_hub, sync 8/8; hub-chat.test.mjs 6/6; Linux full suite 70/70 (without test_mdns); ASan and TSan clean on chat, chat_media, walkie, sync; check_caps 0 violations; links 0 broken; exit 0.

@@ -177,21 +177,21 @@ static void test_version_1(void) {
     stop_side(&g_b);
 }
 
-static atomic_int g_walkie_asked;
+static atomic_int g_other_asked;
 
-static tr_nearby_verdict_t walkie_judge(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
+static tr_nearby_verdict_t other_judge(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
                                         char **args) {
     (void)user, (void)ask, (void)reason, (void)args;
-    atomic_fetch_add(&g_walkie_asked, 1);
+    atomic_fetch_add(&g_other_asked, 1);
     return TR_NEARBY_LET_IN;
 }
-/* Another service beside chat, that asks `walkie_judge` and would let everybody in. */
-static void add_walkie(side_t *s) {
+/* Another service beside chat, that asks `other_judge` and would let everybody in. */
+static void add_other(side_t *s) {
     size_t i = 0;
     while (strcmp(s->n->services[i].name, "chat") != 0) assert(++i < s->n->service_count);
     tr_nearby_service_t w = s->n->services[i];
-    w.name = "walkie";
-    w.judge = walkie_judge;
+    w.name = "other";
+    w.judge = other_judge;
     assert(tr_nearby_service_add(s->n, &w));
 }
 
@@ -237,8 +237,8 @@ static void test_two_devices(void) {
 
     /* Only paired devices may ask: the friend's other device may still chat, and nothing else. */
     assert(tr_nearby_set_who(g_b.n, TR_NEARBY_WHO_PAIRED));
-    add_walkie(&g_b);
-    add_walkie(&g_c);
+    add_other(&g_b);
+    add_other(&g_c);
     introduce(g_c.n, g_b.n);
     assert(act(&g_c, "open", b, NULL) == 200);
     WAIT(arrived(&g_c) == 1);
@@ -246,9 +246,9 @@ static void test_two_devices(void) {
     WAIT(arrived(&g_c) == 2 && said(&g_b, "from the computer") == 1);
     tr_nearby_prompt_t p;
     assert(said(&g_b, "from both") == 1 && threads(&g_b) == 1 && tr_nearby_prompts(g_b.n, &p, 1) == 0);
-    open_raw(&g_c, &g_b, "walkie", NULL);
+    open_raw(&g_c, &g_b, "other", NULL);
     usleep(500 * 1000);
-    assert(atomic_load(&g_walkie_asked) == 0);
+    assert(atomic_load(&g_other_asked) == 0);
     WAIT(count(&g_c, "seen") >= 1); /* "from both" may have been told to ka alone: sync brings it */
 
     /* Block holds for the second device. */
@@ -322,6 +322,8 @@ static void test_false_cards(void) {
     stop_side(&g_c);
 }
 
+#include "test_chat_page.h"
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-chat-XXXXXX");
@@ -343,6 +345,9 @@ int main(void) {
     test_version_1();
     test_two_devices();
     test_false_cards();
+    test_reactions_and_limit();
+    test_voice_messages();
+    test_direct();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

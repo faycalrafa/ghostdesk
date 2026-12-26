@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gd_services.h"
+#include "gd_walkie.h"
 
 /* The service "chat" (icm/docs/nearby-services.md, C4): short texts between two devices, kept in
  * <config>/chat and sent again until the other side has acknowledged them. gd_services registers
@@ -14,5 +15,10 @@ gd_chat_t *gd_chat_new(gd_services_t *s, tr_nearby_trust_t *trust);
 void gd_chat_serve(gd_chat_t *c);
 /* The owner answered "Block" to a chat request of this stranger. */
 void gd_chat_block(gd_chat_t *c, const char *device_id, const char *name);
+/* What the walkie-talkie asks and tells for a live talk from a chat. */
+gd_walkie_people_t gd_chat_people(gd_chat_t *c);
+/* A small file of a message, read whole; false when it is not here, else what `fn` says. No lock is
+ * held while `fn` runs. */
+bool gd_chat_media_read(gd_chat_t *c, const char *contact, const char *message, gd_chat_media_fn fn, void *user);
 /* The device list may have changed: what waits for a device that appeared is sent. */
 void gd_chat_devices_changed(gd_chat_t *c);

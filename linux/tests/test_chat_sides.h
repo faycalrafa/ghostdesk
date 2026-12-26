@@ -5,6 +5,7 @@
 #include "test_nearby_util.h"
 
 #include "nearby/tr_person.h"
+#include "services/gd_audio_io.h"
 #include "services/gd_chat_store.h" /* GD_CHAT_ID_LEN */
 #include "services/gd_services.h"
 
@@ -15,6 +16,69 @@
 #include <sys/stat.h>
 
 #define PEER "0123456789abcdef0123456789abcdef" /* nobody */
+
+/* ---- the fake sound: no microphone is opened and nothing is played ---- */
+
+struct gd_audio {
+    gd_audio_config_t cfg;
+    bool used;
+};
+
+static struct gd_audio g_audio[16];
+static pthread_mutex_t g_audio_mu = PTHREAD_MUTEX_INITIALIZER;
+static atomic_int g_heard; /* loud blocks played */
+
+gd_audio_t *gd_audio_open(const gd_audio_config_t *cfg) {
+    pthread_mutex_lock(&g_audio_mu);
+    size_t i = 0;
+    while (g_audio[i].used) assert(++i < 16);
+    g_audio[i] = (struct gd_audio){.cfg = *cfg, .used = true};
+    pthread_mutex_unlock(&g_audio_mu);
+    return &g_audio[i];
+}
+
+void gd_audio_write(gd_audio_t *a, const int16_t *samples, size_t frames) {
+    (void)a;
+    for (size_t i = 0; i < frames; ++i) {
+        if (samples[i] > 8000) {
+            atomic_fetch_add(&g_heard, 1);
+            return;
+        }
+    }
+}
+
+int gd_audio_level(const gd_audio_t *a) { return a ? 3 : 0; }
+
+void gd_audio_close(gd_audio_t *a) {
+    if (!a) return;
+    pthread_mutex_lock(&g_audio_mu);
+    a->used = false;
+    pthread_mutex_unlock(&g_audio_mu);
+}
+
+static inline size_t mics(void) {
+    size_t n = 0;
+    pthread_mutex_lock(&g_audio_mu);
+    for (size_t i = 0; i < 16; ++i) n += g_audio[i].used && g_audio[i].cfg.kind == GD_AUDIO_RECORD;
+    pthread_mutex_unlock(&g_audio_mu);
+    return n;
+}
+
+/* Every open microphone hears a tone for this long. */
+static inline void speak(int ms) {
+    int16_t block[320];
+    for (size_t i = 0; i < 320; ++i) block[i] = (int16_t)((i / 16) % 2 ? 20000 : -20000);
+    for (int t = 0; t < ms; t += 20) {
+        pthread_mutex_lock(&g_audio_mu);
+        for (size_t i = 0; i < 16; ++i) {
+            if (g_audio[i].used && g_audio[i].cfg.kind == GD_AUDIO_RECORD) {
+                g_audio[i].cfg.on_samples(g_audio[i].cfg.user, block, 320);
+            }
+        }
+        pthread_mutex_unlock(&g_audio_mu);
+        usleep(20 * 1000);
+    }
+}
 
 /* ---- the devices ---- */
 

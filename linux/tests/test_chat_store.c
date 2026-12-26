@@ -112,7 +112,7 @@ static void test_kinds(void) {
     gd_chat_msg_free(&again);
     free(line);
     tr_jb_init(&jb, 64);
-    gd_chat_msg_json(&jb, &m, 10);
+    gd_chat_msg_json(&jb, &m, 10, NULL);
     line = tr_jb_take(&jb, NULL);
     assert(!strstr(line, "\"sort\"") && !strstr(line, "\"c\":") && !strstr(line, "\"told\"") && strstr(line, "\"file\""));
     free(line);

@@ -118,7 +118,7 @@ static char *record_of(const change_t *x, size_t *len) {
     }
     gd_chat_msg_t m = *x->msg; /* only looked at: it owns nothing */
     m.held = m.lost = false;   /* true of this device alone */
-    gd_chat_msg_json(&jb, &m, GD_CHAT_TEXT_MAX);
+    gd_chat_msg_json(&jb, &m, GD_CHAT_TEXT_MAX, NULL);
     char *json = tr_jb_take(&jb, len), *whole = NULL;
     if (!json) return NULL;
     /* What the page does not get goes before the closing brace. */

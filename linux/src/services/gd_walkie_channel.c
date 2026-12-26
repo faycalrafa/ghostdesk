@@ -139,6 +139,11 @@ void gd_walkie_codec_tick(gd_walkie_t *w) {
 void gd_walkie_close_mic(gd_walkie_t *w) {
     w->button = false;
     (void)gd_walkie_sound_record(w->sound, false);
+    gd_walkie_tell(w);
+}
+
+void gd_walkie_tell(gd_walkie_t *w) {
+    if (w->people.busy) w->people.busy(w->people.user, w->button, w->floor != 0);
 }
 
 void gd_walkie_set_floor(gd_walkie_t *w, int n) {
@@ -153,6 +158,7 @@ void gd_walkie_set_floor(gd_walkie_t *w, int n) {
         w->dec = gd_voice_decoder_new();
     }
     if (n && n == w->me && w->button) gd_walkie_sound_tone(w->sound, GD_WALKIE_TONE_GO);
+    gd_walkie_tell(w);
 }
 
 /* The owner: tells everybody when the floor changed. */
@@ -200,7 +206,7 @@ void gd_walkie_leave(gd_walkie_t *w, const char *note) {
         tr_nearby_channel_unref(w->link);
         w->link = NULL;
     }
-    w->link_id[0] = w->id[0] = w->name[0] = '\0';
+    w->link_id[0] = w->id[0] = w->name[0] = w->direct[0] = '\0';
     w->role = IDLE;
     w->me = w->floor = 0;
     w->opus = false;
@@ -210,6 +216,15 @@ void gd_walkie_leave(gd_walkie_t *w, const char *note) {
     w->dec = NULL;
     snprintf(w->note, sizeof(w->note), "%s", note);
     gd_walkie_sound_listen(w->sound, false);
+    gd_walkie_tell(w);
+}
+
+void gd_walkie_direct_over(gd_walkie_t *w, const char *why) {
+    if (w->role != OWNER || !w->direct[0] || gd_walkie_room_count(&w->room) > 1) return;
+    for (size_t i = 0; i < PENDING_MAX; ++i) {
+        if (w->pending[i].channel[0] && strcmp(w->pending[i].room, w->id) == 0) return;
+    }
+    gd_walkie_leave(w, why);
 }
 
 void gd_walkie_enter(gd_walkie_t *w, role_t role) {
@@ -286,6 +301,7 @@ int gd_walkie_invite(gd_walkie_t *w, const char *device, char *err, size_t cap) 
     tr_jb_kv_str(&jb, "name", w->name);
     tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
     gd_walkie_add_codecs(&jb, "codecs");
+    if (w->direct[0]) tr_jb_kv_bool(&jb, "direct", true);
     tr_jb_obj_end(&jb);
     char *args = tr_jb_take(&jb, NULL);
     const bool ok = args && tr_nearby_channel_open(w->n, device, SERVICE, args, NULL, p->channel, err, cap);
@@ -294,6 +310,7 @@ int gd_walkie_invite(gd_walkie_t *w, const char *device, char *err, size_t cap) 
     snprintf(p->device, sizeof(p->device), "%s", device);
     memcpy(p->room, w->id, sizeof(p->room));
     p->answered = false;
+    p->direct = w->direct[0] != '\0';
     return 200;
 }
 

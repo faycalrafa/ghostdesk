@@ -38,3 +38,9 @@ test('a thread of a device that is gone stays in the list', () => {
   assert.deepEqual(list, [{ id: '1' }, { id: '2', name: 'B', relation: 'stranger', online: false }]);
   assert.deepEqual(withThreads(undefined, undefined), []);
 });
+
+test('the fields of a conversation pass through the list', () => {
+  const thread = { id: 'p', name: 'Lea', unread: 2, blocked: false, talk: 'ask', online: true, devices: ['d'], v2: true, last: null };
+  assert.deepEqual(withThreads([thread], [{ id: 'p', name: 'Lea' }]), [thread]);
+  assert.equal(unreadTotal([thread]), 2);
+});

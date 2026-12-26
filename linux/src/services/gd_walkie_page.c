@@ -23,6 +23,7 @@ void gd_walkie_state(void *self, tr_jb_t *jb) {
         tr_jb_obj_begin(jb);
         tr_jb_kv_str(jb, "id", w->id);
         tr_jb_kv_str(jb, "name", w->name);
+        tr_jb_kv_str(jb, "direct", w->direct);
         tr_jb_kv_bool(jb, "owner", w->role == OWNER);
         tr_jb_kv_bool(jb, "joining", w->role == JOINING);
         gd_walkie_add_members(w, jb, "members", w->me);
@@ -94,6 +95,7 @@ static int talk(gd_walkie_t *w, bool on, char *err, size_t cap) {
     }
     w->button = true;
     w->held_since = gd_walkie_now_ms();
+    gd_walkie_tell(w);
     if (w->role == OWNER) {
         if (w->floor == w->me) gd_walkie_sound_tone(w->sound, GD_WALKIE_TONE_GO);
         (void)gd_walkie_sync_floor(w);
@@ -103,6 +105,33 @@ static int talk(gd_walkie_t *w, bool on, char *err, size_t cap) {
         tr_jb_kv_bool(&jb, "on", true);
         (void)gd_walkie_finish(w->link, &jb);
     }
+    return 200;
+}
+
+static int create(gd_walkie_t *w, const tr_jv_t *v, char *err, size_t cap);
+
+/* A live talk with a contact: a channel of its own, and every device of theirs in reach is asked. */
+static int direct(gd_walkie_t *w, const char *contact, const char (*ids)[GD_CHAT_ID_LEN + 1], int count, char *err,
+                  size_t cap) {
+    if (count == -1) return fail(404, "This chat is no longer here.", err, cap);
+    if (count == -2) return fail(409, "You blocked this device.", err, cap);
+    if (w->role != IDLE) {
+        return strcmp(w->direct, contact) == 0 ? 200 : fail(409, "You are already in a channel.", err, cap);
+    }
+    if (!count) return fail(409, "They are not in reach.", err, cap);
+    char callsign[GD_WALKIE_CALLSIGN_CAP];
+    gd_walkie_callsign_of(w, callsign);
+    tr_jv_t name = {.type = TR_JV_STRING, .u.str = {.s = callsign, .len = strlen(callsign)}};
+    int status = create(w, &name, err, cap);
+    if (status != 200) return status;
+    snprintf(w->direct, sizeof(w->direct), "%s", contact);
+    bool asked = false;
+    for (int i = 0; i < count; ++i) asked = gd_walkie_invite(w, ids[i], err, cap) == 200 || asked;
+    if (!asked) {
+        gd_walkie_leave(w, "");
+        return 409;
+    }
+    err[0] = '\0'; /* one device was asked: that will do */
     return 200;
 }
 
@@ -187,7 +216,10 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
         }
         return 200;
     }
-    if (!w->on) return fail(409, "The walkie-talkie is off.", err, cap);
+    if (!w->on && !w->direct[0]) return fail(409, "The walkie-talkie is off.", err, cap);
+    if (!w->on && strcmp(what, "talk") != 0 && strcmp(what, "leave") != 0) {
+        return fail(409, "The walkie-talkie is off.", err, cap);
+    }
     if (strcmp(what, "create") == 0) return create(w, tr_jv_get(body, "name"), err, cap);
     if (strcmp(what, "join") == 0) return join(w, body, err, cap);
     if (strcmp(what, "leave") == 0) {
@@ -202,6 +234,7 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
         const char *device = device_of(body);
         if (!device) return fail(400, "Invalid request.", err, cap);
         w->note[0] = '\0';
+        if (w->direct[0]) return fail(409, "This talk is between two.", err, cap);
         if (w->role == OWNER) {
             return gd_walkie_known(w, device) ? gd_walkie_invite(w, device, err, cap) : fail(404, "That device is not paired.", err, cap);
         }
@@ -236,8 +269,19 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
 int gd_walkie_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_walkie_t *w = self;
     (void)out;
+    char ids[TR_NEARBY_DEVICES_MAX][GD_CHAT_ID_LEN + 1];
+    const char *contact = tr_jv_str(tr_jv_get(body, "id"), "");
+    int count = -1;
+    const bool talk_to = strcmp(what, "direct") == 0;
+    if (talk_to) { /* before the lock: it takes the chat's */
+        if (strlen(contact) != GD_CHAT_ID_LEN || strspn(contact, "0123456789abcdef") != GD_CHAT_ID_LEN) {
+            return fail(400, "Invalid request.", err, cap);
+        }
+        if (w->people.devices_of) count = w->people.devices_of(w->people.user, contact, ids);
+    }
     pthread_mutex_lock(&w->mu);
-    const int status = run(w, what, body, err, cap);
+    const int status = talk_to ? direct(w, contact, (const char (*)[GD_CHAT_ID_LEN + 1])ids, count, err, cap)
+                               : run(w, what, body, err, cap);
     pthread_mutex_unlock(&w->mu);
     if (strcmp(what, "scan") != 0) gd_services_changed(w->services); /* a repeated look changes nothing */
     return status;
