@@ -43,6 +43,9 @@ Canonical source for every project-specific fact.
 | Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
 | Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
 | Build (Windows x64) | `pwsh windows/build.ps1 -Architecture x64` |
+| Test (Windows, after a `-Tests -Cache windows` build) | `ctest --test-dir windows/build-x64 -C Release --output-on-failure` |
+| Test (TailRTC) | `cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl && cmake --build tailrtc/build && ctest --test-dir tailrtc/build --output-on-failure -j9` |
+| Lint & shrink (Android, as CI) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8` |
 | Build & test (Android) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
 | Link / doc check | `python3 -I icm/_tools/links.py` |
 | Size caps | `python3 -I icm/_tools/check_caps.py` |

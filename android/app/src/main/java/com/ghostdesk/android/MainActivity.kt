@@ -1,6 +1,7 @@
 package com.ghostdesk.android
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
      * A paired controller and the volume keys belong to the other device while its remote is on the screen; the
      * volume-down key is the talk key while the walkie-talkie asks for it.
      */
+    // dispatchKeyEvent is Android's own public function; only the library class marks it as restricted.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (RemoteKeys.padKey?.invoke(event) == true) return true
         val talk = WalkieKeys.talk

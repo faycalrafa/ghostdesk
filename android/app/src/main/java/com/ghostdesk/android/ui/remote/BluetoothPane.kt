@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,7 +98,7 @@ fun rememberBluetooth(on: Boolean): BluetoothSetup {
         }
         remote = made
         onStopOrDispose {
-            made?.close()
+            if (Build.VERSION.SDK_INT >= 28) made?.close()
             remote = null
         }
     }
@@ -105,9 +106,19 @@ fun rememberBluetooth(on: Boolean): BluetoothSetup {
 }
 
 /** Choose, pair, connect: shown until a device is connected. */
-@SuppressLint("MissingPermission")
 @Composable
 fun BluetoothPane(setup: BluetoothSetup) {
+    if (Build.VERSION.SDK_INT >= 28) {
+        BluetoothSteps(setup)
+    } else {
+        GhostState(GhostMood.CALM, "Not available", "This needs Android 9 or newer.", Modifier.padding(24.dp))
+    }
+}
+
+@RequiresApi(28)
+@SuppressLint("MissingPermission")
+@Composable
+private fun BluetoothSteps(setup: BluetoothSetup) {
     val link = setup.remote?.link?.collectAsState()?.value ?: BluetoothLink()
     val start = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     fun open(intent: Intent) {

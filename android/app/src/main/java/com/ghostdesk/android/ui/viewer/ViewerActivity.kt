@@ -212,6 +212,8 @@ class ViewerActivity : ComponentActivity() {
     }
 
     // The error screen has native buttons, so there a controller moves the focus as usual.
+    // dispatchKeyEvent is Android's own public function; only the library class marks it as restricted.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         (loadError == null && controller?.onKey(event) == true) || super.dispatchKeyEvent(event)
 

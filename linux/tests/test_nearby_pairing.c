@@ -195,8 +195,8 @@ static void test_crossing(void) {
         tr_nearby_t *first = i % 2 ? B : A, *second = i % 2 ? A : B;
         account(g_ta, &g_acct);
         account(g_tb, &g_acct);
-        pair_with(first, tr_nearby_id(second));
-        /* Refused when the request of the first is here already, which is as good. */
+        /* Either may be refused when the request of the other one is here already, which is as good. */
+        (void)tr_nearby_pair_account(first, tr_nearby_id(second), g_pid, g_err, sizeof(g_err));
         (void)tr_nearby_pair_account(second, tr_nearby_id(first), g_pid, g_err, sizeof(g_err));
         WAIT(trusts(g_ta, tr_nearby_id(B)) && trusts(g_tb, tr_nearby_id(A)));
         WAIT(now(A).state >= TR_NEARBY_PAIR_PAIRED && now(B).state >= TR_NEARBY_PAIR_PAIRED);

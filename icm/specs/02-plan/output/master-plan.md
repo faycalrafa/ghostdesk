@@ -146,7 +146,7 @@ verification passes.
 **Solid ground**
 
 - [x] Slice 53 — Linux: no disk or camera work under the big lock
-- [ ] Slice 54 — Checks that cannot be missed
+- [x] Slice 54 — Checks that cannot be missed
 
 **Finish**
 

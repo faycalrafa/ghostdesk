@@ -3,6 +3,7 @@ package com.ghostdesk.android.ui.remote
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,7 +98,7 @@ fun RemoteScreen(id: String?, onBack: () -> Unit) {
         }
     }
     val setup = rememberBluetooth(bluetooth)
-    val host = setup.remote?.link?.collectAsState()?.value?.host.orEmpty()
+    val host = if (Build.VERSION.SDK_INT >= 28) setup.remote?.link?.collectAsState()?.value?.host.orEmpty() else ""
     val output = if (bluetooth) setup.remote else network
     val name = if (!bluetooth) wifiName else host.ifEmpty { if (id == null) "Bluetooth remote" else wifiName }
     val view = LocalView.current

@@ -659,3 +659,9 @@ Deviations:
 - Files: linux/src/services/gd_share_serve.c (new), gd_share.c, gd_share_internal.h, gd_share_fs.{h,c}, gd_av.c, gd_av_internal.h, linux/tests/test_{share,share_fs,av}.c, linux/CMakeLists.txt, linux/CONTEXT.md.
 - Tests added: slow listing and stopped delete through a hook; ten devices at once; delete asks its stop (fs); sound during a slow camera change, and a stop during one (camera open wrapped with -Wl,--wrap).
 - Deviations: CMake runs test_share and test_av through `setarch -R` in ThreadSanitizer builds (it cannot map memory on this kernel otherwise); test_share.c and test_av.c carry a cap-exception; linux/build-tsan was removed after the run, because check_caps.py does not skip it.
+
+## Slice 54 — Checks that cannot be missed
+
+- Files: linux/tests/test_nearby_pairing.c, .github/workflows/ci.yml, android/app/build.gradle.kts, BluetoothPane.kt, RemoteScreen.kt, MainActivity.kt, ViewerActivity.kt, icm/_rules/11-stack-adapters.md.
+- Tests added: none; CI gains jobs android and tailrtc and runs the Windows tests; lint errors now fail the build.
+- Deviations: none. Windows tests are built through build.ps1 `-Tests -Cache windows`; they have not run here or in CI before, so no `continue-on-error` is set. The android job's command also passed on a copy of the tracked files without the signing key.
