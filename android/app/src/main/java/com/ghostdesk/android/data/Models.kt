@@ -17,6 +17,10 @@ enum class NearbyWho {
     @SerialName("nobody") NOBODY
 }
 
+/** One more address of a saved computer, with the token that works there. */
+@Serializable
+data class MachineAddress(val url: String, val token: String = "")
+
 @Serializable
 data class SavedMachine(
     val id: String,
@@ -30,7 +34,9 @@ data class SavedMachine(
     /** The nearby device that this computer is; empty when none is known. */
     val deviceId: String = "",
     /** Its address on Tailscale, when known. */
-    val tailnetUrl: String = ""
+    val tailnetUrl: String = "",
+    /** Every other known address than [baseUrl]. */
+    val addresses: List<MachineAddress> = emptyList()
 ) {
     val displayHost: String
         get() = baseUrl
@@ -67,7 +73,9 @@ sealed interface MachineStatus {
         val platform: String,
         val deviceType: String,
         val connections: Int,
-        val rttMs: Long
+        val rttMs: Long,
+        /** The computer's nearby id; empty when it tells none. */
+        val deviceId: String = ""
     ) : MachineStatus
     data class AuthRequired(val rttMs: Long) : MachineStatus
     data class Offline(val reason: String) : MachineStatus

@@ -64,13 +64,23 @@ class MachineRepository private constructor(private val store: Store) {
     ): SavedMachine {
         val normalizedUrl = baseUrl.trimEnd('/')
         val current = _machines.value.toMutableList()
-        val matchIndex = if (existingId != null) {
+        var matchIndex = if (existingId != null) {
             current.indexOfFirst { it.id == existingId }
         } else {
             current.indexOfFirst { it.baseUrl.equals(normalizedUrl, ignoreCase = true) }
         }
+        var other = false
+        if (matchIndex < 0 && existingId == null) {
+            matchIndex = current.indexOfFirst { it.has(normalizedUrl) }
+            other = matchIndex >= 0
+        }
 
-        val saved = if (matchIndex >= 0) {
+        val saved = if (other) {
+            val prev = current[matchIndex]
+            prev.copy(addresses = prev.addresses.map {
+                if (token.isNotBlank() && it.url.equals(normalizedUrl, ignoreCase = true)) it.copy(token = token) else it
+            }).also { current[matchIndex] = it }
+        } else if (matchIndex >= 0) {
             val prev = current[matchIndex]
             prev.copy(
                 name = name.ifBlank { prev.name },
@@ -90,9 +100,10 @@ class MachineRepository private constructor(private val store: Store) {
             ).also { current.add(0, it) }
         }
 
-        persist(current)
-        _machines.value = current
-        return saved
+        val merged = mergeMachines(current)
+        persist(merged)
+        _machines.value = merged
+        return merged.firstOrNull { it.id == saved.id } ?: merged.first { it.has(normalizedUrl) }
     }
 
     @Synchronized
@@ -112,15 +123,19 @@ class MachineRepository private constructor(private val store: Store) {
         _machines.value = updated
     }
 
-    /** Notes which nearby device the computer [id] is. An empty [tailnetUrl] keeps the known one. */
+    /**
+     * Notes which nearby device the computer [id] is. An empty [tailnetUrl] keeps the known one.
+     * Returns the entry that now stands for it, which has another id when two entries became one.
+     */
     @Synchronized
-    fun link(id: String, deviceId: String, tailnetUrl: String = "") {
-        val updated = _machines.value.map {
-            if (it.id == id) it.copy(deviceId = deviceId, tailnetUrl = tailnetUrl.trimEnd('/').ifEmpty { it.tailnetUrl }) else it
-        }
-        if (updated == _machines.value) return
-        persist(updated)
-        _machines.value = updated
+    fun link(id: String, deviceId: String, tailnetUrl: String = ""): SavedMachine? {
+        val target = getById(id) ?: return null
+        val linked = target.copy(deviceId = deviceId, tailnetUrl = tailnetUrl.trimEnd('/').ifEmpty { target.tailnetUrl })
+        if (linked == target) return target
+        val merged = mergeMachines(_machines.value.map { if (it.id == id) linked else it })
+        persist(merged)
+        _machines.value = merged
+        return merged.firstOrNull { it.id == id } ?: merged.firstOrNull { it.has(target.baseUrl) }
     }
 
     @Synchronized
@@ -135,8 +150,8 @@ class MachineRepository private constructor(private val store: Store) {
     private fun load(): List<SavedMachine> {
         return try {
             val text = store.read()?.toString(Charsets.UTF_8) ?: return emptyList()
-            json.decodeFromString<List<SavedMachine>>(text)
-                .sortedWith(compareByDescending<SavedMachine> { it.lastConnectedMs }.thenByDescending { it.addedAtMs })
+            val stored = json.decodeFromString<List<SavedMachine>>(text)
+            mergeMachines(stored).also { if (it.size != stored.size) persist(it) }
         } catch (_: Exception) {
             emptyList()
         }

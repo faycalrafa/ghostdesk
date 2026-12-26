@@ -607,3 +607,10 @@ Deviations:
 - decided: `test_host_hub.c` passed 500 lines and got a cap exception, as it keeps one host fixture for all routes.
 - decided: `test_peers_auth` links `tr_host_portal.c` with a portal stub that `linux/CMakeLists.txt` writes into the build folder, as it links the routes; a missing answer from `flatpak permissions` counts as no line.
 - Notes: `ghostdesk authorize`, `flatpak` and the permission window were not run.
+
+## Slice 46 — Android: one card for one computer
+
+- Files: `android/app/src/main/java/com/ghostdesk/android/data/{Models.kt,MachineMerge.kt (new),MachineRepository.kt,HostApiClient.kt}`, `ui/hub/{HubViewModel.kt,HubDevices.kt}`, `android/CONTEXT.md`.
+- Tests: `MachineMergeTest.kt` (new, five cases).
+- decided: `MachineMerge.kt` also has `SavedMachine.has(url)`; the other-computer check is in `HubViewModel`, so the hub's own linking by nearby discovery is unchanged; `link` returns the card that now stands for the entry; statuses of merged-away ids are dropped.
+- Notes: not run on a device.

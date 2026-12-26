@@ -89,7 +89,9 @@ class HostApiClient {
                         val conns = obj["connections"]?.jsonPrimitive?.intOrNull
                             ?: obj["sessions"]?.jsonArray?.size
                             ?: 0
-                        MachineStatus.Online(name, platform, deviceType, conns, rtt)
+                        val nearbyId = obj["nearbyId"]?.jsonPrimitive?.content.orEmpty()
+                        val deviceId = nearbyId.takeIf { it.length == 32 && it.all { c -> c in "0123456789abcdef" } }.orEmpty()
+                        MachineStatus.Online(name, platform, deviceType, conns, rtt, deviceId)
                     }
                     401 -> {
                         AppLog.w("API", "Token required for $baseUrl")

@@ -13,6 +13,7 @@ import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.UrlParser
+import com.ghostdesk.android.data.has
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyIdentity
@@ -205,28 +206,36 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.awaitAll()
 
+            val checked = results.associate { (m, s) -> m.id to noteStatus(m.id, s) }
             _statuses.update { prev ->
-                val next = prev.toMutableMap()
-                for ((m, s) in results) {
-                    next[m.id] = s
-                    if (s is MachineStatus.Online) {
-                        val updatedName = if (m.name == m.displayHost && s.name.isNotBlank()) s.name else m.name
-                        if (updatedName != m.name || s.platform != m.platform || s.deviceType != m.deviceType) {
-                            machineRepo.upsert(
-                                name = updatedName,
-                                baseUrl = m.baseUrl,
-                                token = m.token,
-                                platform = s.platform,
-                                deviceType = s.deviceType,
-                                existingId = m.id
-                            )
-                        }
-                    }
-                }
-                next
+                (prev + checked).filterKeys { machineRepo.getById(it) != null }
             }
             _isRefreshing.value = false
         }
+    }
+
+    /** An address that answers for another computer than the entry's does not count as that computer. */
+    private fun otherComputer(machine: SavedMachine, status: MachineStatus.Online): Boolean =
+        status.deviceId.isNotEmpty() && machine.deviceId.isNotEmpty() && machine.deviceId != status.deviceId
+
+    /** Takes what the computer [id] told about itself, and returns the status to show for it. */
+    private fun noteStatus(id: String, status: MachineStatus): MachineStatus {
+        val m = machineRepo.getById(id)
+        if (m == null || status !is MachineStatus.Online) return status
+        if (otherComputer(m, status)) return MachineStatus.Offline("Another computer")
+        val updatedName = if (m.name == m.displayHost && status.name.isNotBlank()) status.name else m.name
+        if (updatedName != m.name || status.platform != m.platform || status.deviceType != m.deviceType) {
+            machineRepo.upsert(
+                name = updatedName,
+                baseUrl = m.baseUrl,
+                token = m.token,
+                platform = status.platform,
+                deviceType = status.deviceType,
+                existingId = m.id
+            )
+        }
+        if (status.deviceId.isNotEmpty()) machineRepo.link(m.id, status.deviceId)
+        return status
     }
 
     fun saveFromInput(
@@ -260,21 +269,24 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val status = apiClient.probeStatus(saved.baseUrl, saved.token)
-            _statuses.update { it + (saved.id to status) }
-            if (status is MachineStatus.Online) {
-                val resolvedName = customName.trim().ifBlank { status.name.ifBlank { saved.name } }
-                val updated = machineRepo.upsert(
-                    name = resolvedName,
+            // The entry may have become one with another while the computer was asked.
+            var card = machineRepo.getById(saved.id) ?: machines.value.firstOrNull { it.has(saved.baseUrl) } ?: saved
+            var shown = status
+            if (status is MachineStatus.Online && otherComputer(card, status)) {
+                shown = MachineStatus.Offline("Another computer")
+            } else if (status is MachineStatus.Online && card.id == saved.id) {
+                card = machineRepo.upsert(
+                    name = customName.trim().ifBlank { status.name.ifBlank { saved.name } },
                     baseUrl = saved.baseUrl,
                     token = saved.token,
                     platform = status.platform,
                     deviceType = status.deviceType,
                     existingId = saved.id
                 )
-                onSaved(updated)
-            } else {
-                onSaved(saved)
+                if (status.deviceId.isNotEmpty()) card = machineRepo.link(card.id, status.deviceId) ?: card
             }
+            _statuses.update { it - saved.id + (card.id to shown) }
+            onSaved(card)
         }
     }
 

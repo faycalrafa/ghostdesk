@@ -95,8 +95,9 @@ internal fun hubGroups(
  * and gave the device's id. No name is looked up.
  */
 internal fun nearbyWithoutSaved(devices: List<NearbyDevice>, machines: List<SavedMachine>): List<NearbyDevice> {
-    val asked = machines.mapNotNull { tailnetHost(it.baseUrl) }.toSet()
-    val addresses = machines.mapNotNull { runCatching { URI(it.baseUrl).host }.getOrNull() }.map { host ->
+    val urls = machines.flatMap { machine -> listOf(machine.baseUrl) + machine.addresses.map { it.url } }
+    val asked = urls.mapNotNull { tailnetHost(it) }.toSet()
+    val addresses = urls.mapNotNull { runCatching { URI(it).host }.getOrNull() }.map { host ->
         if (host.startsWith("[")) {
             runCatching { InetAddress.getByName(host.trim('[', ']').substringBefore('%')).hostAddress }.getOrNull()
         } else host
