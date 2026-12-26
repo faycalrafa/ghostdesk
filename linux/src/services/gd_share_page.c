@@ -1,4 +1,5 @@
 #include "gd_share_internal.h"
+#include "nearby/tr_nearby_direct.h"
 
 #include "tr_proc.h"
 
@@ -7,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* Shared folders as the hub page sees them: this computer's and another device's. */
 
@@ -344,8 +346,46 @@ static int run(gd_folder_t *f, const char *what, const tr_jv_t *body, tr_jb_t *o
     return fail(404, "Endpoint not implemented", err, cap);
 }
 
+/* Only listing works over Bluetooth. Before anything else, a direct network is asked for and the
+ * folders are opened again over it; without one, the other device answers "slow". Without the lock:
+ * this takes a while. */
+static void make_fast(gd_folder_t *f, const char *what) {
+    static const char *const slow[] = {"get", "put", "rename", "mkdir", "delete"};
+    size_t i = 0;
+    while (i < sizeof(slow) / sizeof(slow[0]) && strcmp(what, slow[i]) != 0) ++i;
+    if (i == sizeof(slow) / sizeof(slow[0])) return;
+    char device[sizeof(f->visit.device)], share[sizeof(f->visit.share)], path[sizeof(f->visit.path)];
+    pthread_mutex_lock(&f->mu);
+    visit_t *v = &f->visit;
+    const bool bluetooth = v->state == VISIT_OPEN && v->ch && tr_nearby_channel_via_bluetooth(v->ch);
+    memcpy(device, v->device, sizeof(device));
+    memcpy(share, v->share, sizeof(share));
+    memcpy(path, v->path, sizeof(path));
+    pthread_mutex_unlock(&f->mu);
+    if (!bluetooth || !tr_nearby_try_fast(f->n, device)) return;
+
+    char err[128];
+    pthread_mutex_lock(&f->mu);
+    if (strcmp(v->device, device) == 0 && v->state == VISIT_OPEN && tr_nearby_channel_via_bluetooth(v->ch)) {
+        gd_share_visit_reset(f);
+        v->move = MOVE_NONE;
+        if (tr_nearby_channel_open(f->n, device, SERVICE, "{}", NULL, v->channel, err, sizeof(err))) {
+            snprintf(v->device, sizeof(v->device), "%s", device);
+            v->state = VISIT_OPENING;
+        }
+    }
+    for (int wait = 0; wait < 150 && v->state == VISIT_OPENING; ++wait) {
+        pthread_mutex_unlock(&f->mu);
+        usleep(100000);
+        pthread_mutex_lock(&f->mu);
+    }
+    if (v->state == VISIT_OPEN && v->ch && share[0]) gd_share_visit_list(f, share, path, "");
+    pthread_mutex_unlock(&f->mu);
+}
+
 int gd_share_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_folder_t *f = self;
+    make_fast(f, what);
     pthread_mutex_lock(&f->mu);
     const int status = run(f, what, body, out, err, cap);
     pthread_cond_signal(&f->cond); /* shares may have changed, or bytes may wait */

@@ -33,6 +33,8 @@ void gd_services_free(gd_services_t *s);
 /* Only before the registry is used by others. */
 bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self);
 tr_nearby_t *gd_services_nearby(const gd_services_t *s);
+/* Tells whether somebody looks at this computer's screen: that keeps a direct network up. */
+void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user);
 /* The web folder of the host, for the features that serve pages of their own. */
 void gd_services_web_dir(gd_services_t *s, const char *dir);
 

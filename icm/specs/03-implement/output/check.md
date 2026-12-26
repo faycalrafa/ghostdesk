@@ -4,3 +4,4 @@ slice N2: pass — linux full/headless + ctest 4/4 (routes, nearby, access, tail
 slice N3: pass — linux full/headless (GUI-free OK), ctest 5/5 (ble, routes, nearby, channel, access), links.py & check_caps.py exit 0
 slice N4: pass — Ble* + Nearby* 137/137 passed (1 skipped interop), lintDebug + assembleDebug, links.py & check_caps.py exit 0
 slice N5: pass (build only) — linux full/headless build, android assembleDebug + unit/androidTest Kotlin compile, check_caps.py & links.py exit 0; tests deferred to final verification
+slice N6: pass (build only, tests deferred) — linux full/headless build (incl. test_hotspot, test_link), check_caps.py & links.py exit 0

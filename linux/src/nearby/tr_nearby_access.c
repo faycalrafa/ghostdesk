@@ -334,8 +334,16 @@ static void *connect_main(void *arg) {
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, j->request->stop_fd}};
     report(n, j->request);
     const char *why = "";
-    char reason[16] = "", url[256] = "";
-    tr_nearby_access_state_t state = ask(j, &t, &why, reason, url, sizeof(url));
+    char reason[16] = "", url[256] = "", name[64], type[8], user[64];
+    tr_nearby_access_state_t state = TR_NEARBY_ACCESS_FAILED;
+    /* The screen needs a fast route: over Bluetooth alone, one is opened first. */
+    if (bluetooth_only(&j->target) && (!tr_nearby_try_fast(n, j->target.id) ||
+                                       !tr_nearby_target(n, j->target.id, &j->target, name, type, user) ||
+                                       bluetooth_only(&j->target))) {
+        why = "unavailable";
+    } else {
+        state = ask(j, &t, &why, reason, url, sizeof(url));
+    }
     pthread_mutex_lock(&n->mu);
     memcpy(j->request->pub.url, url, sizeof(url));
     pthread_mutex_unlock(&n->mu);
@@ -359,7 +367,7 @@ bool tr_nearby_connect(tr_nearby_t *n, const char *device_id, char out_access_id
         why = "That device is no longer nearby.";
     } else if (strcmp(init.type, "desktop") != 0) {
         why = "Only a computer can be controlled.";
-    } else if (bluetooth_only(&j->target)) {
+    } else if (bluetooth_only(&j->target) && !n->fast_hook) {
         why = "unavailable";
     } else {
         j->owner = n;

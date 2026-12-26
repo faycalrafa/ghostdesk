@@ -160,6 +160,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_service.c
   src/nearby/tr_nearby_friends.c
+  src/nearby/tr_nearby_direct.c
   src/nearby/tr_nearby_channel.c
   src/nearby/tr_nearby_send.c
   src/nearby/tr_nearby_pair.c
@@ -223,6 +224,9 @@ set(TR_LINUX_SOURCES
   src/services/gd_cast.c
   src/services/gd_cast_link.c
   src/services/gd_cast_page.c
+  src/services/gd_link.c
+  src/services/gd_link_peer.c
+  src/util/gd_hotspot.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -953,6 +957,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -1064,6 +1069,21 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_options(test_bt_services PRIVATE -Wl,--wrap=tr_ble_connect)
   target_link_libraries(test_bt_services PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_bt_services COMMAND test_bt_services)
+  add_executable(test_hotspot tests/test_hotspot.c src/util/gd_hotspot.c src/tr_settings.c src/tr_json.c
+    src/tr_proc.c src/util/tr_proc_spawn.c)
+  add_executable(test_link tests/test_link.c src/services/gd_services.c src/services/gd_link.c
+    src/services/gd_link_peer.c src/util/gd_hotspot.c src/tr_proc.c src/util/tr_proc_spawn.c ${NEARBY_SOURCES})
+  target_compile_definitions(test_link PRIVATE GD_LINK_TEST_HOOKS)
+  foreach(t test_hotspot test_link)
+    target_include_directories(${t} PRIVATE
+      "${CMAKE_CURRENT_SOURCE_DIR}/include"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_compile_definitions(${t} PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+    target_link_libraries(${t} PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread)
+    add_test(NAME ${t} COMMAND ${t})
+  endforeach()
   foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -1324,6 +1344,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -1381,6 +1402,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c
@@ -1563,6 +1585,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
     src/nearby/tr_nearby_send.c

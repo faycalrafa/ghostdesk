@@ -88,6 +88,16 @@ static bool on_tailnet(void *user, tr_nearby_tailnet_t *out, const atomic_bool *
     return ok;
 }
 
+/* A session does not say which device it came from: any one keeps a direct network up. */
+static bool screen_watched(void *user) {
+    tr_host_t *host = user;
+    bool watched = false;
+    pthread_mutex_lock(&host->mu);
+    for (size_t i = 0; i < TR_MAX_SESSIONS && !watched; ++i) watched = host->sessions[i] && host->sessions[i]->in_use;
+    pthread_mutex_unlock(&host->mu);
+    return watched;
+}
+
 static void destroy(struct tr_host_nearby *h) {
     pthread_mutex_lock(&h->mu);
     tr_nearby_notify_t *notify = h->notify;
@@ -183,6 +193,7 @@ void tr_host_nearby_start(tr_host_t *host) {
     /* Right away: services must be registered before their first channel. */
     gd_services_t *services = gd_services_new(n, h->trust);
     gd_services_web_dir(services, host->web_dir);
+    gd_services_screen_probe(services, screen_watched, host);
     tr_host_hub_t *hub = services ? tr_host_hub_new() : NULL;
     pthread_mutex_lock(&h->mu);
     h->services = services;

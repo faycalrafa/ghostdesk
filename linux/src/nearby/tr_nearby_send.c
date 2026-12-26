@@ -230,6 +230,7 @@ static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
     j->entry->pub.via_direct = route == TR_NEARBY_DIRECT;
     j->entry->pub.via_tailnet = route == TR_NEARBY_TAILNET;
     j->entry->pub.via_bluetooth = j->via_bluetooth;
+    j->entry->pub.via_direct = route == TR_NEARBY_DIRECT;
     pthread_mutex_unlock(&j->owner->mu);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
     if (io != TR_NEARBY_IO_OK) return broken_off(io);

@@ -1,6 +1,7 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
 #include "tr_nearby_channel_bt.h"
+#include "tr_nearby_direct.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -72,6 +73,7 @@ bool tr_nearby_channel_incoming(const tr_nearby_channel_t *c) { return c->incomi
 bool tr_nearby_channel_via_bluetooth(const tr_nearby_channel_t *c) { return atomic_load(&c->via_bluetooth); }
 size_t tr_nearby_channel_queue_limit(const tr_nearby_channel_t *c) { return tr_nearby_bt_queue_limit(atomic_load(&c->via_bluetooth)); }
 void *tr_nearby_channel_tag(const tr_nearby_channel_t *c) { return c->tag; }
+const char *tr_nearby_channel_service(const tr_nearby_channel_t *c) { return c->service_name; }
 int tr_nearby_channel_wake_fd(const tr_nearby_channel_t *c) { return c->wake_fd; }
 
 void tr_nearby_channel_reason(tr_nearby_channel_t *c, char out[16]) {
