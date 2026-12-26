@@ -42,6 +42,9 @@ class NearbyOwnerTest : NearbyPairingPeers() {
 
     @Test
     fun theLatestDecisionCounts() {
+        // Made before any connection is open: on a phone this takes longer than a connection waits.
+        testAccount("karim", secret)
+        testAccount("karim", "another horse")
         val b = peer("B")
         for ((reason, change) in listOf<Pair<String, () -> Unit>>(
             "passkey" to { b.trust.setAccount(null) }, "passkey" to { b.join("karim", "another horse") },

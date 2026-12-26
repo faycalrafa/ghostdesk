@@ -139,7 +139,11 @@ class NearbyAutoTest : NearbyPairingPeers() {
             .mapIndexed { i, id -> peer("P$i", id).join() }
         for (peer in all) {
             val others = all.filter { it !== peer }
-            while (peer.look(*others.toTypedArray())) Thread.sleep(50).also { ahead += 1_000 }
+            while (peer.look(*others.toTypedArray())) {
+                Thread.sleep(50)
+                // The limits of a connection run on this clock too: it may only jump while nobody pairs, however slow the device.
+                if (all.all { it.last()?.finished != false }) ahead += 1_000
+            }
         }
         for (peer in all) assertEquals(2, peer.paired().size)
     }

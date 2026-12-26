@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # name: android-shots
 # summary: run the screen tests and take hub, setup and request pictures on a throwaway emulator (never a phone).
-# params: --out <dir> [--sdk <dir>] [--jdk <dir>] [--port 5590] [--tests <class,...>] [--work /var/tmp]
+# params: --out <dir> [--sdk <dir>] [--jdk <dir>] [--port 5590] [--tests <class,...>] [--pictures <class#test,...>] [--steps <file>] [--work /var/tmp]
 # effects: makes an emulator in a temporary folder, installs the debug apks on it alone, stops and removes it.
+# --steps also walks through the app itself with the block phone-shots, on that emulator.
 # example: python3 .blocks/android-shots.py --out /tmp/shots
 # Build first: (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
@@ -21,6 +22,8 @@ def main():
     p.add_argument("--jdk", default=os.environ.get("JAVA_HOME", str(Path.home() / "Android/jdk")))
     p.add_argument("--port", type=int, default=5590)
     p.add_argument("--tests", default="com.ghostdesk.android.AccountScreensTest,com.ghostdesk.android.NearbyDialogTest")
+    p.add_argument("--pictures", default="com.ghostdesk.android.AccountScreensTest#pictures", help="run again at font scale 1.5")
+    p.add_argument("--steps", help="JSON steps for phone-shots")
     p.add_argument("--work", default="/var/tmp", help="needs 8 GB free; /tmp is often too small")
     a = p.parse_args()
     sdk, out = Path(a.sdk), Path(a.out).resolve()
@@ -73,17 +76,27 @@ def main():
         for name, scale in SIZES:
             adb("shell", "settings", "put", "system", "font_scale", scale)
             time.sleep(3)
-            tests = a.tests if scale == "1.0" else "com.ghostdesk.android.AccountScreensTest#pictures"
+            tests = a.tests if scale == "1.0" else a.pictures
             text = adb("shell", "am", "instrument", "-w", "-e", "pictures", name, "-e", "class", tests, runner)
             (out / f"tests-{name}.log").write_text(text)
             ok = [l for l in text.splitlines() if l.startswith("OK (")]
             ran += ok
             if not ok:
                 failures.append(name)
+        walked = None
+        if a.steps:
+            adb("shell", "settings", "put", "system", "font_scale", "1.0")
+            done = subprocess.run(
+                [sys.executable, str(ROOT / ".blocks/phone-shots.py"), "--serial", serial, "--package", APP, "--steps", a.steps,
+                 "--out", str(out / "walk"), "--adb", str(sdk / "platform-tools/adb")],
+                env=env, capture_output=True, text=True)
+            walked = json.loads(done.stdout or "{}")
+            if done.returncode:
+                failures.append("steps")
         adb("pull", f"/sdcard/Android/data/{APP}/files/pictures/.", str(out))
         pictures = sorted(f.name for f in out.glob("*.png"))
         print(json.dumps({"ok": not failures, "tests": ran, "failed": failures, "pictures": len(pictures),
-                          "out": str(out)}))
+                          "walk": walked, "out": str(out)}))
         return 1 if failures else 0
     finally:
         if emulator is not None:

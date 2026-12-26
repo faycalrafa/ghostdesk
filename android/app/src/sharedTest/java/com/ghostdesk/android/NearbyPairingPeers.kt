@@ -23,11 +23,11 @@ import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
-/** Deriving an account takes a moment, so each is made once. */
+/** Deriving an account takes seconds on a phone, so each is made once, also when two devices ask at the same time. */
 private val accounts = ConcurrentHashMap<Pair<String, String>, NearbyAccount>()
 
 internal fun testAccount(user: String, passkey: String) =
-    accounts.getOrPut(user to passkey) { NearbyAccount.make(user, passkey)!! }
+    accounts.computeIfAbsent(user to passkey) { NearbyAccount.make(user, passkey)!! }
 
 /** Two or more devices that all run this code, over real connections. */
 abstract class NearbyPairingPeers {

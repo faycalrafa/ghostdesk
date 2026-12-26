@@ -72,8 +72,14 @@ class NearbyHubDeviceTest {
 
     private fun bytes(uri: Uri) = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
 
+    /** The installed app and the app under test announce the same port; only one of them can have it. */
+    private fun assumeFreePort() = assumeTrue(
+        "port 7445 is taken by the installed app", runCatching { ServerSocket(7445).close() }.isSuccess
+    )
+
     @Test
     fun receivesInTheBackgroundAndStops() {
+        assumeFreePort()
         assumeTrue(Build.VERSION.SDK_INT >= 29)
         if (Build.VERSION.SDK_INT >= 33) {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
@@ -148,6 +154,7 @@ class NearbyHubDeviceTest {
     /** A second announcement from this phone stands in for a device that goes away without a goodbye. */
     @Test
     fun hidesAPeerThatStopsAnswering() {
+        assumeFreePort()
         val peer = "fedcba9876543210".repeat(2)
         var door = ServerSocket(0)
         val port = door.localPort

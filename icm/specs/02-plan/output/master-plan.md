@@ -39,7 +39,7 @@ present protocols stay; the service `screen` is new.
 Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-change-pipeline.md` §4).
 
 Phone
-- [ ] Slice 1 — Version 2.3.0, picture block, slow-phone tests
+- [x] Slice 1 — Version 2.3.0, picture block, slow-phone tests
 - [ ] Slice 2 — Shared gamepad page
 - [ ] Slice 3 — Gamepad page in the app
 - [ ] Slice 4 — Compact remote screen

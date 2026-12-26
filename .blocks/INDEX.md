@@ -14,7 +14,8 @@ Index:
 - nearby-e2e: run two built hosts in an isolated network and check nearby sharing end to end; `--android` checks the Android code against one host. `python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli [--android]`
 - pairing-vectors: recompute the passkey and account test vectors without the C or Kotlin code, check the RFC 5054 group, compare with the fixture; `--write` replaces it. `python3 .blocks/pairing-vectors.py`
 - panel-shots: render the Linux panel's list and sheets to PNGs without a window. `python3 .blocks/panel-shots.py --build linux/build-full --out <dir>`
-- android-shots: run the screen tests on a throwaway emulator and take hub, setup and request pictures; never touches a phone. Build the debug and androidTest apks first. `python3 .blocks/android-shots.py --out <dir>`
+- android-shots: run the screen tests on a throwaway emulator and take hub, setup and request pictures; never touches a phone; `--steps` also walks through the app with phone-shots. Build the debug and androidTest apks first. `python3 .blocks/android-shots.py --out <dir>`
 - i18n-add: add viewer strings (English and the eight packs) from one JSON file and set I18N_VERSION. `python3 .blocks/i18n-add.py --data strings.json --after hub.chat.unread`
 - hub-shots: open the local hub page over a mock API in headless Chrome; report errors, overflow, small remote buttons and posts. `python3 .blocks/hub-shots.py --out <dir> --state state.json --steps steps.json`
 - ble-echo: bind an AF_BLUETOOTH/BTPROTO_L2CAP SOCK_STREAM server socket and relay bytes to 127.0.0.1:<target-port>. `python3 .blocks/ble-echo.py --psm 0 --target-port <port>`
+- phone-shots: walk through the app on a connected, unlocked phone and save a picture of each step; report small touch targets and controls beyond the screen. Never types, installs or stops the app. `python3 .blocks/phone-shots.py --serial <id> --steps steps.json --out <dir>`
