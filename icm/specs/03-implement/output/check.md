@@ -8,3 +8,4 @@ slice 6: pass — `testDebugUnitTest assembleDebug`, check_caps, links: exit 0; 
 slice 7: pass — `testDebugUnitTest assembleDebug`, check_caps, links: exit 0; `MainScreensTest` (2) on an emulator; gesture navigation by hand is left to slice 23
 slice 8: pass — `testDebugUnitTest assembleDebug` (with `WalkieTest`, `InviteRowsTest`), check_caps, links: exit 0; `WalkieScreensTest` (3) and `MainScreensTest` (2) on an emulator, pictures looked at
 slice 9: pass — `testDebugUnitTest assembleDebug` (with `SharePathTest`), check_caps, links: exit 0; `MainScreensTest` (3) on an emulator, pictures looked at; choosing a real folder is left to slice 23
+slice 10: pass — `testDebugUnitTest assembleDebug` (with `RouteTest`), check_caps, links: exit 0; `grep SettingsSheet` finds nothing; `MainScreensTest` (5) and `AccountScreensTest` (5) on an emulator, pictures looked at; the pages on a television are not tried

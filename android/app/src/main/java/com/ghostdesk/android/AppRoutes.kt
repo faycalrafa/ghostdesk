@@ -19,6 +19,7 @@ import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
+import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
@@ -31,6 +32,7 @@ internal sealed interface AppRoute {
     /** Always the lowest of the stack, and only there. A TV shows its start screen for it. */
     data class Main(val tab: MainTab) : AppRoute
     data object Logs : AppRoute
+    data class Settings(val page: SettingsPage) : AppRoute
 
     /** [id] is the device the screen is about, when it is about one. */
     data class Feature(val route: FeatureRoutes, val id: String = "") : AppRoute
@@ -39,6 +41,7 @@ internal sealed interface AppRoute {
 internal fun AppRoute.word() = when (this) {
     is AppRoute.Main -> "main:${tab.name}"
     AppRoute.Logs -> "logs"
+    is AppRoute.Settings -> "settings:${page.name}"
     is AppRoute.Feature -> "${route.name}:$id"
 }
 
@@ -49,6 +52,7 @@ internal fun routeOf(word: String): AppRoute {
     return when (kind) {
         "main" -> MainTab.entries.find { it.name == rest }?.let(AppRoute::Main)
         "logs" -> AppRoute.Logs
+        "settings" -> SettingsPage.entries.find { it.name == rest }?.let(AppRoute::Settings)
         else -> FeatureRoutes.entries.find { it.name == kind }?.let { AppRoute.Feature(it, rest) }
     } ?: AppRoute.Main(MainTab.DEVICES)
 }

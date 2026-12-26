@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.ui.settings.SettingsPage
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -12,14 +13,14 @@ class RouteTest {
 
     @Test
     fun everyRouteSurvivesItsWord() {
-        val routes = MainTab.entries.map(AppRoute::Main) + AppRoute.Logs +
+        val routes = MainTab.entries.map(AppRoute::Main) + AppRoute.Logs + SettingsPage.entries.map(AppRoute::Settings) +
             FeatureRoutes.entries.flatMap { listOf(AppRoute.Feature(it), AppRoute.Feature(it, "0123456789abcdef")) }
         for (route in routes) assertEquals(route, routeOf(route.word()))
     }
 
     @Test
     fun anUnknownWordIsDevices() {
-        for (word in listOf("", "main:", "main:ATTIC", "ATTIC:1")) assertEquals(word, devices, routeOf(word))
+        for (word in listOf("", "main:", "main:ATTIC", "settings:ATTIC", "ATTIC:1")) assertEquals(word, devices, routeOf(word))
     }
 
     @Test

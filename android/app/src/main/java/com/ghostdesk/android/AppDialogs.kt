@@ -22,17 +22,15 @@ import com.ghostdesk.android.ui.hub.StrangerSheet
 import com.ghostdesk.android.ui.nearby.LinkBanner
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
 import com.ghostdesk.android.ui.nearby.PromptDialog
-import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
 
-/** Which windows are open above the screens. The two that are handed in outlive a rebuilt screen. */
+/** Which windows are open above the screens. The one that is handed in outlives a rebuilt screen. */
 @Stable
-internal class OpenDialogs(settingsState: MutableState<Boolean>, strangerState: MutableState<String?>) {
+internal class OpenDialogs(strangerState: MutableState<String?>) {
     /** "Add by link", or the change of [editing]. */
     var adding by mutableStateOf(false)
     var editing by mutableStateOf<SavedMachine?>(null)
-    var settings by settingsState
 
     /** The key of the device whose sheet is open. */
     var stranger by strangerState
@@ -40,25 +38,22 @@ internal class OpenDialogs(settingsState: MutableState<Boolean>, strangerState: 
 
 @Composable
 internal fun rememberOpenDialogs(): OpenDialogs {
-    val settings = rememberSaveable { mutableStateOf(false) }
     val stranger = rememberSaveable { mutableStateOf<String?>(null) }
-    return remember { OpenDialogs(settings, stranger) }
+    return remember { OpenDialogs(stranger) }
 }
 
 /** Everything that can lie above any screen: windows the user opened, and what other devices and apps ask. */
 @Composable
 internal fun AppDialogs(
-    viewModel: HubViewModel, open: OpenDialogs, groups: List<HubGroup>, stack: MutableList<AppRoute>,
+    viewModel: HubViewModel, open: OpenDialogs, groups: List<HubGroup>,
     pickFilesFor: (ShareTarget) -> Unit, addFriendOf: (HubItem) -> (() -> Unit)?,
     onLaunchViewer: (SavedMachine) -> Unit, onSendFiles: (ShareTarget, List<Uri>) -> Unit
 ) {
     val tv = LocalTv.current
-    val settings by viewModel.settings.collectAsState()
     val pending by viewModel.connect.pending.collectAsState()
     val account by NearbyHub.account.collectAsState()
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
     val share by viewModel.share.collectAsState()
-    val pairedDevices by NearbyHub.pairedDevices.collectAsState()
     val prompts by NearbyHub.services.prompts.collectAsState()
 
     if (open.adding) {
@@ -83,27 +78,6 @@ internal fun AppDialogs(
                     }
                 }
             }
-        )
-    }
-
-    if (open.settings) {
-        SettingsSheet(
-            settings = settings,
-            onUpdate = viewModel::updateSettings,
-            pairedDevices = pairedDevices,
-            account = account,
-            onChangeAccount = {
-                open.settings = false
-                viewModel.clearAccountError()
-                viewModel.changingAccount.value = true
-            },
-            onRemoveAccount = viewModel::removeAccount,
-            onUnpair = NearbyHub::unpair,
-            onOpenLogs = {
-                open.settings = false
-                stack.add(AppRoute.Logs)
-            },
-            onDismiss = { open.settings = false }
         )
     }
 

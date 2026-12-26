@@ -113,3 +113,13 @@
 - Deviation: `readablePath` also gets the authority and the name, as the id alone does not say whose folder it is. `home:` is Documents.
 - Deviation: the sheet asks first who can see the folder and then what they may do, because without the first the second means nothing.
 - With no share the page has one ghost and one button. `Stop sharing` says that the files stay.
+
+## Slice 10 — Settings pages
+
+- Files: `ui/settings/{SettingsTab,SettingsPages,UpdatePage,SettingRow,RemoteSettings}.kt`, `ui/settings/SettingsSheet.kt` (deleted), `AppNav.kt`, `AppRoutes.kt`,
+  `AppDialogs.kt`, `ui/hub/HubParts.kt`, `ui/account/AccountScreen.kt`, `ui/nearby/PairedDevices.kt`, `RouteTest.kt`, `androidTest/MainScreensTest.kt`.
+- Tests: `RouteTest` knows the seven pages. `MainScreensTest.settings` opens every page; `theApp` walks through the real app by its tabs, a page and Back.
+- Deviation: `RemotePage` stays in `RemoteSettings.kt` beside the check of the service, which the list needs too (`rememberRemoteOn`).
+- Deviation: on a television the list has Back in its bar, as there is no bar with tabs.
+- What belongs together stands in one card (`SettingsCard`); the pages are at most 640 dp wide. `Copy` is only an icon in large type, or the code would break.
+- The remote page already names `View screen`, which comes with slices 14 and 15.

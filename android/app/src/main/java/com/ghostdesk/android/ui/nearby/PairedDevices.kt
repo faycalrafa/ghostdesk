@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -39,7 +39,6 @@ import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.GhostDeskTheme
-import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
 
 /** From this size of type on, buttons go below the text beside which they would leave it no room. */
@@ -56,6 +55,7 @@ internal fun SmallButton(text: String, label: String = text, onClick: () -> Unit
         modifier = Modifier.widthIn(min = 64.dp).semantics { contentDescription = label },
         shape = MaterialTheme.shapes.small,
         border = hairlineBorder(),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(horizontal = 12.dp)
     ) { Text(text) }
 }
@@ -118,7 +118,6 @@ fun PairedDevices(devices: List<NearbyPaired>, onRemove: (String) -> Unit) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        HorizontalDivider(color = LocalAppTokens.current.hairline)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Heading("My devices")
             if (devices.isEmpty()) {

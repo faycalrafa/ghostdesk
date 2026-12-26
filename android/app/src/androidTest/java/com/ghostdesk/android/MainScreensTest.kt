@@ -2,6 +2,7 @@ package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityService
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.data.TransferUiState
 import com.ghostdesk.android.folders.FolderShare
@@ -20,6 +22,7 @@ import com.ghostdesk.android.folders.Share
 import com.ghostdesk.android.folders.ShareLevel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.ui.folders.DeviceFolders
 import com.ghostdesk.android.ui.folders.FolderDevice
@@ -31,6 +34,16 @@ import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.hubGroups
+import com.ghostdesk.android.ui.settings.AboutPage
+import com.ghostdesk.android.ui.settings.AccountPage
+import com.ghostdesk.android.ui.settings.AppearancePage
+import com.ghostdesk.android.ui.settings.ConnectionPage
+import com.ghostdesk.android.ui.settings.PrivacyPage
+import com.ghostdesk.android.ui.settings.RemotePage
+import com.ghostdesk.android.ui.settings.SettingsFrame
+import com.ghostdesk.android.ui.settings.SettingsPage
+import com.ghostdesk.android.ui.settings.SettingsTab
+import com.ghostdesk.android.ui.settings.UpdatePage
 import com.ghostdesk.android.ui.shell.MainShell
 import com.ghostdesk.android.ui.shell.SidePages
 import java.net.InetAddress
@@ -197,5 +210,62 @@ class MainScreensTest {
         screens.picture("folders-sheet")
         screens.tap(screens.control("Pixel 8"))
         assertEquals("[2]", log.last())
+    }
+
+    @Test
+    fun settings() {
+        val present = AppSettings()
+        val paired = listOf(paired(pc), NearbyPaired("2".repeat(32), "Pixel 8", "phone", 0, "faycal"))
+        parts(MainTab.SETTINGS) { SettingsTab(present, "faycal", 2) { log += it.name } }
+        screens.await("faycal · 2 devices")
+        screens.assertUsable("Account and devices", "Privacy", "Remote control", "Connection")
+        screens.picture("settings")
+        screens.tap(screens.control("Privacy"))
+        assertEquals(listOf("PRIVACY"), log.toList())
+        fun page(page: SettingsPage, mode: ThemeMode = ThemeMode.DARK, content: @Composable ColumnScope.() -> Unit) {
+            screens.close()
+            screens.show(mode) { SettingsFrame(page.title, {}, content = content) }
+            screens.await(page.title)
+            screens.picture("settings-${page.name.lowercase()}")
+        }
+        page(SettingsPage.ACCOUNT) { AccountPage("faycal", paired, "5C08-E2F1-6B7A-90D4", {}, {}, {}) }
+        page(SettingsPage.PRIVACY) { PrivacyPage(present) {} }
+        page(SettingsPage.REMOTE) { RemotePage(false) }
+        page(SettingsPage.CONNECTION) { ConnectionPage(present) {} }
+        var changed = present.copy(themeMode = ThemeMode.LIGHT)
+        page(SettingsPage.APPEARANCE, ThemeMode.LIGHT) { AppearancePage(changed) { changed = it(changed) } }
+        screens.tap(screens.control("Dark"))
+        assertEquals(ThemeMode.DARK, changed.themeMode)
+        page(SettingsPage.UPDATES) { UpdatePage() }
+        page(SettingsPage.ABOUT) { AboutPage { log += "logs" } }
+        screens.tap(screens.control("App logs & monitoring"))
+        assertEquals("logs", log.last())
+    }
+
+    /** The app itself, without made-up parts: every tab opens, a settings page too, and Back leads to Devices. */
+    @Test
+    fun theApp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        NearbyHub.settings(context).update { it.copy(setupDone = true) }
+        fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        screens.open()
+        screens.await("GhostDesk")
+        screens.tap(screens.control("Chats"))
+        screens.await("No chats yet")
+        screens.picture("app-chats")
+        screens.tap(screens.control("Folders"))
+        screens.await("You share no folder yet")
+        screens.tap(screens.control("Settings"))
+        screens.tap(screens.control("Appearance"))
+        screens.await("Keep screen awake")
+        back()
+        screens.await("Account and devices")
+        back()
+        screens.await("GhostDesk")
+        screens.tap(screens.control("Walkie-talkie"))
+        screens.await("Walkie-talkie options")
+        screens.picture("app-walkie")
+        back()
+        screens.await("GhostDesk")
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostCanvas
@@ -185,7 +183,6 @@ fun AccountSetting(account: String?, onChange: () -> Unit, onRemove: () -> Unit)
     var removing by remember { mutableStateOf(false) }
     val ready by rememberSettled(removing, account)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider(color = LocalAppTokens.current.hairline)
         Column {
             Text(
                 text = if (removing) "Remove them?" else "Username and passkey",

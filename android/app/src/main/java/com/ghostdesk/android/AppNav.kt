@@ -32,6 +32,8 @@ import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
+import com.ghostdesk.android.ui.settings.SettingsPageScreen
+import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.shell.MainShell
 import com.ghostdesk.android.ui.shell.SidePages
@@ -64,6 +66,7 @@ fun AppNav(
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
     val ownCode by viewModel.ownCode.collectAsState()
 
+    val paired by NearbyHub.pairedDevices.collectAsState()
     val stack = rememberRouteStack()
     val chats by NearbyHub.chat.threads.collectAsState()
     val walkie by NearbyHub.walkie.state.collectAsState()
@@ -178,7 +181,10 @@ fun AppNav(
             }
         )
     } else when (val route = stack.last()) {
-        is AppRoute.Main -> if (tv) {
+        is AppRoute.Main -> if (tv && route.tab == MainTab.SETTINGS) {
+            BackHandler { stack.show(MainTab.DEVICES) }
+            SettingsTab(settings, account, paired.size, { stack.show(MainTab.DEVICES) }) { stack.add(AppRoute.Settings(it)) }
+        } else if (tv) {
             TvHome(
                 groups = groups,
                 actionsFor = ::itemActions,
@@ -186,7 +192,7 @@ fun AppNav(
                 onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
                 onOpenShares = { stack.add(AppRoute.Feature(FeatureRoutes.SHARES)) },
                 onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
-                onOpenSettings = { open.settings = true },
+                onOpenSettings = { stack.show(MainTab.SETTINGS) },
                 focus = tvFocus,
                 onFocus = { tvFocus = it },
                 message = message,
@@ -199,14 +205,13 @@ fun AppNav(
                 side = { goBack -> WalkieScreen(goBack) { held = it } }
             ) { handle ->
                 MainShell(
-                    route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread },
-                    // The settings are a sheet above the present part.
-                    onTab = { if (it == MainTab.SETTINGS) open.settings = true else stack.show(it) }
+                    route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread }, onTab = stack::show
                 ) {
                     when (route.tab) {
                         MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
                         MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
-                        MainTab.DEVICES, MainTab.SETTINGS -> Box {
+                        MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
+                        MainTab.DEVICES -> Box {
                             HubScreen(
                                 groups = groups,
                                 statuses = statuses,
@@ -243,13 +248,14 @@ fun AppNav(
                 }
             }
         }
+        is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, onOpenLogs = { stack.add(AppRoute.Logs) })
         AppRoute.Logs -> {
             LogsScreen(onBack = ::back)
         }
         is AppRoute.Feature -> FeatureRoute(route, stack, ::back)
     }
 
-    AppDialogs(viewModel, open, groups, stack, ::pickFilesFor, ::addFriendOf, onLaunchViewer, onSendFiles)
+    AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, onLaunchViewer, onSendFiles)
 }
 
 fun launchViewerActivity(

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.TransferStateStore
@@ -46,7 +47,7 @@ import kotlinx.coroutines.delay
 
 /** What tells this phone apart, to be compared with what another device shows. */
 @Composable
-internal fun OwnCode(code: String) {
+internal fun OwnCode(code: String, modifier: Modifier = Modifier.padding(start = 4.dp, top = 12.dp)) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -55,7 +56,8 @@ internal fun OwnCode(code: String) {
             copied = false
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val large = LocalDensity.current.fontScale >= LARGE_TYPE // the code needs its whole line then
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
                 "This phone's code", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -68,11 +70,13 @@ internal fun OwnCode(code: String) {
             copied = true
         }) {
             Icon(
-                if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                contentDescription = if (!large) null else if (copied) "Copied" else "Copy", modifier = Modifier.size(18.dp)
             )
-            Spacer(Modifier.width(8.dp))
-            Text(if (copied) "Copied" else "Copy")
+            if (!large) {
+                Spacer(Modifier.width(8.dp))
+                Text(if (copied) "Copied" else "Copy")
+            }
         }
     }
 }

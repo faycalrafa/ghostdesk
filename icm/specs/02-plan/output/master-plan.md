@@ -48,7 +48,7 @@ Phone
 - [x] Slice 7 — Walkie-talkie behind the left handle
 - [x] Slice 8 — Walkie-talkie screen and invitations
 - [x] Slice 9 — Folders page
-- [ ] Slice 10 — Settings pages
+- [x] Slice 10 — Settings pages
 - [ ] Slice 11 — Device sheet, sound and cast
 
 `View screen`
