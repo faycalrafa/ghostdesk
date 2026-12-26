@@ -165,6 +165,7 @@ class NearbyLink internal constructor(
     private val plain: Socket, private val tls: SSLSocket, private val watchdog: NearbyWatchdog
 ) {
     val peerId: String = nearbyId(tls.session.peerCertificates[0] as X509Certificate)
+    internal val address: java.net.InetAddress? get() = plain.inetAddress
 
     /** Called every [TICK_MS] during a read and after each one. What it throws, the read throws. */
     @Volatile

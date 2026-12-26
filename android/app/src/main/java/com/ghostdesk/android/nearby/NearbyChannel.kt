@@ -50,6 +50,9 @@ class NearbyChannel(
     val queueBytes: Int = if (overBluetooth) BT_QUEUE_BYTES else QUEUE_BYTES
     val id: String = UUID.randomUUID().toString()
 
+    /** Where this connection goes. */
+    val peerAddress: java.net.InetAddress? get() = link.address
+
     private val openNow = MutableStateFlow(true)
 
     /** False once it is ending. */

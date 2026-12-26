@@ -41,3 +41,13 @@
 - Deviations: `CastHls` also has `known(n)` (404 or 503), `done(n, ok)` (failure count; a part in use is never
   dropped) and `close()`; `CastHls.drm` is on the companion. `CastServer` does not close its source, cache or
   playlist table: the caller closes them after it. `CastServer.kt` is 346 lines.
+
+## Slice 5 — Android cast service and clock
+
+- Files: `cast/{CastClock,CastService,CastSending,CastHub}.kt`, `nearby/{NearbyAsk,NearbyHub,LinkHub,NearbyChannel,NearbyIdentity}.kt`,
+  `CastClockTest.kt`, `android/CONTEXT.md`.
+- Tests: `CastClockTest.kt` (compiled, tests deferred to slice 17).
+- Deviations: `createCastService` also registers the service and takes a `changed` callback, which keeps `NearbyHub.kt`
+  at 500 lines. The source side runs on one thread per cast. `CastShown` also has `at` and `wanted()` for the player.
+  The reason `declined` (the Android owner's refusal) reads as `refused`. `CastSending.kt` is 427 lines. The cache
+  folder is emptied when the service is created.

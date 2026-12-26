@@ -10,6 +10,8 @@ import com.ghostdesk.android.av.AvAsks
 import com.ghostdesk.android.av.AvForegroundService
 import com.ghostdesk.android.av.AvService
 import com.ghostdesk.android.av.avNeedsConsent
+import com.ghostdesk.android.cast.CastService
+import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.data.AppLog
@@ -25,7 +27,6 @@ import com.ghostdesk.android.walkie.AndroidWalkieCodec
 import com.ghostdesk.android.walkie.AndroidWalkieSound
 import com.ghostdesk.android.walkie.WalkieService
 import java.io.File
-import java.net.InetAddress
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.ScheduledFuture
@@ -96,6 +97,10 @@ object NearbyHub {
 
     /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
     lateinit var av: AvService
+        private set
+
+    /** Casting, both directions. Only after [settings]. */
+    lateinit var cast: CastService
         private set
 
     /** The temporary direct network. Only after [settings]. */
@@ -180,9 +185,13 @@ object NearbyHub {
                 { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
                 { AvForegroundService.start(this.context) })
             services.register(av)
+            cast = createCastService(this.context, services, trust::find, friendStore::find) { change() }
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
-            tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
+            tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, { host, port, own ->
+                askWho(host, port, own, listener.port?.takeIf { visibleNow.value }, ::ownName, pairer::user, identity,
+                    repository.settings.value.who == NearbyWho.EVERYONE, pairer::trusts)
+            }) { onTailnet = it; mergeDevices() }
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }
@@ -227,7 +236,7 @@ object NearbyHub {
         worker.schedule({
             try {
                 needs = edit(needs).copy(
-                    settings = repository.settings.value, busy = transfers.value.any { it.running } || services.busy.value,
+                    settings = repository.settings.value, busy = transfers.value.any { it.running } || services.busy.value || cast.state.value.active,
                     account = trust.user.value != null, walkie = walkie.state.value.channel != null
                 )
                 walkie.screen(needs.app)
@@ -322,15 +331,6 @@ object NearbyHub {
         if (pairing.state == NearbyPairState.PAIRED) notifications.showPaired(pairing)
         // Later: the pairer is locked while it reports.
         if (pairing.finished) worker.execute { mergeDevices() }
-    }
-
-    /** While hidden, this phone does not say who asks, not even by its key; with paired devices only, just to those. */
-    private fun askWho(host: String, port: Int, own: InetAddress): NearbyDevice {
-        val open = listener.port?.takeIf { visibleNow.value }
-        val hello = if (open == null) NearbyHello() else NearbyHello(ownName(), "phone", open, pairer.user())
-        val allowed = { peer: InetAddress, local: InetAddress -> isOverTailnet(peer, local, own) }
-        if (repository.settings.value.who == NearbyWho.EVERYONE) return askHello(host, port, identity, hello, allowed = allowed)
-        return askHelloIfPaired(host, port, identity, hello, pairer::trusts, allowed)
     }
 
     private fun ownName(): String = phoneName(context)

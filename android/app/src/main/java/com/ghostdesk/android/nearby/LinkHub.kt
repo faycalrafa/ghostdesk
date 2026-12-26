@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import com.ghostdesk.android.av.AV_SERVICE
+import com.ghostdesk.android.cast.CAST_SERVICE
 import com.ghostdesk.android.folders.FOLDER_SERVICE
 import java.net.Socket
 
@@ -33,7 +34,7 @@ internal fun createLinkService(
     busy = { id ->
         DirectNetwork.holds.get() > 0 || transfers().any { it.running && it.peerId == id } ||
             accesses().any { !it.finished && it.device.id == id } ||
-            services().usesFast(id, setOf(FOLDER_SERVICE, AV_SERVICE))
+            services().usesFast(id, setOf(FOLDER_SERVICE, AV_SERVICE, CAST_SERVICE))
     },
     changed = changed
 )
