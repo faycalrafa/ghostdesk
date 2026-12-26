@@ -476,6 +476,7 @@ Contract: K1 (merging), K5, K6.
 | `linux/src/services/gd_sync_store.c` | create | `sync.json`: `{"v":1,"devices":{id:{"epoch","since"}}}` |
 | `linux/src/services/gd_chat_sync.c` | create | `gd_chat_records(since, …)`, `gd_chat_merge(record)`, `gd_chat_held(upto)`: with the chat's lock |
 | `linux/src/services/gd_services.c`, `.h`, `linux/CMakeLists.txt` | edit | weak symbols and start, as for `gd_link` |
+| `linux/src/services/gd_chat.c`, `gd_chat_deliver.c`, `gd_chat_page.c`, `gd_chat_internal.h` | edit | calls of `gd_sync_changed`; hooks for merge and `held` |
 | `linux/tests/test_sync.c` | create | |
 
 **Edit instructions**
@@ -486,6 +487,12 @@ Contract: K1 (merging), K5, K6.
 4. After a merge: `gd_chat_deliver` for each contact with waiting messages; one notification per contact for new messages, only if their `sort` is within the last hour.
 5. Tests: two own devices with different keys end with one, and a contact's stored card follows; histories merge both ways and a second run sends nothing; three own devices in a chain; A writes and leaves, A2 delivers to B, A returns and sees `delivered`; a message to A comes
    to A2 while A is away and is on A after return; clear and block travel; a new epoch sends all again; media follow; a friend asking for `sync` gets `unpaired`; **after A removes X, A2 (which still has the old key and is still paired with X) meets A: the new key stays, A2 has it, X is removed on A2 too and gets neither key nor records; the same when A2 meets X first and A afterwards; `Pair again` lets X back in.**
+6. From earlier slices:
+   - `tr_person_adopt` and `_unite` block nothing: block each id that `tr_person_dropped` newly reports. The person of the engine is `tr_nearby_person_of`; its setter is `tr_nearby_set_person`.
+   - After `gd_contacts_join`, load the logs in memory again. `gd_contacts_merge` removes no messages: apply a raised `cleared` with `gd_chat_log_cut`.
+   - A block that arrives by sync calls `gd_chat_files_recheck`.
+   - `seen` for a message that two devices sent reaches only the one that hears first; the merge of the higher state carries it.
+   - `gd_chat.c` is at 482 of 500 lines: new chat code goes to `gd_chat_sync.c`.
 
 **Do not touch** — wire of `chat`.
 
@@ -507,6 +514,7 @@ Contract: K2 (voice), K7, K8.
 | `linux/src/services/gd_chat_page.c`, `gd_chat_actions.c` | edit, create | state and actions of K8 |
 | `linux/src/services/gd_walkie.c`, `gd_walkie_channel.c`, `gd_walkie_page.c`, `gd_walkie_internal.h` | edit | `direct` |
 | `linux/src/host/tr_host_hub.c` | edit | `GET chat/media/…` as `screen/picture/` |
+| `linux/src/services/gd_chat_internal.h`, `linux/CMakeLists.txt` | edit | hook-up |
 | `linux/tests/test_walkie.c`, `test_chat.c`, `test_host_hub.c`, `tests/hub-chat.test.mjs` | edit | |
 
 **Edit instructions**
@@ -518,6 +526,7 @@ Contract: K2 (voice), K7, K8.
 5. Media route: the first bytes must fit the type; `Content-Type` from the list in K8, `Cache-Control: no-store`; the lock is not held while sending.
 6. `gd_walkie_state`: `channel` gets `"direct":contact id or ""`. `judge` of the walkie-talkie: with `direct` true use the contact's `talk` (`gd_chat_talk_of(chat, device_id)`), before the check of `w->on`. `gd_walkie_direct(contact)` as K7; the pending entries get `bool direct`.
 7. Tests: state folds reactions; 1000 messages with `limit`; media route refuses an HTML file named `x.png`, a foreign `Host` and a missing key; `direct` with ask, on, off; the second device's invitation ends.
+8. From earlier slices: `gd_chat_page.c` already holds `chat/file`, `save`, `fetch` and `fetch-stop` (slice 7) and has 359 lines: move the actions to `gd_chat_actions.c` to meet the cap, and check them against steps 3 and 4 instead of writing them again. The state still lacks `fetches`, `here` and `saved`.
 
 **Do not touch** — C6 packets, floor rules.
 
@@ -567,8 +576,6 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 | `A/chat/ChatDelivery.kt`, `ChatMedia.kt`, `ChatBlobs.kt`, `ChatFetch.kt` | create | as `gd_chat_deliver.c`, `gd_chat_media.c`, `gd_chat_blob.c`, `gd_chat_fetch.c` |
 | `A/chat/ChatPhotos.kt` | create | `prepare(uri): PreparedPhoto` |
 | `A/nearby/NearbyHub.kt`, `NearbyServices.kt` | edit | `person`; `welcomes` for the service `chat` |
-  Also in this slice: raise `PROMPT_ARGS_MAX` (1024 in `NearbyServices.kt`) to 8192, as slice 6 did on Linux. A person card does not fit in 1024 bytes, so strangers' cards would be refused.
-  Also add `"missing"` to the known reasons in `NearbyWire.kt`, as slice 7 did in `tr_nearby_wire.c`, or a fetch waits instead of failing.
 | `A/nearby/NearbyNotifications.kt`, `NearbyService.kt` | edit | chat notification by contact; pictures named "Photo", voice "Voice message" |
 | `android/app/src/test/java/com/ghostdesk/android/ChatTest.kt`, `ChatMediaTest.kt` | edit, create | |
 
@@ -579,6 +586,9 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 3. Offers: `takePersistableUriPermission` when the grant allows it; otherwise the offer lasts until the app ends, and later answers `missing`.
 4. Saving through `NearbyStorage.create`. A fetch keeps `NearbyService` running (`NearbyNeeds.busy`).
 5. Tests as in slices 6 and 7, plus: all file and network work off the main thread.
+6. Raise `PROMPT_ARGS_MAX` (1024 in `NearbyServices.kt`) to 8192, as slice 6 did on Linux. A person card does not fit in 1024 bytes, so strangers' cards would be refused.
+7. Add `"missing"` to the known reasons in `NearbyWire.kt`, as slice 7 did in `tr_nearby_wire.c`, or a fetch waits instead of failing.
+8. Blocking a contact, from the chat or from the nearby request, ends what is being sent to it or fetched from it.
 
 **Do not touch** — `NearbyTransfer.kt`, the other services.
 

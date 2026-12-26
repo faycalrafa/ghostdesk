@@ -176,6 +176,7 @@ void gd_chat_block(gd_chat_t *c, const char *device_id, const char *name) {
         if (set_blocked(c, id, true, err, sizeof(err)) != 200) fprintf(stderr, "Chat: %s\n", err);
     }
     pthread_mutex_unlock(&c->mu);
+    gd_chat_files_recheck(c); /* what is being sent or fetched ends too */
 }
 
 static int text_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {

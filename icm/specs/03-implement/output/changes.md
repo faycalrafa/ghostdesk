@@ -141,3 +141,11 @@
   holder waits up to 30 s for the reader to close before its own `ended`; a chat channel that closes `quiet` during a
   wait stores the message as `lost` (the 15 s of the channel end before the 20 s of K3).
 - Left for slice 9: `fetches`, `here` and `saved` in the hub state.
+
+## Review after slice 7 (2026-12-26)
+
+- The owner corrected the name to Lightsout: applied to the visible name, the card, move and voice words, the logo file
+  names and the TV banner; card vectors signed anew. The branch and worktree keep the name `lightout`.
+- Fixed: a block from the nearby request (`gd_chat_block`) left file transfers running. No test added.
+- Fixed: the logo's colours in `site/index.html` are marked `ui-exception`, so `check_ui.py` passes again.
+- Plan: the slice 11 notes were inside its file table; slices 8 and 9 lacked files they need and the notes of slices 4 to 7.
