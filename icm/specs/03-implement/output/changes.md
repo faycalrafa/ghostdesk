@@ -218,3 +218,18 @@
   Voice recording also ends before the content would pass 1 MiB. `remove` keeps the media file until it is trimmed.
 - Not tested: a real microphone and speaker, Bluetooth.
 - Open: a device of a friend's person that is not itself a friend gets `unpaired` for a live talk, as C6 says for strangers.
+
+## Slice 10 — Android: person and store
+
+- Files: new `nearby/PersonCard.kt`, `nearby/Person.kt`, `chat/ChatMessage.kt`, `chat/ChatContacts.kt`; edited
+  `chat/ChatStore.kt`.
+- Tests added: `PersonTest` (6, as `test_person.c` and `test_person_sync.c`), `ChatStoreTest` (9, as
+  `test_chat_store.c`, without the full disk, which the JVM cannot make); `ChatTest` one for `SEEN`.
+- Deviations: none in files. `ChatStore` of version 1 stays in `ChatStore.kt` for `ChatService`, which this slice does not
+  list; nothing calls `Person` or `ChatContacts` yet.
+- Choices: Java cannot multiply a point, so the public key of a shared secret comes from ECDH with the generator, and a
+  signature picks which of the two points it is. `ChatTest` waits 2 ms between two sends: in one millisecond the order is
+  by the random id (K5), and the test failed on it.
+- For slice 11: remove `ChatStore` when `ChatService` moves to `ChatContacts`; `Person(...)` throws `IOException` when
+  `person.json` can be neither used nor replaced; `ChatLog.merge` answers null when it could not save.
+

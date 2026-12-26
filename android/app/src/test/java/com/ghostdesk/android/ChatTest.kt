@@ -77,6 +77,13 @@ class ChatTest {
     }
 
     @Test
+    fun aSeenMessageIsKept() {
+        val peer = "0123456789abcdef".repeat(2)
+        assertTrue(ChatLog(folder, peer).add(ChatMessage("%032x".format(1), true, "line", 1, ChatState.SEEN)))
+        assertEquals(ChatState.SEEN, ChatLog(folder, peer).messages.single().state)
+    }
+
+    @Test
     fun texts() {
         assertEquals("a \tb\n  ", chatClean("a\u0001\tb\n\u007f\u0085"))
         assertNull(chatClean(""))
@@ -150,6 +157,7 @@ class ChatTest {
         assertNull(a.chat.send(b.identity.id, "one"))
         a.delivered(b, 1)
         assertNull(a.chat.send(b.identity.id, "two"))
+        Thread.sleep(2) // one millisecond, one (sort, id) order: the ids are random
         assertNull(a.chat.send(b.identity.id, "three"))
         a.delivered(b, 3)
         assertEquals(listOf("one", "two", "three"), b.messages(a).map { it.text })
