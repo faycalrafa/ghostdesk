@@ -38,18 +38,19 @@ class Screens(private val instrumentation: Instrumentation) {
         instrumentation.waitForIdleSync()
     }
 
-    /** Compose does not answer Android's own search by text. */
-    fun find(text: String): Rect? {
+    /** By text or description. Compose does not answer Android's own search. */
+    fun find(text: String, exact: Boolean = false): Rect? {
+        fun says(value: CharSequence?) = value != null && if (exact) value.toString() == text else text in value
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-            if (node.text?.contains(text) == true) node
+            if (says(node.text) || says(node.contentDescription)) node
             else (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let(::search) }
         return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)?.let { Rect().also(it::getBoundsInScreen) }
     }
 
-    fun await(text: String): Rect {
+    fun await(text: String, exact: Boolean = false): Rect {
         val end = SystemClock.elapsedRealtime() + 15_000
         while (SystemClock.elapsedRealtime() < end) {
-            find(text)?.let { return it }
+            find(text, exact)?.let { return it }
             Thread.sleep(100)
         }
         throw AssertionError("Not on the screen: $text")

@@ -41,7 +41,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 Phone
 - [x] Slice 1 — Version 2.3.0, picture block, slow-phone tests
 - [x] Slice 2 — Shared gamepad page
-- [ ] Slice 3 — Gamepad page in the app
+- [x] Slice 3 — Gamepad page in the app
 - [ ] Slice 4 — Compact remote screen
 - [ ] Slice 5 — Keyboard with trackpad and keys
 - [ ] Slice 6 — Bottom bar and Devices page

@@ -24,3 +24,17 @@
 - Deviation: only stick movement waits for the 8 ms; a button or trigger goes at once, as in the viewer, or a short tap could vanish.
 - Deviation: `pad.js` is 340 lines instead of about 220 (menu with keys, Guide, labels); the cap is 500.
 - Deviation: `minify-web.py` leaves `pad/` out of the host's bundle. Bundling removes the modules it imports, and only the apps show it.
+
+## Slice 3 — Gamepad page in the app
+
+- Files: `android/app/build.gradle.kts`, `android/app/proguard-rules.pro`, `ui/remote/{GamepadPane,PadPage,PhysicalPad}.kt`,
+  `ui/remote/GamepadParts.kt` (deleted), `remote/GamepadState.kt`, `data/Models.kt`, `GamepadStateTest.kt`, `PadPageTest.kt`,
+  `androidTest/{RemoteScreensTest,Screens}.kt`, `.blocks/android-shots.py`.
+- Tests: `PadPageTest` (6). `RemoteScreensTest.gamepad` drives the real page in a WebView: A, Generic with Space, the editor, Back, Close.
+- Deviation: a real controller while Generic is chosen goes as an Xbox controller (`virtualPad`). Without this it would do nothing
+  while the page says that it is used. Without a real one Generic makes no controller, as planned.
+- Deviation: `proguard-rules.pro` keeps the bridge's methods, or the release build would lose them. `padAssets` also takes
+  `i18n/hub/`, because `i18n.js` loads both files of a language.
+- The page gets a strict content policy; every request is answered from the assets or with 404. `preset()` is its sign of life for the 5 s limit.
+- Seen once: the very first emulator run ended with `Process crashed`, no log was kept. It did not happen again in 7 runs; the block
+  now keeps `logcat.log` when a run fails. To be watched on the phone in slice 23.

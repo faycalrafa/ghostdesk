@@ -93,6 +93,8 @@ def main():
             walked = json.loads(done.stdout or "{}")
             if done.returncode:
                 failures.append("steps")
+        if failures:
+            (out / "logcat.log").write_text(adb("logcat", "-b", "all", "-d", "-t", "6000"))
         adb("pull", f"/sdcard/Android/data/{APP}/files/pictures/.", str(out))
         pictures = sorted(f.name for f in out.glob("*.png"))
         print(json.dumps({"ok": not failures, "tests": ran, "failed": failures, "pictures": len(pictures),

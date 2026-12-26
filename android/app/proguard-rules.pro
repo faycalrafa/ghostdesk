@@ -15,7 +15,7 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# WebView JS bridge
--keepclassmembers class com.ghostdesk.android.ui.viewer.ViewerClipboardBridge {
+# WebView JS bridges: the viewer's and the gamepad's
+-keepclassmembers class com.ghostdesk.android.ui.** {
     @android.webkit.JavascriptInterface <methods>;
 }

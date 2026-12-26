@@ -55,7 +55,7 @@ data class AppSettings(
     val who: NearbyWho = NearbyWho.EVERYONE,
     /** The owner was asked for a username and passkey, or has set them. */
     val setupDone: Boolean = false,
-    /** The labels of the on-screen gamepad and the kind it asks for: 1 Xbox, 2 PlayStation. */
+    /** The on-screen gamepad: 1 Xbox, 2 PlayStation, 3 Generic, which sends keys and makes no controller. */
     val gamepadType: Int = 1,
     /** The walkie-talkie is switched on. */
     val walkieOn: Boolean = false,

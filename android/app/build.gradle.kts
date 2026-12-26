@@ -81,6 +81,8 @@ android {
         // The browser player of a cast, shared with the Linux host; `castAssets` adds what lives in web/.
         getByName("main").assets.srcDir("../../web/cast")
         getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/castAssets").get().asFile)
+        // The viewer's own gamepad, shown by the remote.
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/padAssets").get().asFile)
     }
 
     testOptions {
@@ -98,7 +100,13 @@ val castAssets by tasks.registering(Copy::class) {
     from("../../web/ghost.js", "../../web/ghost.css")
     into(layout.buildDirectory.dir("generated/castAssets"))
 }
-tasks.named("preBuild") { dependsOn(castAssets) }
+val padAssets by tasks.registering(Sync::class) {
+    from("../../web") {
+        include("pad/**", "gamepad*.js", "gamepad*.css", "tokens.css", "i18n.js", "i18n/**/*.json")
+    }
+    into(layout.buildDirectory.dir("generated/padAssets/padroot"))
+}
+tasks.named("preBuild") { dependsOn(castAssets, padAssets) }
 
 kotlin {
     jvmToolchain(17)
