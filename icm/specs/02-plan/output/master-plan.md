@@ -36,7 +36,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 
 ## Slice checklist
 
-- [ ] Slice 1 — Version, protocol document, test vectors
+- [x] Slice 1 — Version, protocol document, test vectors
 - [ ] Slice 2 — Logo and icons
 - [ ] Slice 3 — Visible name Lightout
 - [ ] Slice 4 — Linux: person key and card
@@ -66,13 +66,14 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - **Person key**: a random P-256 key pair, one per person, on every own device. **Person id**: first 32 lower-case hex digits
   of SHA-256 over the 65-byte uncompressed public point. **Contact id** in chat: the person id, or the device id of a peer without a card.
 - `person.json` (0600, atomic; Linux in the config folder, Android in `noBackupFilesDir/nearby`):
-  `{"v":1,"secret":64 hex,"since":unix seconds,"was":[{"key":130 hex,"sig":hex}],"dropped":[device id],"card":{…}}`.
+  `{"v":1,"secret":64 hex,"since":unix seconds,"was":[{"key":130 hex,"to":130 hex,"sig":hex}],"dropped":[device id],"card":{…}}`.
   Damaged: set aside as `person.json.damaged` and a new key is made. `secret` is never logged, never in the hub state.
-- **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","sig"}],"sig":hex}`.
+- **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","to","sig"}],"sig":hex}`.
   `sig` is ECDSA-SHA256, DER, lower-case hex, by the person key over the ASCII/UTF-8 bytes
   `lightout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
-- `was`: earlier keys. Each `sig` is by that **earlier** key over `lightout-move-v1\n<earlier key>\n<present key>`.
-- A card is **valid from a peer** when: every field has its form, `sig` verifies, and the TLS peer id is in `devices`. A stored card is replaced
+- `was`: earlier keys, oldest first, each with the key it moved `to`: the `key` of a **later** entry or the card's own. `sig` is by the **earlier** key over
+  `lightout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
+- A card is **valid from a peer** when: every field has its form, `sig` and every entry of `was` verify, and the TLS peer id is in `devices`. A stored card is replaced
   only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
 - **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made
   when that set or the name differs from the present card.
@@ -134,7 +135,8 @@ Folder `chat/` as today. Contact file `<contact id>.jsonl`, one message a line:
 - Only OWN, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change while none is open.
 - `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since"}}`.
 - Person ids differ → before all else the side with the smaller (`since`, id) sends `{"t":"person","secret","since","was","dropped"}`; the other signs its move, stores, and answers
-  `{"t":"moved","key":old key,"sig"}`; the first adds it to `was` and both issue a card. Equal ids: `{"t":"person","was","dropped"}` both ways; the lists are united.
+  `{"t":"moved","was":[its own earlier entries, then its move]}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped"}` both ways; the lists are
+  united: each `key` once, ordered so that every `to` comes later.
 - Then each side sends `{"t":"have","epoch":the other's epoch as known here,"since":its number up to which we have all}`; an epoch that is not the other's own counts as `since` 0.
 - `{"t":"rec","c":int,"list":[…]}` at most 60 000 bytes, in rising `c`; the receiver merges, saves, notes (`epoch`, `c`) for that device in `sync.json`, answers `{"t":"got","c"}`; then the next.
   Message record: the line of K5 without `held`, `lost`, `c`, plus `"r":"m","p":contact id`. Contact record: the entry of K5 without `c`, plus `"r":"c"`.
@@ -312,7 +314,7 @@ Contract: K1.
 
 ```c
 #define TR_PERSON_WAS_MAX 4
-typedef struct { char key[131]; char sig[145]; } tr_person_was_t;
+typedef struct { char key[131], to[131], sig[145]; } tr_person_was_t;
 typedef struct {
     char id[TR_NEARBY_ID_LEN + 1], key[131], name[64], sig[145];
     int64_t at;
@@ -332,13 +334,13 @@ bool tr_person_drop(tr_person_t *p, const char *device_id);    /* new key, signe
 bool tr_person_renew(tr_person_t *p);                          /* another account */
 /* sync (K6): the caller wipes `secret` */
 void tr_person_share(tr_person_t *p, char secret[65], int64_t *since);
-bool tr_person_adopt(tr_person_t *p, const char *secret, int64_t since, tr_person_was_t *move);
-bool tr_person_moved(tr_person_t *p, const tr_person_was_t *move);
+bool tr_person_adopt(tr_person_t *p, const char *secret, int64_t since, tr_person_was_t out[TR_PERSON_WAS_MAX], size_t *count); /* what to answer in `moved` */
+bool tr_person_moved(tr_person_t *p, const tr_person_was_t *was, size_t count); /* unites the lists */
 ```
 
 2. Use OpenSSL `EVP_PKEY` with group `prime256v1`; check the point with `EVP_PKEY_public_check`. Hex must be lower case. Buffers with the secret end with `OPENSSL_cleanse`.
 3. A failed write returns false and leaves the old state, as `commit()` in `tr_nearby_friends.c` does.
-4. `test_person.c`: every entry of `tests/fixtures/person-cards.json`; refresh with the same set gives no new card; drop changes the id and the new card proves the old key; adopt of an older key; a
+4. `test_person.c`: every entry of `tests/fixtures/person-cards.json`; refresh with the same set gives no new card; drop changes the id and the new card proves the old key; after two more drops the last card still proves the first key; adopt of an older key; a
    damaged file is set aside; file mode 0600.
 
 **Do not touch** — `tr_nearby_account.c`, `tr_nearby_identity.c`, `tr_nearby_trust.c`.

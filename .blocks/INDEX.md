@@ -22,3 +22,4 @@ Index:
 - desktop-start: start the built desktop app in Electron against a fake host, off screen; check that the page has no Node, network or key. `python3 .blocks/desktop-start.py --out <file.png> [--state state.json] [--down] [--close] [--packaged --electron <dir>/usr/bin/ghostdesk-desktop]`
 - desktop-shots: open the desktop app's built page with a fake bridge in headless Chrome; pictures, errors, overflow, small targets, scrolling pages and the calls made. `python3 .blocks/desktop-shots.py --out <dir> [--steps steps.json] [--sizes 1180x760,420x640] [--lang fr]`
 - desktop-deb: check a built `ghostdesk-desktop` package and run its install, upgrade and removal in a temporary root, without root rights. `python3 .blocks/desktop-deb.py --deb dist/ghostdesk-desktop_<ver>_amd64.deb [--extract <dir>]`
+- person-vectors: verify the person card test vectors with `openssl`; `--write` signs them anew from two fixed test secrets. `python3 .blocks/person-vectors.py`

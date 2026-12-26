@@ -14,7 +14,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   Kind `0x00` is a ping without payload, every 10 s; 30 s without a packet ends the channel. Kind `0x01` is a
   JSON object with the field `t`, at most 65 536 bytes. An unknown kind or `t` is ignored.
 - A service may name a quiet time: after that long without a packet other than a ping, sent or received,
-  either side closes with `quiet`. Only `chat` does (15 s).
+  either side closes with `quiet`. Only `chat` and `sync` do (15 s).
 - Ending: `{"t":"bye","reason":R}`, then close. A queue holds 512 packets and 4 MiB; droppable packets push out
   the oldest droppable one. At most 12 droppable packets wait (240 ms of sound): a new one pushes out the oldest of
   them. At most 32 channels, 6 per device; at most 12 services. Over Bluetooth other limits apply (B3).
@@ -28,7 +28,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 | Service | OWN | FRIEND | STRANGER |
 |---|---|---|---|
-| `chat` | let in | let in | ask once, then remembered |
+| `chat` | turned away (`invalid`) | let in | ask once, then remembered for the person |
+| `sync` | let in | `unpaired` | `unpaired` |
 | `remote` | let in | ask, or let in when `remote` is on for this friend | `unpaired` |
 | `walkie` status, join | let in when on, else `off` | the same | `unpaired` |
 | `walkie` invite | ask | ask | `unpaired` |
@@ -49,10 +50,38 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 ## C4 — `chat`
 
-- JSON both ways: `{"t":"msg","id":32 hex,"text":1–4000 code points,"at":ms}`, `{"t":"ack","id"}`. `id` is made by
-  the writer and is what makes a message unique for that pair. `at` is only shown; order is that of arrival.
+### Message
+
+`{"t":"msg","id":32 hex,"at":ms,"kind":"text"|"file"|"voice"|"react"|"ask","text":…,"reply":id?,"file":{…}?}`
+
+- `id` is made by the writer and is what makes a message unique for that pair.
+- `kind` absent = `text`. Unknown kind: stored as text when it has `text`, acknowledged, else only acknowledged.
+- `text`: 1–4000 code points for `text`; 0–1000 (a caption) for `file`; for `react` one emoji of at most 32 bytes, or empty to take it back, and `reply` is the
+  target; for `ask` one of `control`, `screen`, `folders`.
+- `file`: `{"name":1–255 bytes,"mime":3–100 of [a-z0-9.+/-],"size":1–2^53−1,"sha":64 hex?,"w":int?,"h":int?,"ms":int?,"thumb":base64 JPEG ≤ 12288 bytes decoded?,"holder":device id?}`.
+  `size` ≤ `MEDIA_SMALL` (1 048 576): `sha` is required and there is no `holder`. Larger: an offer; `holder` is required, `sha` absent.
+- Voice: `mime` `audio/x-lightout-voice`; content: repeated `[16-bit big-endian length 1–400][Opus packet]`, 20 ms each, 16 kHz mono, at most 15 000 packets; `ms` = packets × 20.
+- Names are shown and saved only after the present cleaning (`nearbySavedName`, `tr_transfer_sanitize`).
+
+### Channel, version 2
+
+- Asker's `args`: `{"v":2,"person":card}` (card: C12); `accept` args the same. Absent or invalid on either side: version 1, contact = device id, only `text` messages; a version 1 peer
+  gets no other kind (send refused with "Update the app on <name>'s device.").
+- One message at a time, the oldest waiting first; the next follows the `ack` (as today).
+- `{"t":"ack","id"}` after the message **and its small media** are on disk. A repeated message is acknowledged again.
+- Small media not yet here: `{"t":"want","id"}` → `{"t":"blob","id","size"}`, packets kind `0x70` of at most 65 536 bytes (4096 over Bluetooth), `{"t":"end","id"}`; or `{"t":"none","id"}`.
+  A hash that differs: `want` once more; then the message is stored with `lost` and acknowledged. 20 s without a packet ends the wait like `none`.
+- `{"t":"seen","ids":[1–200]}` for messages read here and not yet told; answer `{"t":"seenok","ids"}` sets `told`. Only for contacts that are not blocked.
+- **Large file**: a channel of its own, `args` `{"v":2,"person":card,"fetch":message id}`, never over Bluetooth (`slow`). Let in only when the asker's person has that message in its
+  conversation and this device is its `holder`, else `missing`; one per device, else `busy`. Then `{"t":"blob","id","size"}`, `0x70` packets of at most 262 143 bytes, `bye` `ended`.
+  The file's size and mtime must be those noted when it was sent, else `missing`.
 - The channel closes after 15 s without a message or an ack. A side that then still has a message waiting
   asks for a new one at once; after any other ending it waits until the device appears or a channel opens.
+
+### Who may open `chat`
+
+In this order: contact or device blocked → turn away `hidden`; own device → turn away `invalid`; friend, accepted contact, or a valid card of a person of whom a friend device is on the
+card → let in; else ask the owner once and remember the **contact**. With `who` = `paired`, `welcomes` also admits, for the service `chat` only, a device on the stored card of a friend's person.
 
 ## C5 — `remote`
 
@@ -96,6 +125,12 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   for a block that does not encode. The owner passes packets on as they are, never `0x31` to a member without Opus.
 - Linux loads `libopus.so.0` when needed (the `.deb` recommends `libopus0`); without it the device has PCM only.
 - Channel name 1 to 24 code points, callsign 1 to 16. 16 members with the owner. 60 s a talk, 1 s pause after.
+
+### Live talk from a chat
+
+- `walkie` `invite` gets `"direct":true`. The asked device answers by the contact's `talk`: `on` → let in, `off` → `off`, `ask` → the present question. The walkie switch does not matter for it.
+- The caller makes a channel of its own named after itself, invites every device of the contact in reach; the first that joins stays, the other invitations end. The channel closes when the other leaves.
+- Everything else is C6 unchanged. While a talk of another channel runs: "You are already in a channel."
 
 ## C7 — `folder`
 
@@ -155,6 +190,45 @@ One picture of the other device's screen, at its full pixel size.
   saved screen permission of the desktop), `timeout` (15 s from `accept` to the last byte, checked by both sides).
 - The asker checks the PNG signature and that the size in `IHDR` equals `width` and `height`.
 - The host's owner sees a notification after each picture.
+
+## C11 — `sync`
+
+- Only OWN, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change while none is open.
+- `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since"}}`.
+- Person ids differ → before all else the side with the smaller (`since`, id) sends `{"t":"person","secret","since","was","dropped"}`; the other signs its move, stores, and answers
+  `{"t":"moved","was":[its own earlier entries, then its move]}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped"}` both ways; the lists are
+  united: each `key` once, ordered so that every `to` comes later.
+- Then each side sends `{"t":"have","epoch":the other's epoch as known here,"since":its number up to which we have all}`; an epoch that is not the other's own counts as `since` 0.
+- `{"t":"rec","c":int,"list":[…]}` at most 60 000 bytes, in rising `c`; the receiver merges, saves, notes (`epoch`, `c`) for that device, answers `{"t":"got","c"}`; then the next.
+- Message record: `{"r":"m","p":contact id,"id","out":bool,"text","at":ms,"state":"waiting"|"delivered"|"seen"|"new"|"read","kind"?,"reply"?,"file"?,"sort":ms,"told":bool?,"gone":bool?}`.
+  `sort` of an own message = `at`; of a received one = min(`at`, time of arrival). Order: (`sort`, `id`). Out states rise `waiting` < `delivered` < `seen`;
+  in states `new` < `read`. A state never goes back. `gone`: deleted; `text` and `file` are emptied, the record stays.
+- Contact record: `{"r":"c","id","name","accepted":bool,"blocked":bool,"cleared":ms,"talk":"ask"|"on"|"off","card":card?,"to":contact id?,"ver":int,"dev":device id}`.
+  `ver` rises by one with each change; the larger (`ver`, `dev`) wins whole, except that the card follows C12. `to`: this contact was joined into another one.
+  Messages with `sort` ≤ `cleared` are removed.
+- Merge of a message: unknown → added; known → higher state, `told` or, `gone` or, smaller `sort`. Only a real change gets a new number, so nothing circles.
+- `got` from a computer sets `held` (an own computer has it; local only) on own waiting messages up to that number.
+- `{"t":"want","sha"}` → `{"t":"blob","sha","size"}`, `0x70`, `{"t":"end","sha"}`, or `{"t":"none","sha"}`. One at a time, asked after the records.
+- After each merge the chat delivers what waits (`waiting`, not `gone`) to every device of the contact in reach.
+
+## C12 — People
+
+- **Person key**: a random P-256 key pair, one per person, on every own device. **Person id**: first 32 lower-case hex digits
+  of SHA-256 over the 65-byte uncompressed public point. **Contact id** in chat: the person id, or the device id of a peer without a card.
+- **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","to","sig"}],"sig":hex}`.
+  `sig` is ECDSA-SHA256, DER, lower-case hex, by the person key over the ASCII/UTF-8 bytes
+  `lightout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
+- `was`: earlier keys, oldest first, each with the key it moved `to`: the `key` of a **later** entry or the card's own. `sig` is by the **earlier** key over
+  `lightout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
+- A card is **valid from a peer** when: every field has its form, `sig` and every entry of `was` verify, and the TLS peer id is in `devices`. A stored card is replaced
+  only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
+- **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made
+  when that set or the name differs from the present card.
+- **Merging two person keys of one owner** (C11): the key with the smaller (`since`, person id) stays. The other device signs the move with its old
+  secret, then takes the new one.
+- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: its id goes to `dropped`, a new key pair is made with
+  `since` = now, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`.
+- Vectors: `tests/fixtures/person-cards.json`.
 
 ## Discovery, pairing, files and limits
 
