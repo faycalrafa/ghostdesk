@@ -8,10 +8,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+internal const val WALKIE_VOICE = 0x31 // [number][Opus]
+private const val VOICE_MAX = 400
+private const val VOICE_WAITING = 50 // packets that wait for the clock
 
 data class WalkieMember(val n: Int, val callsign: String, val you: Boolean)
 
@@ -38,13 +44,14 @@ data class WalkieState(
  * the protocol and what the owner of this phone does. Everything here is called with the lock held, unless it takes it.
  */
 abstract class WalkieLine(
-    protected val services: NearbyServices, protected val audio: WalkieAudio,
+    protected val services: NearbyServices, protected val audio: WalkieAudio, protected val codec: WalkieCodec,
     protected val settings: () -> AppSettings, private val deviceName: () -> String,
     protected val devices: () -> List<NearbyDevice>, protected val clock: () -> Long
 ) {
     protected enum class Role { IDLE, OWNER, JOINING, MEMBER }
 
-    protected class Peer(var channel: NearbyChannel?, var callsign: String)
+    /** [opus] is the owner's: this member can. */
+    protected class Peer(var channel: NearbyChannel?, var callsign: String, var opus: Boolean = false)
 
     /** A question ([room] empty) or an invitation that waits; also the tag of its connection. */
     protected class Pending(val device: String, val room: String)
@@ -67,6 +74,9 @@ abstract class WalkieLine(
     protected var onScreen = false
     protected var note = ""
     protected var refusals = 0
+    protected var opus = false // the channel's codec: decided by the owner, told to a member
+    private var told = false // a member's: the ability the owner last heard
+    private val voice = ArrayDeque<ByteArray>() // packets the clock still has to decode
 
     protected val pending = mutableListOf<Pending>()
     protected var found = emptyList<WalkieFound>()
@@ -101,6 +111,106 @@ abstract class WalkieLine(
     /** Starts the clock. */
     protected abstract fun wake()
 
+    /* ---- the codec ---- */
+
+    /** What this device can, in `args` and in "codecs" messages. */
+    protected fun codecs(): JsonArray = buildJsonArray { if (codec.available) add(JsonPrimitive("opus")) }
+
+    /** Absent means PCM only. */
+    protected fun hasOpus(list: JsonElement?) =
+        (list as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.content == "opus" }
+
+    private fun codecMessage() = message("codec") { put("name", if (opus) "opus" else "pcm") }
+
+    /** The owner: Opus only while everybody has it. Tells all when that changed, and returns whether it did. */
+    private fun decideCodec(): Boolean {
+        val next = codec.available && peers.all { it?.channel == null || it.opus }
+        if (next == opus) return false
+        opus = next
+        peers.forEach { it?.channel?.send(codecMessage()) }
+        return true
+    }
+
+    protected fun syncCodec() {
+        if (role == Role.OWNER) decideCodec()
+    }
+
+    /** A change of this device's own ability: the owner decides anew, a member says so. */
+    protected fun codecTick() {
+        syncCodec()
+        val to = link ?: return
+        if (role != Role.MEMBER || told == codec.available) return
+        told = !told
+        to.send(message("codecs") { put("list", codecs()) })
+    }
+
+    /* ---- sound ---- */
+
+    protected fun isSound(kind: Int, size: Int) =
+        if (kind == WALKIE_SOUND) size == PACKET else kind == WALKIE_VOICE && size in 3..2 + VOICE_MAX
+
+    /** The owner: packets go on as they are, but Opus never to a member without it. */
+    protected fun relay(from: Int, kind: Int, data: ByteArray) {
+        for (i in 1 until peers.size) {
+            val peer = peers[i] ?: continue
+            if (i + 1 != from && (kind != WALKIE_VOICE || peer.opus)) peer.channel?.send(kind, data, true)
+        }
+    }
+
+    protected fun play(kind: Int, data: ByteArray) {
+        if (audio.inCall()) return
+        if (kind == WALKIE_VOICE) {
+            if (voice.size == VOICE_WAITING) voice.removeFirst()
+            voice.addLast(data)
+            return
+        }
+        val block = ShortArray(WALKIE_FRAMES) {
+            ((data[2 + 2 * it].toInt() and 0xFF) or (data[3 + 2 * it].toInt() shl 8)).toShort()
+        }
+        audio.hear(number(data), block, clock())
+    }
+
+    private fun number(data: ByteArray) = (data[0].toInt() and 0xFF shl 8) or (data[1].toInt() and 0xFF)
+
+    /** On the clock's thread. What cannot be decoded is dropped: the jitter buffer fills the gap. */
+    protected fun decodeVoice() {
+        fun hear(blocks: List<Pair<Int, ShortArray>>) = blocks.forEach { (seq, block) -> audio.hear(seq, block, clock()) }
+        while (true) {
+            val data = voice.removeFirstOrNull() ?: break
+            hear(codec.decode(number(data), data.copyOfRange(2, data.size)))
+        }
+        hear(codec.decode(0, ByteArray(0))) // what was not ready the last time
+    }
+
+    private fun sendSound(kind: Int, seq: Int, sound: ByteArray) {
+        val data = ByteArray(2 + sound.size)
+        data[0] = (seq shr 8).toByte()
+        data[1] = seq.toByte()
+        sound.copyInto(data, 2)
+        if (role == Role.OWNER) {
+            if (room.sound(1, clock())) relay(1, kind, data)
+        } else link?.send(kind, data, true)
+    }
+
+    /** What was recorded goes out only while the floor is ours. */
+    protected fun sendRecorded() {
+        while (true) {
+            val block = audio.captured() ?: return
+            if (!button || me == 0 || floor != me) continue
+            val number = seq
+            seq = seq + 1 and 0xFFFF
+            if (opus && codec.available) {
+                val made = codec.encode(number, block)
+                if (codec.available) {
+                    made.forEach { (n, sound) -> if (sound.size in 1..VOICE_MAX) sendSound(WALKIE_VOICE, n, sound) }
+                    continue
+                }
+            }
+            val pcm = ByteArray(2 * WALKIE_FRAMES) { (block[it / 2].toInt() shr 8 * (it % 2)).toByte() }
+            sendSound(WALKIE_SOUND, number, pcm) // also a block that did not encode
+        }
+    }
+
     /* ---- the floor and the button ---- */
 
     protected fun closeMic() {
@@ -116,6 +226,10 @@ abstract class WalkieLine(
         if (old != 0 && old == me) closeMic() // ended by the owner, or by us
         if (old != 0 && n == 0) tone(WalkieTone.OVER)
         if (n != 0 && n != me) audio.fresh()
+        if (n != 0) {
+            voice.clear()
+            codec.fresh()
+        }
         if (n != 0 && n == me && button) tone(WalkieTone.GO)
     }
 
@@ -192,12 +306,17 @@ abstract class WalkieLine(
         role = Role.IDLE
         me = 0
         floor = 0
+        opus = false
+        voice.clear()
+        codec.close()
         note = why
         audio.listen(false)
     }
 
     protected fun enter(next: Role) {
         role = next
+        told = codec.available
+        opus = next == Role.OWNER && told
         audio.listen(true)
         wake()
     }
@@ -215,12 +334,13 @@ abstract class WalkieLine(
     }
 
     /** The owner takes a member in. Returns false when the channel is full. */
-    protected fun take(channel: NearbyChannel, callsign: String, fallback: String): Boolean {
+    protected fun take(channel: NearbyChannel, callsign: String, fallback: String, opus: Boolean): Boolean {
         val n = room.join()
         if (n == 0) return false
         val shown = callsign.ifEmpty { walkieText(fallback, WALKIE_CALLSIGN_MAX).second.ifEmpty { "?" } }
-        peers[n - 1] = Peer(channel, shown)
+        peers[n - 1] = Peer(channel, shown, opus)
         tellMembers()
+        if (!decideCodec()) channel.send(codecMessage()) // the new one hears it in any case
         if (floor != 0) channel.send(message("floor") { put("n", floor) })
         return true
     }
@@ -229,6 +349,7 @@ abstract class WalkieLine(
         peers[n - 1] = null
         room.leave(n)
         tellMembers()
+        syncCodec()
         syncFloor()
     }
 
@@ -243,6 +364,7 @@ abstract class WalkieLine(
         val target = devices().find { it.id == device } ?: return "That device cannot be reached."
         val args = buildJsonObject {
             put("op", "invite"); put("channel", id); put("name", channelName); put("callsign", callsign())
+            put("codecs", codecs())
         }
         return ask(target, args, Pending(device, id))
     }

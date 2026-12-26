@@ -23,6 +23,7 @@ import com.ghostdesk.android.folders.FolderHost
 import com.ghostdesk.android.folders.ShareStore
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
+import com.ghostdesk.android.walkie.AndroidWalkieCodec
 import com.ghostdesk.android.walkie.AndroidWalkieSound
 import com.ghostdesk.android.walkie.WalkieService
 import java.io.File
@@ -164,7 +165,7 @@ object NearbyHub {
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find)
             services.register(RemoteLinks)
             walkie = WalkieService(
-                services, AndroidWalkieSound(this.context), { repository.settings.value }, repository::update, ::ownName,
+                services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
                 { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }
             )
             services.register(walkie)

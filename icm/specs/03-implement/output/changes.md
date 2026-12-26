@@ -647,3 +647,9 @@ Deviations:
 - Tests added: test_voice (tone, packet size, bad lengths, library off); test_walkie codec cases with two scripted members (0x31, pcm/opus switching, empty codecs, ignored packets).
 - Fixed on the way: the owner's clock ticked the room with a time taken before encoding, which ended its own talk; it now reads the clock at the tick.
 - Deviations: none. The test's fake sound judges loudness instead of exact samples.
+
+## Slice 52 — Voice: Opus on Android
+
+- Files: android walkie/WalkieCodec.kt (new), walkie/{WalkieService,WalkieLine}.kt, nearby/NearbyHub.kt, WalkieTest.kt, androidTest/WalkieCodecTest.kt (new), android/CONTEXT.md.
+- Tests added: WalkieTest member cases (Opus 0x31, one without -> PCM, leaves -> Opus, empty codecs -> PCM), opusHead and third; WalkieCodecTest (compiled, not yet run on the Pixel 5).
+- Deviations: none. An empty block or packet asks the codec only for what is ready; the codec state and sound paths are in WalkieLine, so WalkiePackets.kt was not needed. The older channel test now hears the test codec's sound.

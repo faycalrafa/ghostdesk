@@ -12,17 +12,21 @@ import com.ghostdesk.android.walkie.JitterBuffer
 import com.ghostdesk.android.walkie.WALKIE_FRAMES
 import com.ghostdesk.android.walkie.WALKIE_MEMBERS_MAX
 import com.ghostdesk.android.walkie.WalkieAudio
+import com.ghostdesk.android.walkie.WalkieCodec
 import com.ghostdesk.android.walkie.WalkieFloor
 import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkieRoom
 import com.ghostdesk.android.walkie.WalkieService
 import com.ghostdesk.android.walkie.WalkieTone
+import com.ghostdesk.android.walkie.opusHead
+import com.ghostdesk.android.walkie.third
 import com.ghostdesk.android.walkie.walkieNextTick
 import com.ghostdesk.android.walkie.walkieText
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentLinkedQueue
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -193,12 +197,24 @@ class WalkieTest {
         override fun level() = 0
     }
 
+    /** Stands for Opus: a short packet goes in, a block of 4321 comes out. */
+    private class Voice : WalkieCodec {
+        @Volatile override var available = true
+        override fun encode(seq: Int, block: ShortArray) = listOf(seq to byteArrayOf(1, 2, 3))
+        override fun decode(seq: Int, data: ByteArray) =
+            if (data.isEmpty()) emptyList() else listOf(seq to ShortArray(WALKIE_FRAMES) { 4321 })
+        override fun fresh() = Unit
+        override fun close() = Unit
+    }
+
     private inner class Peer(val label: String, relation: String = "own") {
         val identity = testIdentity()
         val listener = ServerSocket(0, 50, here).also(listeners::add)
         val device = NearbyDevice(identity.id, label, "phone", here, listener.localPort)
         val sound = Sound()
+        val voice = Voice()
         var settings = AppSettings(walkieOn = true)
+        @Volatile var later = 0L // added to the clock of this one
         var others = emptyList<NearbyDevice>()
         val services = NearbyServices(
             { label }, { "" }, { to, _, _ -> nearbyConnect(here, to.port, to.id, identity) },
@@ -206,7 +222,8 @@ class WalkieTest {
             friend = { relation == "friend" }
         ).also(all::add)
         val walkie = WalkieService(
-            services, sound, { settings }, { settings = it(settings) }, { label }, { others }, { relation != "stranger" }
+            services, sound, voice, { settings }, { settings = it(settings) }, { label }, { others }, { relation != "stranger" },
+            { System.nanoTime() / 1_000_000 + later }
         ).also { services.register(it); it.screen(true) }
 
         init {
@@ -253,7 +270,7 @@ class WalkieTest {
 
         assertNull(b.walkie.talk(true))
         until("granted") { b.channel?.talking == true && a.channel?.floor == 2 }
-        until("heard") { a.sound.heard.contains(1234) }
+        until("heard") { a.sound.heard.contains(4321) }
         assertEquals("Somebody else is speaking.", a.walkie.talk(true))
         assertFalse(a.sound.recording)
         b.walkie.talk(false)
@@ -281,6 +298,54 @@ class WalkieTest {
         assertNull(a.walkie.kick(2))
         until("kicked") { b.channel == null }
         assertEquals("kicked", b.state.note)
+    }
+
+    @Test
+    fun opusOnlyWhileEverybodyHasIt() {
+        val a = Peer("Anna")
+        val b = Peer("Ben")
+        val c = Peer("Carl")
+        val d = Peer("Dora").also { it.voice.available = false }
+        meet(a, b, c, d)
+        a.walkie.create("Kitchen")
+        val room = a.channel!!.id
+        fun members(count: Int, vararg peers: Peer) = until("members") { peers.all { it.channel?.members?.size == count } }
+        fun talks(speaker: Peer, value: Int, vararg listeners: Peer) {
+            listeners.forEach { it.sound.heard.clear() }
+            speaker.walkie.talk(true)
+            until("heard $value") { listeners.all { it.sound.heard.contains(value) } }
+            speaker.walkie.talk(false)
+            until("free") { (listeners.toList() + speaker).all { it.channel?.floor == 0 } }
+        }
+        b.walkie.join(a.identity.id, room)
+        members(2, a, b)
+        c.walkie.join(a.identity.id, room)
+        members(3, a, b, c)
+        talks(b, 4321, a, c) // Opus, also passed on by the owner
+        assertFalse(a.sound.heard.contains(1234) || c.sound.heard.contains(1234))
+
+        d.walkie.join(a.identity.id, room) // one without Opus: PCM for all
+        members(4, a, b, c, d)
+        talks(c, 1234, a, b, d)
+        assertFalse(a.sound.heard.contains(4321) || b.sound.heard.contains(4321) || d.sound.heard.contains(4321))
+
+        d.walkie.leave()
+        members(3, a, b, c)
+        talks(a, 4321, b, c)
+
+        a.later += 1000 // past the pause of who just talked
+        b.voice.available = false // says an empty list
+        talks(c, 1234, a, b)
+    }
+
+    @Test
+    fun theHeaderAndTheThird() {
+        val head = byteArrayOf(
+            0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, 1, 0, 0, 0x80.toByte(), 0x3E, 0, 0, 0, 0, 0
+        )
+        assertArrayEquals(head, opusHead())
+        assertArrayEquals(shortArrayOf(20, -20), third(shortArrayOf(10, 20, 30, -10, -20, -30, 7), 1))
+        assertArrayEquals(shortArrayOf(35, -35), third(shortArrayOf(10, 20, 30, 40, 50, 60, -10, -20, -30, -40, -50, -60), 2))
     }
 
     @Test

@@ -26,13 +26,13 @@ import kotlinx.serialization.json.put
  * open only while the talk button is held and the app is on screen. Every function is safe from any thread.
  */
 class WalkieService(
-    services: NearbyServices, audio: WalkieAudio,
+    services: NearbyServices, audio: WalkieAudio, codec: WalkieCodec,
     settings: () -> AppSettings, private val update: ((AppSettings) -> AppSettings) -> Unit,
     deviceName: () -> String, devices: () -> List<NearbyDevice>,
     /** Paired or a friend: who may see and be called. */
     private val known: (String) -> Boolean,
     clock: () -> Long = { System.nanoTime() / 1_000_000 }
-) : WalkieLine(services, audio, settings, deviceName, devices, clock), NearbyServiceHandler {
+) : WalkieLine(services, audio, codec, settings, deviceName, devices, clock), NearbyServiceHandler {
     override val name = WALKIE_SERVICE
 
     private val timer = ScheduledThreadPoolExecutor(1) { Thread(it, "walkie").apply { isDaemon = true } }.apply {
@@ -65,14 +65,17 @@ class WalkieService(
             op == "join" -> when {
                 role != Role.OWNER || ask.args.string("channel") != id -> NearbyVerdict.TurnAway("ended")
                 room.count >= WALKIE_MEMBERS_MAX -> NearbyVerdict.TurnAway("full")
-                else -> NearbyVerdict.LetIn(buildJsonObject { put("callsign", callsign()); put("name", channelName) })
+                else -> NearbyVerdict.LetIn(buildJsonObject {
+                    put("callsign", callsign()); put("name", channelName); put("codecs", codecs())
+                })
             }
             op == "invite" -> NearbyVerdict.AskOwner
             else -> NearbyVerdict.TurnAway("invalid")
         }
     }
 
-    override fun answerArgs(ask: NearbyServiceAsk): JsonObject = buildJsonObject { put("callsign", callsign()) }
+    override fun answerArgs(ask: NearbyServiceAsk): JsonObject =
+        buildJsonObject { put("callsign", callsign()); put("codecs", codecs()) }
 
     @Synchronized
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
@@ -90,7 +93,7 @@ class WalkieService(
         if (!settings().walkieOn) return "off"
         if (op == "join") {
             if (role != Role.OWNER || asked != id) return "ended"
-            return if (take(channel, callsign, ask.name)) null else "full"
+            return if (take(channel, callsign, ask.name, hasOpus(ask.args["codecs"]))) null else "full"
         }
         val next = ask.args.text("name", WALKIE_NAME_MAX)
         if (!roomId(asked) || next.isEmpty()) return "invalid"
@@ -120,7 +123,8 @@ class WalkieService(
             return "ended"
         }
         if (role != Role.OWNER || entry.room != id) return "ended"
-        return if (take(channel, ask.accepted.text("callsign", WALKIE_CALLSIGN_MAX), ask.name)) null else "full"
+        val callsign = ask.accepted.text("callsign", WALKIE_CALLSIGN_MAX)
+        return if (take(channel, callsign, ask.name, hasOpus(ask.accepted["codecs"]))) null else "full"
     }
 
     private fun keep(device: String, args: JsonObject) {
@@ -137,39 +141,27 @@ class WalkieService(
     }
 
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
-        if (kind != WALKIE_SOUND && kind != NearbyPacket.JSON) return
+        if (kind != WALKIE_SOUND && kind != WALKIE_VOICE && kind != NearbyPacket.JSON) return
         val root = if (kind == NearbyPacket.JSON) {
             runCatching { Json.parseToJsonElement(String(data)) as JsonObject }.getOrNull() ?: return
         } else null
         synchronized(this) {
             val n = if (role == Role.OWNER) numberOf(channel) else 0
             val changed = when {
-                n != 0 -> fromMember(n, channel, data, root)
-                channel === link -> fromOwner(data, root)
+                n != 0 -> fromMember(n, channel, kind, data, root)
+                channel === link -> fromOwner(kind, data, root)
                 else -> false
             }
             if (changed) publish()
         }
     }
 
-    private fun play(data: ByteArray) {
-        if (audio.inCall()) return
-        val block = ShortArray(WALKIE_FRAMES) {
-            ((data[2 + 2 * it].toInt() and 0xFF) or (data[3 + 2 * it].toInt() shl 8)).toShort()
-        }
-        audio.hear((data[0].toInt() and 0xFF shl 8) or (data[1].toInt() and 0xFF), block, clock())
-    }
-
-    private fun relay(from: Int, data: ByteArray) {
-        for (i in 1 until peers.size) if (i + 1 != from) peers[i]?.channel?.send(WALKIE_SOUND, data, true)
-    }
-
     /** The owner, from member [n]; [root] is null for sound. Returns whether the state changed. */
-    private fun fromMember(n: Int, channel: NearbyChannel, data: ByteArray, root: JsonObject?): Boolean {
+    private fun fromMember(n: Int, channel: NearbyChannel, kind: Int, data: ByteArray, root: JsonObject?): Boolean {
         if (root == null) {
-            if (data.size == PACKET && room.sound(n, clock())) {
-                relay(n, data)
-                play(data)
+            if (isSound(kind, data.size) && room.sound(n, clock())) {
+                relay(n, kind, data)
+                play(kind, data)
             }
             return syncFloor()
         }
@@ -184,6 +176,10 @@ class WalkieService(
                 }
                 return syncFloor()
             }
+            "codecs" -> {
+                peers[n - 1]?.opus = hasOpus(root["list"] as? JsonArray ?: return false)
+                syncCodec()
+            }
             "invite" -> {
                 val device = root.string("device").orEmpty()
                 if (device.length == 32 && known(device)) call(device)
@@ -194,9 +190,9 @@ class WalkieService(
     }
 
     /** A member, from the owner; [root] is null for sound. */
-    private fun fromOwner(data: ByteArray, root: JsonObject?): Boolean {
+    private fun fromOwner(kind: Int, data: ByteArray, root: JsonObject?): Boolean {
         if (root == null) {
-            if (data.size == PACKET && floor != 0 && floor != me) play(data)
+            if (isSound(kind, data.size) && floor != 0 && floor != me) play(kind, data)
             return false
         }
         when (root.string("t")) {
@@ -210,6 +206,10 @@ class WalkieService(
                     peers[n - 1] = Peer(null, m.text("callsign", WALKIE_CALLSIGN_MAX))
                     if (m.flag("you") == true) me = n
                 }
+            }
+            "codec" -> {
+                opus = root.string("name") == "opus"
+                return false
             }
             "floor" -> moveFloor(root.number("n")?.takeIf { it in 0..WALKIE_MEMBERS_MAX }?.toInt() ?: return false)
             "denied" -> when (val why = root.string("why")) {
@@ -246,25 +246,6 @@ class WalkieService(
         ticking = timer.schedule(::tick, tickAt * 1000 - System.nanoTime(), TimeUnit.NANOSECONDS)
     }
 
-    /** What was recorded goes out only while the floor is ours. */
-    private fun sendRecorded() {
-        while (true) {
-            val block = audio.captured() ?: return
-            if (!button || me == 0 || floor != me) continue
-            val data = ByteArray(PACKET)
-            data[0] = (seq shr 8).toByte()
-            data[1] = seq.toByte()
-            seq = seq + 1 and 0xFFFF
-            for (i in 0 until WALKIE_FRAMES) {
-                data[2 + 2 * i] = block[i].toInt().toByte()
-                data[3 + 2 * i] = (block[i].toInt() shr 8).toByte()
-            }
-            if (role == Role.OWNER) {
-                if (room.sound(1, clock())) relay(1, data)
-            } else link?.send(WALKIE_SOUND, data, true)
-        }
-    }
-
     @Synchronized
     private fun tick() {
         try {
@@ -282,11 +263,13 @@ class WalkieService(
                 if (call) note = "call"
                 changed = true
             }
+            codecTick()
             sendRecorded()
             if (role == Role.OWNER) {
                 room.tick(time)
                 changed = syncFloor() || changed
             }
+            decodeVoice()
             if (call) audio.focus(false) else audio.play(time)
             if (floor != 0 && time - levelAt >= LEVEL_MS) {
                 levelAt = time
@@ -374,7 +357,7 @@ class WalkieService(
         if (!settings().walkieOn) return "The walkie-talkie is off."
         if (!known(device) || !roomId(channel)) return "Invalid request."
         val target = devices().find { it.id == device } ?: return "That device cannot be reached."
-        val args = buildJsonObject { put("op", "join"); put("channel", channel); put("callsign", callsign()) }
+        val args = buildJsonObject { put("op", "join"); put("channel", channel); put("callsign", callsign()); put("codecs", codecs()) }
         end("")
         val entry = Join()
         joining = entry
