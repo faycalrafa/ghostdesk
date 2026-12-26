@@ -52,6 +52,29 @@ jobs:
           fi
           echo "OK: headless CLI is GUI-free"
 
+  desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Types, tests and build
+        working-directory: desktop
+        run: |
+          bun install --frozen-lockfile
+          bun run types
+          bun test
+          bun run build
+      - name: Package and check its scripts in a temporary root
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot
+          bun desktop/node_modules/electron/install.js
+          VER="$(tr -d '[:space:]' < VERSION)"
+          bash linux/packaging/deb/build-desktop-deb.sh --version "${VER}" --out-dir dist
+          python3 .blocks/desktop-deb.py --deb "dist/ghostdesk-desktop_${VER}_amd64.deb"
+
   android:
     runs-on: ubuntu-24.04
     steps:

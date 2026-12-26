@@ -34,4 +34,13 @@ bash "${ROOT}/linux/packaging/deb/build-deb.sh" \
     --variant headless \
     --out-dir "${OUT_DIR}"
 
+if command -v bun >/dev/null 2>&1; then
+    echo "==> Building the desktop app ${VERSION}"
+    (cd "${ROOT}/desktop" && bun install --frozen-lockfile && bun run types && bun test && bun run build)
+    bun "${ROOT}/desktop/node_modules/electron/install.js"
+    bash "${ROOT}/linux/packaging/deb/build-desktop-deb.sh" --version "${VERSION}" --out-dir "${OUT_DIR}"
+else
+    echo "==> Bun is not installed: skipping ghostdesk-desktop"
+fi
+
 ls -lh "${OUT_DIR}"/*.deb

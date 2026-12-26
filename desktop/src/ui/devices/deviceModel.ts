@@ -1,0 +1,141 @@
+// What the device pages and the queue of requests show, as pure functions.
+
+import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, Transfer } from '../../shared/api.ts';
+import { t } from '../i18n.ts';
+import type { IconName } from '../parts/Icon.tsx';
+import { routeKey, shownName, sortDevices } from '../web.ts';
+
+/** A device with what the two sources of the host say about it. */
+export interface Known extends Device { removed: boolean; mismatch: boolean; lookalike: boolean; user: string }
+
+const folded = (text: string) => text.toLowerCase();
+
+export function knownDevices(hub: HubState | null, nearby: NearbyState | null): Known[] {
+  const more = new Map((nearby?.devices ?? []).map((device): [string, NearbyDevice] => [device.id, device]));
+  const own = nearby?.account?.user ?? '';
+  return sortDevices(hub?.devices).map((device) => {
+    const known = more.get(device.id);
+    const user = known?.user ?? '';
+    return {
+      ...device,
+      user,
+      removed: Boolean(known?.removed),
+      mismatch: Boolean(known?.mismatch),
+      lookalike: device.relation === 'stranger' && user !== '' && folded(user) === folded(own),
+    };
+  });
+}
+
+export interface Group { key: string; title: string; devices: Known[] }
+
+export function deviceGroups(devices: Known[]): Group[] {
+  const groups = [
+    { key: 'own', title: 'desk.myDevices', devices: devices.filter((d) => d.relation === 'own') },
+    { key: 'friend', title: 'desk.friends', devices: devices.filter((d) => d.relation === 'friend') },
+    { key: 'stranger', title: 'desk.nearby', devices: devices.filter((d) => d.relation === 'stranger') },
+  ];
+  return groups.filter((group) => group.devices.length > 0);
+}
+
+export const deviceIcon = (device: { type: string; form?: string } | undefined): IconName =>
+  (device?.form === 'tv' ? 'tv' : device?.type === 'phone' ? 'phone' : 'computer');
+
+export const kindKey = (device: { type: string; form?: string }) =>
+  (device.form === 'tv' ? 'hub.tv' : device.type === 'phone' ? 'hub.phone' : 'hub.computer');
+
+/** "Online · Bluetooth", or what is not right about the device. */
+export function stateLine(device: Known): string {
+  if (device.removed) return t('desk.removed');
+  if (device.mismatch) return t('desk.mismatch');
+  if (device.lookalike) return t('desk.lookalike');
+  const route = routeKey(device);
+  return [t(device.online ? 'hub.online' : 'hub.offline'), route && t(route)].filter(Boolean).join(' · ');
+}
+
+export type Action = 'screen' | 'control' | 'remote' | 'chat' | 'send' | 'folders' | 'av' | 'cast';
+export interface ActionTile { action: Action; icon: IconName; label: string; enabled: boolean }
+
+const TILES: Record<Action, [IconName, string]> = {
+  screen: ['screen', 'desk.viewScreen'], control: ['control', 'desk.control'], remote: ['remote', 'hub.remote.title'],
+  chat: ['chat', 'hub.chat.title'], send: ['send', 'desk.sendFiles'], folders: ['folder', 'hub.folders.title'],
+  av: ['sound', 'hub.av.title'], cast: ['cast', 'hub.cast.title'],
+};
+
+/** The large buttons of a device, in the order of the phone app. A stranger can only be asked. */
+export function deviceTiles(device: Known, services: HubState['services'] | undefined): ActionTile[] {
+  const near = device.online && !device.removed;
+  const trusted = device.relation !== 'stranger';
+  const tile = (action: Action, shown: unknown, enabled = near): ActionTile[] => (shown
+    ? [{ action, icon: TILES[action][0], label: t(TILES[action][1]), enabled }] : []);
+  return [
+    ...tile('screen', trusted && services?.screen),
+    ...tile('control', device.type !== 'phone'),
+    ...tile('remote', trusted && services?.remote),
+    ...tile('chat', services?.chat, trusted || near),
+    ...tile('send', true),
+    ...tile('folders', trusted && services?.folder),
+    ...tile('av', trusted && services?.av),
+    ...tile('cast', trusted && services?.cast),
+  ];
+}
+
+export type Ask =
+  | { kind: 'prompt'; id: string; prompt: Prompt }
+  | { kind: 'access'; id: string; access: Access }
+  | { kind: 'files'; id: string; transfer: Transfer };
+
+/** Everything that waits for an answer here. `order` is the order they were first seen in: a new one goes last. */
+export function requestQueue({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>, order: string[]): Ask[] {
+  const all: Ask[] = [
+    ...(hub?.prompts ?? []).map((prompt): Ask => ({ kind: 'prompt', id: prompt.id, prompt })),
+    ...(nearby?.access ?? []).filter((a) => a.incoming && a.state === 'waiting')
+      .map((access): Ask => ({ kind: 'access', id: access.id, access })),
+    ...(nearby?.transfers ?? []).filter((m) => m.incoming && m.state === 'waiting')
+      .map((transfer): Ask => ({ kind: 'files', id: transfer.id, transfer })),
+  ];
+  const place = (ask: Ask) => (order.includes(ask.id) ? order.indexOf(ask.id) : order.length);
+  return all.map((ask, i) => ({ ask, i })).sort((a, b) => place(a.ask) - place(b.ask) || a.i - b.i).map(({ ask }) => ask);
+}
+
+const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
+
+export interface AskWords { title: string; info: string[]; warning: string; yes: string; no: string; icon: IconName }
+
+export function askWords(ask: Ask, nearby: NearbyState | null, size: (bytes: number) => string): AskWords {
+  const words = { warning: '', yes: t('hub.allow'), no: t('hub.refuse') };
+  if (ask.kind === 'prompt') {
+    const { prompt } = ask;
+    const name = shownName(prompt.name);
+    const service = SERVICES.includes(prompt.service) ? t(`hub.service.${prompt.service}`) : prompt.service;
+    const title = prompt.service === 'friend' ? t('hub.promptFriend', { name })
+      : prompt.service === 'link' ? t('hub.promptLink', { name })
+        : prompt.service === 'screen' ? t('hub.promptScreen', { name }) : t('hub.promptService', { service, name });
+    return {
+      ...words, title, icon: deviceIcon(prompt), no: prompt.service === 'chat' ? t('hub.chat.block') : words.no,
+      info: [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })].filter(Boolean),
+    };
+  }
+  const from = ask.kind === 'access' ? ask.access : ask.transfer;
+  const name = shownName(from.name);
+  const user = shownName(from.user);
+  const paired = Boolean(nearby?.pairedDevices.some((device) => device.id === from.peerId));
+  const own = nearby?.account?.user ?? '';
+  const warning = !paired && user && folded(from.user) === folded(own) ? t('desk.lookalike') : '';
+  const person = [user, t('hub.code', { code: from.code })].filter(Boolean);
+  if (ask.kind === 'access') {
+    return { ...words, warning, icon: deviceIcon(from), title: t('desk.askControl', { name }), info: person };
+  }
+  const { transfer } = ask;
+  const file = shownName(transfer.file);
+  const title = transfer.count === 1 ? t('desk.askFile', { name, file }) : t('desk.askFiles', { name, count: transfer.count });
+  return { ...words, warning, icon: deviceIcon(from), title, yes: t('desk.accept'), info: [size(transfer.total), ...person] };
+}
+
+/** What a transfer or a request to control became, in one sentence. */
+export function outcome(kind: 'transfer' | 'access', entry: { state: string; reason: string; incoming: boolean }): string {
+  if (entry.state === 'done') return t(entry.incoming ? 'desk.savedInDownloads' : 'desk.sent');
+  if (entry.state === 'cancelled' || entry.reason === 'cancelled') return t('desk.why.cancelled');
+  const known = ['declined', 'timeout', 'busy', 'limit', 'space', 'hidden', 'invalid', 'storage', 'unreachable', 'identity', 'connection'];
+  if (known.includes(entry.reason)) return t(`desk.why.${entry.reason}`);
+  return t(kind === 'access' ? 'desk.why.access' : 'desk.why.transfer');
+}

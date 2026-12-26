@@ -11,6 +11,7 @@ DO_AUTHORIZE=1
 PREAPPROVE=0
 REQUESTED_VERSION=""
 TMPDIR_WORK=""
+HAD_DESKTOP=0
 
 cleanup() {
   if [[ -n "${TMPDIR_WORK}" && -d "${TMPDIR_WORK}" ]]; then
@@ -110,6 +111,10 @@ stop_existing() {
 }
 
 uninstall_existing_packages() {
+  # ghostdesk-desktop needs exactly its own ghostdesk, so it leaves with it and comes back afterwards.
+  if [[ "${VARIANT}" == "full" && "$(dpkg-query -W -f='${db:Status-Status}' ghostdesk-desktop 2>/dev/null)" == "installed" ]]; then
+    HAD_DESKTOP=1
+  fi
   local to_purge=()
   for pkg in ghostdesk ghostdesk-headless; do
     if dpkg -s "${pkg}" >/dev/null 2>&1; then
@@ -145,12 +150,7 @@ resolve_version() {
 download_and_verify() {
   local ver="$1"
   local arch="$2"
-  local deb_name
-  if [[ "${VARIANT}" == "headless" ]]; then
-    deb_name="ghostdesk-headless_${ver}_${arch}.deb"
-  else
-    deb_name="ghostdesk_${ver}_${arch}.deb"
-  fi
+  local deb_name="$3_${ver}_${arch}.deb"
   local base_url="https://github.com/${REPO}/releases/download/v${ver}"
 
   TMPDIR_WORK="$(mktemp -d)"
@@ -240,15 +240,23 @@ main() {
   require_cmd awk
   require_cmd sed
 
-  local arch ver deb_path bin_name
+  local arch ver deb_path bin_name package="ghostdesk"
+  [[ "${VARIANT}" == "headless" ]] && package="ghostdesk-headless"
   arch="$(detect_arch)"
   ver="$(resolve_version)"
   log "Target: GhostDesk ${VARIANT} v${ver} (${arch})"
 
   stop_existing
   uninstall_existing_packages
-  deb_path="$(download_and_verify "${ver}" "${arch}")"
+  deb_path="$(download_and_verify "${ver}" "${arch}" "${package}")"
   install_package "${deb_path}"
+  if [[ "${HAD_DESKTOP}" -eq 1 ]]; then
+    if deb_path="$(download_and_verify "${ver}" "${arch}" ghostdesk-desktop)"; then
+      install_package "${deb_path}"
+    else
+      warn "The desktop app was not installed again; its package is on the release page."
+    fi
+  fi
   start_service
   maybe_authorize
 

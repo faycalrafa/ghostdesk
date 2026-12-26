@@ -1,0 +1,63 @@
+/* The ground of the desktop app. Every colour comes from web/tokens.css. */
+:root {
+  --rail-w: 80px;
+  --list-w: 288px;
+  --head-h: 72px;
+  --gap-page: 28px;
+  --text-xl: 20px;
+  --text-xs: 11px;
+  --fast: 120ms ease-out;
+  --slow: 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --amber-soft: color-mix(in srgb, var(--status-warn) 14%, transparent);
+  --red-soft: color-mix(in srgb, var(--status-err) 12%, transparent);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { margin: 0; cursor: default; }
+button:disabled { cursor: not-allowed; }
+[hidden] { display: none !important; }
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--chip-fg); outline-offset: 2px; }
+
+.selectable { user-select: text; -webkit-user-select: text; cursor: text; }
+.warn { color: var(--status-warn); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong) padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--text-dim); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dots { stroke-width: 2.75; }
+.gdGhost { display: block; flex: none; width: 88px; height: 88px; }
+.ghostSmall { width: 56px; height: 56px; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

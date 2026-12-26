@@ -1,0 +1,65 @@
+dialog { color: inherit; }
+dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 72%, transparent); animation: fade 160ms ease-out; }
+.dialog, .sheet { padding: 0; border: 1px solid var(--border-strong); background: var(--bg-elevated); }
+.dialog { width: min(440px, calc(100vw - 32px)); border-radius: 14px; animation: rise 180ms ease-out; }
+.dialogInside { padding: 20px; }
+.dialogHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 28px; }
+.dialogHead h2 { overflow: hidden; font-size: var(--text-lg); font-weight: 600; text-overflow: ellipsis; }
+.dialogBody { display: flex; flex-direction: column; gap: 14px; margin-top: var(--space-3); color: var(--text-muted); }
+.dialogBody .input { color: var(--text-primary); }
+.dialogFoot { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: 22px; }
+
+.sheet {
+  width: min(420px, 100vw); height: 100vh; max-height: none; margin: 0 0 0 auto; border-width: 0 0 0 1px; animation: slide var(--slow);
+}
+.sheet .dialogInside { display: flex; flex-direction: column; height: 100%; padding: 0; }
+.sheet .dialogHead { flex: none; height: var(--head-h); padding: 0 var(--space-4) 0 20px; border-bottom: 1px solid var(--border-divider); }
+.sheetBody { display: flex; flex: 1; flex-direction: column; gap: 20px; padding: 20px; overflow-y: auto; }
+@keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+
+.toasts { position: fixed; z-index: 20; right: 20px; bottom: 20px; left: 20px; display: flex; justify-content: center; pointer-events: none; }
+.toast {
+  display: flex; align-items: center; gap: 10px; max-width: 520px; min-height: 44px; padding: 4px 6px 4px 14px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card); background: var(--bg-active); font-size: 13px; pointer-events: auto; animation: rise 180ms ease-out;
+}
+.toast > .icon { color: var(--status-ok); }
+.toast.bad > .icon { color: var(--status-err); }
+
+/* A request that waits */
+.request {
+  position: fixed; z-index: 10; top: 12px; left: 50%; display: flex; align-items: center; gap: 14px; width: min(720px, calc(100vw - 24px));
+  padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--bg-active);
+  box-shadow: 0 12px 32px var(--bg-canvas); transform: translateX(-50%); animation: drop var(--slow);
+}
+@keyframes drop { from { opacity: 0; transform: translate(-50%, -16px); } }
+.requestWords { flex: 1; min-width: 0; }
+.requestWords h2 { font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.requestWords p { color: var(--text-muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.requestWords strong { display: block; font-weight: 550; }
+.requestButtons { display: flex; align-items: center; gap: var(--space-3); transition: opacity var(--fast); }
+.requestButtons.settling .button { opacity: 0.45; }
+.requestMore { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 719px) {
+  .request { flex-wrap: wrap; }
+  .requestWords { flex-basis: calc(100% - 60px); }
+  .requestButtons { width: 100%; }
+  .requestButtons .button { flex: 1; height: 44px; }
+  .toasts { bottom: 76px; }
+}
+@media (min-width: 720px) {
+  .request { left: calc(50% + (var(--rail-w) + var(--list-w)) / 2); width: min(680px, calc(100vw - var(--rail-w) - var(--list-w) - 32px)); }
+  .toasts { justify-content: flex-end; }
+}
+
+.menuPlace { position: relative; }
+.menu {
+  position: absolute; z-index: 8; top: calc(100% + 6px); right: 0; min-width: 220px; padding: 5px; border: 1px solid var(--border-strong); border-radius: var(--radius-card);
+  background: var(--bg-elevated); box-shadow: 0 12px 32px var(--bg-canvas); animation: rise 140ms ease-out;
+}
+.menuItem { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: var(--radius-btn); background: transparent; font-size: 13px; font-weight: 550; text-align: left; white-space: nowrap; }
+.menuItem .icon { color: var(--text-muted); }
+.menuItem:hover, .menuItem:focus { background: var(--bg-active); outline: none; }
+.menuItem.danger, .menuItem.danger .icon { color: var(--status-err); }
+
+.sheetFoot { flex: none; padding: 14px 20px; border-top: 1px solid var(--border-divider); }
+.sheetFoot .button { width: 100%; }

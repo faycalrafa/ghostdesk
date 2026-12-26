@@ -26,6 +26,7 @@
   "hub.refuse": "拒否",
   "hub.promptFriend": "{name} がフレンド申請しています",
   "hub.promptService": "{name} が{service}の使用を求めています",
+  "hub.promptScreen": "{name} がこの画面の画像を求めています",
   "hub.service.chat": "チャット",
   "hub.service.remote": "リモート操作",
   "hub.service.walkie": "トランシーバー",

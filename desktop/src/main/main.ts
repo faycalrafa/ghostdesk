@@ -1,0 +1,183 @@
+// The main process: one window, one follower of the host, and the closed list of things the window may ask.
+
+import { writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
+
+import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, shell } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+
+import { CHANNEL } from '../shared/api.ts';
+import type { AppState, Reply, SystemState } from '../shared/api.ts';
+import { setStartAtLogin, startsAtLogin } from './autostart.ts';
+import { buildCall, isHostCall, pictureOf } from './calls.ts';
+import { HostError, PICTURE_MAX, callHost, fetchPicture } from './host.ts';
+import { createLeaving } from './leaving.ts';
+import { followState } from './state.ts';
+import type { Follower } from './state.ts';
+import { PAGES, linkOf, ownAddresses, runHost, webAddress } from './system.ts';
+import { ORIGIN, claimScheme, createWindow, lockDown, serveInterface } from './window.ts';
+
+/** Not `__dirname`: the bundler would write this computer's folder into it. */
+const built = () => join(app.getAppPath(), 'dist');
+
+let window: BrowserWindow | null = null;
+let follower: Follower | null = null;
+let waiting = new Set<string>();
+const leaving = createLeaving();
+
+// Asking systemd starts a program, so the answer is kept for a minute.
+let asked = { at: 0, answer: Promise.resolve(false) };
+function atLogin(): Promise<boolean> {
+  if (Date.now() - asked.at > 60_000) asked = { at: Date.now(), answer: startsAtLogin() };
+  return asked.answer;
+}
+
+const system = async (): Promise<SystemState> => ({
+  appVersion: app.getVersion(), addresses: ownAddresses(), startAtLogin: await atLogin(), packaged: app.isPackaged,
+});
+
+function browse(address: string | null) {
+  const url = address && webAddress(address);
+  if (!url) throw new Error('This address cannot be opened.');
+  void shell.openExternal(url);
+}
+
+/** The host shows a notice with buttons for each request; here the window only asks for a look. */
+function attention(state: AppState) {
+  const now = new Set([
+    ...(state.hub?.prompts ?? []).map((prompt) => prompt.id),
+    ...(state.nearby?.transfers ?? []).filter((t) => t.incoming && t.state === 'waiting').map((t) => t.id),
+    ...(state.nearby?.access ?? []).filter((a) => a.incoming && a.state === 'waiting').map((a) => a.id),
+  ]);
+  const fresh = [...now].some((id) => !waiting.has(id));
+  waiting = now;
+  if (fresh && window && !window.isFocused()) window.flashFrame(true);
+}
+
+const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
+  startHost: () => runHost('up'),
+  stopHost: () => runHost('stop'),
+  startAtLogin: (on) => {
+    if (typeof on !== 'boolean') throw new Error('Invalid request.');
+    return setStartAtLogin(on).finally(() => { asked.at = 0; });
+  },
+  openLink: (message, index) => browse(linkOf(follower?.state.hub ?? null, message, index)),
+  openPage: (page) => browse(typeof page === 'string' && Object.hasOwn(PAGES, page) ? PAGES[page as keyof typeof PAGES] : null),
+  revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
+};
+
+async function answer(name: unknown, values: unknown[]): Promise<unknown> {
+  if (typeof name === 'string' && Object.hasOwn(SYSTEM, name)) {
+    await SYSTEM[name]!(...values);
+    follower?.refresh();
+    return {};
+  }
+  if (!isHostCall(name)) throw new Error('Invalid request.');
+  const result = await callHost(buildCall(name, values));
+  leaving.note(name, values, result);
+  if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access));
+  else if (name !== 'remoteEvents' && name !== 'walkieScan') follower?.refresh();
+  // The new session code comes with the status; nothing of an answer is needed but these.
+  const { channel, transfer, pairing, ok } = result as Record<string, unknown>;
+  return { channel, transfer, pairing, ok };
+}
+
+function bytesOf(value: unknown): Buffer {
+  if (!(value instanceof Uint8Array) || value.length > PICTURE_MAX) throw new Error('Invalid request.');
+  return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+}
+
+/** Only the page of this app is answered, and a failure becomes a sentence without details. */
+function handle(channel: string, work: (...values: unknown[]) => unknown) {
+  ipcMain.handle(channel, async (event: IpcMainInvokeEvent, ...values: unknown[]): Promise<Reply> => {
+    if (event.sender !== window?.webContents || !event.senderFrame?.url.startsWith(`${ORIGIN}/`)) return { error: '' };
+    try {
+      return { value: await work(...values) };
+    } catch (error) {
+      return { error: error instanceof Error && (!(error instanceof HostError) || error.status) ? error.message : '' };
+    }
+  });
+}
+
+async function pick(properties: ('openFile' | 'openDirectory' | 'multiSelections')[]): Promise<string[]> {
+  if (!window) return [];
+  const chosen = await dialog.showOpenDialog(window, { properties, defaultPath: homedir() });
+  return chosen.canceled ? [] : chosen.filePaths;
+}
+
+function answerWindow() {
+  handle(CHANNEL.call, (name, ...values) => answer(name, values));
+  handle(CHANNEL.ready, () => follower?.state);
+  handle(CHANNEL.files, () => pick(['openFile', 'multiSelections']));
+  handle(CHANNEL.folder, async () => (await pick(['openDirectory']))[0] ?? '');
+  handle(CHANNEL.copy, (text) => {
+    if (typeof text !== 'string' || text.length > 65_536) throw new Error('Invalid request.');
+    return clipboard.writeText(text);
+  });
+  handle(CHANNEL.picture, (channel) => fetchPicture(pictureOf(channel)));
+  handle(CHANNEL.copyPicture, (bytes) => {
+    const picture = new Blob([new Uint8Array(bytesOf(bytes))], { type: 'image/png' });
+    return clipboard.write([new ClipboardItem({ 'image/png': picture })]);
+  });
+  handle(CHANNEL.savePicture, async (bytes, name) => {
+    const picture = bytesOf(bytes);
+    if (!window || typeof name !== 'string') return false;
+    const chosen = await dialog.showSaveDialog(window, {
+      defaultPath: join(app.getPath('pictures'), basename(name.replace(/[\\/\p{Cc}]/gu, ' ')).slice(0, 120)),
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    });
+    if (chosen.canceled || !chosen.filePath) return false;
+    await writeFile(chosen.filePath, picture);
+    return true;
+  });
+}
+
+/** Ends what the window has begun. At most a second and a half: the host also ends most of it by itself. */
+function tidyUp(): Promise<unknown> {
+  const all = leaving.take().map(([name, ...values]) => callHost(buildCall(name, values)));
+  return Promise.race([Promise.allSettled(all), new Promise((done) => { setTimeout(done, 1500); })]);
+}
+
+function open() {
+  window = createWindow(join(built(), 'preload.cjs'));
+  follower = followState({
+    get: (call, signal) => callHost(call, { signal }),
+    emit(state) {
+      attention(state);
+      if (window && !window.isDestroyed()) window.webContents.send(CHANNEL.state, state);
+    },
+    system,
+    granted: (url) => { try { browse(url); } catch {} },
+  });
+  window.on('hide', () => follower?.visible(false));
+  window.on('minimize', () => follower?.visible(false));
+  for (const name of ['show', 'restore', 'focus'] as const) window.on(name as 'show', () => follower?.visible(true));
+  window.webContents.on('render-process-gone', () => void tidyUp().then(() => window?.reload()));
+  window.on('focus', () => window?.flashFrame(false));
+  window.on('closed', () => {
+    follower?.stop();
+    follower = null;
+    window = null;
+  });
+}
+
+if (app.requestSingleInstanceLock()) {
+  app.enableSandbox();
+  claimScheme();
+  Menu.setApplicationMenu(null);
+  app.on('second-instance', () => {
+    if (window?.isMinimized()) window.restore();
+    window?.show();
+    window?.focus();
+  });
+  app.on('window-all-closed', () => void tidyUp().then(() => app.quit()));
+  void app.whenReady().then(() => {
+    lockDown();
+    serveInterface(join(built(), 'ui'));
+    answerWindow();
+    open();
+  });
+} else {
+  app.quit();
+}

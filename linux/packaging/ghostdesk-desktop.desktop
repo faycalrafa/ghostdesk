@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GhostDesk
+GenericName=Remote Desktop
+Comment=Your devices, remote control, files, chat and calls
+Exec=/usr/bin/ghostdesk-desktop
+Icon=ghostdesk-desktop
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;chat;files;
+StartupWMClass=ghostdesk-desktop

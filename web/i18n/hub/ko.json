@@ -26,6 +26,7 @@
   "hub.refuse": "거절",
   "hub.promptFriend": "{name}님이 친구를 요청합니다",
   "hub.promptService": "{name}님이 {service} 사용을 요청합니다",
+  "hub.promptScreen": "{name}님이 이 화면의 사진을 요청합니다",
   "hub.service.chat": "채팅",
   "hub.service.remote": "원격 제어",
   "hub.service.walkie": "무전기",

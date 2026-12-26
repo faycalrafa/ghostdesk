@@ -9,6 +9,7 @@
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #ifndef GHOSTDESK_HEADLESS_ONLY
+#include "cli_desktop.h"
 #include "panel/tr_panel.h"
 #include "tray/tr_tray_sni.h"
 #endif
@@ -115,7 +116,8 @@ static void print_help(void) {
         "  ghostdesk cast <name or code> <file or address> | stop\n"
         "                             Play it on a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
-        "  ghostdesk panel [options]  Open the native Wayland Hub UI\n"
+        "  ghostdesk panel [--classic] Open the desktop app when it is installed, else the Hub UI\n"
+        "                             (--classic: always the Hub UI)\n"
 #endif
         "  ghostdesk --version, -v    Print version\n"
         "  ghostdesk --help, -h       Show this help\n\n"
@@ -828,6 +830,7 @@ static int cmd_up(int argc, char **argv) {
 
 #ifndef GHOSTDESK_HEADLESS_ONLY
 static int cmd_panel(int argc, char **argv) {
+    if (argc == 0) gd_desktop_open(GD_DESKTOP_PROGRAM);
     tr_panel_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.host_port = 7442;
@@ -841,6 +844,8 @@ static int cmd_panel(int argc, char **argv) {
                 return 1;
             }
             cfg.host_port = (uint16_t)p;
+        } else if (strcmp(argv[i], "--classic") == 0) {
+            continue; /* any option keeps the panel */
         } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
             cfg.theme_path = argv[++i];
         } else if (strcmp(argv[i], "--render-preview") == 0 && i + 1 < argc) {

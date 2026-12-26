@@ -36,6 +36,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 | `av` speaker | let in | ask | `unpaired` |
 | `av` mic, camera | ask each time | ask each time | `unpaired` |
 | `cast` | let in | ask | `unpaired` |
+| `screen` | let in | ask each time | `unpaired` |
 
 - `who` = `nobody` hides from all; `paired` admits OWN and FRIEND.
 
@@ -141,6 +142,20 @@ paths and clock). A file asked for with `play` of C7 is cast the same way.
 - Plain HTTP, because browsers trust no certificate of a device at home: whoever can listen on the local
   network can see what is cast. Over Tailscale it is encrypted.
 
+## C10 — `screen`
+
+One picture of the other device's screen, at its full pixel size.
+
+- `args` `{}`; `accept` args `{}`. OWN is let in, FRIEND is asked each time, STRANGER gets `unpaired`. A fast route
+  only (`slow`). One at a time (`full`).
+- The host then sends `{"t":"image","type":"image/png","width","height","bytes"}`, then kind `0x60` packets of at most
+  262 143 bytes, in order, together exactly `bytes`, then `bye` with `ended`. `bytes` is 1 to 33 554 432; `width` and
+  `height` 1 to 16 384.
+- Reasons: `unavailable` (locked, screen off, or no way to take it), `permission` (accessibility service off, or no
+  saved screen permission of the desktop), `timeout` (15 s from `accept` to the last byte, checked by both sides).
+- The asker checks the PNG signature and that the size in `IHDR` equals `width` and `height`.
+- The host's owner sees a notification after each picture.
+
 ## Discovery, pairing, files and limits
 
 | Item | Value |
@@ -183,7 +198,7 @@ paths and clock). A file asked for with `play` of C7 is cast the same way.
 - Alone: pairing, `friend`, `chat`, `remote` with gamepad, `walkie` with Opus only, files up to 1 MiB together,
   `folder` `list`, and `link`.
 - Needs a faster route (the caller opens `link`; a receiver over Bluetooth refuses with `slow`): larger files, the
-  other `folder` operations, `av`, `cast`, and walkie-talkie without Opus.
+  other `folder` operations, `av`, `cast`, `screen`, and walkie-talkie without Opus.
 - A request to view the screen is never accepted over Bluetooth (`unavailable`; grants are bound to an address): the
   asker opens `link` first.
 - Limits: 64 KiB queued for each channel (not 4 MiB), file chunks of 4 KiB (not 256 KiB), one channel for each device

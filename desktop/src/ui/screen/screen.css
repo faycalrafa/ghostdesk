@@ -1,0 +1,12 @@
+.pictureFrame { position: relative; display: grid; flex: 1; min-height: 0; place-content: center; overflow: hidden; touch-action: none; animation: fade 200ms ease-out; }
+.pictureFrame.zoomed { cursor: grab; }
+.pictureFrame.zoomed:active { cursor: grabbing; }
+.pictureFrame img { display: block; max-width: none; will-change: transform; }
+.zoomBar { position: absolute; bottom: 16px; left: 50%; display: flex; align-items: center; gap: var(--space-2); padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-card); background: var(--bg-active); transform: translateX(-50%); }
+.zoomBar .iconButton:hover:not(:disabled) { background: var(--border-strong); }
+.zoomValue { position: relative; width: 64px; height: 36px; border: 0; border-radius: var(--radius-btn); background: transparent; font: 500 12px var(--font-mono); }
+.zoomValue::after { position: absolute; inset: -4px 0; content: ''; }
+.zoomValue:hover { background: var(--border-strong); }
+.wideProgress { width: 240px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+.turning .icon { animation: turn 900ms linear infinite; }

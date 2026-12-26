@@ -407,6 +407,11 @@ static void test_prompt(void) {
     tr_nearby_notify_prompts(n, &p, 1);
     tr_nearby_notify_prompts(n, NULL, 0); /* answered in the page */
     WAIT(logged("wants to be your friend|The request ended."));
+    snprintf(p.id, sizeof(p.id), "00000000000000cd");
+    snprintf(p.service, sizeof(p.service), "screen");
+    tr_nearby_notify_prompts(n, &p, 1);
+    WAIT(logged("|-A|refuse=Refuse|--|&lt;Bob&gt; wants a picture of this screen|Device code 0123-4567-89AB-CDEF"));
+    tr_nearby_notify_prompts(n, NULL, 0);
     tr_nearby_notify_stop(n);
     assert(g_allowed == 1 && g_denied == 0);
 }

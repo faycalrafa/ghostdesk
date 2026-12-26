@@ -1,0 +1,404 @@
+{
+ "connection": "up",
+ "hub": {
+  "version": 1,
+  "self": {
+   "name": "studio",
+   "code": "K7QF-2M9D"
+  },
+  "devices": [
+   {
+    "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "code": "9KQ2-7HXD",
+    "name": "Pixel 8",
+    "type": "phone",
+    "form": "",
+    "relation": "own",
+    "online": true,
+    "remote": false,
+    "route": ""
+   },
+   {
+    "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "code": "M4T8-2WZR",
+    "name": "ThinkPad X1",
+    "type": "desktop",
+    "form": "",
+    "relation": "own",
+    "online": true,
+    "remote": false,
+    "route": ""
+   },
+   {
+    "id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "code": "B7NC-5JQK",
+    "name": "Living room",
+    "type": "phone",
+    "form": "tv",
+    "relation": "own",
+    "online": false,
+    "remote": false,
+    "route": ""
+   },
+   {
+    "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+    "code": "3FHD-8PLM",
+    "name": "Karim’s Galaxy",
+    "type": "phone",
+    "form": "",
+    "relation": "friend",
+    "online": true,
+    "remote": true,
+    "route": "bluetooth"
+   },
+   {
+    "id": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6",
+    "code": "6RVY-4TGB",
+    "name": "Samira’s laptop",
+    "type": "desktop",
+    "form": "",
+    "relation": "friend",
+    "online": false,
+    "remote": false,
+    "route": ""
+   },
+   {
+    "id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+    "code": "Z2XK-9QWE",
+    "name": "Nokia G42",
+    "type": "phone",
+    "form": "",
+    "relation": "stranger",
+    "online": true,
+    "remote": false,
+    "route": ""
+   }
+  ],
+  "prompts": [],
+  "ble": {
+   "state": "ready",
+   "on": true
+  },
+  "services": {
+   "chat": {
+    "threads": [
+     {
+      "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "name": "Karim’s Galaxy",
+      "unread": 1,
+      "blocked": false,
+      "last": {
+       "id": "05050505050505050505050505050505",
+       "out": false,
+       "text": "Please! And the long cable, the short one did not reach the wall last time.",
+       "at": 1798269400000,
+       "state": "new"
+      }
+     },
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "name": "Pixel 8",
+      "unread": 0,
+      "blocked": false,
+      "last": {
+       "id": "06060606060606060606060606060606",
+       "out": true,
+       "text": "Boarding pass.pdf is on the phone now",
+       "at": 1798010800000,
+       "state": "delivered"
+      }
+     }
+    ],
+    "open": {
+     "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+     "messages": [
+      {
+       "id": "01010101010101010101010101010101",
+       "out": false,
+       "text": "Are you coming tonight?",
+       "at": 1798180000000,
+       "state": "read"
+      },
+      {
+       "id": "02020202020202020202020202020202",
+       "out": true,
+       "text": "Yes, around eight. I put the photos in the shared folder.",
+       "at": 1798180100000,
+       "state": "delivered"
+      },
+      {
+       "id": "03030303030303030303030303030303",
+       "out": false,
+       "text": "Great, I will take a look. The map is here: https://www.openstreetmap.org/#map=14/38.71/-9.14",
+       "at": 1798266400000,
+       "state": "read"
+      },
+      {
+       "id": "04040404040404040404040404040404",
+       "out": true,
+       "text": "Perfect. Do you need the projector as well?",
+       "at": 1798266500000,
+       "state": "delivered"
+      },
+      {
+       "id": "05050505050505050505050505050505",
+       "out": false,
+       "text": "Please! And the long cable, the short one did not reach the wall last time.",
+       "at": 1798269400000,
+       "state": "new"
+      }
+     ]
+    }
+   },
+   "remote": {
+    "controllers": [],
+    "sessions": []
+   },
+   "folder": {
+    "shares": [
+     {
+      "id": "0a0a0a0a0a0a0a0a",
+      "name": "Lisbon",
+      "path": "/home/karim/Pictures/Lisbon",
+      "level": "add",
+      "devices": [
+       "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+      ]
+     },
+     {
+      "id": "0b0b0b0b0b0b0b0b",
+      "name": "Music",
+      "path": "/home/karim/Music",
+      "level": "read",
+      "devices": [
+       "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
+     },
+     {
+      "id": "0c0c0c0c0c0c0c0c",
+      "name": "Invoices",
+      "path": "/home/karim/Documents/Invoices 2026",
+      "level": "full",
+      "devices": []
+     }
+    ],
+    "visit": null,
+    "transfer": null,
+    "pick": {
+     "state": "idle",
+     "n": 0,
+     "path": "",
+     "files": []
+    }
+   },
+   "walkie": {
+    "on": true,
+    "callsign": "studio",
+    "channel": null,
+    "channels": [
+     {
+      "device": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "channel": "7777777777777777",
+      "name": "Kitchen",
+      "owner": "Karim",
+      "count": 2
+     }
+    ],
+    "note": ""
+   },
+   "av": {
+    "sessions": [],
+    "playing": []
+   },
+   "cast": {
+    "phase": "idle",
+    "why": "",
+    "error": "",
+    "title": "",
+    "kind": "",
+    "live": false,
+    "playing": false,
+    "pos": 0,
+    "dur": 0,
+    "receivers": [],
+    "playing_here": [],
+    "pick": {
+     "state": "idle",
+     "n": 0,
+     "path": ""
+    }
+   },
+   "link": {
+    "state": "off",
+    "device": "",
+    "name": "",
+    "hosting": false,
+    "why": ""
+   },
+   "screen": {
+    "shots": []
+   }
+  }
+ },
+ "nearby": {
+  "visible": true,
+  "name": "studio",
+  "code": "K7QF-2M9D",
+  "account": {
+   "user": "faycal"
+  },
+  "suggestedUser": "faycal",
+  "setupDone": true,
+  "who": "everyone",
+  "pairedDevices": [
+   {
+    "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "code": "9KQ2-7HXD",
+    "name": "Pixel 8",
+    "user": "faycal",
+    "type": "phone",
+    "since": 1790000000
+   },
+   {
+    "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "code": "M4T8-2WZR",
+    "name": "ThinkPad X1",
+    "user": "faycal",
+    "type": "desktop",
+    "since": 1788000000
+   },
+   {
+    "id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "code": "B7NC-5JQK",
+    "name": "Living room",
+    "user": "faycal",
+    "type": "phone",
+    "since": 1786000000
+   }
+  ],
+  "pairing": null,
+  "devices": [
+   {
+    "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "name": "Pixel 8",
+    "type": "phone",
+    "code": "9KQ2-7HXD",
+    "via": "lan",
+    "paired": true,
+    "user": "faycal",
+    "address": "192.168.1.20",
+    "tailnetAddress": "",
+    "mismatch": false,
+    "removed": false
+   },
+   {
+    "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "name": "ThinkPad X1",
+    "type": "desktop",
+    "code": "M4T8-2WZR",
+    "via": "lan",
+    "paired": true,
+    "user": "faycal",
+    "address": "192.168.1.20",
+    "tailnetAddress": "",
+    "mismatch": false,
+    "removed": false
+   },
+   {
+    "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+    "name": "Karim’s Galaxy",
+    "type": "phone",
+    "code": "3FHD-8PLM",
+    "via": "lan",
+    "paired": false,
+    "user": "karim",
+    "address": "192.168.1.20",
+    "tailnetAddress": "",
+    "mismatch": false,
+    "removed": false
+   },
+   {
+    "id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
+    "name": "Nokia G42",
+    "type": "phone",
+    "code": "Z2XK-9QWE",
+    "via": "lan",
+    "paired": false,
+    "user": "",
+    "address": "192.168.1.20",
+    "tailnetAddress": "",
+    "mismatch": false,
+    "removed": false
+   }
+  ],
+  "transfers": [
+   {
+    "id": "1a1a1a1a1a1a1a1a",
+    "incoming": false,
+    "name": "Pixel 8",
+    "peerId": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "user": "faycal",
+    "type": "phone",
+    "code": "9KQ2-7HXD",
+    "via": "lan",
+    "file": "Holiday.mp4",
+    "count": 3,
+    "total": 734003200,
+    "done": 312000000,
+    "state": "active",
+    "reason": ""
+   }
+  ],
+  "access": []
+ },
+ "status": {
+  "name": "studio",
+  "version": "2.3.0",
+  "url": "https://studio.tail9a2f.ts.net:7443",
+  "networkError": "",
+  "connections": 1,
+  "displays": [
+   {}
+  ],
+  "sessions": [
+   {
+    "id": "sess_demo_01",
+    "clientIp": "192.168.1.30",
+    "deviceId": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "direct": false,
+    "connectionState": "connected",
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "networkPath": "lan"
+   }
+  ],
+  "update": {
+   "current": "2.3.0",
+   "autoUpdate": true,
+   "state": "idle"
+  },
+  "direct": {
+   "enabled": true,
+   "port": 7444,
+   "token": "A3K9M7"
+  },
+  "wakeablePeers": [
+   {
+    "id": "nas",
+    "name": "Attic server",
+    "deviceType": "desktop"
+   }
+  ]
+ },
+ "system": {
+  "appVersion": "2.3.0",
+  "addresses": [
+   "192.168.1.42",
+   "100.91.14.8"
+  ],
+  "startAtLogin": true,
+  "packaged": true
+ }
+}

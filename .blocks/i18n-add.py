@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 name: i18n-add
-summary: Add viewer strings to web/i18n.js (English) and the eight packs from one JSON file, then set I18N_VERSION.
+summary: Add viewer strings to web/i18n.js (English) and the eight packs from one JSON file, then set I18N_VERSION. Strings desk.* go to the desktop app's own files.
 params: --data FILE ({"key": {"en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt"}}), --after KEY (new keys follow it)
-effects: writes web/i18n.js, web/i18n/*.json and web/i18n/hub/*.json (hub.* keys); a key that exists gets the new text
+effects: writes web/i18n.js, web/i18n/*.json and web/i18n/hub/*.json (hub.* keys), or desktop/src/ui/words/*.json (desk.* keys); a key that exists gets the new text
 example: python3 .blocks/i18n-add.py --data strings.json --after hub.chat.unread
 """
 import argparse, json, re, sys
@@ -38,6 +38,20 @@ def main():
         rest = [k for k in keys if k not in new]
         at = rest.index(a.after) + 1 if a.after in rest else len(rest)  # the other file's key
         return rest[:at] + list(new) + rest[at:]
+
+    desk = [k for k in data if k.startswith("desk.")]
+    if desk:
+        if len(desk) < len(data):
+            raise ValueError("desk.* keys need a file of their own")
+        for lang in ("en", *locales):
+            path = ROOT / "desktop" / "src" / "ui" / "words" / f"{lang}.json"
+            pack = json.loads(path.read_text(encoding="utf-8"))
+            order = placed(list(pack), desk)
+            pack.update({k: data[k][lang] for k in desk})
+            out = json.dumps({k: pack[k] for k in order}, ensure_ascii=False, indent=2)
+            path.write_text(out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")
+        print(json.dumps({"keys": len(data)}))
+        return
 
     js = ROOT / "web" / "i18n.js"
     lines = js.read_text(encoding="utf-8").split("\n")

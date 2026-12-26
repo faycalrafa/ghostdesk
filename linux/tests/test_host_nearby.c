@@ -1,5 +1,6 @@
 #include "host/tr_host_internal.h"
 #include "host/tr_host_nearby_internal.h"
+#include "host/tr_host_still.h"
 #include "host/tr_ota.h"
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_nearby_menu.h"
@@ -160,6 +161,10 @@ bool tr_nearby_friend_ask(tr_nearby_t *n, const char *id, char out[17], char *er
 bool tr_nearby_friend_end(tr_nearby_t *n, const char *id) { return (void)n, (void)id, false; }
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
     return (void)host, (void)req, (void)is_direct_req, false;
+}
+const char *tr_host_still(tr_host_t *host, uint8_t **png, size_t *len, uint32_t *width, uint32_t *height) {
+    (void)host, (void)png, (void)len, (void)width, (void)height;
+    return "unavailable"; /* no screen is read here */
 }
 bool tr_host_generate_random_hex(char *out, size_t nbytes) { return (void)out, (void)nbytes, false; }
 uint64_t tr_host_now_ms(void) { return 1000; }

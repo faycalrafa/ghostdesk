@@ -37,6 +37,15 @@ tr_nearby_t *gd_services_nearby(const gd_services_t *s);
 struct gd_cast *gd_services_cast(gd_services_t *s);
 /* Tells whether somebody looks at this computer's screen: that keeps a direct network up. */
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user);
+/* Takes one picture of this computer's screen for the service "screen": a PNG that the caller wipes
+ * and frees, and its size. Returns NULL, or why not (C10). It may block, and is called on a thread
+ * of the service, one call at a time, until gd_services_free() returns. */
+typedef const char *(*gd_still_fn)(void *user, uint8_t **png, size_t *len, uint32_t *width, uint32_t *height);
+void gd_services_still(gd_services_t *s, gd_still_fn fn, void *user);
+/* Calls `fn` with the finished picture of another device's screen that came over this channel.
+ * False when there is none (any more). */
+typedef void (*gd_picture_fn)(void *user, const uint8_t *png, size_t len);
+bool gd_services_picture(gd_services_t *s, const char *channel, gd_picture_fn fn, void *user);
 /* The web folder of the host, for the features that serve pages of their own. */
 void gd_services_web_dir(gd_services_t *s, const char *dir);
 
