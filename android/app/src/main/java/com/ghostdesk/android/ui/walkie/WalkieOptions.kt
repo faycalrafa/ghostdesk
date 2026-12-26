@@ -17,19 +17,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.ui.shell.AppSheet
 
 /** What is set once: the volume key, and the name others hear of. */
 @Composable
 internal fun WalkieOptions(callsign: String, volume: Boolean, onVolume: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    val radio = radioTokens
-    AppSheet(onDismiss, radio.panel, radio.ink, radio.muted) {
-        StencilText("Options", Modifier.padding(bottom = 8.dp).semantics { heading() }, align = TextAlign.Start)
+    val colors = MaterialTheme.colorScheme
+    AppSheet(onDismiss) {
+        Text("Options", Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Row(
             Modifier.fillMaxWidth().tvFocus().heightIn(min = 64.dp).toggleable(volume, role = Role.Switch, onValueChange = onVolume)
                 .padding(vertical = 12.dp),
@@ -38,14 +37,14 @@ internal fun WalkieOptions(callsign: String, volume: Boolean, onVolume: (Boolean
             Column(Modifier.weight(1f)) {
                 Text("Volume key talks", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Hold volume down to talk while this screen is open.", style = MaterialTheme.typography.bodySmall, color = radio.muted
+                    "Hold volume down to talk while this screen is open.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
                 )
             }
-            Switch(volume, null, colors = radioSwitchColors())
+            Switch(volume, null, colors = appSwitchColors())
         }
-        HorizontalDivider(color = radio.edge)
+        HorizontalDivider(color = colors.outline)
         Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.Center) {
-            Text("Your callsign", style = MaterialTheme.typography.bodySmall, color = radio.muted)
+            Text("Your callsign", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text(nearbyPlain(callsign), style = MaterialTheme.typography.titleMedium)
         }
     }

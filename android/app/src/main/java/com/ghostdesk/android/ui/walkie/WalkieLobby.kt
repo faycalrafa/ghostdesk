@@ -23,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.radioTokens
 import com.ghostdesk.android.theme.tvFieldExit
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.ui.ghost.GhostCanvas
@@ -63,22 +61,22 @@ internal fun LobbyView(
     state: WalkieState, note: String, onJoin: (WalkieFound) -> Unit, onOpen: (String) -> Unit, onTurnOn: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     var naming by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (note.isNotEmpty()) Said(note, radio.amber, Modifier.padding(bottom = 12.dp))
+        if (note.isNotEmpty()) Said(note, colors.onSurface, Modifier.padding(bottom = 12.dp))
         when {
             !state.on -> Quiet(
-                GhostMood.SLEEP, "The radio is off", "Turn it on to talk with your own devices and friends nearby.", Modifier.weight(1f)
+                GhostMood.SLEEP, "The walkie-talkie is off", "Turn it on to talk with your own devices and friends nearby.", Modifier.weight(1f)
             )
             state.found.isEmpty() -> Quiet(
                 GhostMood.SEARCHING, "No channel in reach", "Open one and invite your devices, or wait until one appears here.", Modifier.weight(1f)
             )
             else -> LazyColumn(Modifier.weight(1f).widthIn(max = WIDEST), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    StencilText(
-                        "Channels in reach", Modifier.fillMaxWidth().padding(bottom = 2.dp).semantics { heading() }, radio.muted,
-                        MaterialTheme.typography.labelLarge, TextAlign.Start
+                    Text(
+                        "Channels in reach", Modifier.fillMaxWidth().padding(bottom = 2.dp).semantics { heading() },
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge
                     )
                 }
                 items(state.found, key = { "${it.device}/${it.channel}" }) { found -> ChannelCard(found) { onJoin(found) } }
@@ -97,26 +95,26 @@ internal fun LobbyView(
 /** A ghost and two lines in the middle of what is free; scrolls where large type needs more. */
 @Composable
 internal fun Quiet(mood: GhostMood, title: String, text: String, modifier: Modifier = Modifier) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).semantics(mergeDescendants = true) {},
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             GhostCanvas(mood, Modifier.padding(top = 24.dp, bottom = 16.dp).size(112.dp))
-            StencilText(title, style = MaterialTheme.typography.titleLarge)
-            Said(text, radio.muted)
+            Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Said(text, colors.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun ChannelCard(found: WalkieFound, onJoin: () -> Unit) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     val name = nearbyPlain(found.name)
     Surface(
-        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = radio.well, contentColor = radio.ink,
-        border = BorderStroke(1.dp, radio.edge)
+        Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer, contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline)
     ) {
         Row(
             Modifier.heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
@@ -125,13 +123,13 @@ private fun ChannelCard(found: WalkieFound, onJoin: () -> Unit) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${nearbyPlain(found.owner)} · ${found.count} in the channel", style = MaterialTheme.typography.bodySmall, color = radio.muted,
+                    "${nearbyPlain(found.owner)} · ${found.count} in the channel", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }
             Button(
                 onJoin, Modifier.tvFocus().heightIn(min = 48.dp).semantics { contentDescription = "Join $name" },
-                shape = MaterialTheme.shapes.small, colors = radioButtonColors()
+                shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors()
             ) { Text("Join") }
         }
     }
@@ -140,7 +138,7 @@ private fun ChannelCard(found: WalkieFound, onJoin: () -> Unit) {
 /** A dialog moves above the keyboard by itself. */
 @Composable
 internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     var name by rememberSaveable { mutableStateOf("") }
     val field = remember { FocusRequester() }
     fun open() {
@@ -149,8 +147,8 @@ internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
     LaunchedEffect(Unit) { field.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.border(1.dp, radio.edge, MaterialTheme.shapes.extraLarge),
-        containerColor = radio.panel, titleContentColor = radio.ink, textContentColor = radio.muted, tonalElevation = 0.dp,
+        modifier = Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.extraLarge),
+        containerColor = colors.surfaceContainer, titleContentColor = colors.onSurface, textContentColor = colors.onSurfaceVariant, tonalElevation = 0.dp,
         shape = MaterialTheme.shapes.extraLarge,
         title = { Text("Open a channel", style = MaterialTheme.typography.titleLarge) },
         text = {
@@ -160,24 +158,19 @@ internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
                     name, { name = it.take(CHANNEL_NAME_MAX) }, Modifier.fillMaxWidth().focusRequester(field).tvFieldExit(),
                     label = { Text("Channel name") }, singleLine = true, shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { open() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = radio.ink, unfocusedTextColor = radio.ink, focusedContainerColor = radio.well,
-                        unfocusedContainerColor = radio.well, focusedBorderColor = radio.amber, unfocusedBorderColor = radio.muted,
-                        focusedLabelColor = radio.amber, unfocusedLabelColor = radio.muted, cursorColor = radio.amber
-                    )
+                    keyboardActions = KeyboardActions(onDone = { open() })
                 )
             }
         },
         dismissButton = {
-            TextButton(onDismiss, Modifier.tvFocus().heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = radio.ink)) {
+            TextButton(onDismiss, Modifier.tvFocus().heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) {
                 Text("Cancel")
             }
         },
         confirmButton = {
             Button(
                 ::open, Modifier.tvFocus().heightIn(min = 48.dp), enabled = name.isNotBlank(), shape = MaterialTheme.shapes.small,
-                colors = radioButtonColors()
+                colors = ButtonDefaults.buttonColors()
             ) { Text("Open") }
         }
     )

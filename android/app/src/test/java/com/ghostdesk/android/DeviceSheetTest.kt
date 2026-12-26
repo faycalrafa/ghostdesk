@@ -15,9 +15,10 @@ class DeviceSheetTest {
 
     @Test
     fun anOwnComputer() {
-        val actions = known.copy(onPaste = act, onEdit = act, onRemove = act)
+        // One's own devices are nobody to write to.
+        val actions = known.copy(onChat = null, onPaste = act, onEdit = act, onRemove = act)
         assertEquals(
-            listOf("View screen", "Control", "Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast"), deviceTiles(actions, true).titles()
+            listOf("View screen", "Control", "Remote", "Send files", "Folders", "Sound & camera", "Cast"), deviceTiles(actions, true).titles()
         )
         assertEquals(listOf("Paste to clipboard", "Edit", "Remove"), deviceRows(actions).titles())
         assertEquals(listOf("Remove"), deviceRows(actions).filter { it.danger }.titles())
@@ -26,7 +27,7 @@ class DeviceSheetTest {
     @Test
     fun anOwnPhoneCannotBeControlledInTheViewer() {
         assertEquals(
-            listOf("Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast"), deviceTiles(known.copy(onScreen = null), false).titles()
+            listOf("Remote", "Send files", "Folders", "Sound & camera", "Cast"), deviceTiles(known.copy(onChat = null, onScreen = null), false).titles()
         )
         assertEquals(emptyList<String>(), deviceRows(known).titles())
     }

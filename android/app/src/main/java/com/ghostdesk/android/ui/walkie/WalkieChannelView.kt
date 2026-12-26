@@ -51,7 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.walkie.WALKIE_TALK_MS
@@ -102,7 +102,7 @@ internal fun ChannelView(
 /** Who is in the channel, as round initials; the speaker has an amber ring that grows with the voice. */
 @Composable
 internal fun MemberRow(channel: WalkieChannel) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     LazyRow(
         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
@@ -115,11 +115,11 @@ internal fun MemberRow(channel: WalkieChannel) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
-                    Modifier.size(48.dp).background(radio.well, CircleShape).border(ring, if (speaks) radio.amber else radio.edge, CircleShape),
+                    Modifier.size(48.dp).background(colors.surfaceContainer, CircleShape).border(ring, if (speaks) colors.primary else colors.outline, CircleShape),
                     contentAlignment = Alignment.Center
-                ) { StencilText(initials(nearbyPlain(member.callsign)), color = if (speaks) radio.amber else radio.ink, lines = 1) }
+                ) { Text(initials(nearbyPlain(member.callsign)), style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1) }
                 Text(
-                    name, style = MaterialTheme.typography.labelMedium, color = if (speaks) radio.amber else radio.muted,
+                    name, style = MaterialTheme.typography.labelMedium, color = if (speaks) colors.onSurface else colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -137,7 +137,7 @@ internal fun initials(name: String): String {
 /** The display of the radio: the state, a line about it, and the voice. Its height does not depend on what it says. */
 @Composable
 private fun Display(key: TalkKeyState, channel: WalkieChannel, note: String, talk: TalkControls) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     var seconds by remember { mutableIntStateOf((WALKIE_TALK_MS / 1000).toInt()) }
     LaunchedEffect(channel.talking) {
         seconds = (WALKIE_TALK_MS / 1000).toInt()
@@ -153,13 +153,13 @@ private fun Display(key: TalkKeyState, channel: WalkieChannel, note: String, tal
         else -> talk.refused.ifEmpty { note }
     }
     Column(
-        Modifier.fillMaxWidth().background(radio.well, MaterialTheme.shapes.medium).border(1.dp, radio.edge, MaterialTheme.shapes.medium)
+        Modifier.fillMaxWidth().background(colors.surfaceContainer, MaterialTheme.shapes.medium).border(1.dp, colors.outline, MaterialTheme.shapes.medium)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        StencilText(
-            talkWords(key, channel), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            if (key == TalkKeyState.AIR) radio.red else radio.amber, lines = 1
+        Text(
+            talkWords(key, channel), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium,
+            color = if (key == TalkKeyState.AIR) LocalAppTokens.current.warning else colors.onSurface, maxLines = 1
         )
         if (why.isEmpty()) Text(
             when {
@@ -167,8 +167,8 @@ private fun Display(key: TalkKeyState, channel: WalkieChannel, note: String, tal
                 channel.members.size < 2 -> "Nobody else is here yet"
                 else -> "${channel.members.size} in the channel"
             },
-            style = MaterialTheme.typography.bodySmall, color = radio.muted
-        ) else Said(why, radio.ink, style = MaterialTheme.typography.bodySmall)
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+        ) else Said(why, colors.onSurface, style = MaterialTheme.typography.bodySmall)
         val sound = key == TalkKeyState.AIR || key == TalkKeyState.RECEIVING || key == TalkKeyState.BUSY
         LevelBars(if (sound) channel.level else 0, Modifier.fillMaxWidth().padding(top = 4.dp))
     }
@@ -198,12 +198,12 @@ private fun TalkArea(key: TalkKeyState, channel: WalkieChannel, talk: TalkContro
 
 @Composable
 private fun Buttons(onInvite: () -> Unit, onLeave: () -> Unit) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BigButton("Invite", Modifier.weight(1f), Icons.Outlined.PersonAdd, onInvite)
         OutlinedButton(
             onLeave, Modifier.weight(1f).tvFocus().heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, radio.muted), colors = ButtonDefaults.outlinedButtonColors(contentColor = radio.ink)
+            border = BorderStroke(1.dp, colors.onSurfaceVariant), colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)
         ) { Text("Leave", style = MaterialTheme.typography.titleMedium) }
     }
 }

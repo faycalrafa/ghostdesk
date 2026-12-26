@@ -1,6 +1,9 @@
 package com.ghostdesk.android.ui.share
 
+import android.content.Context
 import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -35,6 +39,8 @@ import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyNameLines
 import com.ghostdesk.android.nearby.sharedName
 import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.ui.chat.attach
+import com.ghostdesk.android.ui.chat.chatTitle
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.hub.HubGroup
@@ -48,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val NAMES_SHOWN = 3
+private const val PERSON_FILES_MAX = 10
 
 /** What another app shared: files, or else text. [castOnly]: a link that was opened, which is only cast. */
 data class PendingShare(val uris: List<Uri> = emptyList(), val text: String? = null, val castOnly: Boolean = false)
@@ -76,6 +83,27 @@ internal fun shareTarget(item: HubItem, files: Boolean): ShareTarget? {
     }
 }
 
+/** A person of the chats to send to. */
+private class Person(val id: String, val name: String)
+
+/** Everybody there is a conversation with or who is a friend, newest conversation first; one's own devices are nobody. */
+@Composable
+private fun sharePeople(): List<Person> {
+    val threads by NearbyHub.chat.threads.collectAsState()
+    val friends by NearbyHub.friends.collectAsState()
+    val known = threads.flatMap { it.ids }.toSet()
+    return threads.filter { !it.blocked }.sortedByDescending { it.messages.lastOrNull()?.at ?: 0L }
+        .map { Person(it.id, chatTitle(it, it.id, null)) } +
+        friends.filter { it.id !in known }.map { Person(it.id, chatTitle(null, it.id, it.name)) }
+}
+
+/** Into the chat with a person: the text, or else each file, a picture as a photo. */
+private fun sendToPerson(context: Context, person: Person, share: PendingShare, onMessage: (String) -> Unit) = NearbyHub.inChat {
+    val problem = if (share.uris.isEmpty()) send(person.id, share.text.orEmpty())
+    else share.uris.take(PERSON_FILES_MAX).mapNotNull { attach(context, person.id, it) }.firstOrNull()
+    onMessage(problem ?: "Sent to ${person.name}")
+}
+
 /** Asks where to send [share]. Any app can start this, so nothing is ever sent without a tap here. */
 @Composable
 fun ShareFlow(
@@ -85,7 +113,8 @@ fun ShareFlow(
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    if (share.uris.isNotEmpty() || castLink(share) != null || groups.any { group -> group.items.any { shareTarget(it, false) != null } }) {
+    val people = sharePeople()
+    if (share.uris.isNotEmpty() || castLink(share) != null || people.isNotEmpty() || groups.any { group -> group.items.any { shareTarget(it, false) != null } }) {
         ShareTargetDialog(share, groups, onSelect, onDismiss, onMessage)
     } else {
         LaunchedEffect(share) {
@@ -120,6 +149,8 @@ fun ShareTargetDialog(
     val castable = share.castOnly || isMedia || link != null
     var cast by rememberSaveable(share) { mutableStateOf(share.castOnly) }
     val casting = castable && cast
+    val everybody = sharePeople()
+    val people = if (casting) emptyList() else everybody
     val shown = groups.map { group ->
         group.title to group.items.mapNotNull { item ->
             val target = if (!casting) shareTarget(item, files > 0)
@@ -128,7 +159,7 @@ fun ShareTargetDialog(
         }
     }.filter { it.second.isNotEmpty() }
     // Rows move when a device or the names appear, and a tap must not reach the one that took another's place.
-    var ready by rememberSettled(share, casting, names, shown.map { (title, rows) -> title to rows.map { it.first.key to it.second.javaClass } })
+    var ready by rememberSettled(share, casting, names, people.map { it.id }, shown.map { (title, rows) -> title to rows.map { it.first.key to it.second.javaClass } })
     fun select(target: ShareTarget) {
         ready = false
         if (!casting) return onSelect(target)
@@ -179,20 +210,21 @@ fun ShareTargetDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 cover.Notice()
+                if (people.isNotEmpty()) GroupTitle("People")
+                for (person in people) TargetRow(Icons.Outlined.Person, person.name, "Chat", "Send", cover.uncovered(), ready) {
+                    ready = false
+                    sendToPerson(context, person, share, onMessage)
+                    onDismiss()
+                }
                 for ((title, rows) in shown) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-                    )
+                    GroupTitle(title)
                     for ((item, target) in rows) {
                         val code = item.device?.let(::nearbyCodeLine) ?: item.machine?.displayHost.orEmpty()
                         val detail = if (item.lookalike) "Not one of your devices\n$code" else code
                         TargetRow(hubIcon(item), item.name, detail, if (casting) "Cast" else "Send", cover.uncovered(), ready, item.own) { select(target) }
                     }
                 }
-                if (shown.isEmpty()) {
+                if (shown.isEmpty() && people.isEmpty()) {
                     GhostState(
                         GhostMood.SEARCHING,
                         "No devices found nearby",
@@ -209,3 +241,11 @@ fun ShareTargetDialog(
         }
     )
 }
+
+@Composable
+private fun GroupTitle(title: String) = Text(
+    text = title,
+    style = MaterialTheme.typography.labelMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+)

@@ -64,17 +64,17 @@ private fun MainTab.icon(chosen: Boolean): ImageVector = when (this) {
 
 /**
  * The four parts of the app: a bar below, or a rail at the left of a wide window. Each part keeps how it was left. Back goes
- * to the devices first.
+ * to the chats first. [onAir] marks the chats while a channel is open.
  */
 @Composable
-internal fun MainShell(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit, content: @Composable () -> Unit) {
+internal fun MainShell(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit, onAir: Boolean = false, content: @Composable () -> Unit) {
     // Before the content, so that what the content does with Back comes first.
-    BackHandler(enabled = tab != MainTab.DEVICES) { onTab(MainTab.DEVICES) }
+    BackHandler(enabled = tab != MainTab.CHATS) { onTab(MainTab.CHATS) }
     val parts = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= WIDE_DP.dp) {
             Row {
-                MainRail(tab, unread, onTab)
+                MainRail(tab, unread, onAir, onTab)
                 val used = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
                 Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(used)) { parts.SaveableStateProvider(tab, content) }
             }
@@ -83,14 +83,14 @@ internal fun MainShell(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit, cont
                 Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) {
                     parts.SaveableStateProvider(tab, content)
                 }
-                MainBar(tab, unread, onTab)
+                MainBar(tab, unread, onAir, onTab)
             }
         }
     }
 }
 
 @Composable
-internal fun MainBar(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
+internal fun MainBar(tab: MainTab, unread: Int, onAir: Boolean, onTab: (MainTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val high = max(64.dp, 44.dp + with(LocalDensity.current) { 16.sp.toDp() }) // more only for large type
     Surface(color = colors.surface, modifier = Modifier.panelEdge(atTop = true)) {
@@ -101,7 +101,7 @@ internal fun MainBar(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
             for (entry in MainTab.entries) {
                 NavigationBarItem(
                     selected = entry == tab, onClick = { onTab(entry) },
-                    icon = { TabIcon(entry, entry == tab, unread) }, label = { TabLabel(entry) },
+                    icon = { TabIcon(entry, entry == tab, unread, onAir) }, label = { TabLabel(entry) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.onSurface, selectedTextColor = colors.onSurface, indicatorColor = colors.primaryContainer,
                         unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant
@@ -115,7 +115,7 @@ internal fun MainBar(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
 private val BAR_SIDES = WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
 
 @Composable
-private fun MainRail(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
+private fun MainRail(tab: MainTab, unread: Int, onAir: Boolean, onTab: (MainTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row {
         NavigationRail(
@@ -125,7 +125,7 @@ private fun MainRail(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
             for (entry in MainTab.entries) {
                 NavigationRailItem(
                     selected = entry == tab, onClick = { onTab(entry) },
-                    icon = { TabIcon(entry, entry == tab, unread) }, label = { TabLabel(entry) },
+                    icon = { TabIcon(entry, entry == tab, unread, onAir) }, label = { TabLabel(entry) },
                     colors = NavigationRailItemDefaults.colors(
                         selectedIconColor = colors.onSurface, selectedTextColor = colors.onSurface, indicatorColor = colors.primaryContainer,
                         unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant
@@ -138,13 +138,16 @@ private fun MainRail(tab: MainTab, unread: Int, onTab: (MainTab) -> Unit) {
 }
 
 @Composable
-private fun TabIcon(tab: MainTab, chosen: Boolean, unread: Int) {
+private fun TabIcon(tab: MainTab, chosen: Boolean, unread: Int, onAir: Boolean) {
     val count = if (tab == MainTab.CHATS) unread else 0
     BadgedBox(badge = {
         if (count > 0) Badge(
             Modifier.semantics { contentDescription = "$count unread" }, containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) { Text(if (count > 99) "99+" else "$count") }
+        else if (tab == MainTab.CHATS && onAir) Badge(
+            Modifier.semantics { contentDescription = "In a channel" }, containerColor = LocalAppTokens.current.warning
+        )
     }) { Icon(tab.icon(chosen), contentDescription = null) }
 }
 

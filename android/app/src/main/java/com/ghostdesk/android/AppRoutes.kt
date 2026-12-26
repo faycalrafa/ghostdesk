@@ -16,6 +16,7 @@ import com.ghostdesk.android.ui.av.AvScreen
 import com.ghostdesk.android.ui.cast.CastScreen
 import com.ghostdesk.android.ui.chat.ChatListScreen
 import com.ghostdesk.android.ui.chat.ChatScreen
+import com.ghostdesk.android.ui.chat.PhotoScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
@@ -24,10 +25,10 @@ import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO }
 
 /** The parts of the app in its bar, in their order. */
-enum class MainTab(val title: String) { DEVICES("Devices"), CHATS("Chats"), FOLDERS("Folders"), SETTINGS("Settings") }
+enum class MainTab(val title: String) { CHATS("Chats"), DEVICES("Devices"), FOLDERS("Folders"), SETTINGS("Settings") }
 
 internal sealed interface AppRoute {
     /** Always the lowest of the stack, and only there. A TV shows its start screen for it. */
@@ -75,7 +76,7 @@ internal fun rememberRouteStack(): SnapshotStateList<AppRoute> {
         saver = listSaver<SnapshotStateList<AppRoute>, String>(
             save = { list -> list.map { it.word() } }, restore = { words -> words.map(::routeOf).toMutableStateList() }
         )
-    ) { listOf<AppRoute>(AppRoute.Main(MainTab.DEVICES)).toMutableStateList() }
+    ) { listOf<AppRoute>(AppRoute.Main(MainTab.CHATS)).toMutableStateList() }
     val activity = LocalActivity.current as? ComponentActivity
     DisposableEffect(activity) {
         fun follow(intent: Intent) {
@@ -95,8 +96,12 @@ internal fun rememberRouteStack(): SnapshotStateList<AppRoute> {
 @Composable
 internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppRoute>, onBack: () -> Unit) {
     when (route.route) {
-        FeatureRoutes.CHATS -> ChatListScreen(onBack, onOpen = { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it)) })
-        FeatureRoutes.CHAT -> ChatScreen(route.id, onBack)
+        FeatureRoutes.CHATS -> ChatListScreen(
+            onBack, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+            onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+        )
+        FeatureRoutes.CHAT -> ChatScreen(route.id, onBack) { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+        FeatureRoutes.PHOTO -> PhotoScreen(route.id, onBack)
         FeatureRoutes.REMOTE -> RemoteScreen(route.id.ifEmpty { null }, onBack)
         FeatureRoutes.WALKIE -> WalkieScreen(onBack)
         FeatureRoutes.FOLDERS -> FolderScreen(route.id, onBack)

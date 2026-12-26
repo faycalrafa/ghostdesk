@@ -47,20 +47,24 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 
 | Need | Component | File | Variants, limits, when not |
 |---|---|---|---|
-| Bar of a page | `PageBar` | `ui/shell/PageParts.kt` | `onBack` only above another page; at most two icon actions |
+| Bar of a page | `PageBar` | `ui/shell/PageParts.kt` | `onBack` only above another page; at most two icon actions; `lead` and `state` for a conversation |
+| Picture of a person | `Avatar` | `ui/shell/Avatar.kt` | circle with the first letter and a presence dot; 44 in the list, 36 in the bar; chats only |
 | Button | Material `Button`, `TextButton` with `shape = MaterialTheme.shapes.small` | — | one filled `Button` per screen; dialogs use `TextButton` |
 | Icon-only button | Material `IconButton` | — | `contentDescription` always; icons from `Icons.Outlined`, `Icons.Filled` only for the chosen tab |
 | Row that opens something | `PageRow` with `RowLine` | `ui/shell/PageParts.kt` | a card of its own; not for long lists |
 | Picture in a card or row | `IconTile` | `ui/shell/PageParts.kt` | 40dp; 48dp at the top of a sheet |
-| Row of a long list | `ChatRow` | `ui/chat/ChatListScreen.kt` | round avatar 44dp, 72dp high, no card |
+| Row of a long list | `ChatRow` | `ui/chat/ChatListScreen.kt` | `Avatar`, 72dp high, no card |
 | Views of one thing | `Segments` | `ui/shell/PageParts.kt` | two to four |
 | Sheet | `AppSheet` | `ui/shell/AppSheet.kt` | never `ModalBottomSheet` directly |
-| Tiles and rows of actions in a sheet | `ActionTile`, `ActionRow` | `ui/hub/DeviceSheet.kt` | private there: make them `internal` instead of copying them |
+| Tiles and rows of actions in a sheet | `ActionTile`, `ActionRow` | `ui/hub/DeviceSheet.kt` | `internal`, one `SheetAction` each |
 | Question | `AlertDialog` with `dialogHairline()`, `containerColor = surfaceContainer`, `tonalElevation = 0.dp` | `ui/hub/DeviceSheet.kt` | cancel first; loss in `LocalAppTokens.current.danger` |
 | Request of another device | `PromptDialog`, `SafeDialog` | `ui/nearby/` | guards against early and covered taps |
 | Switch with explanation | `SettingSwitchRow` in `SettingsCard`, `CardLine` between | `ui/settings/SettingRow.kt` | |
 | Nothing here | `GhostState` | `ui/ghost/GhostState.kt` | one per screen |
 | Unread count | Material `Badge` in `primary` | `ui/chat/ChatListScreen.kt` | |
+| Message field | `ChatComposer` | `ui/chat/ChatComposer.kt` | attach, field, microphone or send; recording takes its place |
+| Message | `Bubble`, `Quote` | `ui/chat/ChatBubble.kt` | a conversation only |
+| Live talk | `TalkStripView` | `ui/chat/TalkStrip.kt` | directly above the composer |
 | Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
 | TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
 
@@ -69,7 +73,7 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Recipe | Frame and slots | Best example to open |
 |---|---|---|
 | List | `Scaffold(containerColor = background)` → `PageBar` → `LazyColumn` or `GhostState` | `ui/chat/ChatListScreen.kt` |
-| Conversation | `Scaffold` → bar → `LazyColumn(reverseLayout = true)` → composer with `imePadding()` | `ui/chat/ChatScreen.kt` |
+| Conversation | `Scaffold` → `PageBar` with `Avatar` → `LazyColumn(reverseLayout = true)` → talk strip → composer with `imePadding()` | `ui/chat/ConversationView.kt` |
 | Settings | `Scaffold` → `PageBar` → scrolling column of `SettingsCard` | `ui/settings/SettingsPages.kt` |
 | Sheet about one thing | `AppSheet` → head with `IconTile` → tiles → rows | `ui/hub/DeviceSheet.kt` |
 
@@ -93,7 +97,6 @@ same words as `desktop/src/ui/words/en.json`.
 
 ## Known exceptions — do not copy
 
-- The walkie-talkie pages on Android use an olive palette (`theme/RadioTokens.kt`).
 - `.menu` and `.request` in `desktop/src/ui/theme/dialogs.css` have a shadow in the canvas colour.
 
 ## Pictures

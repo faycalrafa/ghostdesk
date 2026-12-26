@@ -4,28 +4,20 @@ import android.Manifest
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,7 +26,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,9 +34,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -53,10 +42,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
+import com.ghostdesk.android.ui.shell.PageBar
 import com.ghostdesk.android.walkie.SCAN_MS
 import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkieState
@@ -73,14 +63,15 @@ private fun noteWords(note: String): String = when (note) {
     else -> "The channel ended."
 }
 
-/** [onHold] hears whether the talk key is down. */
+/** The channels with several people. A live talk from a chat stays in its chat and is not one of them. */
 @Composable
-fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
+fun WalkieScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val walkie = NearbyHub.walkie
     val repository = remember(context) { NearbyHub.settings(context) }
     val settings by repository.settings.collectAsState()
-    val state by walkie.state.collectAsState()
+    val all by walkie.state.collectAsState()
+    val state = if (all.channel?.direct.isNullOrEmpty()) all else all.copy(channel = null)
     val channel = state.channel?.takeIf { !it.joining }
     var problem by remember { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -103,14 +94,7 @@ fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { hold.releaseAll() }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) { if (!focused) hold.releaseAll() }
-    val holds by rememberUpdatedState(onHold)
-    LaunchedEffect(hold.held) { holds(hold.held) }
-    DisposableEffect(Unit) {
-        onDispose {
-            hold.releaseAll()
-            holds(false)
-        }
-    }
+    DisposableEffect(Unit) { onDispose { hold.releaseAll() } }
     LaunchedEffect(channel?.id) { if (channel == null) hold.releaseAll() }
 
     var refusals by remember { mutableIntStateOf(state.refusals) }
@@ -157,9 +141,11 @@ fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
     var options by rememberSaveable { mutableStateOf(false) }
     val invited = remember(channel?.id) { mutableStateMapOf<String, Long>() }
     val note = problem.ifEmpty { if (state.note == "permission" && mic != WalkieMic.READY) "" else noteWords(state.note) }
-    Column(Modifier.fillMaxSize().background(radioTokens.panel).tvPadding().safeDrawingPadding()) {
-        RadioBar(state, onBack, onOptions = { options = true }, onSwitch = walkie::setOn)
-        CompositionLocalProvider(LocalContentColor provides radioTokens.ink) {
+    Scaffold(
+        modifier = Modifier.tvPadding(), containerColor = MaterialTheme.colorScheme.background,
+        topBar = { RadioBar(state, onBack, onOptions = { options = true }, onSwitch = walkie::setOn) }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 channel != null -> ChannelView(
                     state, channel, note,
@@ -197,25 +183,13 @@ fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
 
 private const val INVITED_MS = 60_000L
 
-/** Back, where the radio is, its options and its switch. */
+/** Back, where the channels are, their options and the switch. */
 @Composable
-internal fun RadioBar(state: WalkieState, onBack: () -> Unit, onOptions: () -> Unit, onSwitch: (Boolean) -> Unit) {
-    val radio = radioTokens
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onBack, Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = radio.ink) }
-        StencilText(
-            state.channel?.let { nearbyPlain(it.name) } ?: "Walkie-talkie",
-            Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
-            align = TextAlign.Start, lines = 1
-        )
-        IconButton(onOptions, Modifier.tvFocus()) { Icon(Icons.Outlined.Tune, contentDescription = "Walkie-talkie options", tint = radio.muted) }
-        Spacer(Modifier.width(4.dp))
-        Switch(state.on, onSwitch, Modifier.tvFocus().semantics { contentDescription = "Walkie-talkie" }, colors = radioSwitchColors())
-    }
-    HorizontalDivider(color = radio.edge)
+internal fun RadioBar(state: WalkieState, onBack: () -> Unit, onOptions: () -> Unit, onSwitch: (Boolean) -> Unit) = PageBar(
+    state.channel?.takeIf { it.direct.isEmpty() }?.let { nearbyPlain(it.name) } ?: "Channels", onBack
+) {
+    IconButton(onOptions, Modifier.tvFocus()) { Icon(Icons.Outlined.Tune, contentDescription = "Walkie-talkie options") }
+    Switch(state.on, onSwitch, Modifier.padding(end = 12.dp).tvFocus().semantics { contentDescription = "Walkie-talkie" }, colors = appSwitchColors())
 }
 
 @Composable

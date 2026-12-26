@@ -1,254 +1,216 @@
 package com.ghostdesk.android.ui.chat
 
+import android.Manifest
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ghostdesk.android.chat.CHAT_TEXT_MAX
+import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMessage
-import com.ghostdesk.android.chat.ChatState
+import com.ghostdesk.android.chat.ChatPhotos
+import com.ghostdesk.android.chat.ChatService
+import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.chat.chatClean
-import com.ghostdesk.android.chat.chatPreview
+import com.ghostdesk.android.chat.save
+import com.ghostdesk.android.chat.sendFile
+import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.nearby.NearbyHub
-import com.ghostdesk.android.theme.LocalAppTokens
-import com.ghostdesk.android.theme.dialogHairline
-import com.ghostdesk.android.theme.hairlineBorder
-import com.ghostdesk.android.theme.panelEdge
-import com.ghostdesk.android.theme.tvFieldExit
-import com.ghostdesk.android.theme.tvFocus
-import com.ghostdesk.android.theme.tvPadding
-import com.ghostdesk.android.tv.LocalTv
-import com.ghostdesk.android.ui.ghost.GhostMood
-import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.walkie.WalkieMic
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** An address ends at a space, and at control, invisible and reorder characters. */
-private val ADDRESS = Regex("""https?://[^\s\p{Cc}\p{Cf}\p{Z}<>"]+""")
+private const val FILES_MAX = 10
+private const val NO_MIC = "The microphone is not allowed."
 
-/** The addresses in [text], without the punctuation that follows them. */
-internal fun chatLinks(text: String): List<IntRange> = ADDRESS.findAll(text).map { found ->
-    found.range.first until found.range.first + found.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '\'').length
-}.toList()
+// For as long as the app lives, so that they survive a change of chat.
+private val drafts = mutableMapOf<String, String>()
+private val quotes = mutableMapOf<String, ChatMessage>()
 
-private fun linked(text: String): AnnotatedString = buildAnnotatedString {
-    var done = 0
-    for (range in chatLinks(text)) {
-        append(text.substring(done, range.first))
-        val address = text.substring(range)
-        val style = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
-        withLink(LinkAnnotation.Url(address, style)) { append(address) }
-        done = range.last + 1
-    }
-    append(text.substring(done))
+/** A picture goes as a photo, a GIF and everything else as it is. Reads the file: on the chat's worker. */
+internal fun ChatService.attach(context: Context, id: String, uri: Uri): String? {
+    val type = context.contentResolver.getType(uri).orEmpty()
+    val photo = if (type.startsWith("image/") && type != "image/gif") ChatPhotos(context).prepare(uri) else null
+    return if (photo != null) sendPhoto(id, photo) else sendFile(id, uri.toString())
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The conversation with [id], a contact or one of its devices. */
 @Composable
-fun ChatScreen(id: String, onBack: () -> Unit) {
+fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
+    val context = LocalContext.current
     val threads by NearbyHub.chat.threads.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
+    val fetches by NearbyHub.chat.fetches.collectAsState()
+    val voice by NearbyHub.voice.state.collectAsState()
     val thread = threads.find { it.id == id } ?: threads.find { id in it.ids } // opened from one of their devices
+    val contact = thread?.id ?: id
     val online = thread?.online == true || devices.any { it.id == id }
     val title = chatTitle(thread, id, devices.find { it.id == id }?.name.takeIf { thread?.name.isNullOrEmpty() })
-    val blocked = thread?.blocked == true
-    val messages = thread?.messages.orEmpty()
-    var draft by rememberSaveable(id) { mutableStateOf("") }
+    var draft by remember(id) { mutableStateOf(drafts[id].orEmpty()) }
+    var quote by remember(id) { mutableStateOf(quotes[id]) }
     var problem by remember(id) { mutableStateOf<String?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    var clearing by remember { mutableStateOf(false) }
+    var saves by remember { mutableIntStateOf(0) }
+    val canRecord by produceState(false) { value = withContext(Dispatchers.Default) { NearbyHub.voice.canRecord } }
 
     LifecycleResumeEffect(id) {
         NearbyHub.inChat { show(id) }
         onPauseOrDispose { NearbyHub.inChat { leave(id) } }
     }
-    val list = rememberLazyListState()
-    LaunchedEffect(messages.lastOrNull()?.id) { list.scrollToItem(0) }
+    // The microphone does not stay open behind a conversation that was left.
+    val recording = voice.takeIf { it.contact == id }
+    val open by rememberUpdatedState(recording != null)
+    DisposableEffect(id) {
+        onDispose {
+            if (open && (context as? Activity)?.isChangingConfigurations != true) NearbyHub.inChat { NearbyHub.voice.finish(false) }
+        }
+    }
 
+    fun act(action: ChatService.() -> String?) {
+        problem = null
+        NearbyHub.inChat { action()?.let { problem = it } }
+    }
+    fun answer(message: ChatMessage?) {
+        if (message == null) quotes.remove(id) else quotes[id] = message
+        quote = message
+    }
+    fun type(text: String) {
+        draft = text
+        drafts[id] = text
+        problem = null
+    }
     fun send() {
         val text = draft
+        if (text.isBlank()) return
         if (chatClean(text) == null) {
             problem = "A message is 1 to $CHAT_TEXT_MAX characters."
             return
         }
-        draft = ""
-        problem = null
+        val answered = quote
+        type("")
+        answer(null)
         NearbyHub.inChat {
-            send(id, text)?.let {
+            send(id, text, answered?.id.orEmpty())?.let {
                 problem = it
-                draft = text
+                type(text)
+                answer(answered)
             }
         }
     }
 
-    Scaffold(
-        modifier = Modifier.tvPadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.panelEdge(atTop = false),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                },
-                actions = {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.tvFocus()) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "Options for this chat")
-                    }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Clear history") }, modifier = Modifier.tvFocus(), enabled = messages.isNotEmpty(),
-                            onClick = { menu = false; clearing = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (blocked) "Unblock" else "Block") }, modifier = Modifier.tvFocus(),
-                            onClick = {
-                                menu = false
-                                NearbyHub.inChat { problem = if (blocked) unblock(id) else block(id) }
-                            }
-                        )
-                    }
-                }
-            )
+    fun attachAll(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        problem = if (uris.size > FILES_MAX) "Only the first $FILES_MAX files are sent." else null
+        NearbyHub.inChat { for (uri in uris.take(FILES_MAX)) attach(context, id, uri)?.let { problem = it } }
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FILES_MAX)) { attachAll(it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { attachAll(it) }
+    var taking by rememberSaveable { mutableStateOf("") }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val file = File(taking)
+        taking = ""
+        if (!taken) {
+            file.delete()
+            return@rememberLauncherForActivityResult
         }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (messages.isEmpty()) {
-                    GhostState(GhostMood.CALM, "Say hello to $title.", "Messages stay on the two devices.", Modifier.padding(24.dp))
-                } else {
-                    LazyColumn(
-                        state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(messages.asReversed(), key = { "${it.out}${it.id}" }) { Bubble(it) }
-                    }
-                }
-            }
-            val note = problem ?: when {
-                blocked -> "You blocked this device."
-                !online -> "Sent when $title is back."
-                else -> null
-            }
-            if (note != null) {
-                Text(
-                    note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it; problem = null }, enabled = !blocked, maxLines = 5,
-                    placeholder = { Text("Message") }, modifier = Modifier.weight(1f).tvFieldExit().tvFocus()
-                )
-                IconButton(onClick = ::send, enabled = !blocked && draft.isNotBlank(), modifier = Modifier.tvFocus()) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send")
-                }
-            }
+        val link = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        NearbyHub.inChat {
+            val photo = ChatPhotos(context.applicationContext).prepare(link)
+            problem = if (photo == null) "This cannot be sent." else sendPhoto(id, photo)
+            file.delete()
         }
+    }
+    fun takePicture() {
+        runCatching {
+            val file = File(File(context.cacheDir, "pictures").apply { mkdirs() }, "camera-${System.currentTimeMillis()}.jpg")
+            taking = file.path
+            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+        }.onFailure { problem = "No camera app can take a picture." }
+    }
+    // The app declares the camera, so Android wants it granted even for the camera app.
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) takePicture() else problem = "The camera is not allowed."
+    }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (!it) problem = NO_MIC
     }
 
-    if (clearing) {
-        AlertDialog(
-            onDismissRequest = { clearing = false },
-            modifier = Modifier.dialogHairline(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Clear this history?") },
-            text = { Text("The messages are removed from this phone only.") },
-            dismissButton = { TextButton(onClick = { clearing = false }, modifier = Modifier.tvFocus()) { Text("Cancel") } },
-            confirmButton = {
-                TextButton(onClick = { clearing = false; NearbyHub.inChat { problem = clear(id) } }, modifier = Modifier.tvFocus()) {
-                    Text("Clear", color = LocalAppTokens.current.danger)
-                }
+    val actions = ConversationActions(
+        back = onBack,
+        talkLive = { act { NearbyHub.walkie.direct(contact) } },
+        setTalk = { talk: ChatTalk -> act { setTalk(id, talk) } },
+        clear = { act { clear(id) } },
+        block = { blocked -> act { if (blocked) block(id) else unblock(id) } },
+        react = { message, emoji -> act { react(id, message.id, emoji) } },
+        reply = ::answer,
+        copy = { message ->
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Message", message.text))
+        },
+        delete = { message ->
+            act {
+                NearbyHub.voice.stop(message.id)
+                remove(id, message.id)
             }
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Bubble(message: ChatMessage) {
-    val context = LocalContext.current
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (message.out) Alignment.CenterEnd else Alignment.CenterStart) {
-        Surface(
-            modifier = Modifier.widthIn(max = if (LocalTv.current) 600.dp else 300.dp).tvFocus().combinedClickable(
-                onClick = {},
-                onLongClickLabel = "Copy",
-                onLongClick = {
-                    context.getSystemService(Context.CLIPBOARD_SERVICE).let { it as ClipboardManager }
-                        .setPrimaryClip(ClipData.newPlainText("Message", message.text))
+        },
+        bubble = BubbleActions(
+            photo = { onPhoto("$contact:${it.id}") },
+            fetch = { message -> act { fetch(id, message.id) } },
+            stopFetch = { message -> act { stopFetch(message.id); null } },
+            save = { message ->
+                NearbyHub.inChat {
+                    problem = save(id, message.id)
+                    saves++
                 }
-            ),
-            shape = MaterialTheme.shapes.medium,
-            color = if (message.out) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
-            border = hairlineBorder()
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(remember(message) { linked(chatPreview(message)) }, style = MaterialTheme.typography.bodyMedium.let {
-                    if (LocalTv.current) it.copy(fontSize = 18.sp, lineHeight = 26.sp) else it
-                })
-                if (message.out) {
-                    Text(
-                        if (message.state == ChatState.WAITING) "Waiting" else "Delivered",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.End)
-                    )
-                }
-            }
-        }
-    }
+            },
+            play = { message -> act { NearbyHub.voice.play(message) } },
+            stop = { message -> act { NearbyHub.voice.stop(message.id); null } }
+        ),
+        composer = ComposerActions(
+            text = ::type,
+            send = ::send,
+            quoteEnd = { answer(null) },
+            attach = {},
+            record = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED &&
+                    NearbyHub.walkie.mic() == WalkieMic.ASK
+                ) microphone.launch(Manifest.permission.RECORD_AUDIO)
+                else act { NearbyHub.voice.record(id) }
+            },
+            finish = { keep -> act { NearbyHub.voice.finish(keep) } }
+        ),
+        photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        camera = {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePicture()
+            else cameraPermission.launch(Manifest.permission.CAMERA)
+        },
+        files = { files.launch(arrayOf("*/*")) }
+    )
+    ConversationView(
+        Conversation(
+            title, online, thread?.blocked == true, thread == null || thread.v2, thread?.talk,
+            thread?.messages.orEmpty().filter { it.kind != ChatKind.REACT && !it.gone }, thread?.reactions.orEmpty(),
+            draft, quote, problem, fetches, voice, recording, canRecord, saves
+        ),
+        actions
+    ) { TalkStrip(contact, title, online) }
 }

@@ -24,12 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwitchColors
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,17 +51,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.DeviceFontFamilyName
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.walkie.WalkieState
 
@@ -131,34 +121,16 @@ internal fun walkieBuzz(context: Context, refused: Boolean) {
     }
 }
 
-@OptIn(ExperimentalTextApi::class)
-private val Condensed = FontFamily(Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Bold))
-
-/** Capitals in a condensed face, spaced as if sprayed through a stencil. */
-@Composable
-fun StencilText(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color = radioTokens.ink,
-    style: TextStyle = MaterialTheme.typography.titleMedium,
-    align: TextAlign = TextAlign.Center,
-    lines: Int = Int.MAX_VALUE
-) {
-    Text(
-        text.uppercase(), modifier, color = color, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
-        style = style.copy(fontFamily = Condensed, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em)
-    )
-}
-
 /** Bars over the whole width, lit up to [level] of 100. Only a picture: the state is said in words. */
 @Composable
 fun LevelBars(level: Int, modifier: Modifier = Modifier) {
-    val radio = radioTokens
+    val lit = MaterialTheme.colorScheme.onSurface
+    val unlit = MaterialTheme.colorScheme.outline
     val shown by animateFloatAsState(level.coerceIn(0, 100) / 100f, tween(120), label = "level")
     Canvas(modifier.height(10.dp)) {
         val step = size.width / BARS
         for (i in 0 until BARS) {
-            drawRect(if (i < shown * BARS) radio.amber else radio.edge, Offset(i * step + step * 0.15f, 0f), Size(step * 0.7f, size.height))
+            drawRect(if (i < shown * BARS) lit else unlit, Offset(i * step + step * 0.15f, 0f), Size(step * 0.7f, size.height))
         }
     }
 }
@@ -174,21 +146,18 @@ fun TalkKey(
     state: TalkKeyState, pressed: Boolean, mute: Boolean, words: String,
     onDown: () -> Unit, onUp: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     val down by rememberUpdatedState(onDown)
     val up by rememberUpdatedState(onUp)
     val toggle by rememberUpdatedState(onToggle)
-    val ring = when (state) {
-        TalkKeyState.READY -> radio.muted
-        TalkKeyState.AIR -> radio.red
-        else -> radio.amber
-    }
+    val air = state == TalkKeyState.AIR
+    val ring = if (air) LocalAppTokens.current.warning else colors.outline
     val dashed = state == TalkKeyState.BUSY || state == TalkKeyState.WAIT
     Box(
         modifier
             .sizeIn(minWidth = 96.dp, minHeight = 96.dp)
             .clip(CircleShape)
-            .background(if (pressed) radio.well else radio.edge)
+            .background(if (pressed) colors.surfaceContainer else colors.primaryContainer)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     down()
@@ -211,20 +180,19 @@ fun TalkKey(
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val width = 3.dp.toPx()
+            val width = (if (air) 2.dp else 1.dp).toPx()
             val dash = if (dashed) PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 8.dp.toPx())) else null
-            for (inset in listOf(width / 2, width * 2.5f)) {
-                drawCircle(ring, size.minDimension / 2 - inset, style = Stroke(width, pathEffect = dash))
-            }
+            drawCircle(ring, size.minDimension / 2 - width / 2, style = Stroke(width, pathEffect = dash))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(
                 if (mute) Icons.Outlined.MicOff else Icons.Outlined.Mic, contentDescription = null,
-                tint = if (state == TalkKeyState.READY) radio.ink else ring, modifier = Modifier.size(40.dp)
+                tint = if (air) ring else colors.onSurface, modifier = Modifier.size(40.dp)
             )
-            StencilText(
-                if (state == TalkKeyState.AIR) "On air" else if (mute) "Listen only" else "Hold to talk",
-                Modifier.padding(horizontal = 28.dp), lines = 2
+            Text(
+                if (air) "On air" else if (mute) "Listen only" else "Hold to talk", Modifier.padding(horizontal = 28.dp),
+                style = MaterialTheme.typography.titleMedium, color = if (air) ring else colors.onSurface,
+                textAlign = TextAlign.Center, maxLines = 2
             )
         }
     }
@@ -234,33 +202,15 @@ fun TalkKey(
 internal val WIDEST = 480.dp
 
 @Composable
-internal fun Said(text: String, color: Color = radioTokens.ink, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) =
+internal fun Said(text: String, color: Color = MaterialTheme.colorScheme.onSurface, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) =
     Text(
         text, color = color, style = style, textAlign = TextAlign.Center,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
 
 @Composable
-internal fun radioSwitchColors(): SwitchColors {
-    val radio = radioTokens
-    return SwitchDefaults.colors(
-        checkedThumbColor = radio.well, checkedTrackColor = radio.amber, checkedBorderColor = radio.amber,
-        uncheckedThumbColor = radio.muted, uncheckedTrackColor = radio.well, uncheckedBorderColor = radio.muted
-    )
-}
-
-/** Amber, for the one thing to do next. */
-@Composable
-internal fun radioButtonColors(): ButtonColors {
-    val radio = radioTokens
-    return ButtonDefaults.buttonColors(
-        containerColor = radio.amber, contentColor = radio.well, disabledContainerColor = radio.edge, disabledContentColor = radio.muted
-    )
-}
-
-@Composable
 internal fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) = Button(
-    onClick, modifier.tvFocus(MaterialTheme.shapes.medium).heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium, colors = radioButtonColors()
+    onClick, modifier.tvFocus(MaterialTheme.shapes.medium).heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors()
 ) {
     if (icon != null) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))

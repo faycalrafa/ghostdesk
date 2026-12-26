@@ -39,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,15 +48,37 @@ import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.tvFocus
 
-/** The bar of every page and part of the app; [onBack] only where there is a page below. */
+/**
+ * The bar of every page and part of the app; [onBack] only where there is a page below. [lead] stands before the title,
+ * [state] in a line under it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
+internal fun PageBar(
+    title: String, onBack: (() -> Unit)? = null, lead: (@Composable () -> Unit)? = null, state: String? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) = TopAppBar(
     modifier = Modifier.panelEdge(atTop = false),
     colors = TopAppBarDefaults.topAppBarColors(
         containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface
     ),
-    title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    title = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (lead != null) {
+                lead()
+                Spacer(Modifier.width(12.dp))
+            }
+            Column {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (state != null) Text(
+                    state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                )
+            }
+        }
+    },
     navigationIcon = {
         if (onBack != null) IconButton(onBack, Modifier.tvFocus()) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")

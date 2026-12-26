@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,7 +37,6 @@ import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.shell.MainShell
-import com.ghostdesk.android.ui.shell.SidePages
 import com.ghostdesk.android.ui.tv.TvHome
 import com.ghostdesk.android.ui.viewer.ViewerActivity
 import com.ghostdesk.android.ui.walkie.WalkieScreen
@@ -156,8 +154,12 @@ fun AppNav(
             onScreen = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, it.key.removePrefix("d:"))) }
             },
-            onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
-                { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
+            // One's own devices are nobody to write to; a device leads to its person's chat.
+            onChat = item.takeIf { it.key.startsWith("d:") && !it.removed && !it.own }?.let {
+                {
+                    val id = it.key.removePrefix("d:")
+                    stack.showChat(chats.find { thread -> id in thread.ids || id in thread.devices }?.id ?: id)
+                }
             },
             onCopyUrl = when {
                 !item.computer || item.removed -> null
@@ -210,7 +212,6 @@ fun AppNav(
                 onClearMessage = viewModel::clearMessage
             )
         } else {
-            var held by remember { mutableStateOf(false) } // the talk key
             val bleSetup = rememberBluetoothSetup(viewModel::updateSettings)
             val scanNearby: () -> Unit = {
                 NearbyHub.scanNow()
@@ -219,58 +220,54 @@ fun AppNav(
                 val bleState = NearbyHub.bleStatus.value
                 if (bleState == BleStatus.NO_PERMISSION || bleState == BleStatus.OFF) bleSetup()
             }
-            SidePages(
-                enabled = route.tab == MainTab.DEVICES, locked = held, channelOpen = walkie.channel != null,
-                side = { goBack -> WalkieScreen(goBack) { held = it } }
-            ) { handle ->
-                MainShell(
-                    route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread }, onTab = stack::show
-                ) {
-                    when (route.tab) {
-                        MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
-                        MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
-                        MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
-                        MainTab.DEVICES -> Box {
-                            HubScreen(
-                                groups = groups,
-                                statuses = statuses,
-                                transferState = transferState,
-                                isRefreshing = isRefreshing,
-                                message = message,
-                                onClearMessage = viewModel::clearMessage,
-                                waiting = (pending.map { it.key } + groups.flatMap { it.items }
-                                    .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
-                                actionsFor = ::itemActions,
-                                onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
-                                onAddByLink = {
-                                    open.editing = null
-                                    open.adding = true
-                                },
-                                onRefresh = viewModel::refreshAllStatuses,
-                                nearbyTransfers = shownTransfers(nearbyTransfers),
-                                ownCode = ownCode,
-                                onCancelNearby = NearbyHub::cancel,
-                                onDismissNearby = viewModel::dismissTransfer,
-                                onOpenDownloads = {
-                                    runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                                        .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                                },
-                                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
-                                onScanNearby = scanNearby,
-                                walkie = walkie,
-                                onScanWalkie = NearbyHub.walkie::scan,
-                                findNearby = {
-                                    FindWithoutNetwork(
-                                        settings.bluetoothWithoutNetwork,
-                                        viewModel::updateSettings,
-                                        hasDevices = groups.any { g -> g.items.any { it.device != null } }
-                                    )
-                                },
-                                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+            MainShell(
+                route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread }, onTab = stack::show,
+                onAir = walkie.channel != null
+            ) {
+                when (route.tab) {
+                    MainTab.CHATS -> ChatListScreen(
+                        null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                        onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+                    )
+                    MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
+                    MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
+                    MainTab.DEVICES -> HubScreen(
+                        groups = groups,
+                        statuses = statuses,
+                        transferState = transferState,
+                        isRefreshing = isRefreshing,
+                        message = message,
+                        onClearMessage = viewModel::clearMessage,
+                        waiting = (pending.map { it.key } + groups.flatMap { it.items }
+                            .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
+                        actionsFor = ::itemActions,
+                        onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
+                        onAddByLink = {
+                            open.editing = null
+                            open.adding = true
+                        },
+                        onRefresh = viewModel::refreshAllStatuses,
+                        nearbyTransfers = shownTransfers(nearbyTransfers),
+                        ownCode = ownCode,
+                        onCancelNearby = NearbyHub::cancel,
+                        onDismissNearby = viewModel::dismissTransfer,
+                        onOpenDownloads = {
+                            runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
+                        },
+                        onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                        onScanNearby = scanNearby,
+                        walkie = walkie,
+                        onScanWalkie = NearbyHub.walkie::scan,
+                        findNearby = {
+                            FindWithoutNetwork(
+                                settings.bluetoothWithoutNetwork,
+                                viewModel::updateSettings,
+                                hasDevices = groups.any { g -> g.items.any { it.device != null } }
                             )
-                            handle()
-                        }
-                    }
+                        },
+                        castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                    )
                 }
             }
         }

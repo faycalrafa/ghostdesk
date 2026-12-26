@@ -1,7 +1,6 @@
 package com.ghostdesk.android.ui.chat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,13 +36,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ghostdesk.android.chat.ChatKind
+import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatThread
-import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
@@ -45,6 +53,7 @@ import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.ui.shell.Avatar
 import com.ghostdesk.android.ui.shell.PageBar
 
 private const val WIDE_DP = 840
@@ -52,70 +61,156 @@ private const val WIDE_DP = 840
 internal fun chatTitle(thread: ChatThread?, id: String, listed: String?): String =
     nearbyPlain(listed ?: thread?.name.orEmpty()).ifEmpty { nearbyCode(id).orEmpty() }
 
+/** A row of the list: a conversation, or somebody one could write to. */
+internal data class ChatEntry(
+    val id: String, val name: String, val online: Boolean, val blocked: Boolean = false, val unread: Int = 0,
+    val last: ChatMessage? = null
+)
+
+/** What the list shows: conversations, the newest first, and the people one could write to. */
+internal data class ChatListState(
+    val open: List<ChatEntry> = emptyList(), val others: List<ChatEntry> = emptyList(),
+    /** Who is being talked with live, and the channel one is in. */
+    val talking: ChatEntry? = null, val channel: String? = null
+)
+
 /** Without [onBack] it is a part of the app and not a page above one. */
 @Composable
-fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
+fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit, onPhoto: (String) -> Unit) {
+    val threads by NearbyHub.chat.threads.collectAsState()
+    val devices by NearbyHub.devices.collectAsState()
+    val paired by NearbyHub.pairedDevices.collectAsState()
+    val friends by NearbyHub.friends.collectAsState()
+    val walkie by NearbyHub.walkie.state.collectAsState()
+
+    // One's own devices are nobody to write to.
+    val own = paired.map { it.id }.toSet() + devices.filter { it.paired }.map { it.id }
+    val open = threads.filter { it.id !in own }.sortedByDescending { it.messages.lastOrNull()?.at ?: 0L }.map { thread ->
+        val listed = devices.find { it.id == thread.id }?.name.takeIf { thread.name.isEmpty() }
+        ChatEntry(
+            thread.id, chatTitle(thread, thread.id, listed), thread.online, thread.blocked, thread.unread,
+            thread.messages.lastOrNull { !it.gone }
+        )
+    }
+    val taken = threads.flatMap { it.ids + it.devices }.toSet() + own
+    val near = devices.filter { !it.removed && it.id !in taken }.map { ChatEntry(it.id, chatTitle(null, it.id, it.name), true) }
+    val away = friends.filter { friend -> friend.id !in taken && near.none { it.id == friend.id } }
+        .map { ChatEntry(it.id, chatTitle(null, it.id, it.name), false) }
+    val channel = walkie.channel
+    val state = ChatListState(
+        open, near + away, open.find { it.id == channel?.direct },
+        channel?.takeIf { it.direct.isEmpty() }?.let { nearbyPlain(it.name) }
+    )
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < WIDE_DP.dp) {
-            ChatList(onBack, onOpen)
+            ChatListView(state, onBack, onOpen, onChannels)
             return@BoxWithConstraints
         }
         // Wide enough for the chosen chat beside the list.
         var chosen by rememberSaveable { mutableStateOf("") }
         BackHandler(enabled = chosen.isNotEmpty()) { chosen = "" }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatList(onBack) { chosen = it } }
+            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatListView(state, onBack, { chosen = it }, onChannels) }
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                if (chosen.isEmpty()) GhostState(GhostMood.CALM, "Chats", "Choose a chat.", Modifier.padding(24.dp))
-                else key(chosen) { ChatScreen(chosen) { chosen = "" } }
+                if (chosen.isEmpty()) GhostState(GhostMood.CALM, "Chats", "Choose a conversation.", Modifier.padding(24.dp))
+                else key(chosen) { ChatScreen(chosen, { chosen = "" }, onPhoto) }
             }
         }
     }
 }
 
 @Composable
-private fun ChatList(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
-    val threads by NearbyHub.chat.threads.collectAsState()
-    val devices by NearbyHub.devices.collectAsState()
+internal fun ChatListView(state: ChatListState, onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit) {
     Scaffold(
         modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { PageBar("Chats", onBack) }
+        topBar = {
+            PageBar("Chats", onBack) {
+                IconButton(onChannels, Modifier.tvFocus()) { Icon(Icons.Outlined.SettingsInputAntenna, contentDescription = "Channels") }
+            }
+        }
     ) { padding ->
-        if (threads.isEmpty()) {
+        if (state.open.isEmpty() && state.others.isEmpty() && state.channel == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                GhostState(GhostMood.CALM, "No chats yet", "Choose Chat on one of your devices.", Modifier.padding(24.dp))
+                GhostState(
+                    GhostMood.CALM, "No chats yet", "Devices need the same Wi-Fi or Tailscale network, or Bluetooth.",
+                    Modifier.padding(24.dp)
+                )
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                items(threads.sortedByDescending { it.messages.lastOrNull()?.at ?: 0L }, key = { it.id }) { thread ->
-                    ChatRow(thread, chatTitle(thread, thread.id, devices.find { it.id == thread.id }?.name.takeIf { thread.name.isEmpty() })) { onOpen(thread.id) }
-                }
+        } else LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            state.talking?.let { entry -> item(key = "talk") { StateRow(entry.name, "Talk live") { onOpen(entry.id) } } }
+            state.channel?.let { name -> item(key = "channel") { StateRow(name, "You are in this channel", onChannels) } }
+            items(state.open, key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
+            if (state.others.isNotEmpty()) item(key = "new") {
+                Text(
+                    "New chat", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+            items(state.others, key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
         }
     }
 }
 
 @Composable
-private fun ChatRow(thread: ChatThread, title: String, onOpen: () -> Unit) {
+private fun StateRow(name: String, text: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().tvFocus().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+) {
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.SettingsInputAntenna, contentDescription = null) }
+    Column(Modifier.weight(1f)) {
+        Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Today the time, else the day. */
+private fun shortWhen(context: android.content.Context, at: Long): String =
+    if (android.text.format.DateUtils.isToday(at)) android.text.format.DateFormat.getTimeFormat(context).format(at)
+    else android.text.format.DateUtils.formatDateTime(
+        context, at, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_MONTH
+    )
+
+@Composable
+internal fun ChatRow(entry: ChatEntry, onOpen: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val waits = thread.unread > 0 && !thread.blocked
+    val context = LocalContext.current
+    val waits = entry.unread > 0 && !entry.blocked
+    val last = entry.last
     Row(
         Modifier.fillMaxWidth().tvFocus().clickable(onClick = onOpen).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(Modifier.size(44.dp).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Text(title.take(1).uppercase(), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Avatar(entry.name, entry.online, 44.dp)
+        Column(Modifier.weight(1f).alpha(if (entry.blocked) 0.6f else 1f)) {
+            Text(entry.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val ink = if (waits) colors.onSurface else colors.onSurfaceVariant
+            val line = when {
+                entry.blocked -> "You blocked this device."
+                last == null -> if (entry.online) "Online" else "Offline"
+                else -> summary(last)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!entry.blocked && last != null) {
+                    if (last.out) Text("You:", style = MaterialTheme.typography.bodyMedium, color = ink)
+                    val icon = when {
+                        last.kind == ChatKind.VOICE -> Icons.Outlined.Mic
+                        isPicture(last) -> Icons.Outlined.Image
+                        last.kind == ChatKind.FILE -> Icons.Outlined.InsertDriveFile
+                        else -> null
+                    }
+                    if (icon != null) Icon(icon, contentDescription = null, Modifier.size(14.dp), tint = ink)
+                }
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (thread.blocked) "Blocked" else thread.messages.lastOrNull()?.let(::chatPreview).orEmpty(), style = MaterialTheme.typography.bodyMedium,
-                color = if (waits) colors.onSurface else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+        if (last != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(shortWhen(context, last.at), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            if (waits) Badge(
+                Modifier.semantics { contentDescription = "${entry.unread} unread" }, containerColor = colors.primary,
+                contentColor = colors.onPrimary
+            ) { Text(if (entry.unread > 99) "99+" else "${entry.unread}") }
         }
-        if (waits) Badge(
-            Modifier.semantics { contentDescription = "${thread.unread} unread" }, containerColor = colors.primary, contentColor = colors.onPrimary
-        ) { Text(if (thread.unread > 99) "99+" else "${thread.unread}") }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +37,6 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.radioTokens
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
@@ -76,8 +76,7 @@ internal fun inviteRows(
 /** [onInvite] returns what is wrong, which is then said in that row. */
 @Composable
 internal fun InviteSheet(channel: String, rows: List<InviteRow>, onInvite: (String) -> String?, onDismiss: () -> Unit) {
-    val radio = radioTokens
-    AppSheet(onDismiss, radio.panel, radio.ink, radio.muted) {
+    AppSheet(onDismiss) {
         Text(
             "Invite to ${nearbyPlain(channel)}", Modifier.padding(bottom = 8.dp).semantics { heading() },
             style = MaterialTheme.typography.titleLarge
@@ -98,31 +97,31 @@ internal fun InviteSheet(channel: String, rows: List<InviteRow>, onInvite: (Stri
 
 @Composable
 private fun InviteLine(row: InviteRow, problem: String?, onInvite: () -> Unit) {
-    val radio = radioTokens
+    val colors = MaterialTheme.colorScheme
     val away = row.state == InviteState.OFFLINE
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp).alpha(if (away) 0.6f else 1f)
             .semantics(mergeDescendants = row.state != InviteState.CAN) {},
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(Modifier.size(40.dp).background(radio.well, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(deviceIcon(row.type), contentDescription = null, tint = if (away) radio.muted else radio.ink, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(40.dp).background(colors.surfaceContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(deviceIcon(row.type), contentDescription = null, tint = if (away) colors.onSurfaceVariant else colors.onSurface, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(row.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (problem != null) Text(
-                problem, style = MaterialTheme.typography.bodySmall, color = radio.amber,
+                problem, style = MaterialTheme.typography.bodySmall, color = colors.onSurface,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
         when (row.state) {
             InviteState.CAN -> Button(
                 onInvite, Modifier.tvFocus().heightIn(min = 48.dp).semantics { contentDescription = "Invite ${row.name}" },
-                shape = MaterialTheme.shapes.small, colors = radioButtonColors()
+                shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors()
             ) { Text("Invite") }
-            InviteState.ASKED -> Note("Invited", radio.amber, Icons.Outlined.Check)
-            InviteState.INSIDE -> Note("In the channel", radio.ink)
-            InviteState.OFFLINE -> Note("Offline", radio.muted)
+            InviteState.ASKED -> Note("Invited", colors.onSurface, Icons.Outlined.Check)
+            InviteState.INSIDE -> Note("In the channel", colors.onSurface)
+            InviteState.OFFLINE -> Note("Offline", colors.onSurfaceVariant)
         }
     }
 }

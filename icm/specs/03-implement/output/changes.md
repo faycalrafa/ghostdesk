@@ -322,3 +322,13 @@
 - Choices the slice left open: a connected, silent talk reads "Talk live"; an ended talk stays in its strip until closed, unless ended here; on a narrow window a running talk is also a row of the chat list; the glows of the channel page went with the plain tokens.
 - Open: on a narrow window the lists of other parts show only the dot on Chats, no line.
 - Not tested: a real host, microphone or second device.
+
+## Slice 17 — Android: conversation, composer, tabs
+
+- Sibling: `ui/chat/ChatScreen.kt`, `ui/hub/DeviceSheet.kt` · Recipe: Conversation, List, Sheet · Components: `PageBar`, `Avatar`, `AppSheet`, `ActionTile`, `ActionRow`, `GhostState`, `Badge`, `tvFocus()`.
+- Files: new `ui/shell/Avatar.kt`, `ui/chat/{ChatBubble,ChatMedia,ChatComposer,ChatMessageSheet,PhotoScreen,TalkStrip}.kt`; edited `ui/chat/{ChatListScreen,ChatScreen}.kt`, `AppRoutes.kt`, `AppNav.kt`, `ui/shell/{MainShell,PageParts}.kt`, `ui/walkie/*.kt`, `ui/share/ShareTargetDialog.kt`, `ui/hub/DeviceSheet.kt`, `ui/tv/TvHome.kt`, `ui-kit.md`; deleted `ui/shell/SidePages.kt`, `theme/RadioTokens.kt`.
+- Tests: `DeviceSheetTest` (no Chat for own devices), `MainScreensTest` (starts with Chats, side page gone), `WalkieScreensTest`, new `ChatScreensTest` (list, conversation, composer, sheets, talk strip; dark and light).
+- Pictures: `dist/shots/android/` (360dp and font 150 %). All five screen-test classes: 27 of 27 passed (22 and 5 at font 150 %). The command as written runs only the account and request tests.
+- Deviations: new `ui/chat/ConversationView.kt` (the stateless conversation, for the size cap and the screen tests); new `androidTest/ChatScreensTest.kt`; `androidTest/Screens.kt` got `hold`; `AccountScreensTest.kt` awaits "Chats" instead of "Lightsout" at the start; `PageBar` got `state` besides `lead`; `MainShell` got `onAir`.
+- Choices the slice left open: "People" in the share dialog sends into the chat from the dialog itself; an empty chat says "Messages stay on your devices and theirs."; all messages are in the list, so there is no "Show older messages"; an unknown route word is still Devices, only the start tab changed; a recording is thrown away when its conversation is left.
+- Not tested: a real phone, microphone, camera, pickers, sharing from another app, photo page with a real file, live talk with a second device, a TV.

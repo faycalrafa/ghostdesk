@@ -122,9 +122,9 @@ internal fun TvHome(
             context.startActivity(Intent(context, PlayerActivity::class.java).putExtra(PlayerActivity.CHANNEL, cast.channel))
         }
     } + listOf(
-        TvEntry("walkie", "Walkie-talkie", "Talk or listen", Icons.Outlined.SettingsInputAntenna, onOpenWalkie),
+        TvEntry("walkie", "Channels", "Talk or listen", Icons.Outlined.SettingsInputAntenna, onOpenWalkie),
         TvEntry("folders", "Folders", "What this TV shares", Icons.Outlined.FolderShared, onOpenShares),
-        TvEntry("chat", "Chat", "Messages", Icons.Outlined.ChatBubbleOutline, onOpenChats),
+        TvEntry("chat", "Chats", "Messages", Icons.Outlined.ChatBubbleOutline, onOpenChats),
         TvEntry("settings", "Settings", "This TV", Icons.Outlined.Settings, onOpenSettings)
     )
     val all = mine + friends + here

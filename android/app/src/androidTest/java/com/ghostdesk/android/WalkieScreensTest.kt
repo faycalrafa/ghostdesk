@@ -1,17 +1,15 @@
 package com.ghostdesk.android
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.ThemeMode
-import com.ghostdesk.android.theme.radioTokens
 import com.ghostdesk.android.ui.walkie.ChannelView
 import com.ghostdesk.android.ui.walkie.InviteRow
 import com.ghostdesk.android.ui.walkie.InviteSheet
@@ -49,10 +47,10 @@ class WalkieScreensTest {
     private fun show(state: WalkieState, mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
         screens.close()
         screens.show(mode) {
-            Column(Modifier.fillMaxSize().background(radioTokens.panel).safeDrawingPadding()) {
-                RadioBar(state, {}, { log += "options" }, { log += "on $it" })
-                CompositionLocalProvider(LocalContentColor provides radioTokens.ink, content = content)
-            }
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = { RadioBar(state, {}, { log += "options" }, { log += "on $it" }) }
+            ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) { content() } }
         }
     }
 

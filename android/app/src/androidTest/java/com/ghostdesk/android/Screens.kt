@@ -131,6 +131,16 @@ class Screens(private val instrumentation: Instrumentation) {
         instrumentation.waitForIdleSync()
     }
 
+    /** A long press. */
+    fun hold(at: Rect) {
+        Thread.sleep(900)
+        val down = SystemClock.uptimeMillis()
+        touch(down, MotionEvent.ACTION_DOWN, at.exactCenterX(), at.exactCenterY())
+        Thread.sleep(900)
+        touch(down, MotionEvent.ACTION_UP, at.exactCenterX(), at.exactCenterY())
+        instrumentation.waitForIdleSync()
+    }
+
     fun doubleTap(at: Rect) = repeat(2) {
         val down = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) touch(down, action, at.exactCenterX(), at.exactCenterY())

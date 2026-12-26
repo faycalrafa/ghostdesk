@@ -133,7 +133,7 @@ internal fun DeviceSheet(item: HubItem, status: MachineStatus?, waiting: Boolean
 }
 
 @Composable
-private fun ActionTile(action: SheetAction, modifier: Modifier, onClick: () -> Unit) = Surface(
+internal fun ActionTile(action: SheetAction, modifier: Modifier, onClick: () -> Unit) = Surface(
     onClick, modifier.heightIn(min = 88.dp).tvFocus(MaterialTheme.shapes.medium).semantics { role = Role.Button },
     shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onSurface,
     border = hairlineBorder()
@@ -148,7 +148,7 @@ private fun ActionTile(action: SheetAction, modifier: Modifier, onClick: () -> U
 }
 
 @Composable
-private fun ActionRow(action: SheetAction, onClick: () -> Unit) {
+internal fun ActionRow(action: SheetAction, onClick: () -> Unit) {
     val color = if (action.danger) LocalAppTokens.current.danger else MaterialTheme.colorScheme.onSurface
     Row(
         Modifier.fillMaxWidth().tvFocus().clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick)

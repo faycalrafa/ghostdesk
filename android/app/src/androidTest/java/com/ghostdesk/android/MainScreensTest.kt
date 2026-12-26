@@ -62,7 +62,6 @@ import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.settings.UpdatePage
 import com.ghostdesk.android.ui.shell.MainShell
 import com.ghostdesk.android.ui.shell.PageBar
-import com.ghostdesk.android.ui.shell.SidePages
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
@@ -106,58 +105,20 @@ class MainScreensTest {
         val known = (item.own || item.friend)
         return HubActions(
             onOpen = say("open"), onSendFiles = say("send").takeIf { item.device != null }, onRemote = say("remote").takeIf { known },
-            onChat = say("chat"), onFolders = say("folders").takeIf { known }, onSound = say("sound").takeIf { known },
+            onChat = say("chat").takeIf { !item.own }, onFolders = say("folders").takeIf { known }, onSound = say("sound").takeIf { known },
             onCast = say("cast").takeIf { known }, onScreen = say("screen").takeIf { known }, onPaste = say("paste").takeIf { item.computer && item.own },
             onAddFriend = say("friend").takeIf { !known }, onEndFriend = say("end").takeIf { item.friend }
         )
     }
 
-    private var locked by mutableStateOf(false)
-
     private fun hub(groups: List<HubGroup>, mode: ThemeMode = ThemeMode.DARK, onAir: Boolean = false) = screens.show(mode) {
         var tab by remember { mutableStateOf(MainTab.DEVICES) }
-        SidePages(tab == MainTab.DEVICES, locked, onAir, side = { Text("The other page", Modifier.padding(60.dp)) }) { handle ->
-            MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }) {
-                if (tab == MainTab.DEVICES) Box {
-                    HubScreen(
-                        groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
-                        "5C08-E2F1-6B7A-90D4", {}, {}, {}
-                    )
-                    handle()
-                }
-            }
+        MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }, onAir = onAir) {
+            if (tab == MainTab.DEVICES) HubScreen(
+                groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
+                "5C08-E2F1-6B7A-90D4", {}, {}, {}
+            )
         }
-    }
-
-    /** The handle and a swipe bring in the page at the left; Back and the other way take it away. */
-    @Test
-    fun walkiePage() {
-        hub(five, onAir = true)
-        val handle = "Walkie-talkie, channel open"
-        screens.assertUsable(handle)
-        screens.picture("hub-on-air")
-        fun shows(side: Boolean) {
-            screens.await(if (side) "The other page" else "Lightsout")
-            assertEquals(side, screens.find("Lightsout") == null)
-        }
-        screens.tap(screens.control(handle))
-        shows(true)
-        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        shows(false)
-        screens.swipe(0.3f, 0.9f)
-        shows(true)
-        locked = true
-        Thread.sleep(300)
-        screens.swipe(0.9f, 0.2f)
-        shows(true)
-        locked = false
-        Thread.sleep(300)
-        screens.swipe(0.9f, 0.2f)
-        shows(false)
-        screens.tap(screens.control("Folders"))
-        assertNull(screens.find(handle))
-        screens.swipe(0.3f, 0.9f)
-        assertNull("only from Devices", screens.find("The other page"))
     }
 
     @Test
@@ -165,10 +126,11 @@ class MainScreensTest {
         hub(one)
         screens.await("Living room PC")
         screens.picture("hub-1")
-        screens.assertUsable("Devices", "Chats", "Folders", "Settings", "Add by link", "More", "Control, Living room PC", "Remote, Living room PC", "Chat, Living room PC")
-        for (name in listOf("Control", "Remote", "Chat")) screens.tap(screens.control("$name, Living room PC"))
+        screens.assertUsable("Devices", "Chats", "Folders", "Settings", "Add by link", "More", "Control, Living room PC", "Remote, Living room PC")
+        assertNull("nobody writes to an own device", screens.find("Chat, Living room PC"))
+        for (name in listOf("Control", "Remote")) screens.tap(screens.control("$name, Living room PC"))
         screens.tap(screens.control("Add by link"))
-        assertEquals(listOf("open Living room PC", "remote Living room PC", "chat Living room PC", "add"), log.toList())
+        assertEquals(listOf("open Living room PC", "remote Living room PC", "add"), log.toList())
         log.clear()
         screens.tap(screens.control("Folders"))
         screens.tap(screens.control("Devices"))
@@ -259,17 +221,20 @@ class MainScreensTest {
         assertEquals("logs", log.last())
     }
 
-    /** The app itself, without made-up parts: every tab opens, a settings page too, and Back leads to Devices. */
+    /** The app itself, without made-up parts: it starts with the chats, every tab opens, and Back leads to them. */
     @Test
     fun theApp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         NearbyHub.settings(context).update { it.copy(setupDone = true) }
         fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         screens.open()
-        screens.await("Lightsout")
-        screens.tap(screens.control("Chats"))
         screens.await("No chats yet")
         screens.picture("app-chats")
+        screens.tap(screens.control("Channels"))
+        screens.await("Walkie-talkie options")
+        screens.picture("app-channels")
+        back()
+        screens.await("No chats yet")
         screens.tap(screens.control("Folders"))
         screens.await("You share no folder yet")
         screens.tap(screens.control("Settings"))
@@ -278,19 +243,18 @@ class MainScreensTest {
         back()
         screens.await("Account and devices")
         back()
+        screens.await("No chats yet")
+        screens.tap(screens.control("Devices"))
         screens.await("Lightsout")
-        screens.tap(screens.control("Walkie-talkie"))
-        screens.await("Walkie-talkie options")
-        screens.picture("app-walkie")
         back()
-        screens.await("Lightsout")
+        screens.await("No chats yet")
     }
 
     @Test
     fun deviceSheet() {
         hub(five)
         screens.tap(screens.control("Options for Living room PC"))
-        val tiles = listOf("View screen", "Control", "Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast")
+        val tiles = listOf("View screen", "Control", "Remote", "Send files", "Folders", "Sound & camera", "Cast")
         screens.assertUsable(*tiles.toTypedArray())
         screens.picture("sheet-own")
         screens.tap(screens.control("Cast"))
