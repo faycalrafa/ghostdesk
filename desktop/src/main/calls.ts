@@ -1,0 +1,193 @@
+// Every request that the window can cause, as one function each. A value that does not look right never
+// reaches the host, and no text of an error repeats a value: one of them is a passkey.
+
+import type { AvMode, CallName, HostCalls, Level, Who } from '../shared/api.ts';
+
+export interface HostCall {
+  path: string;
+  method: 'GET' | 'POST' | 'DELETE';
+  body?: Record<string, unknown>;
+  /** For what takes longer than the usual 10 s. */
+  timeoutMs?: number;
+}
+
+export class InvalidCall extends Error {
+  constructor() { super('Invalid request.'); }
+}
+
+function need(ok: boolean): asserts ok {
+  if (!ok) throw new InvalidCall();
+}
+
+const ID = /^[0-9a-f]{16,32}$/;
+const SESSION = /^[0-9A-Za-z_-]{1,63}$/;
+const BASE64 = /^[A-Za-z0-9+/]{4,2048}={0,2}$/;
+
+function id(value: unknown): string {
+  need(typeof value === 'string' && ID.test(value));
+  return value;
+}
+
+function flag(value: unknown): boolean {
+  need(typeof value === 'boolean');
+  return value;
+}
+
+function text(value: unknown, max: number, min = 1): string {
+  need(typeof value === 'string' && value.length <= max * 2 && !value.includes('\0'));
+  const length = [...value].length;
+  need(length >= min && length <= max);
+  return value;
+}
+
+function whole(value: unknown, min: number, max: number): number {
+  need(typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max);
+  return value;
+}
+
+function oneOf<T extends string>(value: unknown, list: readonly T[]): T {
+  need(list.includes(value as T));
+  return value as T;
+}
+
+function list<T>(value: unknown, max: number, each: (item: unknown) => T, min = 1): T[] {
+  need(Array.isArray(value) && value.length >= min && value.length <= max);
+  return value.map(each);
+}
+
+/** A place in a shared folder of another device: the host checks it again, and so does that device. */
+const place = (value: unknown) => text(value, 4096, 0);
+
+function file(value: unknown): string {
+  const path = text(value, 4096);
+  need(path.startsWith('/'));
+  return path;
+}
+
+const LEVELS: readonly Level[] = ['read', 'add', 'full'];
+const MODES: readonly AvMode[] = ['speaker', 'mic', 'camera'];
+const WHO: readonly Who[] = ['everyone', 'paired', 'nobody'];
+
+const post = (path: string, body: Record<string, unknown> = {}, timeoutMs?: number): HostCall =>
+  ({ path, method: 'POST', body, ...(timeoutMs ? { timeoutMs } : {}) });
+const hub = (path: string, body?: Record<string, unknown>) => post(`/api/hub/${path}`, body);
+const nearby = (path: string, body?: Record<string, unknown>) => post(`/api/nearby/${path}`, body);
+
+type Builders = { [K in keyof HostCalls]: (...values: Parameters<HostCalls[K]>) => HostCall };
+
+const BUILDERS: Builders = {
+  prompt: (prompt, accept) => hub('prompt', { id: id(prompt), accept: flag(accept) }),
+  friendAsk: (device) => hub('friend', { id: id(device), op: 'ask' }),
+  friendEnd: (device) => hub('friend', { id: id(device), op: 'end' }),
+  friendRemote: (device, on) => hub('friend', { id: id(device), op: 'remote', on: flag(on) }),
+
+  chatOpen: (device) => hub('chat/open', { id: device === '' ? '' : id(device) }),
+  chatSend: (device, words) => hub('chat/send', { id: id(device), text: text(words, 4000) }),
+  chatClear: (device) => hub('chat/clear', { id: id(device) }),
+  chatBlock: (device, on) => hub(flag(on) ? 'chat/block' : 'chat/unblock', { id: id(device) }),
+
+  remoteOpen: (device, use) => hub('remote/open', { id: id(device), use: oneOf(use, ['remote', 'gamepad']) }),
+  remoteEvents: (device, packets) => hub('remote/events', {
+    id: id(device),
+    packets: list(packets, 64, (packet) => {
+      need(typeof packet === 'string' && BASE64.test(packet));
+      return packet;
+    }),
+  }),
+  remoteClose: (device) => hub('remote/close', { id: id(device) }),
+  remoteStop: (device) => hub('remote/stop', { id: id(device) }),
+
+  folderBrowse: (device) => hub('folder/browse', { device: id(device) }),
+  folderList: (share, path, after) => hub('folder/list', {
+    share: id(share), path: place(path), ...(after === undefined ? {} : { after: place(after) }),
+  }),
+  folderPut: (share, path, files) => hub('folder/put', { share: id(share), path: place(path), files: list(files, 64, file) }),
+  folderGet: (share, path) => hub('folder/get', { share: id(share), path: place(path) }),
+  folderDelete: (share, path, recursive) => hub('folder/delete', { share: id(share), path: place(path), recursive: flag(recursive) }),
+  folderRename: (share, path, to) => hub('folder/rename', { share: id(share), path: place(path), to: place(to) }),
+  folderMkdir: (share, path) => hub('folder/mkdir', { share: id(share), path: place(path) }),
+  folderCancel: () => hub('folder/cancel'),
+  // Seen by no device until one is ticked.
+  shareAdd: (path, name) => hub('folder/add', { path: file(path), name: text(name, 48), level: 'read' }),
+  shareLevel: (share, level) => hub('folder/edit', { id: id(share), level: oneOf(level, LEVELS) }),
+  shareDevices: (share, devices) => hub('folder/edit', { id: id(share), devices: list(devices, 64, id, 0) }),
+  shareRemove: (share) => hub('folder/remove', { id: id(share) }),
+
+  avStart: (device, mode) => hub('av/start', { id: id(device), mode: oneOf(mode, MODES) }),
+  avStop: (channel) => hub('av/stop', { channel: id(channel) }),
+  avMute: (channel, on) => hub('av/mute', { channel: id(channel), on: flag(on) }),
+  avVolume: (channel, level) => hub('av/volume', { channel: id(channel), level: whole(level, 0, 100) }),
+  avAll: (channel, on) => hub('av/all', { channel: id(channel), on: flag(on) }),
+  avCamera: (channel, facing, torch) => hub('av/camera', {
+    channel: id(channel), facing: oneOf(facing, ['front', 'back']), torch: flag(torch),
+  }),
+
+  castStart: (devices, what) => hub('cast/start', { devices: list(devices, 5, id), what: text(what, 4096) }),
+  castCommand: (command, pos) => hub('cast/cmd', {
+    do: oneOf(command, ['play', 'pause', 'seek']),
+    ...(command === 'seek' ? { pos: whole(pos, 0, 2 ** 48) } : {}),
+  }),
+  castAdd: (device) => hub('cast/add', { device: id(device) }),
+  castDrop: (device) => hub('cast/drop', { device: id(device) }),
+  castStop: (channel) => hub('cast/stop', channel === undefined ? {} : { channel: id(channel) }),
+
+  walkieOn: (on) => hub('walkie/on', { on: flag(on) }),
+  walkieScan: () => hub('walkie/scan'),
+  walkieCallsign: (name) => hub('walkie/callsign', { name: text(name, 16, 0) }),
+  walkieCreate: (name) => hub('walkie/create', { name: text(name, 24) }),
+  walkieJoin: (device, channel) => hub('walkie/join', { device: id(device), channel: id(channel) }),
+  walkieInvite: (device) => hub('walkie/invite', { device: id(device) }),
+  walkieKick: (member) => hub('walkie/kick', { member: whole(member, 1, 64) }),
+  walkieLeave: () => hub('walkie/leave'),
+  walkieTalk: (on) => hub('walkie/talk', { on: flag(on) }),
+
+  linkCancel: () => hub('link/cancel'),
+  bluetooth: (on) => hub('link/bluetooth', { on: flag(on) }),
+  bluetoothPower: () => hub('link/bluetooth-on'),
+
+  screenShoot: (device) => hub('screen/shoot', { id: id(device) }),
+  screenDrop: (channel) => hub('screen/drop', { channel: id(channel) }),
+
+  nearbySend: (device, files) => nearby('send', { id: id(device), files: list(files, 1000, file) }),
+  transferAnswer: (transfer, accept) => nearby('answer', { transfer: id(transfer), accept: flag(accept) }),
+  transferCancel: (transfer) => nearby('cancel', { transfer: id(transfer) }),
+  connect: (device) => nearby('connect', { id: id(device) }),
+  accessAnswer: (access, accept) => nearby('access-answer', { access: id(access), accept: flag(accept) }),
+  accessCancel: (access) => nearby('access-cancel', { access: id(access) }),
+  pairAgain: (device) => nearby('pair', { id: id(device) }),
+  unpair: (device) => nearby('unpair', { id: id(device) }),
+  who: (who) => nearby('who', { who: oneOf(who, WHO) }),
+  account: (user, passkey) => nearby('account', { user: text(user, 64), passkey: text(passkey, 128) }),
+  accountRemove: () => nearby('account', { user: null }),
+  accountLater: () => nearby('account', { later: true }),
+
+  directOn: (on) => post('/api/direct', { enabled: flag(on) }),
+  directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),
+  directCode: () => post('/api/direct', { rotate: true }),
+  disconnect: (session) => {
+    need(typeof session === 'string' && SESSION.test(session));
+    return { path: `/api/sessions/${session}`, method: 'DELETE' };
+  },
+  wake: (peer) => post('/api/wake', { peer: text(peer, 255) }, 20_000),
+  updateCheck: () => post('/api/update/check', {}, 30_000),
+  updateInstall: () => post('/api/update/install', {}, 30_000),
+  updateAuto: (on) => post('/api/update/settings', { autoUpdate: flag(on) }),
+};
+
+export function isHostCall(name: unknown): name is keyof HostCalls {
+  return typeof name === 'string' && Object.hasOwn(BUILDERS, name);
+}
+
+/** The request for a call by name. Throws for an unknown name and for a value that is not right. */
+export function buildCall(name: CallName | string, values: unknown[]): HostCall {
+  if (!isHostCall(name)) throw new InvalidCall();
+  return (BUILDERS[name] as (...v: unknown[]) => HostCall)(...values);
+}
+
+export const hubState = (since: number): HostCall =>
+  ({ path: `/api/hub/state?since=${whole(since, 0, Number.MAX_SAFE_INTEGER)}`, method: 'GET', timeoutMs: 30_000 });
+export const nearbyState = (looking: boolean): HostCall =>
+  ({ path: looking ? '/api/nearby' : '/api/nearby?follow=1', method: 'GET' });
+export const statusState = (): HostCall => ({ path: '/api/status', method: 'GET' });
+export const pictureOf = (channel: unknown): HostCall =>
+  ({ path: `/api/hub/screen/picture/${id(channel)}`, method: 'GET', timeoutMs: 20_000 });

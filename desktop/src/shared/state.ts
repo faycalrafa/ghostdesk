@@ -1,0 +1,123 @@
+// What GhostDesk says about itself, as far as the window shows it. Field names are those of the host.
+
+export type Relation = 'own' | 'friend' | 'stranger';
+export type Level = 'read' | 'add' | 'full';
+export type AvMode = 'speaker' | 'mic' | 'camera';
+export type Who = 'everyone' | 'paired' | 'nobody';
+
+export interface Device {
+  id: string; code: string; name: string; type: string; form: string; relation: Relation;
+  online: boolean; remote: boolean; route: string;
+}
+export interface Prompt {
+  id: string; service: string; device: string; code: string; name: string; user: string; type: string;
+  form: string; relation: Relation; args: string;
+}
+export interface ChatMessage { id: string; out: boolean; text: string; at: number; state: string }
+export interface Thread { id: string; name: string; unread: number; blocked: boolean; last: ChatMessage | null }
+export interface RemoteSession {
+  id: string; state: 'opening' | 'open' | 'closed'; why: string; text: boolean; pointer: boolean; nav: boolean;
+  gamepad: boolean; need: string; untyped: number;
+}
+export interface Share { id: string; name: string; path: string; level: Level; devices: string[] }
+export interface Entry { name: string; dir: boolean; size: number; mtime: number }
+export interface Visit {
+  device: string; state: 'opening' | 'open' | 'closed'; why: string;
+  shares: { id: string; name: string; level: Level }[];
+  share: string; path: string; entries: Entry[]; more: boolean; loading: boolean; working: boolean; note: string;
+}
+export interface FolderMove {
+  op: 'put' | 'get'; name: string; done: number; total: number; left: number;
+  state: 'running' | 'done' | 'failed' | 'cancelled'; why: string;
+}
+export interface Member { n: number; callsign: string; you: boolean }
+export interface WalkieChannel {
+  id: string; name: string; owner: boolean; joining: boolean; members: Member[]; floor: number; talking: boolean;
+  level: number;
+}
+export interface FoundChannel { device: string; channel: string; name: string; owner: string; count: number }
+export interface Walkie {
+  on: boolean; callsign: string; channel: WalkieChannel | null; channels: FoundChannel[]; note: string;
+}
+export interface AvSession {
+  channel: string; id: string; name: string; mode: AvMode; state: 'opening' | 'open' | 'closed'; why: string;
+  muted: boolean; volume: number; all: boolean; facing: 'front' | 'back'; torch: boolean;
+}
+export interface Receiver { id: string; name: string; state: string; why: string; error: string }
+export interface Cast {
+  phase: 'idle' | 'opening' | 'casting' | 'ended' | 'failed'; why: string; error: string; title: string; kind: string;
+  live: boolean; playing: boolean; pos: number; dur: number; receivers: Receiver[];
+  playing_here: { channel: string; name: string; title: string }[];
+}
+export interface Shot {
+  id: string; channel: string; state: 'asking' | 'loading' | 'ready' | 'failed'; why: string;
+  width: number; height: number; done: number; bytes: number;
+}
+export interface Services {
+  chat?: { threads: Thread[]; open: { id: string; messages: ChatMessage[] } };
+  remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };
+  folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null };
+  walkie?: Walkie;
+  av?: { sessions: AvSession[]; playing: AvSession[] };
+  cast?: Cast;
+  link?: { state: string; device: string; name: string; hosting: boolean; why: string };
+  screen?: { shots: Shot[] };
+}
+export interface HubState {
+  version: number;
+  self: { name: string; code: string };
+  devices: Device[];
+  prompts: Prompt[];
+  services: Services;
+  ble?: { state: string; on: boolean };
+}
+
+export interface NearbyDevice {
+  id: string; name: string; type: string; code: string; via: string; paired: boolean; user: string; address: string;
+  tailnetAddress: string; mismatch: boolean; removed: boolean;
+}
+export interface Transfer {
+  id: string; incoming: boolean; name: string; peerId: string; user: string; type: string; code: string; via: string;
+  file: string; count: number; total: number; done: number; state: string; reason: string;
+}
+/** A request to control a computer. The address that carries the permission stays in the main process. */
+export interface Access {
+  id: string; peerId: string; code: string; name: string; user: string; type: string; incoming: boolean;
+  state: 'waiting' | 'granted' | 'refused' | 'failed'; reason: string;
+}
+export interface NearbyState {
+  visible: boolean; name: string; code: string; account: { user: string } | null; suggestedUser: string;
+  setupDone: boolean; who: Who;
+  pairedDevices: { id: string; code: string; name: string; user: string; type: string; since: number }[];
+  pairing: { id: string; peerId: string; name: string; state: string; reason: string } | null;
+  devices: NearbyDevice[]; transfers: Transfer[]; access: Access[];
+}
+
+export interface HostSession {
+  id: string; clientIp?: string; deviceId?: string; direct: boolean; connectionState: string; width: number;
+  height: number; fps: number; networkPath?: string;
+}
+export interface UpdateState {
+  current: string; autoUpdate: boolean; state: string; available?: string; latest?: string; notes?: string;
+  error?: string;
+}
+export interface StatusState {
+  name: string; version: string; url: string; networkError: string; connections: number; sessions: HostSession[];
+  displays: unknown[]; update: UpdateState;
+  direct?: { enabled: boolean; port: number; token: string; error?: string };
+  wakeablePeers?: { id: string; name: string; deviceType?: string; lastSeen?: string }[];
+}
+
+/** What the main process knows by itself. */
+export interface SystemState { appVersion: string; addresses: string[]; startAtLogin: boolean; packaged: boolean }
+
+/** `down` while nothing answers, `refused` when the host does not take this computer's key. */
+export type Connection = 'starting' | 'up' | 'down' | 'refused';
+
+export interface AppState {
+  connection: Connection;
+  hub: HubState | null;
+  nearby: NearbyState | null;
+  status: StatusState | null;
+  system: SystemState | null;
+}

@@ -1,0 +1,132 @@
+// The only way between the window and the main process. The window names one of these functions and
+// sends plain values; the path, the key and the address of the host never reach it.
+
+import type { AppState, AvMode, Level, Who } from './state.ts';
+
+export type * from './state.ts';
+
+type Done = Record<string, never>;
+
+/** The functions of the host, with their values and what they answer. */
+export interface HostCalls {
+  prompt: (id: string, accept: boolean) => Done;
+  friendAsk: (id: string) => Done;
+  friendEnd: (id: string) => Done;
+  friendRemote: (id: string, on: boolean) => Done;
+
+  chatOpen: (id: string) => Done;
+  chatSend: (id: string, text: string) => Done;
+  chatClear: (id: string) => Done;
+  chatBlock: (id: string, on: boolean) => Done;
+
+  remoteOpen: (id: string, use: 'remote' | 'gamepad') => Done;
+  remoteEvents: (id: string, packets: string[]) => Done;
+  remoteClose: (id: string) => Done;
+  remoteStop: (id: string) => Done;
+
+  folderBrowse: (device: string) => Done;
+  folderList: (share: string, path: string, after?: string) => Done;
+  folderPut: (share: string, path: string, files: string[]) => Done;
+  folderGet: (share: string, path: string) => Done;
+  folderDelete: (share: string, path: string, recursive: boolean) => Done;
+  folderRename: (share: string, path: string, to: string) => Done;
+  folderMkdir: (share: string, path: string) => Done;
+  folderCancel: () => Done;
+  shareAdd: (path: string, name: string) => Done;
+  shareLevel: (id: string, level: Level) => Done;
+  shareDevices: (id: string, devices: string[]) => Done;
+  shareRemove: (id: string) => Done;
+
+  avStart: (id: string, mode: AvMode) => Done;
+  avStop: (channel: string) => Done;
+  avMute: (channel: string, on: boolean) => Done;
+  avVolume: (channel: string, level: number) => Done;
+  avAll: (channel: string, on: boolean) => Done;
+  avCamera: (channel: string, facing: 'front' | 'back', torch: boolean) => Done;
+
+  castStart: (devices: string[], what: string) => Done;
+  castCommand: (command: 'play' | 'pause' | 'seek', pos?: number) => Done;
+  castAdd: (device: string) => Done;
+  castDrop: (device: string) => Done;
+  castStop: (channel?: string) => Done;
+
+  walkieOn: (on: boolean) => Done;
+  walkieScan: () => Done;
+  walkieCallsign: (name: string) => Done;
+  walkieCreate: (name: string) => Done;
+  walkieJoin: (device: string, channel: string) => Done;
+  walkieInvite: (device: string) => Done;
+  walkieKick: (member: number) => Done;
+  walkieLeave: () => Done;
+  walkieTalk: (on: boolean) => Done;
+
+  linkCancel: () => Done;
+  bluetooth: (on: boolean) => Done;
+  bluetoothPower: () => Done;
+
+  screenShoot: (id: string) => { channel: string };
+  screenDrop: (channel: string) => Done;
+
+  nearbySend: (id: string, files: string[]) => { transfer: string };
+  transferAnswer: (id: string, accept: boolean) => Done;
+  transferCancel: (id: string) => Done;
+  connect: (id: string) => { access: string };
+  accessAnswer: (id: string, accept: boolean) => Done;
+  accessCancel: (id: string) => Done;
+  pairAgain: (id: string) => { pairing: string };
+  unpair: (id: string) => Done;
+  who: (who: Who) => Done;
+  account: (user: string, passkey: string) => Done;
+  accountRemove: () => Done;
+  accountLater: () => Done;
+
+  directOn: (on: boolean) => Done;
+  directPort: (port: number) => Done;
+  directCode: () => Done;
+  disconnect: (session: string) => Done;
+  wake: (peer: string) => Done;
+  updateCheck: () => { ok: boolean };
+  updateInstall: () => { ok: boolean };
+  updateAuto: (on: boolean) => Done;
+}
+
+/** What the main process does without the host. */
+export interface SystemCalls {
+  startHost: () => void;
+  stopHost: () => void;
+  startAtLogin: (on: boolean) => void;
+  /** Address number `index` in a message of the open conversation, as the main process received it. */
+  openLink: (message: string, index: number) => void;
+  openPage: (page: 'repository' | 'release' | 'licence') => void;
+  revealDownloads: () => void;
+}
+
+export type Calls = HostCalls & SystemCalls;
+export type CallName = keyof Calls;
+export type Answer<K extends CallName> = ReturnType<Calls[K]>;
+
+export interface Bridge {
+  call<K extends CallName>(name: K, ...values: Parameters<Calls[K]>): Promise<Answer<K>>;
+  /** Gives the state now and at each change. Returns what ends it. */
+  onState(fn: (state: AppState) => void): () => void;
+  /** The paths that were chosen; empty when the window was closed. */
+  pickFiles(): Promise<string[]>;
+  pickFolder(): Promise<string>;
+  /** The path of a file that was dropped on the window; empty when it has none. */
+  pathOf(file: File): string;
+  copy(text: string): Promise<void>;
+  /** The bytes of a picture that the host has ready. */
+  picture(channel: string): Promise<Uint8Array>;
+  copyPicture(bytes: Uint8Array): Promise<void>;
+  /** False when the window for the place was closed. */
+  savePicture(bytes: Uint8Array, name: string): Promise<boolean>;
+}
+
+/** Between preload and main; `error` is a sentence for the user. */
+export type Reply = { value: unknown } | { error: string };
+
+export const CHANNEL = {
+  call: 'ghostdesk:call', state: 'ghostdesk:state', ready: 'ghostdesk:ready', files: 'ghostdesk:files',
+  folder: 'ghostdesk:folder', copy: 'ghostdesk:copy', picture: 'ghostdesk:picture',
+  copyPicture: 'ghostdesk:copy-picture', savePicture: 'ghostdesk:save-picture',
+} as const;

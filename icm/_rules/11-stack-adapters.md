@@ -24,11 +24,12 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `scripts/`, `site/`, `tests/` |
-| Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+ |
-| Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web) |
+| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `desktop/`, `scripts/`, `site/`, `tests/` |
+| Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+; desktop app: TypeScript 7.1.2, React 19.3.1, Electron 45.8.2, Bun 1.5.0 |
+| Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web), `Bun.build` (`desktop/build.ts`) |
 | Linux layers | `tailrtc`/`shared` → `util`/`settings`/`json` → `capture`/`encoder`/`input`/`session`/`wol`/`mdns` → `host`/`tailhttp` → `panel` (optional) / `main.c` |
 | Web layers | CSS load order `tokens.css` → `style.css` → `theme.css` → `surfaces.css` → `ghost.css` → `dock.css` → `controls.css` → `gamepad.css`; JS `api.js`/`i18n.js`/`quality.js`/`gamepad-model.js`/`gamepad-wire.js`/`ghost.js` → `codec.js`/`input*.js`/`transfer*.js` → `session-controls.js`/`panel-stream.js`/`gamepad-{view,edit,mapping}.js` → `control-center.js`/`gamepad.js`/`dock-menu.js` → `panels.js`/`overlay.js` → `session.js`/`app.js`; local hub page `hub/index.html`: CSS `tokens.css` → `hub/hub.css` → `ghost.css`, JS `hub/hub-model.js`/`hub/hub-api.js` → `hub/hub.js` |
+| Desktop layers | `src/shared` → `src/main` (`calls` → `host` → `state` → `main`) and `src/ui`; `ui/` imports only `shared/` and modules of `web/`, `main/` never `ui/`; only `main/host.ts` reads the local key |
 | Forbidden dependencies | `ghostdesk-cli` (`-DGHOSTDESK_ENABLE_HUB_UI=OFF`) must NOT link Cairo, Pango, GTK, Qt, or `src/panel/*.c`; no Apple/macOS code or legacy external update URLs |
 
 ## Commands
@@ -47,6 +48,7 @@ Canonical source for every project-specific fact.
 | Test (TailRTC) | `cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl && cmake --build tailrtc/build && ctest --test-dir tailrtc/build --output-on-failure -j9` |
 | Lint & shrink (Android, as CI) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8` |
 | Build & test (Android) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
+| Test & build (desktop app) | `(cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)`; Electron's runtime once: `bun desktop/node_modules/electron/install.js` |
 | Link / doc check | `python3 -I icm/_tools/links.py` |
 | Size caps | `python3 -I icm/_tools/check_caps.py` |
 | ICM integrity check | `python3 -I icm/_tools/check_icm.py --require-clean-specs` |

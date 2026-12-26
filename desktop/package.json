@@ -1,0 +1,29 @@
+{
+  "name": "ghostdesk-desktop",
+  "productName": "GhostDesk",
+  "version": "2.3.0",
+  "description": "The GhostDesk desktop app",
+  "author": "Faycal Rafa",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "bun build.ts",
+    "dev": "bun build.ts --dev && electron .",
+    "test": "bun test",
+    "types": "tsc --noEmit"
+  },
+  "trustedDependencies": ["electron"],
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "typescript": "7.1.2"
+  }
+}
