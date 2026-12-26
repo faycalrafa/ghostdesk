@@ -129,6 +129,7 @@ set(TR_LINUX_SOURCES
   src/util/tr_curl.c
   src/util/tr_diag.c
   src/util/tr_hypr.c
+  src/util/gd_png.c
   src/util/gd_service.c
   src/tr_settings.c
   src/tr_tailscale.c
@@ -191,6 +192,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_grants.c
   src/host/tr_host_access.c
   src/host/tr_host_hub.c
+  src/host/tr_host_still.c
   src/services/gd_services.c
   src/services/gd_chat.c
   src/services/gd_chat_page.c
@@ -517,6 +519,34 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_encoder_sw PRIVATE dl)
   add_test(NAME test_encoder_sw COMMAND test_encoder_sw)
+
+  # Skipped without libpng16.so.16, which the host loads when needed.
+  add_executable(test_png tests/test_png.c src/util/gd_png.c)
+  target_include_directories(test_png PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_png PRIVATE _GNU_SOURCE)
+  target_compile_options(test_png PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_png PRIVATE ${CMAKE_DL_LIBS} pthread)
+  add_test(NAME test_png COMMAND test_png)
+  set_tests_properties(test_png PROPERTIES SKIP_RETURN_CODE 77)
+
+  # The capture, the portal and the lock are faked: no screen is read and no window can open.
+  add_executable(test_host_still tests/test_host_still.c src/host/tr_host_still.c)
+  target_include_directories(test_host_still PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
+  )
+  target_compile_definitions(test_host_still PRIVATE _GNU_SOURCE
+    GD_STILL_DRM_DIR="${CMAKE_CURRENT_BINARY_DIR}/test-drm")
+  target_compile_options(test_host_still PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_host_still PRIVATE pthread)
+  add_test(NAME test_host_still COMMAND test_host_still)
 
   add_executable(test_game_presets
     tests/test_game_presets.c
