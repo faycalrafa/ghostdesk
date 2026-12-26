@@ -12,6 +12,7 @@ typedef struct {
     char name[64]; /* UTF-8 without control characters; the id when unusable */
     char type[8];  /* "desktop" or "phone" */
     char user[64]; /* as `name`, but empty when absent or unusable */
+    char form[3];  /* "tv" or empty */
     char ip[46];   /* where the packet came from */
     uint16_t port;
     bool gone;     /* the device said goodbye; only `id` is sure to be meaningful */

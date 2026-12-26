@@ -81,3 +81,11 @@
   `data/SettingsRepository.kt`.
 - Tests: none listed.
 - Deviations: none.
+
+## Slice 10 — TV form from phone to hub
+
+- Files: `nearby/NearbyDiscovery.kt`, `ui/hub/DeviceCard.kt`, `mdns/tr_mdns_browse.{c,h}`,
+  `nearby/{tr_nearby.h,tr_nearby_devices.c,tr_nearby_transfer.h}`, `services/gd_services.c`, `web/hub/hub.js`,
+  `web/i18n.js`, `web/i18n/hub/*.json`.
+- Tests: `linux/tests/test_mdns_browse.c` (`form=tv`, `form=x`); tests deferred to slice 17.
+- Deviations: the moved block includes `tr_nearby_state_t`, which the transfer struct needs.

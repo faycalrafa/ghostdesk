@@ -8,3 +8,4 @@ slice 6: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links:
 slice 7: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 8: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 9: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
+slice 10: pass — full and headless CMake builds, `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17

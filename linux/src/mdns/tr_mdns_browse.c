@@ -153,6 +153,9 @@ static bool read_txt(const uint8_t *data, size_t len, instance_t *in) {
     if (txt_value(data, len, "type=", &v, &n) && n == 5 && memcmp(v, "phone", 5) == 0) {
         memcpy(in->found.type, "phone", 6);
     }
+    if (txt_value(data, len, "form=", &v, &n) && n == 2 && memcmp(v, "tv", 2) == 0) {
+        memcpy(in->found.form, "tv", 3);
+    }
     return true;
 }
 

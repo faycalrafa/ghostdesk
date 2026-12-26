@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -80,7 +81,11 @@ data class HubActions(
     val onCast: (() -> Unit)? = null
 )
 
-fun hubIcon(item: HubItem): ImageVector = if (item.computer) Icons.Outlined.Computer else Icons.Outlined.Smartphone
+fun hubIcon(item: HubItem): ImageVector = when {
+    item.device?.form == "tv" -> Icons.Outlined.Tv
+    item.computer -> Icons.Outlined.Computer
+    else -> Icons.Outlined.Smartphone
+}
 
 /** The one line under a name, the first that applies; the second value says how it is doing, if known. */
 internal fun hubStatus(item: HubItem, status: MachineStatus?, waiting: Boolean): String {

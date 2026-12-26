@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'c1ee276f2588';
+export const I18N_VERSION = 'c53211ee96fc';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -307,6 +307,7 @@ const EN_DICT = {
   "hub.online": "Online",
   "hub.offline": "Offline",
   "hub.phone": "Phone",
+  "hub.tv": "TV",
   "hub.computer": "Computer",
   "hub.code": "Code {code}",
   "hub.addFriend": "Ask to be friends",

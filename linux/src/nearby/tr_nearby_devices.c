@@ -124,6 +124,7 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         out[i].paired = is_named(names, f->id);
         out[i].friend_ = !out[i].paired && is_befriended(names, f->id);
         snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
+        out[i].tv = strcmp(f->form, "tv") == 0;
         snprintf(out[i].address, sizeof(out[i].address), "%s",
                  r[TR_NEARBY_LAN].port ? r[TR_NEARBY_LAN].ip : r[TR_NEARBY_DIRECT].port ? r[TR_NEARBY_DIRECT].ip : "");
         snprintf(out[i].tailnet_address, sizeof(out[i].tailnet_address), "%s",
@@ -150,7 +151,7 @@ static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b
            a->via_direct == b->via_direct && a->via_tailnet == b->via_tailnet && a->via_bluetooth == b->via_bluetooth &&
            strcmp(a->user, b->user) == 0 && strcmp(a->address, b->address) == 0 &&
            strcmp(a->tailnet_address, b->tailnet_address) == 0 && a->mismatch == b->mismatch &&
-           a->removed == b->removed && a->friend_ == b->friend_;
+           a->removed == b->removed && a->friend_ == b->friend_ && a->tv == b->tv;
 }
 
 /* Unlocks, then reports the list if it is not the one reported last. */

@@ -114,7 +114,7 @@ function element(tag, className, text) {
 }
 
 function about(device) {
-  return [t(`hub.${device.relation}`), t(device.type === 'phone' ? 'hub.phone' : 'hub.computer'),
+  return [t(`hub.${device.relation}`), t(device.form === 'tv' ? 'hub.tv' : device.type === 'phone' ? 'hub.phone' : 'hub.computer'),
     t(device.online ? 'hub.online' : 'hub.offline'), routeKey(device) && t(routeKey(device))]
     .filter(Boolean).join(' · ');
 }

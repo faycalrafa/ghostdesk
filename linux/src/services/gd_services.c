@@ -175,14 +175,14 @@ static void add_code(tr_jb_t *jb, const char *id) {
     tr_jb_kv_str(jb, "code", code);
 }
 
-static void add_device(tr_jb_t *jb, const char *id, const char *name, const char *type, const char *relation,
-                       bool online, bool remote, const char *route) {
+static void add_device(tr_jb_t *jb, const char *id, const char *name, const char *type, const char *form,
+                       const char *relation, bool online, bool remote, const char *route) {
     tr_jb_obj_begin(jb);
     tr_jb_kv_str(jb, "id", id);
     add_code(jb, id);
     tr_jb_kv_str(jb, "name", name);
     tr_jb_kv_str(jb, "type", type);
-    tr_jb_kv_str(jb, "form", ""); /* a device says it only when it asks for something */
+    tr_jb_kv_str(jb, "form", form); /* "tv" when announced, else empty */
     tr_jb_kv_str(jb, "relation", relation);
     tr_jb_kv_bool(jb, "online", online);
     tr_jb_kv_bool(jb, "remote", remote);
@@ -210,17 +210,17 @@ static void add_devices(gd_services_t *s, tr_jb_t *jb) {
         bool is_friend = !devices[i].paired && devices[i].friend_ &&
                          tr_nearby_friends_find(tr_nearby_friends_of(s->n), devices[i].id, &f);
         add_device(jb, devices[i].id, devices[i].name, devices[i].type,
-                   devices[i].paired ? "own" : devices[i].friend_ ? "friend" : "stranger", true,
+                   devices[i].tv ? "tv" : "", devices[i].paired ? "own" : devices[i].friend_ ? "friend" : "stranger", true,
                    is_friend && f.remote,
                    devices[i].via_bluetooth ? "bluetooth" : devices[i].via_direct ? "direct" : "");
     }
     for (size_t i = 0; i < paired_count; ++i) {
         if (listed(devices, count, paired[i].id)) continue;
-        add_device(jb, paired[i].id, paired[i].name, paired[i].type, "own", false, false, "");
+        add_device(jb, paired[i].id, paired[i].name, paired[i].type, "", "own", false, false, "");
     }
     for (size_t i = 0; i < friend_count; ++i) {
         if (listed(devices, count, friends[i].id) || tr_nearby_trust_find(s->trust, friends[i].id, NULL)) continue;
-        add_device(jb, friends[i].id, friends[i].name, friends[i].type, "friend", false, friends[i].remote, "");
+        add_device(jb, friends[i].id, friends[i].name, friends[i].type, "", "friend", false, friends[i].remote, "");
     }
     tr_jb_arr_end(jb);
     OPENSSL_cleanse(paired, sizeof(paired));

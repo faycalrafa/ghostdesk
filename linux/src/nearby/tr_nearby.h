@@ -6,6 +6,7 @@
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_route.h"
+#include "tr_nearby_transfer.h"
 #include "tr_nearby_trust.h"
 #include "tr_nearby_wire.h"
 
@@ -23,33 +24,6 @@
 
 typedef struct tr_nearby tr_nearby_t;
 
-typedef enum {
-    TR_NEARBY_WAITING, /* for an answer */
-    TR_NEARBY_ACTIVE,
-    TR_NEARBY_DONE,
-    TR_NEARBY_REFUSED,
-    TR_NEARBY_FAILED,
-    TR_NEARBY_CANCELLED,
-} tr_nearby_state_t;
-
-typedef struct {
-    char id[17];
-    bool incoming;
-    char peer_name[64]; /* chosen by the peer: proves nothing, show as plain text */
-    char peer_id[33];   /* from its key, or the announced one when sending */
-    char peer_type[8];  /* "desktop" or "phone" */
-    char user[64];      /* its username, or empty; stored when paired, else claimed */
-    bool via_direct, via_tailnet, via_bluetooth; /* when sending, known once connected */
-    char file[256];     /* first file */
-    size_t count;
-    uint64_t total;
-    uint64_t done;
-    tr_nearby_state_t state;
-    /* A contract reason, or "unreachable", "identity" (the device is not the
-     * announced one), "connection" (lost); empty when there is none. */
-    char reason[16];
-} tr_nearby_transfer_t;
-
 typedef struct {
     char id[33];
     char name[64];
@@ -62,6 +36,7 @@ typedef struct {
     char tailnet_address[46]; /* on Tailscale, or empty */
     bool mismatch;            /* our username, but it failed to pair: another passkey */
     bool removed;             /* cannot pair until allowed again */
+    bool tv;                  /* it announced that it is a television */
 } tr_nearby_device_t;
 
 typedef enum {

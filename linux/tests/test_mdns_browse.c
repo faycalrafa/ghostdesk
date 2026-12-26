@@ -241,6 +241,10 @@ static void test_fields(void) {
                         "name=123456789012345678901234567890123456789012345678901234567890123"),
                     7445, &f) == 1);
     CHECK(strlen(f.name) == 63);
+    CHECK(parse_txt(TXT("v=1", "id=" ID, "type=phone", "form=tv"), 7445, &f) == 1);
+    CHECK(strcmp(f.form, "tv") == 0);
+    CHECK(parse_txt(TXT("v=1", "id=" ID, "form=x"), 7445, &f) == 1);
+    CHECK(f.form[0] == '\0');
 #undef TXT
 }
 

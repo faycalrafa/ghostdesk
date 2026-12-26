@@ -9,6 +9,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.tv.isTv
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -78,7 +79,8 @@ data class NearbyDevice(
     val user: String = "",
     /** It has our username, but another passkey. */
     val mismatch: Boolean = false,
-    val removed: Boolean = false // by the owner of this phone
+    val removed: Boolean = false, // by the owner of this phone
+    val form: String = "" // "tv" or empty, as announced
 ) {
     constructor(id: String, name: String, type: String, address: InetAddress, port: Int) :
         this(id, name, type, listOf(NearbyRoute(address, port)))
@@ -105,7 +107,8 @@ internal fun announcedDevice(
     if (address == null || port !in 1..65535) return null
     // An unknown type is shown as a desktop, as in an offer.
     val type = if (value("type") == "phone") "phone" else "desktop"
-    return NearbyDevice(id, nearbyName(name), type, address, port).copy(user = value("user")?.let(::nearbyUser).orEmpty())
+    val user = value("user")?.let(::nearbyUser).orEmpty()
+    return NearbyDevice(id, nearbyName(name), type, address, port).copy(user = user, form = if (value("form") == "tv") "tv" else "")
 }
 
 /** Whether [others] already list as many devices at its address as one may have. */
@@ -193,6 +196,7 @@ internal class NearbyDiscovery(
                 setAttribute("id", id)
                 setAttribute("name", name)
                 setAttribute("type", "phone")
+                if (isTv(context)) setAttribute("form", "tv")
                 if (user.isNotEmpty()) setAttribute("user", user)
             }
             nsd?.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
