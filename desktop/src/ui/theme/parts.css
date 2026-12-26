@@ -118,6 +118,9 @@ button.codeChip::after { position: absolute; inset: -11px -4px; content: ''; }
 button.codeChip:hover { background: var(--border-strong); }
 .plainChip { user-select: text; -webkit-user-select: text; }
 
+/* A person */
+.avatar { position: relative; display: grid; flex: none; width: 36px; height: 36px; place-content: center; border: 1px solid var(--border-hairline); border-radius: 50%; background: var(--bg-active); color: var(--text-primary); font-size: var(--text-md); font-weight: 600; line-height: 1; }
+
 /* Groups */
 .group { display: flex; flex-direction: column; gap: var(--space-2); }
 .groupTitle, .listTitle { color: var(--text-muted); font-size: 12px; font-weight: 600; }

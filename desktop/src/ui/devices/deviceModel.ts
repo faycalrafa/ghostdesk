@@ -1,6 +1,6 @@
 // What the device pages and the queue of requests show, as pure functions.
 
-import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, TailscalePeer, Transfer } from '../../shared/api.ts';
+import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, TailscalePeer, Thread, Transfer } from '../../shared/api.ts';
 import { t } from '../i18n.ts';
 import type { IconName } from '../parts/Icon.tsx';
 import { routeKey, shownName, sortDevices } from '../web.ts';
@@ -25,6 +25,10 @@ export function knownDevices(hub: HubState | null, nearby: NearbyState | null): 
     };
   });
 }
+
+/** The chat that a device leads to: that of the person whose device it is, else one of its own. */
+export const contactOf = (threads: Thread[] | undefined, device: string): string =>
+  threads?.find((thread) => thread.id === device || thread.devices.includes(device))?.id ?? device;
 
 export function peerStateLine(peer: TailscalePeer): string {
   const parts: string[] = [t('desk.peerReady')];
@@ -117,7 +121,7 @@ export function deviceTiles(device: Known, services: HubState['services'] | unde
     ...tile('screen', trusted && services?.screen),
     ...tile('control', device.type !== 'phone'),
     ...tile('remote', trusted && services?.remote),
-    ...tile('chat', services?.chat, trusted || near),
+    ...tile('chat', device.relation !== 'own' && services?.chat, trusted || near),
     ...tile('send', true),
     ...tile('folders', trusted && services?.folder),
     ...tile('av', trusted && services?.av),

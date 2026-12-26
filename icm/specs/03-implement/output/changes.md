@@ -300,3 +300,14 @@
 - Tests: the chat calls and their refused values, media by first bytes and size, the temporary photo file; ticks, emoji, sizes.
 - Fixed, in `host.ts`: an answer over its size limit could resolve with the part that had arrived; it now fails.
 - Deviation: `desktop/test/chat.test.tsx` (not listed) follows the sample's two new contacts (version 1 and blocked).
+
+## Slice 15 — Desktop: conversation and composer
+
+- Sibling: `desktop/src/ui/chat/Thread.tsx`, `chat/ChatList.tsx` · Recipe: Conversation, List · Components: `PageHead`, `Avatar`, `IconButton`, `Menu`, `Popover`, `Empty`, `Dialog`, `Choice`, `Badge`, `Row`.
+- Files: new `parts/{Avatar,Popover}.tsx`, `chat/{Bubble,Media,Composer,EmojiPicker}.tsx`, `chat/photo.ts`, `web/emoji.json`, `desktop/test/shots-chat.json`; edited `chat/{ChatList,Thread}.tsx`, `chat/chat.css`, `parts/{Icon,Row}.tsx`, `theme/parts.css`, `devices/{DevicePage,Activity,DeviceList}.tsx`, `deviceModel.ts`, the nine words files, `ui-kit.md`.
+- Tests: `chat.test.tsx` (every kind, hostile names, tick names, own devices absent, version 1, blocked, recording), `devices.test.tsx` (`contactOf`, no chat for own devices).
+- Pictures: `dist/shots/chat/` (old screens in `before/`, German, French and Japanese in `de/`, `fr/`, `ja/`). Same bar height, margins and composer as before.
+- Deviations: `parts/Dialog.tsx` exports `Frame` (behaviour unchanged); `.blocks/desktop-shots.py` got fake `media` and `sendPhoto`; strings added beyond the list: `desk.tooMany`, and `desk.talkLive`, `talkAsk`, `talkOn`, `talkOff` of slice 16, which the talk menu of this slice needs.
+- Choices the slice left open: the attach button opens "Photo" / "Send as file"; an `ask` message is a centred short word until slice 18; a recording is thrown away when its conversation is left; a GIF goes as a file.
+- Open: the hub state lists a person's devices only while in reach, so an offline device of a person with a card also stands under "New chat".
+- Not tested: a real host, clipboard paste, a real recording and playback.

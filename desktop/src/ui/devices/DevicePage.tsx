@@ -15,7 +15,7 @@ import { SwitchRow } from '../parts/Switch.tsx';
 import { PageHead } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
 import { Activity } from './Activity.tsx';
-import { deviceIcon, deviceTiles, kindKey, peerStateLine, stateLine } from './deviceModel.ts';
+import { contactOf, deviceIcon, deviceTiles, kindKey, peerStateLine, stateLine } from './deviceModel.ts';
 import type { Action, Known } from './deviceModel.ts';
 
 /** Asks to control a computer. The main process opens the viewer when it is allowed. */
@@ -75,7 +75,7 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
     screen: () => go({ view: 'screen' }),
     control: () => void control(device),
     remote: () => go({ view: 'remote' }),
-    chat: () => go({ tab: 'chats', chat: device.id }),
+    chat: () => go({ tab: 'chats', chat: contactOf(app.hub?.services.chat?.threads, device.id) }),
     send: () => void sendFiles(device.id),
     folders: () => go({ tab: 'folders', folder: device.id }),
     av: () => go({ view: 'av' }),

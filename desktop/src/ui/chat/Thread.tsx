@@ -1,118 +1,139 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import type { AppState, ChatMessage } from '../../shared/api.ts';
+import type { AppState, Chat, ChatMessage, Talk } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
-import { deviceIcon } from '../devices/deviceModel.ts';
-import { fullDay, time } from '../format.ts';
+import { fullDay } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
+import { Avatar } from '../parts/Avatar.tsx';
+import { Button, IconButton } from '../parts/Button.tsx';
 import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
-import { Icon } from '../parts/Icon.tsx';
 import { Menu } from '../parts/Menu.tsx';
 import type { MenuItem } from '../parts/Menu.tsx';
-import { Tile } from '../parts/Row.tsx';
+import { Badge } from '../parts/Row.tsx';
+import { Choice } from '../parts/Switch.tsx';
 import { PageHead } from '../shell/Layout.tsx';
-import { COUNT_FROM, TEXT_MAX, groupByDay, linkParts, shownName } from '../web.ts';
+import { groupByDay, shownName } from '../web.ts';
+import { Bubble } from './Bubble.tsx';
+import { isOnline } from './ChatList.tsx';
 import type { ChatEntry } from './ChatList.tsx';
+import { Composer } from './Composer.tsx';
+import { PhotoView } from './Media.tsx';
+import type { Opened } from './Media.tsx';
+import { sendFiles } from './photo.ts';
 
-const drafts = new Map<string, string>(); // for as long as the window lives
+const quotes = new Map<string, ChatMessage>(); // for as long as the window lives
 const AT_BOTTOM_PX = 24;
+const MORE = 100;
+const MOST = 1000;
 
-/** The text of a message. A web address is opened by its number: the main process knows the address itself. */
-function Words({ message }: { message: ChatMessage }) {
-  let link = -1;
-  return (
-    <p className="bubbleText selectable" dir="auto">
-      {linkParts(message.text).map((part, i) => {
-        if (!part.href) return part.text;
-        link += 1;
-        const index = link;
-        return <button key={i} type="button" className="link" title={part.href} onClick={() => void act('openLink', message.id, index)}>{part.text}</button>;
-      })}
-    </p>
-  );
-}
+interface MessagesProps { messages: ChatMessage[]; older: (() => void) | undefined; children: (message: ChatMessage, last: boolean) => ReactNode }
 
-function Messages({ messages }: { messages: ChatMessage[] }) {
+/** The list follows new messages only while its end is in sight. */
+function Messages({ messages, older, children }: MessagesProps) {
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const fromEnd = useRef<number | null>(null);
+  const seen = useRef('');
+  const [away, setAway] = useState(false);
+  const shown = messages.filter((message) => message.kind !== 'react' && !message.gone);
+  const after = away ? shown.slice(shown.findIndex((message) => message.id === seen.current) + 1).filter((message) => !message.out).length : 0;
+  const toEnd = () => { if (log.current) log.current.scrollTop = log.current.scrollHeight; };
   useLayoutEffect(() => {
-    if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
+    const el = log.current;
+    if (!el) return;
+    if (fromEnd.current !== null) {
+      el.scrollTop = el.scrollHeight - fromEnd.current;
+      fromEnd.current = null;
+    } else if (follow.current) toEnd();
   }, [messages]);
+  if (!away) seen.current = shown.at(-1)?.id ?? '';
   return (
-    <div
-      ref={log} className="messages" role="log" tabIndex={0} aria-label={t('hub.chat.title')}
-      onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_PX; }}
-    >
-      {groupByDay(messages).map((group) => (
-        <section key={group.day}>
-          <h2 className="messageDay">{fullDay(group.at)}</h2>
-          {group.messages.map((message, i) => {
-            const next = group.messages[i + 1];
-            const last = !next || next.out !== message.out || next.at - message.at > 300_000;
-            const waiting = message.out && message.state !== 'delivered';
-            return (
-              <div key={`${message.out} ${message.id}`} className={`bubble${message.out ? ' out' : ''}${last ? ' last' : ''}`}>
-                <Words message={message} />
-                {(last || waiting) && (
-                  <small>{[time(message.at), message.out && t(waiting ? 'hub.chat.waiting' : 'hub.chat.delivered')].filter(Boolean).join(' · ')}</small>
-                )}
-              </div>
-            );
-          })}
-        </section>
-      ))}
+    <div className="messagesPlace">
+      <div
+        ref={log} className="messages" role="log" tabIndex={0} aria-label={t('hub.chat.title')}
+        onScroll={({ currentTarget: el }) => {
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_PX;
+          setAway(!follow.current);
+        }}
+        onLoadCapture={() => { if (follow.current) toEnd(); }}
+      >
+        <div className="messagesAll">
+          {older && (
+            <Button
+              kind="quiet" className="older"
+              onClick={() => {
+                fromEnd.current = log.current ? log.current.scrollHeight - log.current.scrollTop : null;
+                older();
+              }}
+            >
+              {t('desk.older')}
+            </Button>
+          )}
+          {groupByDay(shown).map((group) => (
+            <section key={group.day}>
+              <h2 className="messageDay">{fullDay(group.at)}</h2>
+              {group.messages.map((message, i) => {
+                const next = group.messages[i + 1];
+                return children(message, !next || next.out !== message.out || next.at - message.at > 300_000);
+              })}
+            </section>
+          ))}
+        </div>
+      </div>
+      {away && (
+        <span className="toEnd">
+          <IconButton icon="down" label={after ? t('hub.chat.unread', { count: after }) : t('hub.chat.title')} onClick={toEnd} />
+          <Badge count={after} label={t('hub.chat.unread', { count: after })} />
+        </span>
+      )}
     </div>
   );
 }
 
-function Composer({ id, blocked }: { id: string; blocked: boolean }) {
-  const [text, setText] = useState(() => drafts.get(id) ?? '');
-  const [sending, setSending] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const length = [...text].length;
-  const ready = Boolean(text.trim()) && length <= TEXT_MAX && !blocked && !sending;
-  useEffect(() => { drafts.set(id, text); }, [id, text]);
-  useEffect(() => { if (window.matchMedia('(min-width: 720px)').matches) field.current?.focus(); }, []);
-  async function send() {
-    if (!ready) return;
-    setSending(true);
-    if (await act('chatSend', id, text)) setText((now) => (now === text ? '' : now));
-    setSending(false);
-    field.current?.focus();
-  }
+function TalkDialog({ id, name, talk, onClose }: { id: string; name: string; talk: Talk; onClose: () => void }) {
+  const [value, setValue] = useState(talk);
   return (
-    <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <textarea
-        ref={field} className="composerField" rows={1} value={text} disabled={blocked} placeholder={t('hub.chat.placeholder')} aria-label={t('hub.chat.placeholder')}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          void send();
-        }}
+    <Dialog title={t('desk.talkLive')} confirm={t('hub.folders.save')} onClose={onClose} onConfirm={() => { onClose(); void act('chatTalk', id, value); }}>
+      <Choice
+        name={t('desk.talkLive')} value={value} onChange={setValue}
+        options={[{ value: 'ask', label: t('desk.talkAsk') }, { value: 'on', label: t('desk.talkOn', { name }) }, { value: 'off', label: t('desk.talkOff') }]}
       />
-      {length >= COUNT_FROM && <span className={length > TEXT_MAX ? 'composerCount over' : 'composerCount'}>{t('hub.chat.count', { count: length, max: TEXT_MAX })}</span>}
-      <button type="submit" className="composerSend" aria-label={t('hub.chat.send')} title={t('hub.chat.send')} disabled={!ready}><Icon name="arrowUp" size={18} /></button>
-    </form>
+    </Dialog>
   );
 }
 
+const NOTHING: Chat = { threads: [], open: { id: '', more: false, messages: [] }, recording: null, playing: null, fetches: [], voice: false };
+
 export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) {
   const { go } = useNav();
-  const [clearing, setClearing] = useState(false);
+  const [asked, setAsked] = useState<'' | 'clear' | 'talk'>('');
+  const [deleting, setDeleting] = useState('');
+  const [picture, setPicture] = useState<Opened | null>(null);
+  const [quote, setQuote] = useState(() => quotes.get(entry.id));
   const { id, device, thread } = entry;
   const name = shownName(entry.name);
+  const online = isOnline(entry);
   const blocked = Boolean(thread?.blocked);
+  const full = thread?.v2 !== false;
+  const chat = app.hub?.services.chat ?? NOTHING;
   const open = app.hub?.services.chat?.open;
   const loaded = open?.id === id;
-  const kept = useRef<ChatMessage[]>([]);
-  if (loaded) kept.current = open.messages; // another window may take the thread: keep what is here
+  const kept = useRef<Chat['open']>({ id, more: false, messages: [] });
+  if (loaded) kept.current = open; // another window may take the thread: keep what is here
+  const { messages, more: hasOlder } = kept.current;
+  const limit = useRef(MORE);
+  const answer = (message: ChatMessage | undefined) => {
+    if (message) quotes.set(id, message);
+    else quotes.delete(id);
+    setQuote(message);
+  };
 
   // The host is told which thread is in front of the user, so that its messages count as read.
   useEffect(() => {
-    const tell = () => quietly('chatOpen', document.hidden ? '' : id);
+    const tell = () => quietly('chatOpen', document.hidden ? '' : id, limit.current);
     tell();
     document.addEventListener('visibilitychange', tell);
     window.addEventListener('focus', tell);
@@ -123,40 +144,68 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
     };
   }, [id]);
   const forgotten = open !== undefined && open.id === '';
-  useEffect(() => { if (forgotten && !document.hidden) quietly('chatOpen', id); }, [forgotten, id]); // GhostDesk was restarted
+  useEffect(() => { if (forgotten && !document.hidden) quietly('chatOpen', id, limit.current); }, [forgotten, id]); // GhostDesk was restarted
 
-  const more: MenuItem[] = [
-    ...(device ? [{ label: t('desk.showDevice'), icon: 'devices' as const, onClick: () => go({ tab: 'devices', device: id }) }] : []),
-    ...(thread?.last ? [{ label: t('hub.chat.clear'), icon: 'trash' as const, onClick: () => setClearing(true) }] : []),
+  const items: MenuItem[] = [
+    ...(device ? [{ label: t('desk.showDevice'), icon: 'devices' as const, onClick: () => go({ tab: 'devices', device: device.id }) }] : []),
+    ...(thread && full && !blocked ? [{ label: t('desk.talkLive'), icon: 'radio' as const, onClick: () => setAsked('talk') }] : []),
+    ...(thread?.last ? [{ label: t('hub.chat.clear'), icon: 'trash' as const, onClick: () => setAsked('clear') }] : []),
     { label: t(blocked ? 'hub.chat.unblock' : 'hub.chat.block'), icon: 'block', danger: !blocked, onClick: () => void act('chatBlock', id, !blocked) },
   ];
-  const note = blocked ? t('hub.chat.blocked') : device?.online ? '' : t('hub.chat.later', { name });
+  let note = '';
+  if (blocked) note = t('hub.chat.blocked');
+  else if (!full) note = t('desk.updateTheirs', { name });
+  else if (!online) note = t('hub.chat.later', { name });
+  const byId = new Map(messages.map((message) => [message.id, message]));
   return (
-    <div className="page">
+    <div
+      className="page"
+      onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (full && !blocked) void sendFiles(id, [...event.dataTransfer.files]);
+      }}
+    >
       <PageHead>
-        <Tile icon={deviceIcon(device ?? { type: 'phone' })} presence={device?.online ? 'on' : 'off'} />
+        <Avatar name={name} presence={online ? 'on' : 'off'} />
         <div className="headWords">
           <h1 dir="auto">{name}</h1>
-          <p className="headState"><span>{t(device?.online ? 'hub.online' : 'hub.offline')}</span></p>
+          <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>
         </div>
         <div className="headEnd">
-          <Menu label={t('hub.chat.more')} items={more} />
+          <Menu label={t('hub.chat.more')} items={items} />
         </div>
       </PageHead>
-      {thread?.last || kept.current.length ? <Messages messages={kept.current} /> : <div className="messages none"><Empty mood="calm" title={t('hub.chat.hello', { name })} /></div>}
+      {thread?.last || messages.length ? (
+        <Messages
+          messages={messages}
+          older={hasOlder && limit.current < MOST ? () => { limit.current += MORE; quietly('chatOpen', id, limit.current); } : undefined}
+        >
+          {(message, last) => (
+            <Bubble
+              key={`${message.out} ${message.id}`} contact={id} name={name} message={message} quoted={byId.get(message.reply ?? '')} chat={chat} last={last}
+              answerable={full && !blocked} onReply={() => answer(message)} onDelete={() => setDeleting(message.id)} onPhoto={setPicture}
+            />
+          )}
+        </Messages>
+      ) : <div className="messages none"><Empty mood="calm" title={t('hub.chat.hello', { name })} /></div>}
       <div className="composerPlace">
         {note && <p className="composerNote" role="status">{note}</p>}
-        <Composer key={id} id={id} blocked={blocked} />
+        <Composer key={id} id={id} name={name} blocked={blocked} full={full} chat={chat} quote={quote} onQuoteEnd={() => answer(undefined)} />
       </div>
-      {clearing && (
-        <Dialog
-          title={t('hub.chat.clear')} confirm={t('hub.folders.delete')} danger onClose={() => setClearing(false)}
-          onConfirm={() => {
-            setClearing(false);
-            void act('chatClear', id);
-          }}
-        >
+      {picture && <PhotoView picture={picture} onClose={() => setPicture(null)} />}
+      {asked === 'talk' && thread && <TalkDialog id={id} name={name} talk={thread.talk} onClose={() => setAsked('')} />}
+      {asked === 'clear' && (
+        <Dialog title={t('hub.chat.clear')} confirm={t('hub.folders.delete')} danger onClose={() => setAsked('')} onConfirm={() => { setAsked(''); void act('chatClear', id); }}>
           <p>{t('hub.chat.clearConfirm')}</p>
+        </Dialog>
+      )}
+      {deleting && (
+        <Dialog
+          title={t('desk.deleteMessage')} confirm={t('hub.folders.delete')} danger onClose={() => setDeleting('')}
+          onConfirm={() => { setDeleting(''); void act('chatRemove', id, deleting); }}
+        >
+          <p>{t('desk.deleteMessageText')}</p>
         </Dialog>
       )}
     </div>

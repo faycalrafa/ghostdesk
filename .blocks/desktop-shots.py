@@ -35,6 +35,8 @@ window.ghostdesk = {
   pickFolder: async () => { __calls.push(['pickFolder']); return '/home/karim/Pictures/Lisbon'; },
   pathOf: (file) => '/home/karim/' + file.name, copy: async (text) => { __calls.push(['copy', text]); },
   picture: async (channel) => { __calls.push(['picture', channel]); return Uint8Array.from(atob(PICTURE), (c) => c.charCodeAt(0)); },
+  media: async (contact, message) => { __calls.push(['media', message]); return Uint8Array.from(atob(PICTURE), (c) => c.charCodeAt(0)); },
+  sendPhoto: async (contact, bytes, info) => { __calls.push(['sendPhoto', bytes.length, info.w, info.h]); },
   copyPicture: async (b) => { __calls.push(['copyPicture', b.length]); }, savePicture: async (b, n) => { __calls.push(['savePicture', b.length, n]); return true; },
 };
 const shown = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;

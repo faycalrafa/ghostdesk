@@ -1,0 +1,16 @@
+[
+  ["list", "tap('Chats')"],
+  ["conversation", "tap('Karim’s Galaxy')"],
+  ["older-end", "document.querySelector('.messages').scrollTop = 0; await wait(200)"],
+  ["menu", "document.querySelector('.messages').scrollTop = 1e6; await wait(200); const row = [...document.querySelectorAll('.bubble')].find((e) => e.textContent.includes('I will bring both')); row.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))"],
+  ["reactions", "document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); const row = [...document.querySelectorAll('.bubble')].find((e) => e.textContent.includes('See you soon')); row.querySelector('[aria-label=React]').focus(); row.querySelector('[aria-label=React]').click()"],
+  ["photo", "document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); app.hub.services.chat.open.messages.find((m) => m.file?.name === 'hall.jpg'); const photo = document.querySelector('.photo'); photo.scrollIntoView({block: 'center'}); await wait(300); photo.click()"],
+  ["emoji", "document.querySelector('dialog[open] [aria-label=Close]')?.click(); await wait(200); tap('Emoji')"],
+  ["quote", "document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); await wait(100); const row = [...document.querySelectorAll('.bubble')].find((e) => e.textContent.includes('long cable')); row.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})); await wait(200); tap('Reply')"],
+  ["attach", "tap('Attach')"],
+  ["recording", "document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); push({hub: {services: {chat: {recording: {id: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', ms: 7000, level: 40}}}}})"],
+  ["talk", "push({hub: {services: {chat: {recording: null}}}}); await wait(100); document.querySelector('.pageHead [aria-haspopup=menu]').click(); await wait(100); tap('Talk live')"],
+  ["delete", "document.querySelector('dialog[open] .button').click(); await wait(200); const row = [...document.querySelectorAll('.bubble')].find((e) => e.textContent.includes('See you soon')); row.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})); await wait(200); tap('Delete')"],
+  ["blocked", "document.querySelector('dialog[open] .button')?.click(); await wait(200); if (innerWidth < 720) { tap('Back'); await wait(200) } tap('Nokia G42')"],
+  ["long-name", "const c = structuredClone(app.hub.services.chat.threads); const long = 'Somebody with a name of sixty characters, to see the ellipsis'; c[2].id = '9'.repeat(32); c[2].name = long; push({hub: {services: {chat: {threads: c}}}}); await wait(200); if (innerWidth < 720) { tap('Back'); await wait(200) } tap(long)"]
+]

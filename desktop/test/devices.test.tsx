@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { AppState, TailscalePeer } from '../src/shared/api.ts';
 import { DeviceList } from '../src/ui/devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../src/ui/devices/DevicePage.tsx';
-import { askWords, deviceGroups, deviceTiles, knownDevices, outcome, requestQueue, tailscalePeers } from '../src/ui/devices/deviceModel.ts';
+import { askWords, contactOf, deviceGroups, deviceTiles, knownDevices, outcome, requestQueue, tailscalePeers } from '../src/ui/devices/deviceModel.ts';
 import { START, moved } from '../src/ui/nav.ts';
 import { Requests } from '../src/ui/requests/Requests.tsx';
 import sample from './sample-state.json';
@@ -22,11 +22,21 @@ test('devices stand in three groups, those that are online first', () => {
 });
 
 test('the actions keep the order of the phone app', () => {
-  expect(actions('ThinkPad X1')).toEqual(['screen', 'control', 'remote', 'chat', 'send', 'folders', 'av', 'cast']);
-  expect(actions('Pixel 8')).toEqual(['screen', 'remote', 'chat', 'send', 'folders', 'av', 'cast']);
+  expect(actions('ThinkPad X1')).toEqual(['screen', 'control', 'remote', 'send', 'folders', 'av', 'cast']);
+  expect(actions('Pixel 8')).toEqual(['screen', 'remote', 'send', 'folders', 'av', 'cast']);
   expect(actions('Nokia G42')).toEqual(['chat', 'send']);
   const offline = deviceTiles(named('Samira’s laptop'), app.hub!.services).filter((tile) => tile.enabled);
   expect(offline.map((tile) => tile.action)).toEqual(['chat']);
+});
+
+test('a device leads to the chat of its person, and one’s own has none', () => {
+  const threads = app.hub!.services.chat!.threads;
+  const person = [{ ...threads[0]!, id: '9'.repeat(32), devices: [named('Karim’s Galaxy').id] }];
+  expect(contactOf(person, named('Karim’s Galaxy').id)).toBe('9'.repeat(32));
+  expect(contactOf(person, named('Nokia G42').id)).toBe(named('Nokia G42').id);
+  const own = renderToStaticMarkup(<DevicePage app={app} device={named('Pixel 8')} />);
+  expect(own).not.toContain('data-action="chat"');
+  expect(own).not.toContain('Boarding pass');
 });
 
 const prompt = { id: '1111111111111111', service: 'friend', name: 'A', relation: 'stranger', user: '', code: 'X', type: 'phone', form: '', args: '{}', device: '' };

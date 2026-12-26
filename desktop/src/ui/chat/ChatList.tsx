@@ -1,36 +1,73 @@
-import type { AppState, Thread } from '../../shared/api.ts';
-import { deviceIcon } from '../devices/deviceModel.ts';
+import type { AppState, ChatMessage, Thread } from '../../shared/api.ts';
 import type { Known } from '../devices/deviceModel.ts';
 import { shortWhen } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
+import { Avatar } from '../parts/Avatar.tsx';
 import { Empty } from '../parts/Empty.tsx';
+import { Icon } from '../parts/Icon.tsx';
+import type { IconName } from '../parts/Icon.tsx';
 import { Badge, Row } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
-import { shownName } from '../web.ts';
+import { lengthText, shownName } from '../web.ts';
 
 export interface ChatEntry { id: string; name: string; device: Known | undefined; thread: Thread | undefined }
 
-/** Conversations, the newest first, then who one could write to. */
+/** Conversations, the newest first, then who one could write to. One's own devices are nobody to write to. */
 export function chatEntries(threads: Thread[] | undefined, devices: Known[]): { open: ChatEntry[]; others: ChatEntry[] } {
   const known = new Map(devices.map((device) => [device.id, device]));
-  const open = [...(threads ?? [])].sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0))
-    .map((thread) => ({ id: thread.id, name: known.get(thread.id)?.name ?? thread.name, device: known.get(thread.id), thread }));
-  const has = new Set(open.map((entry) => entry.id));
-  const others = devices.filter((device) => !has.has(device.id) && (device.relation !== 'stranger' || device.online))
+  const taken = new Set<string>();
+  const open = [...(threads ?? [])].sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)).flatMap((thread) => {
+    const theirs = [thread.id, ...thread.devices].flatMap((id) => known.get(id) ?? []);
+    for (const id of [thread.id, ...thread.devices]) taken.add(id);
+    if (theirs.some((device) => device.relation === 'own')) return [];
+    const device = theirs.find((entry) => entry.online) ?? theirs[0];
+    return [{ id: thread.id, name: known.get(thread.id)?.name ?? thread.name, device, thread }];
+  });
+  const others = devices
+    .filter((device) => !taken.has(device.id) && device.relation !== 'own' && (device.relation !== 'stranger' || device.online))
     .map((device) => ({ id: device.id, name: device.name, device, thread: undefined }));
   return { open, others };
+}
+
+export const isOnline = ({ thread, device }: ChatEntry): boolean => Boolean(thread?.online || device?.online);
+
+const PHOTOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const isPicture = (message: ChatMessage): boolean => message.kind === 'file' && Boolean(message.file?.sha) && PHOTOS.includes(message.file?.mime ?? '');
+
+const ASKS: Record<string, string> = { control: 'desk.control', screen: 'desk.viewScreen', folders: 'hub.folders.title' };
+export const askText = (what: string): string => (ASKS[what] ? t(ASKS[what]) : what);
+
+/** What a message is in one line, and the sign that goes before it. */
+export function summary(message: ChatMessage): { icon?: IconName; text: string } {
+  if (message.kind === 'voice') return { icon: 'mic', text: `${t('desk.voiceMessage')} ${lengthText(message.file?.ms ?? 0)}` };
+  if (isPicture(message)) return { icon: 'photo', text: message.text || t('desk.photo') };
+  if (message.kind === 'file') return { icon: 'file', text: shownName(message.file?.name) };
+  return { text: message.kind === 'ask' ? askText(message.text) : message.text };
 }
 
 export function ChatList({ app, devices, chosen }: { app: AppState; devices: Known[]; chosen: string }) {
   const { go } = useNav();
   const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
-  const row = ({ id, name, device, thread }: ChatEntry) => {
+  const row = (entry: ChatEntry) => {
+    const { id, name, thread } = entry;
     const last = thread?.last;
-    const text = thread?.blocked ? t('hub.chat.blocked') : last ? `${last.out ? `${t('desk.you')} ` : ''}${last.text}` : t(device?.online ? 'hub.online' : 'hub.offline');
+    const online = isOnline(entry);
+    let text = <span dir="auto">{t(online ? 'hub.online' : 'hub.offline')}</span>;
+    if (thread?.blocked) text = <span dir="auto">{t('hub.chat.blocked')}</span>;
+    else if (last) {
+      const said = summary(last);
+      text = (
+        <>
+          {last.out && `${t('desk.you')} `}
+          {said.icon && <Icon name={said.icon} size={14} />}
+          <span dir="auto">{said.text}</span>
+        </>
+      );
+    }
     return (
       <Row
-        key={id} icon={deviceIcon(device ?? { type: 'phone' })} presence={device?.online ? 'on' : 'off'} title={shownName(name)} text={<span dir="auto">{text}</span>}
+        key={id} lead={<Avatar name={shownName(name)} presence={online ? 'on' : 'off'} />} title={shownName(name)} text={text}
         current={id === chosen} dim={Boolean(thread?.blocked)}
         end={(last || thread?.unread) && (
           <span className="chatEnd">

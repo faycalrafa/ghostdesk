@@ -16,6 +16,8 @@ export function Tile({ icon, presence, large = false }: { icon: IconName; presen
 
 interface RowProps {
   icon?: IconName;
+  /** Stands where the picture of a device would. */
+  lead?: ReactNode;
   presence?: Presence;
   title: string;
   text?: ReactNode;
@@ -27,10 +29,10 @@ interface RowProps {
 }
 
 /** A line of a list: a button when it does something, else plain. */
-export function Row({ icon, presence, title, text, end, current = false, dim = false, disabled = false, onClick }: RowProps) {
+export function Row({ icon, lead, presence, title, text, end, current = false, dim = false, disabled = false, onClick }: RowProps) {
   const inside = (
     <>
-      {icon && <Tile icon={icon} presence={presence} />}
+      {lead ?? (icon && <Tile icon={icon} presence={presence} />)}
       <span className="rowWords">
         <span className="rowTitle" dir="auto">{title}</span>
         {text && <span className="rowText">{text}</span>}

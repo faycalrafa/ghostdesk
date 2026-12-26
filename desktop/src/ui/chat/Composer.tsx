@@ -1,0 +1,145 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type { Chat, ChatMessage } from '../../shared/api.ts';
+import { act, quietly } from '../act.ts';
+import { bridge } from '../bridge.ts';
+import { t } from '../i18n.ts';
+import { IconButton } from '../parts/Button.tsx';
+import { Icon } from '../parts/Icon.tsx';
+import { Popover } from '../parts/Popover.tsx';
+import { COUNT_FROM, TEXT_MAX, lengthText } from '../web.ts';
+import { Quote } from './Bubble.tsx';
+import { EmojiPicker } from './EmojiPicker.tsx';
+import { sendAsFile, sendFiles } from './photo.ts';
+
+const drafts = new Map<string, string>(); // for as long as the window lives
+
+interface ComposerProps {
+  id: string; name: string; blocked: boolean;
+  /** Whether the other app knows photos, files and voice. */
+  full: boolean;
+  chat: Chat | undefined; quote: ChatMessage | undefined; onQuoteEnd: () => void;
+}
+
+function Recording({ id, ms }: { id: string; ms: number }) {
+  return (
+    <div className="composer recording">
+      <span className="recordDot" />
+      <span className="recordTime" role="timer" aria-label={t('desk.recordVoice')}>{lengthText(ms)}</span>
+      <IconButton icon="trash" label={t('desk.throwAway')} onClick={() => void act('chatRecord', id, false, false)} />
+      <button type="button" className="composerSend" aria-label={t('hub.chat.send')} title={t('hub.chat.send')} onClick={() => void act('chatRecord', id, false, true)}>
+        <Icon name="arrowUp" size={18} />
+      </button>
+    </div>
+  );
+}
+
+export function Composer({ id, name, blocked, full, chat, quote, onQuoteEnd }: ComposerProps) {
+  const [text, setText] = useState(() => drafts.get(id) ?? '');
+  const [sending, setSending] = useState(false);
+  const [box, setBox] = useState<'' | 'attach' | 'emoji'>('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const recording = chat?.recording?.id === id ? chat.recording : null;
+  const length = [...text].length;
+  const ready = Boolean(text.trim()) && length <= TEXT_MAX && !blocked && !sending;
+  const voice = full && !blocked && Boolean(chat?.voice) && !text;
+  useEffect(() => { drafts.set(id, text); }, [id, text]);
+  useEffect(() => { if (window.matchMedia('(min-width: 720px)').matches) field.current?.focus(); }, []);
+  useEffect(() => { if (quote) field.current?.focus(); }, [quote]);
+  const open = useRef(false);
+  open.current = recording !== null;
+  // The microphone does not stay open behind a conversation that was left.
+  useEffect(() => () => { if (open.current) quietly('chatRecord', id, false, false); }, [id]);
+
+  async function send() {
+    if (!ready) return;
+    setSending(true);
+    if (await act('chatSend', id, text, ...(quote ? [quote.id] : []))) {
+      setText((now) => (now === text ? '' : now));
+      onQuoteEnd();
+    }
+    setSending(false);
+    field.current?.focus();
+  }
+  function insert(emoji: string) {
+    const at = field.current;
+    const from = at?.selectionStart ?? text.length;
+    setText(text.slice(0, from) + emoji + text.slice(at?.selectionEnd ?? from));
+    setBox('');
+    at?.focus();
+  }
+  async function pickFiles() {
+    setBox('');
+    for (const path of (await bridge().pickFiles()).slice(0, 10)) await sendAsFile(id, path);
+  }
+
+  if (recording) return <Recording id={id} ms={recording.ms} />;
+  return (
+    <>
+      {quote && (
+        <div className="composerQuote">
+          <Quote message={quote} name={name} />
+          <IconButton icon="close" label={t('desk.close')} onClick={onQuoteEnd} />
+        </div>
+      )}
+      <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        {full && (
+          <div className="menuPlace attachPlace">
+            <IconButton icon="attach" label={t('desk.attach')} aria-haspopup="menu" aria-expanded={box === 'attach'} disabled={blocked} onClick={() => setBox(box === 'attach' ? '' : 'attach')} />
+            {box === 'attach' && (
+              <Popover label={t('desk.attach')} onClose={() => setBox('')}>
+                <button type="button" role="menuitem" className="menuItem" onClick={() => { setBox(''); picker.current?.click(); }}>
+                  <Icon name="photo" size={18} />
+                  <span>{t('desk.photo')}</span>
+                </button>
+                <button type="button" role="menuitem" className="menuItem" onClick={() => void pickFiles()}>
+                  <Icon name="file" size={18} />
+                  <span>{t('desk.sendAsFile')}</span>
+                </button>
+              </Popover>
+            )}
+            <input
+              ref={picker} type="file" accept="image/*" multiple hidden
+              onChange={({ currentTarget }) => {
+                const files = [...currentTarget.files ?? []];
+                currentTarget.value = '';
+                void sendFiles(id, files);
+              }}
+            />
+          </div>
+        )}
+        <textarea
+          ref={field} className="composerField" rows={1} value={text} disabled={blocked} placeholder={t('hub.chat.placeholder')} aria-label={t('hub.chat.placeholder')}
+          onChange={(event) => setText(event.target.value)}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            if (!files.length || !full || blocked) return;
+            event.preventDefault();
+            void sendFiles(id, files);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && quote) onQuoteEnd();
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void send();
+          }}
+        />
+        {length >= COUNT_FROM && <span className={length > TEXT_MAX ? 'composerCount over' : 'composerCount'}>{t('hub.chat.count', { count: length, max: TEXT_MAX })}</span>}
+        <div className="menuPlace emojiPlace">
+          <IconButton icon="smile" label={t('desk.emoji')} aria-haspopup="dialog" aria-expanded={box === 'emoji'} disabled={blocked} onClick={() => setBox(box === 'emoji' ? '' : 'emoji')} />
+          {box === 'emoji' && <EmojiPicker onPick={insert} onClose={() => setBox('')} />}
+        </div>
+        {voice ? (
+          <button key="mic" type="button" className="composerSend mic" aria-label={t('desk.recordVoice')} title={t('desk.recordVoice')} onClick={() => void act('chatRecord', id, true, false)}>
+            <Icon name="mic" size={18} />
+          </button>
+        ) : (
+          <button key="send" type="submit" className="composerSend" aria-label={t('hub.chat.send')} title={t('hub.chat.send')} disabled={!ready}>
+            <Icon name="arrowUp" size={18} />
+          </button>
+        )}
+      </form>
+    </>
+  );
+}

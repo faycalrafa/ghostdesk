@@ -8,7 +8,7 @@ import { Badge, Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
-import { deviceGroups, deviceIcon, peerStateLine, stateLine, tailscalePeers } from './deviceModel.ts';
+import { contactOf, deviceGroups, deviceIcon, peerStateLine, stateLine, tailscalePeers } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
 
 /** What happens with a device now, in place of its state. */
@@ -76,11 +76,12 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           <h2 className="listTitle">{t(group.title)}</h2>
           {group.devices.map((device) => {
             const activity = activityOf(device, app);
+            const count = device.relation === 'own' ? 0 : unread.get(contactOf(hub?.services.chat?.threads, device.id)) ?? 0;
             return (
               <Row
                 key={device.id} icon={deviceIcon(device)} presence={presenceOf(device, Boolean(activity))} title={shownName(device.name)}
                 text={activity || stateLine(device)} current={device.id === chosen} dim={!device.online}
-                end={<Badge count={unread.get(device.id) ?? 0} label={t('hub.chat.unread', { count: unread.get(device.id) ?? 0 })} />}
+                end={<Badge count={count} label={t('hub.chat.unread', { count })} />}
                 onClick={() => go({ device: device.id })}
               />
             );

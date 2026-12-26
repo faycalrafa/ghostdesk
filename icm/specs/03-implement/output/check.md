@@ -14,3 +14,4 @@ pass
 - Slice 12: pass — `./gradlew :app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL; chat, sync and walkie tests 14 runs in a row; check_caps 0 violations; links 0 broken; exit 0.
 - Slice 13: pass — cmake build; nearby-e2e `--chat` and `--android` both ok, exit 0 (repeated 5 and 6 times); check_caps 0 violations; links 0 broken. Outside this slice: the plain nearby-e2e run has a stale length byte (changes.md).
 - Slice 14: pass — desktop `bun run types`, host and chat tests 18/18 (all 71/71); hub-chat.test.mjs 9/9; check_caps 0 violations; links 0 broken; exit 0.
+- Slice 15: pass — desktop types, 78/78 tests, build; i18n and hub-chat 12/12; desktop-shots 28 pictures, no errors, overflow or small targets; check_ui ok; check_caps 0 violations; links 0 broken; exit 0.

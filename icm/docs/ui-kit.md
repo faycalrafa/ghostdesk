@@ -12,7 +12,10 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Button | `Button` | `parts/Button.tsx` | `kind`: `primary` once per view, `plain` (default), `quiet`, `danger`; `size="large"` only for the one action of an empty page |
 | Icon-only button | `IconButton` | `parts/Button.tsx` | `label` is its name and its tip; bars and rows |
 | Icon | `Icon` | `parts/Icon.tsx` | 24-unit line drawings of 1.75; 18 in buttons and menus, 20 in rows and bars, 22 in the rail. A new one is a path added to `PATHS` |
-| Row | `Row` | `parts/Row.tsx` | `icon`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
+| Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
+| Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; chats only; a device is a `Tile` |
+| Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
+| Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
 | Unread count | `Badge` | `parts/Row.tsx` | shows nothing at 0, `99+` above 99 |
 | Group of rows | `Card` | `parts/Row.tsx` | `title` above, `note` below; never inside another card |

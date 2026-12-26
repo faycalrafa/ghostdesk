@@ -7,7 +7,7 @@ import { Button, IconButton } from './Button.tsx';
 interface FrameProps { title: string; onClose: () => void; className: string; children: ReactNode; close?: boolean }
 
 /** The browser's own dialog: it holds the focus and closes with Escape. */
-function Frame({ title, onClose, className, children, close = false }: FrameProps) {
+export function Frame({ title, onClose, className, children, close = false }: FrameProps) {
   const element = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => {

@@ -6,7 +6,7 @@ import { useNav } from '../nav.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { Card, Row } from '../parts/Row.tsx';
 import { shownName } from '../web.ts';
-import { outcome } from './deviceModel.ts';
+import { contactOf, outcome } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
 
 const RECENT = 2; // transfers that ended, newest first as the host lists them
@@ -62,7 +62,8 @@ export function Activity({ app: { hub, nearby, status }, device }: { app: AppSta
   const running = moves.filter((move) => move.state === 'active' || move.state === 'waiting');
   const ended = moves.filter((move) => !running.includes(move)).slice(0, Math.max(0, RECENT - running.length));
   const asked = (nearby?.access ?? []).filter((a) => a.peerId === device.id && !a.incoming && a.state === 'waiting');
-  const thread = hub?.services.chat?.threads.find((entry) => entry.id === device.id);
+  const contact = contactOf(hub?.services.chat?.threads, device.id);
+  const thread = device.relation === 'own' ? undefined : hub?.services.chat?.threads.find((entry) => entry.id === contact);
   const lines = [
     ...asked.map((a) => (
       <Row
@@ -78,10 +79,10 @@ export function Activity({ app: { hub, nearby, status }, device }: { app: AppSta
       />
     )] : []),
     ...[...running, ...ended].map((move) => <Move key={move.id} move={move} />),
-    ...(thread?.last && !thread.blocked ? [(
+    ...(thread?.last?.text && !thread.blocked ? [(
       <Row
         key="chat" icon="chat" title={thread.last.text} text={thread.last.out ? t('desk.youWrote') : t('desk.lastMessage')}
-        onClick={() => go({ tab: 'chats', chat: device.id })}
+        onClick={() => go({ tab: 'chats', chat: contact })}
       />
     )] : []),
   ];
