@@ -1,6 +1,6 @@
 # Specification — Lightsout 3.0.0: people, chats that travel, and a new name
 
-Status: approved 2026-12-26 by Faycal Rafa (`continue`); requirement 19 still an assumption
+Status: approved 2026-12-26 by Faycal Rafa (`continue`); requirement 19 confirmed by the owner 2026-12-26
 
 ## Goal
 

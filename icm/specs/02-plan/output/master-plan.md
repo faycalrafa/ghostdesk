@@ -810,7 +810,7 @@ Pass when: `BUILD SUCCESSFUL`, `0 violations`, `"ok": true`, screen tests pass, 
 
 ## Slice 18 — Ask from a chat
 
-Contract: K2 (`ask`), K8. Only if the owner confirms requirement 19.
+Contract: K2 (`ask`), K8. Confirmed by the owner 2026-12-26 (`go ahead`).
 
 | Path | Action | Symbols |
 |---|---|---|
@@ -877,7 +877,7 @@ Each story: `pass` or what was seen, in `icm/specs/04-verify/output/verify.md`, 
 ## Final gated step (irreversible — fresh explicit approval required)
 
 - [ ] The owner has tested phone and desktop and says so.
-- [ ] `git merge main` into `lightsout`, all checks again; then merge into `main` and push. The other tool on this computer also pushes to `main`: fetch first.
+- [ ] `git merge main` into `lightout`, all checks again; then merge into `main` and push. The other tool on this computer also pushes to `main`: fetch first.
 - [ ] Release 3.0.0: remove the banner `id="next"`, push, watch CI, update this computer (`icm/_rules/09-deployment.md`).
 - [ ] Owner only, optional: rename the GitHub repository.
 
