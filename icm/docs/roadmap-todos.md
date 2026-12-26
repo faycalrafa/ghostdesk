@@ -4,11 +4,11 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ## Done, unreleased — 2.1.0: devices without a shared network
 
-Built ([`no-network-plan.md`](no-network-plan.md)); its tests and the real-device checks wait for the end of 2.2.0.
+Built ([`no-network-plan.md`](no-network-plan.md)); its tests pass; the real-device checks are still to do.
 
 ## Done, unreleased — 2.2.0: casting and Android TV
 
-Built, not released ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); tests and real-device checks are still to do.
+Built, not released ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); its tests pass; real-device checks are still to do.
 
 ## Later — Streaming speed
 

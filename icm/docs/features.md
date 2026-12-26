@@ -305,7 +305,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Direct Wi-Fi:** Larger files, folder transfers and changes, speaker, microphone, webcam, casting and the screen make one side open a temporary Wi-Fi network (`Direct Wi-Fi` on the card). A computer hosts before a phone; a computer that would leave the Wi-Fi it uses asks first. A banner shows progress with `Cancel`; the network ends 60 s after its last use and the earlier Wi-Fi returns, also after a crash.
 - **Switches:** Android: `Find devices without Wi-Fi` (under an empty list) and a setting, off until agreed; it asks for the nearby-devices and Wi-Fi (or location) permissions and to turn Bluetooth on. Linux: a switch on the local hub page, on until switched off, with `Turn on Bluetooth`; GhostDesk never powers an adapter by itself.
 - **Limits:** Android 10 or newer; BlueZ on Linux, NetworkManager for the direct network. Windows has neither. Protocol in [`nearby-services.md`](nearby-services.md), B1 to B6.
-- **Tested:** Builds only for the Wi-Fi path and the screens; CTest and Android unit tests of the later parts are deferred to the end of 2.2.0. Not tried on real devices.
+- **Tested:** Automated tests of routes, Bluetooth rules and the direct network with `nmcli` faked (`test_ble`, `test_bt_services`, `test_hotspot`, `test_link`, `BleHintTest`, `BtServicesTest`, `LinkTest`); none for the screens. Not tried on real devices.
 - **Entry points:** Device lists, the app's Hub and Settings, `/api/hub/link/{cancel,bluetooth,bluetooth-on}`, the service `link`.
 - **Owning files:** `linux/src/nearby/tr_ble*`, `tr_nearby_direct.*`, `linux/src/services/gd_link*`, `linux/src/util/gd_hotspot.*`, `android/.../nearby/{Ble*,Link*}.kt`, `android/.../ui/nearby/{BluetoothFind,LinkBanner}.kt`, `web/hub/link*.js`.
 - **Status:** `beta`.
@@ -398,7 +398,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `linux/`, `web/`
 - **Purpose:** Cast a file or a link from the hub page of a Linux computer to up to five devices and control it there.
 - **Limits:** Own devices and friends, five at most; one cast at a time. Choosing a file needs `kdialog` or `zenity`; some links need `yt-dlp`. Plain HTTP on the local network.
-- **Tested:** `tests/hub-cast.test.mjs` (written, not run yet); not run on devices.
+- **Tested:** `tests/hub-cast.test.mjs`; not run on devices.
 - **Entry points:** Local hub page `Cast`.
 - **Owning files:** `web/hub/{cast,cast-model}.js`, `linux/src/services/gd_cast*.c`.
 - **Status:** `beta`
@@ -408,7 +408,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `android/`
 - **Purpose:** Cast a video, song, picture or link from a phone to other devices and control it from the phone.
 - **Limits:** Five receivers, one cast at a time. A web page is not a video: no `yt-dlp` on the phone. Protected services do not work. Plain HTTP on the local network. A direct Wi-Fi network is needed over Bluetooth.
-- **Tested:** `CastRelayTest`, `CastClockTest` (written, not run yet); not run on devices.
+- **Tested:** `CastRelayTest`, `CastClockTest`; not run on devices.
 - **Entry points:** Device menu `Cast`, the cast screen, Android Share menu.
 - **Owning files:** `android/.../cast/`, `android/.../ui/cast/{CastScreen,CastBar}.kt`, `android/.../ui/share/ShareTargetDialog.kt`.
 - **Status:** `beta`
@@ -428,7 +428,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `android/`, `linux/`, `web/`
 - **Purpose:** Run GhostDesk on a television as a place to cast to, with a start screen made for it.
 - **Limits:** The same app and package, installed by hand. The start screen lists own devices and friends; strangers have no row on it. `Paste to clipboard`, sharing from the TV, the Bluetooth controller and `Receive in the background` (always on) are hidden.
-- **Tested:** `test_mdns_browse` (`form=tv`, not run yet); not run on devices.
+- **Tested:** `test_mdns_browse` (`form=tv`); not run on devices.
 - **Entry points:** The TV launcher.
 - **Owning files:** `android/.../tv/`, `android/.../ui/tv/`, `android/app/src/main/AndroidManifest.xml`.
 - **Status:** `beta`
@@ -448,7 +448,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `android/`, `linux/`
 - **Purpose:** Play a video, song or picture of a shared folder on the television: the sharing device casts it there.
 - **Limits:** Needs a ticked share; refused over Bluetooth and while the sharing device casts something else. Both devices need 2.2.0. A changed share ends the cast.
-- **Tested:** `test_share`, `FolderTest` (written, not run yet); not run on devices.
+- **Tested:** `test_share`, `FolderTest`; not run on devices.
 - **Entry points:** `Play` in a shared folder on a TV.
 - **Owning files:** `linux/src/services/gd_share_serve.c`, `android/.../folders/{FolderHost,FolderVisit}.kt`, `android/.../cast/CastHub.kt`.
 - **Status:** `beta`

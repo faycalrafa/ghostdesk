@@ -40,7 +40,7 @@ Cast from the Linux hub and from Android, make Android a receiver, and run Ghost
 - [x] Slice 14 — Linux shares cast to asker
 - [x] Slice 15 — Android folders play on TV
 - [x] Slice 16 — Docs, site, catalog, contexts
-- [ ] Slice 17 — Test everything and fix failures
+- [x] Slice 17 — Test everything and fix failures
 
 ## Slice 1 — Version 2.2.0 and Linux file picker
 
