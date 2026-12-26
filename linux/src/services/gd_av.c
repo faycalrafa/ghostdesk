@@ -249,8 +249,31 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
     gd_services_changed(a->services);
 }
 
-/* Returns whether what the page shows changed. */
-static bool message(session_t *s, const tr_jv_t *root) {
+/* A new size takes the camera time: the lock is given up, so that sound goes on. The session keeps
+ * its place meanwhile, as only the thread of its channel, this one, can free it. */
+static void resize(gd_av_t *a, session_t *s, int width, int height, int fps) {
+    gd_vcam_t *cam = s->cam;
+    char name[sizeof(s->name)];
+    memcpy(name, s->name, sizeof(name));
+    s->cam = NULL;
+    s->resizing = true;
+    s->width = width, s->height = height, s->fps = fps;
+    pthread_mutex_unlock(&a->mu);
+    gd_vcam_close(cam);
+    cam = gd_vcam_open(name, width, height, fps);
+    pthread_mutex_lock(&a->mu);
+    s->resizing = false;
+    if (s->used && !s->closed && !a->stopping) {
+        s->cam = cam;
+        return;
+    }
+    pthread_mutex_unlock(&a->mu); /* stopped meanwhile */
+    gd_vcam_close(cam);
+    pthread_mutex_lock(&a->mu);
+}
+
+/* Returns whether what the page shows changed. With the lock held. */
+static bool message(gd_av_t *a, session_t *s, const tr_jv_t *root) {
     const char *t = tr_jv_str(tr_jv_get(root, "t"), "");
     if (!s->out && strcmp(t, "mute") == 0 && tr_jv_is_bool(tr_jv_get(root, "on"))) {
         atomic_store(&s->muted, tr_jv_bool(tr_jv_get(root, "on"), false));
@@ -265,10 +288,8 @@ static bool message(session_t *s, const tr_jv_t *root) {
     if (s->out && s->mode == CAMERA && strcmp(t, "size") == 0) {
         const int w = (int)tr_jv_i64(tr_jv_get(root, "width"), 0), h = (int)tr_jv_i64(tr_jv_get(root, "height"), 0);
         const int fps = (int)tr_jv_i64(tr_jv_get(root, "fps"), 30);
-        if (!gd_vcam_size_ok(w, h) || (w == s->width && h == s->height)) return false;
-        s->width = w, s->height = h, s->fps = fps;
-        gd_vcam_close(s->cam);
-        s->cam = gd_vcam_open(s->name, w, h, fps);
+        if (!gd_vcam_size_ok(w, h) || (w == s->width && h == s->height) || s->resizing) return false;
+        resize(a, s, w, h, fps);
         return true;
     }
     return false;
@@ -292,7 +313,7 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
         (void)gd_vcam_write(s->cam, data, len); /* a bad one is dropped */
     } else if (kind == TR_NEARBY_PACKET_JSON) {
         tr_jv_t *root = tr_json_parse((const char *)data, len);
-        changed = message(s, root);
+        changed = message(a, s, root);
         tr_json_free(root);
     }
     pthread_mutex_unlock(&a->mu);

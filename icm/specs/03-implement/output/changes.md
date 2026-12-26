@@ -653,3 +653,9 @@ Deviations:
 - Files: android walkie/WalkieCodec.kt (new), walkie/{WalkieService,WalkieLine}.kt, nearby/NearbyHub.kt, WalkieTest.kt, androidTest/WalkieCodecTest.kt (new), android/CONTEXT.md.
 - Tests added: WalkieTest member cases (Opus 0x31, one without -> PCM, leaves -> Opus, empty codecs -> PCM), opusHead and third; WalkieCodecTest (compiled, not yet run on the Pixel 5).
 - Deviations: none. An empty block or packet asks the codec only for what is ready; the codec state and sound paths are in WalkieLine, so WalkiePackets.kt was not needed. The older channel test now hears the test codec's sound.
+
+## Slice 53 — Linux: no disk or camera work under the big lock
+
+- Files: linux/src/services/gd_share_serve.c (new), gd_share.c, gd_share_internal.h, gd_share_fs.{h,c}, gd_av.c, gd_av_internal.h, linux/tests/test_{share,share_fs,av}.c, linux/CMakeLists.txt, linux/CONTEXT.md.
+- Tests added: slow listing and stopped delete through a hook; ten devices at once; delete asks its stop (fs); sound during a slow camera change, and a stop during one (camera open wrapped with -Wl,--wrap).
+- Deviations: CMake runs test_share and test_av through `setarch -R` in ThreadSanitizer builds (it cannot map memory on this kernel otherwise); test_share.c and test_av.c carry a cap-exception; linux/build-tsan was removed after the run, because check_caps.py does not skip it.

@@ -1,3 +1,4 @@
+/* cap-exception: one scenario with its fakes and peers; a second file would repeat all of them. */
 /* Sound, microphone and camera between peers on loopback. The sound streams, the webcam's
  * outputs and pw-metadata are faked: no device is opened, nothing is played and the default
  * output of this computer stays as it is. */
@@ -64,6 +65,17 @@ void gd_vcam_test_frame(const char *label, int width, int height, const uint8_t 
     ++g_frames;
     g_width = width;
     pthread_mutex_unlock(&g_mu);
+}
+
+static atomic_bool g_slow;
+static atomic_int g_opening;
+
+gd_vcam_t *__real_gd_vcam_open(const char *label, int width, int height, int fps);
+gd_vcam_t *__wrap_gd_vcam_open(const char *label, int width, int height, int fps);
+gd_vcam_t *__wrap_gd_vcam_open(const char *label, int width, int height, int fps) {
+    if (atomic_load(&g_slow)) atomic_fetch_add(&g_opening, 1);
+    while (atomic_load(&g_slow)) usleep(1000);
+    return __real_gd_vcam_open(label, width, height, fps);
 }
 
 static int frames(void) {
@@ -257,6 +269,18 @@ static void sound(tr_nearby_channel_t *ch, uint16_t from, size_t samples, int co
         packet[1] = (uint8_t)(from + i);
         assert(tr_nearby_channel_send(ch, 0x50, packet, 2 + 2 * samples, true));
     }
+}
+
+static void resize(tr_nearby_channel_t *camera, int width, int height) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 96);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "t", "size");
+    tr_jb_kv_int(&jb, "width", width);
+    tr_jb_kv_int(&jb, "height", height);
+    tr_jb_kv_int(&jb, "fps", 30);
+    tr_jb_obj_end(&jb);
+    assert(tr_nearby_channel_json(camera, &jb));
 }
 
 /* A JPEG as far as the check reads it. */
@@ -457,21 +481,39 @@ int main(void) {
     n = jpeg(picture, 640, 480);
     assert(tr_nearby_channel_send(phone, 0x51, picture, n, false));
     WAIT(frames() == 1 && g_width == 640);
-    tr_jb_t jb;
-    tr_jb_init(&jb, 96);
-    tr_jb_obj_begin(&jb);
-    tr_jb_kv_str(&jb, "t", "size");
-    tr_jb_kv_int(&jb, "width", 1280);
-    tr_jb_kv_int(&jb, "height", 720);
-    tr_jb_kv_int(&jb, "fps", 30);
-    tr_jb_obj_end(&jb);
-    assert(tr_nearby_channel_json(phone, &jb));
+    resize(phone, 1280, 720);
     n = jpeg(picture, 1280, 720);
     assert(tr_nearby_channel_send(phone, 0x51, picture, n, false));
     WAIT(frames() == 2 && g_width == 1280);
     assert(on_channel(&g_a, "camera", out, ",\"facing\":\"front\",\"torch\":false") == 200);
     WAIT(atomic_load(&g_camera) == 1);
+    /* Sound goes on while the camera takes its time to change, and the page answers. */
+    tr_nearby_channel_t *camera = tr_nearby_channel_ref(phone);
+    char mic[17];
+    assert(start_mode(&g_a, &g_d, "mic", "") == 200);
+    WAIT(has(&g_a, "sessions", "mic", "open", "", mic) && stream(GD_AUDIO_SOURCE));
+    atomic_store(&g_slow, true);
+    resize(camera, 640, 480);
+    WAIT(atomic_load(&g_opening) == 1);
+    n = jpeg(picture, 640, 480);
+    assert(tr_nearby_channel_send(camera, 0x51, picture, n, false)); /* dropped: no camera now */
+    sound(atomic_load(&g_phone), 0, 960, 15);
+    WAIT(heard(GD_AUDIO_SOURCE) == VOICE);
+    assert(has(&g_a, "sessions", "camera", "open", "", NULL) && frames() == 2);
+    atomic_store(&g_slow, false);
+    for (int i = 0; frames() == 2; ++i, usleep(10 * 1000)) {
+        assert(i < 500 && tr_nearby_channel_send(camera, 0x51, picture, n, false));
+    }
+    WAIT(g_width == 640);
+    /* Stopped during a change: the new camera is closed again. */
+    atomic_store(&g_slow, true);
+    resize(camera, 1280, 720);
+    WAIT(atomic_load(&g_opening) == 2);
     assert(on_channel(&g_a, "stop", out, "") == 200);
+    atomic_store(&g_slow, false);
+    assert(on_channel(&g_a, "stop", mic, "") == 200);
+    WAIT(!stream(GD_AUDIO_SOURCE));
+    tr_nearby_channel_unref(camera);
 
     /* The phone is in use by another. */
     atomic_store(&g_busy, true);

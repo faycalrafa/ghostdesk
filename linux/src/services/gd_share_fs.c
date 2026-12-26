@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <linux/openat2.h>
 #include <openssl/rand.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,12 +19,21 @@
 #define NAMES_MAX 200000 /* in one folder, to be listed at all */
 #define DEPTH_MAX 64
 #define TRIES_MAX 99
+#define STOP_EVERY 64 /* entries, while deleting */
 #define CHECK_EVERY (UINT64_C(8) << 20) /* the free space, while writing */
 #define BENEATH (RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_SYMLINKS)
 
 static bool g_no_openat2;
 #ifdef GD_SHARE_TEST_HOOKS
 void gd_share_test_no_openat2(bool on) { g_no_openat2 = on; }
+static _Atomic(void (*)(const char *)) g_hook;
+void gd_share_test_hook(void (*hook)(const char *rel)) { atomic_store(&g_hook, hook); }
+static void hooked(const char *rel) {
+    void (*hook)(const char *) = atomic_load(&g_hook);
+    if (hook) hook(rel);
+}
+#else
+static void hooked(const char *rel) { (void)rel; }
 #endif
 
 int gd_share_text(const char *s, size_t len) {
@@ -179,6 +189,7 @@ const char *gd_share_list(int root, const char *rel, const char *after, gd_share
     size_t n = 0, cap = 0;
     const char *why = NULL;
     struct dirent *e;
+    hooked(rel);
     while (!why && (e = readdir(d))) {
         const char *name = e->d_name;
         if (!strcmp(name, ".") || !strcmp(name, "..") || gd_share_hidden(name) ||
@@ -379,9 +390,16 @@ const char *gd_share_rename(int root, const char *rel, const char *to) {
     return why;
 }
 
-/* Every entry below `fd`, which it closes: counted into `n` up to `max`, and removed when
+typedef struct {
+    size_t n; /* entries of this pass */
+    bool wipe;
+    bool (*stop)(void *);
+    void *user;
+} walk_t;
+
+/* Every entry below `fd`, which it closes: counted up to GD_SHARE_DELETE_MAX, and removed when
  * `wipe`. Never into another file system, never through a link. */
-static const char *walk(int fd, int depth, size_t *n, size_t max, bool wipe) {
+static const char *walk(int fd, int depth, walk_t *w) {
     DIR *d = fdopendir(fd);
     if (!d) {
         close(fd);
@@ -392,15 +410,20 @@ static const char *walk(int fd, int depth, size_t *n, size_t max, bool wipe) {
     while (!why && (e = readdir(d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         struct stat st;
-        if (++*n > max) why = "many";
+        if (++w->n % STOP_EVERY == 0 && w->stop) {
+            hooked(NULL);
+            if (w->stop(w->user)) why = "permission";
+        }
+        if (why) break;
+        if (w->n > GD_SHARE_DELETE_MAX) why = "many";
         else if (fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) why = why_of(errno);
         else if (S_ISDIR(st.st_mode)) {
             int sub = depth < DEPTH_MAX
                           ? open_at(dirfd(d), e->d_name, O_RDONLY | O_DIRECTORY, BENEATH | RESOLVE_NO_XDEV)
                           : -1;
-            why = sub >= 0 ? walk(sub, depth + 1, n, max, wipe) : depth < DEPTH_MAX ? why_of(errno) : "many";
-            if (!why && wipe && unlinkat(dirfd(d), e->d_name, AT_REMOVEDIR) != 0) why = why_of(errno);
-        } else if (wipe && unlinkat(dirfd(d), e->d_name, 0) != 0) {
+            why = sub >= 0 ? walk(sub, depth + 1, w) : depth < DEPTH_MAX ? why_of(errno) : "many";
+            if (!why && w->wipe && unlinkat(dirfd(d), e->d_name, AT_REMOVEDIR) != 0) why = why_of(errno);
+        } else if (w->wipe && unlinkat(dirfd(d), e->d_name, 0) != 0) {
             why = why_of(errno);
         }
     }
@@ -408,7 +431,7 @@ static const char *walk(int fd, int depth, size_t *n, size_t max, bool wipe) {
     return why;
 }
 
-const char *gd_share_delete(int root, const char *rel, bool recursive) {
+const char *gd_share_delete(int root, const char *rel, bool recursive, bool (*stop)(void *), void *user) {
     int dir;
     char name[GD_SHARE_NAME_BYTES];
     const char *why = parent(root, rel, &dir, name);
@@ -422,9 +445,9 @@ const char *gd_share_delete(int root, const char *rel, bool recursive) {
         why = "missing";
     } else {
         for (int wipe = 0; recursive && !why && wipe < 2; ++wipe) { /* all counted before one goes */
-            size_t n = 0;
+            walk_t w = {.wipe = wipe != 0, .stop = stop, .user = user};
             int fd = open_at(dir, name, O_RDONLY | O_DIRECTORY, BENEATH | RESOLVE_NO_XDEV);
-            why = fd >= 0 ? walk(fd, 0, &n, GD_SHARE_DELETE_MAX, wipe != 0) : why_of(errno);
+            why = fd >= 0 ? walk(fd, 0, &w) : why_of(errno);
         }
         if (!why && unlinkat(dir, name, AT_REMOVEDIR) != 0) why = why_of(errno);
     }

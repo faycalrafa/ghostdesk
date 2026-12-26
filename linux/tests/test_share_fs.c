@@ -168,11 +168,11 @@ static void test_escapes(int root) {
     IS(gd_share_rename(root, "file", "out/file"), "missing");
     IS(gd_share_rename(root, "file", "../file"), "name");
     IS(gd_share_rename(root, "passwd", "p"), "missing");
-    IS(gd_share_delete(root, "out/secret", false), "missing");
-    IS(gd_share_delete(root, "out", true), "missing");
-    IS(gd_share_delete(root, "passwd", false), "missing");
-    IS(gd_share_delete(root, "", true), "permission");
-    IS(gd_share_delete(root, "..", true), "name");
+    IS(gd_share_delete(root, "out/secret", false, NULL, NULL), "missing");
+    IS(gd_share_delete(root, "out", true, NULL, NULL), "missing");
+    IS(gd_share_delete(root, "passwd", false, NULL, NULL), "missing");
+    IS(gd_share_delete(root, "", true, NULL, NULL), "permission");
+    IS(gd_share_delete(root, "..", true, NULL, NULL), "name");
     /* A new file next to a link of its name leaves the link's target alone. */
     OK(put(root, "alias", "new", false, name));
     assert(!strcmp(name, "alias (2)") && holds("share/file", "inside"));
@@ -205,9 +205,9 @@ static void test_swap(int root) {
     for (int i = 0; i < 4000; ++i) {
         const char *why = get(root, "d/secret", got, sizeof(got));
         if (!why) assert(!strcmp(got, "inside")), ++read_ok;
-        if (!put(root, "d/made", "x", false, name)) (void)gd_share_delete(root, "d/made", false);
+        if (!put(root, "d/made", "x", false, name)) (void)gd_share_delete(root, "d/made", false, NULL, NULL);
         (void)gd_share_mkdir(root, "d/sub", name);
-        (void)gd_share_delete(root, "d/sub", true);
+        (void)gd_share_delete(root, "d/sub", true, NULL, NULL);
     }
     atomic_store(&g_swapping, false);
     assert(pthread_join(t, NULL) == 0 && read_ok > 0);
@@ -257,8 +257,8 @@ static void test_delete(int root) {
     make_dir("share/del");
     write_file("share/del/f", "x");
     assert(symlink(at("outside"), at("share/del/link")) == 0);
-    IS(gd_share_delete(root, "del", false), "exists");
-    OK(gd_share_delete(root, "del", true));
+    IS(gd_share_delete(root, "del", false, NULL, NULL), "exists");
+    OK(gd_share_delete(root, "del", true, NULL, NULL));
     assert(!exists("share/del") && holds("outside/secret", "secret"));
     make_dir("share/many");
     make_dir("share/many/sub");
@@ -274,11 +274,28 @@ static void test_delete(int root) {
     assert(count == GD_SHARE_PAGE && more && !strcmp(e[0].name, "00000") && !strcmp(e[499].name, "00499"));
     OK(gd_share_list(root, "many/sub", "09600", e, &count, &more));
     assert(count == 399 && !more && !strcmp(e[0].name, "09601"));
-    IS(gd_share_delete(root, "many", true), "many");
+    IS(gd_share_delete(root, "many", true, NULL, NULL), "many");
     assert(exists("share/many/sub/00000") && exists("share/many/sub/09999"));
     assert(unlink(at("share/many/sub/00000")) == 0);
-    OK(gd_share_delete(root, "many", true));
+    OK(gd_share_delete(root, "many", true, NULL, NULL));
     assert(!exists("share/many"));
+}
+
+static bool stop_now(void *asked) { return ++*(int *)asked > 0; }
+
+/* A delete asks at every 64th entry whether it may go on. */
+static void test_stopped(int root) {
+    make_dir("share/halt");
+    for (int i = 0; i < 70; ++i) {
+        char name[32];
+        snprintf(name, sizeof(name), "share/halt/%d", i);
+        write_file(name, "x");
+    }
+    int asked = 0;
+    const char *why = gd_share_delete(root, "halt", true, stop_now, &asked);
+    IS(why, "permission");
+    assert(asked == 1 && listed(root, "halt", NULL) == 70);
+    OK(gd_share_delete(root, "halt", true, NULL, NULL));
 }
 
 static void test_leftovers(int root) {
@@ -353,11 +370,12 @@ int main(void) {
         assert(lstat(at("share/d"), &st) == 0);
         const bool d_is_dir = S_ISDIR(st.st_mode);
         assert(unlink(at(d_is_dir ? "share/trap" : "share/d")) == 0);
-        OK(gd_share_delete(root, d_is_dir ? "d" : "trap", true)); /* with what the race left in it */
+        OK(gd_share_delete(root, d_is_dir ? "d" : "trap", true, NULL, NULL)); /* with what the race left in it */
         test_uploads(root);
         test_delete(root);
+        test_stopped(root);
         test_leftovers(root);
-        OK(gd_share_delete(root, "u", true));
+        OK(gd_share_delete(root, "u", true, NULL, NULL));
     }
     close(root);
     char cmd[128];

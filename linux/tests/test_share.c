@@ -1,3 +1,4 @@
+/* cap-exception: one scenario with its peers; a second file would repeat all of them. */
 /* Peers on loopback: "a" shares, "b" looks with the whole feature, "c" is a stranger, and "d" is
  * a paired peer that sends whatever it likes. Every file is in one temporary folder, which is
  * also the home folder of the test. */
@@ -5,6 +6,7 @@
 #include "test_nearby_util.h"
 
 #include "services/gd_services.h"
+#include "services/gd_share_fs.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -432,7 +434,151 @@ static void test_removed(const char *id) {
     assert(act(&g_a, "remove", "{\"id\":\"%s\"}", id) == 200);
     IS(&g_b, "visit", "shares", "0");
     IS(&g_b, "visit", "share", "");
-    assert(clean_downloads() == 1);
+    assert(clean_downloads() == 0); /* the cancelled one left nothing */
+}
+
+/* ---- a slow disk ---- */
+
+static atomic_bool g_block;
+static atomic_int g_waiting, g_asked;
+static int g_stop_at; /* the ask of a delete that waits */
+
+/* Inside a listing of "slow", and inside a delete. */
+static void slow(const char *rel) {
+    if (rel ? strcmp(rel, "slow") != 0 : atomic_fetch_add(&g_asked, 1) + 1 != g_stop_at) return;
+    atomic_fetch_add(&g_waiting, 1);
+    while (atomic_load(&g_block)) usleep(1000);
+}
+
+#define SOON(cond)                  \
+    do {                            \
+        const int64_t t_ = soon();  \
+        cond;                       \
+        assert(soon() - t_ < 200);  \
+    } while (0)
+
+/* While one device waits for the disk, another one and this computer's page go on. */
+static void test_slow_disk(const char *id) {
+    assert(act(&g_a, "edit", "{\"id\":\"%s\",\"level\":\"full\",\"devices\":[\"%s\",\"%s\"]}", id, tr_nearby_id(g_b.n),
+               tr_nearby_id(g_d.n)) == 200);
+    assert(mkdir(in("slow"), 0700) == 0);
+    d_connect();
+    gd_share_test_hook(slow);
+    atomic_store(&g_block, true);
+    int n = d_seen();
+    d_send("{\"t\":\"list\",\"r\":1,\"share\":\"%s\",\"path\":\"slow\"}", id);
+    WAIT(atomic_load(&g_waiting) == 1);
+    SOON(show(id, ""));
+    assert(act(&g_b, "get", "{\"share\":\"%s\",\"path\":\"hello.txt\"}", id) == 200);
+    SOON(IS(&g_b, "transfer", "state", "done"));
+    SOON(tr_json_free(state(&g_a)));
+    assert(d_seen() == n && clean_downloads() == 2); /* this hello.txt and the first one */
+    atomic_store(&g_block, false);
+    d_expect(n, "\"t\":\"entries\"");
+
+    /* A share taken away stops a delete that is under way: 130 entries are asked about twice in
+     * the count and twice while they go. */
+    assert(mkdir(in("many"), 0700) == 0);
+    for (int i = 0; i < 130; ++i) {
+        char name[32];
+        snprintf(name, sizeof(name), "many/%d", i);
+        write_file(in(name), "x");
+    }
+    g_stop_at = 3;
+    atomic_store(&g_asked, 0);
+    atomic_store(&g_waiting, 0);
+    atomic_store(&g_block, true);
+    n = d_seen();
+    d_send("{\"t\":\"delete\",\"r\":2,\"share\":\"%s\",\"path\":\"many\",\"recursive\":true}", id);
+    WAIT(atomic_load(&g_waiting) == 1);
+    const int64_t before = soon();
+    SOON(assert(act(&g_a, "edit", "{\"id\":\"%s\",\"level\":\"read\"}", id) == 200));
+    atomic_store(&g_block, false);
+    d_expect(n, "\"why\":\"permission\"");
+    assert(soon() - before < 1000 && exists(in("many")));
+    gd_share_test_hook(NULL);
+    d_disconnect();
+}
+
+/* ---- ten devices at once ---- */
+
+#define CROWD 10
+
+typedef struct {
+    side_t side;
+    char name[8];
+    _Atomic(tr_nearby_channel_t *) ch;
+    atomic_int done;
+} member_t;
+
+static void m_open(void *u, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask, const tr_jv_t *args) {
+    (void)ask, (void)args;
+    atomic_store(&((member_t *)u)->ch, tr_nearby_channel_ref(ch));
+}
+
+/* Counts the answers that end a request. */
+static void m_packet(void *u, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
+    (void)ch;
+    char text[64];
+    snprintf(text, sizeof(text), "%.*s", (int)len, (const char *)data);
+    if (kind != TR_NEARBY_PACKET_JSON || strstr(text, "\"shares\"") || strstr(text, "\"ready\"")) return;
+    assert(!strstr(text, "\"no\""));
+    atomic_fetch_add(&((member_t *)u)->done, 1);
+}
+
+static void m_close(void *u, tr_nearby_channel_t *ch, const char *reason) { (void)u, (void)ch, (void)reason; }
+
+static void m_send(member_t *m, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void m_send(member_t *m, const char *fmt, ...) {
+    char text[256];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    assert(tr_nearby_channel_send(m->ch, TR_NEARBY_PACKET_JSON, text, (size_t)n, false));
+}
+
+static void test_crowd(const char *id) {
+    static member_t crowd[CROWD];
+    char ids[CROWD * (TR_NEARBY_ID_LEN + 3) + 1] = "";
+    for (int i = 0; i < CROWD; ++i) {
+        member_t *m = &crowd[i];
+        snprintf(m->name, sizeof(m->name), "m%d", i);
+        m->side.name = m->name;
+        start_side(&m->side, false);
+        const tr_nearby_service_t service = {.name = "folder", .judge = d_judge, .on_open = m_open,
+                                             .on_packet = m_packet, .on_close = m_close, .user = m};
+        assert(tr_nearby_service_add(m->side.n, &service));
+        pair(&g_a, &m->side);
+        pair(&m->side, &g_a);
+        introduce(m->side.n, g_a.n);
+        snprintf(ids + strlen(ids), sizeof(ids) - strlen(ids), "%s\"%s\"", i ? "," : "", tr_nearby_id(m->side.n));
+    }
+    assert(setenv("XDG_CONFIG_HOME", g_a.config, 1) == 0);
+    assert(act(&g_a, "edit", "{\"id\":\"%s\",\"level\":\"full\",\"devices\":[%s]}", id, ids) == 200);
+    for (int i = 0; i < CROWD; ++i) {
+        char channel[17], err[128];
+        assert(tr_nearby_channel_open(crowd[i].side.n, tr_nearby_id(g_a.n), "folder", "{}", NULL, channel, err,
+                                      sizeof(err)));
+        WAIT(atomic_load(&crowd[i].ch) != NULL); /* one handshake at a time; then all together */
+    }
+    for (int i = 0; i < CROWD; ++i) {
+        member_t *m = &crowd[i];
+        m_send(m, "{\"t\":\"list\",\"r\":1,\"share\":\"%s\",\"path\":\"many\"}", id);
+        m_send(m, "{\"t\":\"put\",\"r\":2,\"share\":\"%s\",\"path\":\"box/c%d\",\"size\":4}", id, i);
+        assert(tr_nearby_channel_send(m->ch, 0x40, "1234", 4, false));
+        m_send(m, "{\"t\":\"end\",\"r\":2}");
+        m_send(m, "{\"t\":\"get\",\"r\":3,\"share\":\"%s\",\"path\":\"hello.txt\"}", id);
+    }
+    /* "entries", "ok", "file" and "end" */
+    for (int i = 0; i < CROWD; ++i) WAIT(atomic_load(&crowd[i].done) == 4);
+    for (int i = 0; i < CROWD; ++i) {
+        tr_nearby_channel_close(crowd[i].ch, "ended");
+        tr_nearby_channel_unref(crowd[i].ch);
+        stop_side(&crowd[i].side);
+    }
+    assert(act(&g_a, "edit", "{\"id\":\"%s\",\"devices\":[\"%s\"]}", id, tr_nearby_id(g_b.n)) == 200);
+    IS(&g_b, "visit", "shares", "1");
 }
 
 int main(void) {
@@ -485,6 +631,8 @@ int main(void) {
     test_looking(id);
     test_levels(id);
     test_hostile(id);
+    test_slow_disk(id);
+    test_crowd(id);
     test_removed(id);
 
     stop_side(&g_a);

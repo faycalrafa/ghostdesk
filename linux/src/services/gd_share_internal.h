@@ -27,8 +27,11 @@ typedef struct {
     bool ended; /* all said, "end" too */
 } outflow_t;
 
-/* A device that looks into folders of this computer. */
+/* A device that looks into folders of this computer. The place (`ch`, `device`, `offer`) is guarded
+ * by the big lock; everything about the transfer by `io`, which is also held during its disk work.
+ * `io` is taken before the big lock, never after it, and the big lock is never held for that work. */
 typedef struct {
+    pthread_mutex_t io;
     tr_nearby_channel_t *ch; /* NULL: the place is free */
     char device[TR_NEARBY_ID_LEN + 1];
     char *offer; /* the shares it was last told of */
@@ -105,11 +108,23 @@ const char *gd_share_str(const tr_jv_t *v);
 void gd_share_begin(tr_jb_t *jb, const char *t, int64_t r);
 bool gd_share_send(tr_nearby_channel_t *ch, tr_jb_t *jb);
 
-/* All that follows: with the lock held. */
-/* Sends what the queue has room for, and "end" after the last byte. A reason when it failed. */
+/* Sends what the queue has room for, and "end" after the last byte. A reason when it failed. The
+ * caller holds what guards `out`. */
 const char *gd_share_flow(tr_nearby_channel_t *ch, outflow_t *out, int64_t r);
 
-/* gd_share_visit.c */
+/* gd_share_serve.c: the sharing side. */
+/* The shares of `device` as JSON, with "t" unless NULL. With the lock held. */
+void gd_share_offer_json(gd_folder_t *f, const char *device, const char *t, tr_jb_t *jb);
+/* Forgets the transfer of this device; what was half written goes. With `io` held. */
+void gd_share_drop(link_t *l);
+/* What the device sent. With `io` held and the lock not. */
+void gd_share_from_visitor(gd_folder_t *f, link_t *l, uint8_t kind, const uint8_t *data, size_t len,
+                           const tr_jv_t *root);
+/* The clock's turn of one device. Called with the lock held, which it may give up for a while.
+ * True while bytes wait to go. */
+bool gd_share_link_tick(gd_folder_t *f, link_t *l);
+
+/* gd_share_visit.c: with the lock held. */
 void gd_share_visit_reset(gd_folder_t *f);
 void gd_share_visit_open(gd_folder_t *f, tr_nearby_channel_t *ch, const tr_jv_t *args);
 void gd_share_visit_packet(gd_folder_t *f, uint8_t kind, const uint8_t *data, size_t len, const tr_jv_t *root);

@@ -36,6 +36,7 @@ typedef struct {
     gd_audio_t *audio;
     gd_jitter_t *jitter; /* what arrives: an incoming speaker, a microphone used here */
     gd_vcam_t *cam;
+    bool resizing; /* the camera is being changed, without the lock: `cam` is NULL */
     int16_t capture[2 * FRAMES]; /* what apps play into our output; the sound thread's own */
     size_t captured;
     uint16_t seq;

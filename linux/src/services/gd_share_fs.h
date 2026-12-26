@@ -57,10 +57,14 @@ void gd_share_put_abort(gd_share_put_t *put);
 
 const char *gd_share_mkdir(int root, const char *rel, char name[GD_SHARE_NAME_BYTES]);
 const char *gd_share_rename(int root, const char *rel, const char *to);
-const char *gd_share_delete(int root, const char *rel, bool recursive);
+/* `stop`, unless NULL, is asked at every 64th entry of a folder; when it says so, the delete ends
+ * with "permission" and leaves the rest. */
+const char *gd_share_delete(int root, const char *rel, bool recursive, bool (*stop)(void *), void *user);
 /* Removes uploads that were left behind more than a day ago. */
 void gd_share_clean(int root, bool (*stopping)(void *), void *user);
 
 #ifdef GD_SHARE_TEST_HOOKS
 void gd_share_test_no_openat2(bool on); /* as on a kernel without it */
+/* Called inside gd_share_list with the folder, and inside a delete, before it asks, with NULL. */
+void gd_share_test_hook(void (*hook)(const char *rel));
 #endif

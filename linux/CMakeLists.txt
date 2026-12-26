@@ -195,6 +195,7 @@ set(TR_LINUX_SOURCES
   src/services/gd_share.c
   src/services/gd_share_fs.c
   src/services/gd_share_page.c
+  src/services/gd_share_serve.c
   src/services/gd_share_store.c
   src/services/gd_share_visit.c
   src/services/gd_audio_io.c
@@ -1111,6 +1112,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_walkie COMMAND test_walkie)
 
+  # ThreadSanitizer cannot map its memory on kernels that randomize addresses widely.
+  if(CMAKE_C_FLAGS MATCHES "-fsanitize=thread")
+    set(GD_TSAN_LAUNCHER setarch -R)
+  endif()
+
   # The test fakes the sound streams, the webcam's outputs and pw-metadata: no device is opened,
   # nothing is played and the default output stays as it is.
   add_executable(test_av
@@ -1137,7 +1143,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   target_link_libraries(test_av PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
-  add_test(NAME test_av COMMAND test_av)
+  target_link_options(test_av PRIVATE -Wl,--wrap=gd_vcam_open) # a camera that is slow to change
+  add_test(NAME test_av COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_av>)
 
   add_executable(test_share_fs
     tests/test_share_fs.c
@@ -1219,6 +1226,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_share.c
     src/services/gd_share_fs.c
     src/services/gd_share_page.c
+    src/services/gd_share_serve.c
     src/services/gd_share_store.c
     src/services/gd_share_visit.c
     src/nearby/tr_nearby_notify.c
@@ -1231,13 +1239,13 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
   )
-  target_compile_definitions(test_share PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_definitions(test_share PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS GD_SHARE_TEST_HOOKS)
   target_compile_options(test_share PRIVATE
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   target_link_libraries(test_share PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
-  add_test(NAME test_share COMMAND test_share)
+  add_test(NAME test_share COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_share>)
 
   add_executable(test_nearby_pairing
     tests/test_nearby_pairing.c
