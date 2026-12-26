@@ -104,6 +104,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   - `{"t":"get","r","share","path"}` → `{"t":"file","r","size"}`, packets `0x40` in order, `{"t":"end","r"}`
   - `{"t":"put","r","share","path","size","replace":bool}` → `{"t":"ready","r"}`, packets `0x40` from the asker, `{"t":"end","r"}` → `{"t":"ok","r","name"}`
   - `{"t":"mkdir"|"delete"|"rename","r","share","path","to"?,"recursive"?}` → `{"t":"ok","r"}`
+  - `{"t":"play","r","share","path"}` → the file is cast (C9) to the asker, `{"t":"ok","r","name"}`; needs what `get` needs, `slow` over Bluetooth, `busy` while another cast runs, `missing` where nothing can cast
   - `{"t":"cancel","r"}` ends a transfer. Failure: `{"t":"no","r","why":"permission"|"missing"|"exists"|"space"|"name"|"busy"|"storage"|"many"}`
 - `path` uses `/`, is relative, and is empty for the share itself. Sizes are at most 2^53−1.
 - `mtime` is Unix seconds. A page of `entries` may hold fewer than 500 (one JSON packet) with `more` true; `after`

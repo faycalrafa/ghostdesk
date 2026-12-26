@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define CACHE_BLOCKS 512u
 #define TELL_MS 5000
@@ -86,6 +87,8 @@ void gd_cast_end(gd_cast_t *c, const char *why, const char *error) {
     c->phase = c->phase == OPENING && why[0] ? FAILED : ENDED;
     c->gen++;
     atomic_store(&c->abort, true);
+    if (c->what_fd >= 0) close(c->what_fd); /* never reached the worker */
+    c->what_fd = -1;
     snprintf(c->why, sizeof(c->why), "%s", why);
     snprintf(c->error, sizeof(c->error), "%s", error);
     c->clock.pos = gd_cast_clock_pos(&c->clock, gd_cast_now());
@@ -174,13 +177,23 @@ static void open_cast(gd_cast_t *c) {
     char what[GD_CAST_URL_MAX], web[PATH_MAX], err[200] = "", title[TITLE_CAP];
     snprintf(what, sizeof(what), "%s", c->what);
     snprintf(web, sizeof(web), "%s", c->web);
+    const bool shared = c->shared;
+    int fd = c->what_fd; /* ours now */
+    c->what_fd = -1;
     atomic_store(&c->abort, false);
     pthread_mutex_unlock(&c->mu);
 
     const char *why = NULL;
     bool live = false;
     gd_cast_cache_t *cache = gd_cast_cache_new(CACHE_BLOCKS);
-    gd_cast_source_t *source = cache ? gd_cast_source_open(cache, what, &c->abort, &why, err, sizeof(err)) : NULL;
+    gd_cast_source_t *source = NULL;
+    if (cache && !shared) source = gd_cast_source_open(cache, what, &c->abort, &why, err, sizeof(err));
+    if (cache && shared) {
+        source = gd_cast_source_open_fd(cache, fd, what);
+        fd = -1;
+        if (!source) why = "unavailable", snprintf(err, sizeof(err), "This file cannot be opened.");
+    }
+    if (fd >= 0) close(fd);
     if (!source && !why) why = "unavailable", snprintf(err, sizeof(err), "Not enough memory.");
     if (source && gd_cast_source_playlist(source)) {
         char base[GD_CAST_URL_MAX];
@@ -339,6 +352,7 @@ static void stop(void *self) {
     if (c->picking) pthread_join(c->picker, NULL);
     for (size_t i = 0; i < GD_CAST_RECEIVERS; ++i) tr_nearby_channel_unref(c->recv[i].ch);
     for (size_t i = 0; i < SHOWN_MAX; ++i) tr_nearby_channel_unref(c->shown[i].ch);
+    if (c->what_fd >= 0) close(c->what_fd);
     pthread_cond_destroy(&c->cond);
     pthread_mutex_destroy(&c->mu);
     free(c);
@@ -356,6 +370,7 @@ gd_cast_t *gd_cast_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     c->services = s;
     c->n = gd_services_nearby(s);
     c->trust = trust;
+    c->what_fd = -1;
     snprintf(c->web, sizeof(c->web), "web");
     pthread_mutex_init(&c->mu, NULL);
     pthread_condattr_t attr;

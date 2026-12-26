@@ -27,6 +27,11 @@ int64_t gd_cast_clock_pos(const gd_cast_clock_t *k, int64_t now);
 /* play, pause or seek; false for anything else. */
 bool gd_cast_clock_do(gd_cast_clock_t *k, const char *what, int64_t pos, int64_t now);
 
+/* Casts an open file of a shared folder to the device that asked for it: 0 started, 1 busy, else -1.
+ * It owns `fd` in every case. */
+int gd_cast_play_fd(gd_cast_t *c, const char *device, int fd, const char *name);
+/* Ends the cast when it came from a shared folder; for when a share changes. */
+void gd_cast_end_shared(gd_cast_t *c);
 /* Adds itself to the registry, which stops and frees it. NULL on failure. */
 gd_cast_t *gd_cast_new(gd_services_t *s, tr_nearby_trust_t *trust);
 /* Registers with the nearby engine; channels may come from here on. */

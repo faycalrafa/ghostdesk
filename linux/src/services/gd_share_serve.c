@@ -1,5 +1,7 @@
 #include "gd_share_internal.h"
 
+#include "gd_cast.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +11,10 @@
  * go and come for it. Disk work happens with the link's own lock held, never the big one. */
 
 #define PAGE_BYTES 56000 /* of "entries", under the size of one JSON packet */
+
+/* Weak: a build or test without the cast service answers "missing" to "play". */
+#pragma weak gd_services_cast
+#pragma weak gd_cast_play_fd
 
 static void reply_no(tr_nearby_channel_t *ch, int64_t r, const char *why) {
     tr_jb_t jb;
@@ -115,6 +121,26 @@ static const char *start_get(gd_folder_t *f, link_t *l, const char *id, int root
     return NULL;
 }
 
+/* The file is cast to the device that asked for it: no bytes go through this channel. */
+static const char *play(gd_folder_t *f, link_t *l, const char *id, int root, const char *path, int64_t r) {
+    gd_cast_t *cast = gd_services_cast && gd_cast_play_fd ? gd_services_cast(f->services) : NULL;
+    if (!cast) return "missing";
+    int fd;
+    uint64_t size;
+    const char *why = gd_share_get(root, path, &fd, &size);
+    if (why) return why;
+    if (!may(f, l, id, "get", false)) {
+        close(fd);
+        return "permission";
+    }
+    const char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    const int result = gd_cast_play_fd(cast, l->device, fd, name); /* owns fd */
+    if (result) return result == 1 ? "busy" : "missing";
+    reply_ok(l->ch, r, name);
+    return NULL;
+}
+
 static const char *start_put(link_t *l, int root, const char *path, const tr_jv_t *request, int64_t r,
                              bool replace) {
     const tr_jv_t *size = tr_jv_get(request, "size");
@@ -149,7 +175,7 @@ static const char *serve(gd_folder_t *f, link_t *l, const char *t, const tr_jv_t
     const bool replace = tr_jv_bool(tr_jv_get(request, "replace"), false);
     char folder[PATH_MAX], id[GD_SHARE_ID_LEN + 1];
     pthread_mutex_lock(&f->mu); /* the share may change once the lock is gone: copied */
-    const gd_share_t *s = permitted(f, l, asked, t, replace);
+    const gd_share_t *s = permitted(f, l, asked, !strcmp(t, "play") ? "get" : t, replace);
     if (s) {
         snprintf(folder, sizeof(folder), "%s", s->path);
         snprintf(id, sizeof(id), "%s", s->id);
@@ -168,6 +194,8 @@ static const char *serve(gd_folder_t *f, link_t *l, const char *t, const tr_jv_t
         why = list(f, l, id, root, path, request, r);
     } else if (!strcmp(t, "get")) {
         why = start_get(f, l, id, root, path, r);
+    } else if (!strcmp(t, "play")) {
+        why = play(f, l, id, root, path, r);
     } else if (!strcmp(t, "put")) {
         why = start_put(l, root, path, request, r, replace);
     } else if (!strcmp(t, "mkdir")) {
@@ -211,7 +239,7 @@ void gd_share_from_visitor(gd_folder_t *f, link_t *l, uint8_t kind, const uint8_
             gd_share_drop(l);
         }
     } else if (!strcmp(t, "list") || !strcmp(t, "get") || !strcmp(t, "put") || !strcmp(t, "mkdir") ||
-               !strcmp(t, "rename") || !strcmp(t, "delete")) {
+               !strcmp(t, "rename") || !strcmp(t, "delete") || !strcmp(t, "play")) {
         const char *why = serve(f, l, t, root, r);
         if (why) reply_no(l->ch, r, why);
     }

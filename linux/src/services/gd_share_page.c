@@ -1,4 +1,6 @@
 #include "gd_share_internal.h"
+
+#include "gd_cast.h"
 #include "nearby/tr_nearby_direct.h"
 
 #include "tr_proc.h"
@@ -9,6 +11,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* Weak: as in gd_share_serve.c. */
+#pragma weak gd_services_cast
+#pragma weak gd_cast_end_shared
 
 /* Shared folders as the hub page sees them: this computer's and another device's. */
 
@@ -390,6 +396,11 @@ int gd_share_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *
     const int status = run(f, what, body, out, err, cap);
     pthread_cond_signal(&f->cond); /* shares may have changed, or bytes may wait */
     pthread_mutex_unlock(&f->mu);
+    /* A cast of a shared file does not outlive a change of the shares; without the lock. */
+    if (status == 200 && (!strcmp(what, "remove") || !strcmp(what, "edit")) && gd_services_cast && gd_cast_end_shared) {
+        gd_cast_t *cast = gd_services_cast(f->services);
+        if (cast) gd_cast_end_shared(cast);
+    }
     gd_services_changed(f->services);
     return status;
 }

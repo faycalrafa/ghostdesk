@@ -124,6 +124,8 @@ bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self) 
 
 tr_nearby_t *gd_services_nearby(const gd_services_t *s) { return s->n; }
 
+gd_cast_t *gd_services_cast(gd_services_t *s) { return s->cast; }
+
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user) {
     if (s && s->link) gd_link_screen_probe(s->link, fn, user);
 }

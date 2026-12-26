@@ -240,9 +240,9 @@ static gd_cast_source_t *fail(const char **reason, const char *why, char *err, s
     return NULL;
 }
 
-static gd_cast_source_t *open_file(gd_cast_cache_t *cache, const char *path, const char **reason, char *err,
-                                   size_t cap) {
-    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+/* Takes `fd` over, -1 included; `name` tells the type. */
+static gd_cast_source_t *from_fd(gd_cast_cache_t *cache, int fd, const char *name, const char **reason, char *err,
+                                 size_t cap) {
     struct stat st;
     char first[7] = "";
     if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
@@ -260,9 +260,20 @@ static gd_cast_source_t *open_file(gd_cast_cache_t *cache, const char *path, con
     }
     s->fd = fd;
     s->file = true;
-    s->type = type_of(NULL, path);
+    s->type = type_of(NULL, name);
     atomic_store(&s->size, (long long)st.st_size);
     return s;
+}
+
+static gd_cast_source_t *open_file(gd_cast_cache_t *cache, const char *path, const char **reason, char *err,
+                                   size_t cap) {
+    return from_fd(cache, open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), path, reason, err, cap);
+}
+
+gd_cast_source_t *gd_cast_source_open_fd(gd_cast_cache_t *cache, int fd, const char *name) {
+    const char *reason = NULL;
+    char err[96];
+    return from_fd(cache, fd, name, &reason, err, sizeof(err));
 }
 
 /* The one address yt-dlp finds in a web page. */

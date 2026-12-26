@@ -116,3 +116,12 @@
   that shows its toolbar, pressed by script; `web/**` is unchanged. A held Back needs Back key events, which Android
   16 may not give with predictive back; then a press leaves the remote screen as anywhere else. The pointer made from
   the TV remote is not tried against the page yet.
+
+## Slice 14 — Linux shares cast to asker
+
+- Files: `linux/src/services/gd_share_{serve,page}.c`, `gd_cast{,_page,_source}.c`, `gd_cast{,_internal,_source}.h`,
+  `gd_services.{c,h}`, `linux/tests/test_share.c`, `icm/docs/nearby-services.md`.
+- Tests: `test_share.c` (`play` outside the share is refused; `missing` without the cast service); tests deferred to
+  slice 17.
+- Deviations: a removed or edited share ends the cast from `gd_share_action`, after the lock, not inside
+  `remove_share` and `add_or_edit`. Any edit ends it, not only one that narrows.

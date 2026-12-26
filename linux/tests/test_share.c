@@ -366,6 +366,10 @@ static void test_hostile(const char *id) {
     ASK("\"why\":\"missing\"", "{\"t\":\"get\",\"r\":90,\"share\":\"%s\",\"path\":\"passwd\"}", id);
     ASK("\"why\":\"missing\"", "{\"t\":\"get\",\"r\":91,\"share\":\"%s\",\"path\":\"out/secret\"}", id);
     ASK("\"why\":\"missing\"", "{\"t\":\"get\",\"r\":92,\"share\":\"%s\",\"path\":\"pipe\"}", id);
+    ASK("\"why\":\"name\"", "{\"t\":\"play\",\"r\":80,\"share\":\"%s\",\"path\":\"../secret\"}", id);
+    ASK("\"why\":\"missing\"", "{\"t\":\"play\",\"r\":81,\"share\":\"%s\",\"path\":\"out/secret\"}", id);
+    /* This test links no cast service. */
+    ASK("\"why\":\"missing\"", "{\"t\":\"play\",\"r\":82,\"share\":\"%s\",\"path\":\"hello.txt\"}", id);
     ASK("\"why\":\"permission\"", "{\"t\":\"get\",\"r\":93,\"share\":\"0000000000000000\",\"path\":\"hello.txt\"}");
     /* "add" cannot replace, rename or delete, however it is asked. */
     ASK("\"why\":\"permission\"",

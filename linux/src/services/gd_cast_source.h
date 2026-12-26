@@ -16,6 +16,8 @@ typedef struct gd_cast_source gd_cast_source_t;
  * a sentence in `err` and, in `reason`, "connection", "drm" or "unavailable". */
 gd_cast_source_t *gd_cast_source_open(gd_cast_cache_t *cache, const char *what, const atomic_bool *stop,
                                       const char **reason, char *err, size_t err_cap);
+/* The same for a file that is open already, typed by `name`. It owns `fd` in every case. */
+gd_cast_source_t *gd_cast_source_open_fd(gd_cast_cache_t *cache, int fd, const char *name);
 /* A part a playlist named. `allow_private` comes from gd_cast_source_private() of the playlist. */
 gd_cast_source_t *gd_cast_source_open_part(gd_cast_cache_t *cache, const char *url, bool allow_private,
                                            const atomic_bool *stop);

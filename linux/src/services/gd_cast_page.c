@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define PICK_MS 300000
 #define PICKED_MAX 32768
@@ -153,6 +154,48 @@ static bool take(gd_cast_t *c, const char *id) {
     return true;
 }
 
+/* A new cast of `what` with no receivers yet. With the lock held, and nothing running. */
+static void begin(gd_cast_t *c, const char *what) {
+    snprintf(c->what, sizeof(c->what), "%s", what);
+    c->title[0] = c->kind[0] = c->mime[0] = c->why[0] = c->error[0] = '\0';
+    c->live = c->shared = false;
+    c->clock = (gd_cast_clock_t){.playing = true};
+    c->phase = OPENING;
+    c->gen++;
+    pthread_cond_signal(&c->cond);
+}
+
+int gd_cast_play_fd(gd_cast_t *c, const char *device, int fd, const char *name) {
+    char code[TR_NEARBY_CODE_LEN + 1];
+    int result = -1;
+    pthread_mutex_lock(&c->mu);
+    if (c->phase == OPENING || c->phase == CASTING) {
+        result = 1;
+    } else if (fd >= 0 && name && name[0] && strlen(name) < sizeof(c->what) && device &&
+               strlen(device) == TR_NEARBY_ID_LEN && tr_nearby_code(device, code)) {
+        memset(c->recv, 0, sizeof(c->recv));
+        if (take(c, device)) {
+            begin(c, name); /* the worker waits for the lock */
+            c->what_fd = fd;
+            c->shared = true;
+            fd = -1;
+            result = 0;
+        }
+    }
+    pthread_mutex_unlock(&c->mu);
+    if (fd >= 0) close(fd);
+    if (result == 0) gd_services_changed(c->services);
+    return result;
+}
+
+void gd_cast_end_shared(gd_cast_t *c) {
+    pthread_mutex_lock(&c->mu);
+    const bool ends = c->shared && (c->phase == OPENING || c->phase == CASTING);
+    if (ends) gd_cast_end(c, "", "");
+    pthread_mutex_unlock(&c->mu);
+    if (ends) gd_services_changed(c->services);
+}
+
 static int start(gd_cast_t *c, const tr_jv_t *body, char *err, size_t cap) {
     const tr_jv_t *list = tr_jv_get(body, "devices"), *what = tr_jv_get(body, "what");
     const char *w = tr_jv_str(what, "");
@@ -171,13 +214,7 @@ static int start(gd_cast_t *c, const tr_jv_t *body, char *err, size_t cap) {
         const char *id = device_of(tr_jv_at(list, i));
         if (!find(c, id)) (void)take(c, id);
     }
-    snprintf(c->what, sizeof(c->what), "%s", w);
-    c->title[0] = c->kind[0] = c->mime[0] = c->why[0] = c->error[0] = '\0';
-    c->live = false;
-    c->clock = (gd_cast_clock_t){.playing = true};
-    c->phase = OPENING;
-    c->gen++;
-    pthread_cond_signal(&c->cond);
+    begin(c, w);
     return 200;
 }
 

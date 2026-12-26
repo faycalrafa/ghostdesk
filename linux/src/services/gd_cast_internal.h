@@ -62,6 +62,8 @@ struct gd_cast {
     phase_t phase;
     uint32_t gen; /* of the cast: what was opened for an older one is thrown away */
     char what[GD_CAST_URL_MAX];
+    int what_fd; /* a shared file still to be opened, -1 for none; `what` is its name */
+    bool shared; /* the cast came from a shared folder */
     char web[PATH_MAX];
     /* made and freed by the worker, without the lock */
     gd_cast_cache_t *cache;
