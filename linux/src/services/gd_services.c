@@ -5,6 +5,7 @@
 #include "gd_chat.h"
 #include "gd_link.h"
 #include "gd_remote.h"
+#include "gd_screen.h"
 #include "gd_share.h"
 #include "gd_walkie.h"
 #include "nearby/tr_nearby_identity.h"
@@ -38,6 +39,10 @@
 #pragma weak gd_link_new
 #pragma weak gd_link_serve
 #pragma weak gd_link_screen_probe
+#pragma weak gd_screen_new
+#pragma weak gd_screen_serve
+#pragma weak gd_screen_source
+#pragma weak gd_screen_picture
 void tr_nearby_ble_wake(tr_nearby_t *n); /* internal to the engine: looks again */
 
 #pragma weak tr_nearby_ble_state
@@ -56,6 +61,7 @@ struct gd_services {
     gd_remote_t *remote;
     gd_cast_t *cast;
     gd_link_t *link;
+    gd_screen_t *screen;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
@@ -84,6 +90,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (av) gd_av_serve(av);
     if (gd_cast_new && n && trust && (s->cast = gd_cast_new(s, trust))) gd_cast_serve(s->cast);
     if (gd_link_new && n && trust && (s->link = gd_link_new(s, trust))) gd_link_serve(s->link);
+    if (gd_screen_new && n && trust && (s->screen = gd_screen_new(s, trust))) gd_screen_serve(s->screen);
     return s;
 }
 
@@ -93,6 +100,7 @@ void gd_services_free(gd_services_t *s) {
     s->remote = NULL;
     s->cast = NULL;
     s->link = NULL;
+    s->screen = NULL;
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
@@ -128,6 +136,14 @@ gd_cast_t *gd_services_cast(gd_services_t *s) { return s->cast; }
 
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user) {
     if (s && s->link) gd_link_screen_probe(s->link, fn, user);
+}
+
+void gd_services_still(gd_services_t *s, gd_still_fn fn, void *user) {
+    if (s && s->screen) gd_screen_source(s->screen, fn, user);
+}
+
+bool gd_services_picture(gd_services_t *s, const char *channel, gd_picture_fn fn, void *user) {
+    return s && s->screen && gd_screen_picture(s->screen, channel, fn, user);
 }
 
 void gd_services_web_dir(gd_services_t *s, const char *dir) {

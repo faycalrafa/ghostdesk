@@ -196,6 +196,11 @@ static void handle_state(tr_host_t *host, gd_services_t *s, tailhttp_conn_t *con
     tr_host_nearby_send_built(conn, &jb);
 }
 
+static void send_picture(void *user, const uint8_t *png, size_t len) {
+    /* tailhttp adds "nosniff" to every answer. */
+    tailhttp_send_bytes(user, 200, "image/png", png, len, "Cache-Control: no-store\r\n");
+}
+
 static void handle_post(gd_services_t *s, tailhttp_conn_t *conn, const tailhttp_req_t *req, const char *rest) {
     tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);
     const char *slash = strchr(rest, '/');
@@ -252,6 +257,7 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
         return true;
     }
     const char *rest = req->path + strlen("/api/hub/");
+    const char *picture = "screen/picture/"; /* then the channel */
     bool ticket = strcmp(rest, "ticket") == 0;
     /* A ticket only for who holds the local key; the rest also for who came in with one. */
     bool allowed = ticket ? tr_host_is_local_request(host, req, is_direct_req)
@@ -264,6 +270,10 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
         handle_ticket(hub, conn);
     } else if (get && strcmp(rest, "state") == 0) {
         handle_state(host, s, conn, req);
+    } else if (get && strncmp(rest, picture, strlen(picture)) == 0) {
+        if (!gd_services_picture(s, rest + strlen(picture), send_picture, conn)) {
+            tailhttp_send_error(conn, 404, "That picture is no longer here.", NULL, false);
+        }
     } else if (post && !ticket) {
         handle_post(s, conn, req, rest);
     } else {

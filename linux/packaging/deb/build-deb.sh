@@ -78,13 +78,13 @@ if [[ "$VARIANT" == "full" ]]; then
     PKG_NAME="ghostdesk"
     BIN_NAME="ghostdesk"
     SVC_NAME="app-ghostdesk.service"
-    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
+    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libpng16-16t64 | libpng16-16"
     PKG_DESC="GhostDesk — native Wayland remote desktop host (Full Desktop)"
 else
     PKG_NAME="ghostdesk-headless"
     BIN_NAME="ghostdesk-cli"
     SVC_NAME="ghostdesk-headless.service"
-    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0"
+    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0, libpng16-16t64 | libpng16-16"
     PKG_DESC="GhostDesk — ultra-light headless CLI-only remote desktop host"
 fi
 

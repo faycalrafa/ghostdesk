@@ -1,6 +1,7 @@
 #include "tr_host_internal.h"
 #include "tr_host_nearby_internal.h"
 #include "tr_host_hub.h"
+#include "tr_host_still.h"
 #include "host/tr_ota.h"
 #include "nearby/tr_nearby_identity.h"
 #include "nearby/tr_nearby_text.h"
@@ -96,6 +97,10 @@ static bool screen_watched(void *user) {
     for (size_t i = 0; i < TR_MAX_SESSIONS && !watched; ++i) watched = host->sessions[i] && host->sessions[i]->in_use;
     pthread_mutex_unlock(&host->mu);
     return watched;
+}
+
+static const char *still(void *user, uint8_t **png, size_t *len, uint32_t *width, uint32_t *height) {
+    return tr_host_still(user, png, len, width, height);
 }
 
 static void destroy(struct tr_host_nearby *h) {
@@ -194,6 +199,7 @@ void tr_host_nearby_start(tr_host_t *host) {
     gd_services_t *services = gd_services_new(n, h->trust);
     gd_services_web_dir(services, host->web_dir);
     gd_services_screen_probe(services, screen_watched, host);
+    gd_services_still(services, still, host);
     tr_host_hub_t *hub = services ? tr_host_hub_new() : NULL;
     pthread_mutex_lock(&h->mu);
     h->services = services;
