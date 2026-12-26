@@ -1,6 +1,6 @@
 # Specification — Lightout 3.0.0: people, chats that travel, and a new name
 
-Status: draft
+Status: approved 2026-12-26 by Faycal Rafa (`continue`); requirement 19 still an assumption
 
 ## Goal
 

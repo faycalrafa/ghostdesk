@@ -2,7 +2,7 @@
 
 - Run slug: `lightout-people-chat`
 - Spec: `icm/specs/01-spec/output/spec.md`
-- Status: draft
+- Status: approved 2026-12-26 by Faycal Rafa (`continue`)
 - Branch: `lightout`, worktree `.claude/worktrees/lightout`. Never commit on `main` in this run.
 
 ## Goal
