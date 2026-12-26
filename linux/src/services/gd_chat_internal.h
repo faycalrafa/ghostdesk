@@ -1,19 +1,26 @@
 #pragma once
 
-/* Shared by gd_chat.c (contacts and channels), gd_chat_deliver.c (what goes over them) and
- * gd_chat_page.c (what the hub page sees and does). */
+/* Shared by gd_chat.c (contacts and channels), gd_chat_deliver.c (what goes over them),
+ * gd_chat_page.c (what the hub page sees and does), and for files gd_chat_media.c (the folder
+ * and the lists of files), gd_chat_blob.c (small files, and sending) and gd_chat_fetch.c. */
 
 #include "gd_chat.h"
 #include "gd_chat_contacts.h"
+#include "gd_chat_media.h"
 #include "nearby/tr_nearby_notify.h"
+#include "transfer/tr_transfer.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #define NOTICE_POINTS 120
 #define OPEN_MESSAGES 100
 #define SEEN_MAX 200 /* ids in one `seen` */
 #define ASKED_MAX TR_NEARBY_PROMPTS_MAX
+#define GD_CHAT_JOBS 64    /* threads that send bytes */
+#define GD_CHAT_FETCHES 32 /* large files running, waiting or failed */
 
 typedef struct {
     gd_chat_log_t log; /* log.device is the contact id */
@@ -26,6 +33,53 @@ typedef struct {
     char contact[GD_CHAT_ID_LEN + 1];
     bool v2;
 } link_t;
+
+/* A thread that sends one file: a small one over a chat channel, or a large one over its own. */
+typedef struct {
+    gd_chat_t *chat;
+    tr_nearby_channel_t *ch;
+    char id[GD_CHAT_ID_LEN + 1]; /* the message */
+    char contact[GD_CHAT_ID_LEN + 1];
+    int fd;
+    uint64_t size;
+    bool fetch;
+    atomic_bool stop, sent;
+} gd_chat_job_t;
+
+/* A received message that waits for its small file: one for each channel. */
+typedef struct {
+    tr_nearby_channel_t *ch; /* NULL: free */
+    char contact[GD_CHAT_ID_LEN + 1];
+    gd_chat_msg_t msg;
+    gd_media_t *media;
+    int tries;
+    int64_t deadline;
+} gd_chat_want_t;
+
+/* A large file wanted from its holder. */
+typedef struct {
+    char *name; /* as sent; NULL: free */
+    char message[GD_CHAT_ID_LEN + 1], contact[GD_CHAT_ID_LEN + 1], holder[GD_CHAT_ID_LEN + 1];
+    uint64_t size, done;
+    char channel[17]; /* "" while it waits */
+    tr_nearby_channel_t *ch;
+    bool parked;        /* until the devices change */
+    const char *failed; /* "missing", "space" or "storage" */
+    bool writing;
+    tr_upload_handle_t upload;
+} gd_chat_fetch_t;
+
+typedef struct {
+    char media[PATH_MAX - 32];
+    tr_transfer_t *transfer;
+    gd_chat_job_t *jobs[GD_CHAT_JOBS];
+    size_t running;
+    gd_chat_want_t want[TR_NEARBY_CHANNELS_MAX];
+    gd_chat_fetch_t fetch[GD_CHAT_FETCHES];
+    pthread_cond_t idle, tick;
+    pthread_t watcher;
+    bool watching, quit;
+} gd_chat_files_t;
 
 struct gd_chat {
     gd_services_t *services;
@@ -49,6 +103,7 @@ struct gd_chat {
         tr_card_t card;
     } asked[ASKED_MAX];
     size_t asked_next;
+    gd_chat_files_t files;
 };
 
 int64_t gd_chat_clock_ms(clockid_t id);
@@ -83,13 +138,55 @@ char *gd_chat_args(gd_chat_t *c);
 void gd_chat_deliver(gd_chat_t *c, const thread_t *t);
 /* The oldest message that waits, or else what was read here and not yet told. */
 void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l);
-bool gd_chat_waits(const thread_t *t);
+/* Is there something to send over a channel of this version? */
+bool gd_chat_waits(const thread_t *t, bool v2);
 void gd_chat_acknowledged(gd_chat_t *c, thread_t *t, const link_t *l, const char *id);
 /* A message received; `name` and `notice` get what to show of it, if anything. */
 void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char name[64], char **notice);
+/* Stores a received message and notes what to show of it. True when it is to be acknowledged. */
+bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name[64], char **notice);
 /* "seen" and "seenok" */
 void gd_chat_seen(gd_chat_t *c, thread_t *t, const link_t *l, const tr_jv_t *root, bool answer);
 
 /* gd_chat_page.c: the service's part of the hub state, and its actions; these lock. */
 void gd_chat_state(void *self, tr_jb_t *jb);
 int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
+
+/* gd_chat_media.c. offers.json and saved.json: */
+/* The file offered with this message, if it is still the same; -1 else. */
+int gd_chat_offer_open(const gd_chat_t *c, const char *id, uint64_t size);
+void gd_chat_saved_put(const gd_chat_t *c, const char *id, const char *path);
+/* A new file in Downloads under a cleaned, free form of the name; 0 when it was made. */
+int gd_chat_download_begin(gd_chat_t *c, const char *name, tr_upload_handle_t *h);
+/* Notes what is offered with a message: the path, and the size and time it has now. */
+bool gd_chat_offer_put(const gd_chat_t *c, const char *id, const char *path, const struct stat *st);
+
+/* gd_chat_blob.c */
+/* The thread that ends a wait after 20 s without a packet. */
+void *gd_chat_watch(void *chat);
+void gd_chat_want_drop(gd_chat_want_t *w);
+void gd_chat_media_limit(gd_chat_t *c);
+/* Takes `fd`. */
+bool gd_chat_send_start(gd_chat_t *c, tr_nearby_channel_t *ch, const char *contact, const char *id, int fd,
+                        uint64_t size, bool fetch);
+/* A message with a small file: asks for the bytes unless they are here. Takes what `m` owns. */
+void gd_chat_want(gd_chat_t *c, const link_t *l, gd_chat_msg_t *m, char name[64], char **notice);
+/* "want", "blob", "end", "none" and 0x70; false for another packet. */
+bool gd_chat_blob_packet(gd_chat_t *c, const link_t *l, uint8_t kind, const uint8_t *data, size_t len,
+                         const tr_jv_t *root, char name[64], char **notice);
+void gd_chat_blob_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason, char name[64],
+                         char **notice);
+
+/* gd_chat_fetch.c */
+const char *gd_chat_fetch_refusal(gd_chat_t *c, const tr_nearby_service_ask_t *ask, const tr_card_t *card);
+void gd_chat_fetch_serve(gd_chat_t *c, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
+                         const tr_card_t *card);
+void gd_chat_fetch_open(gd_chat_t *c, tr_nearby_channel_t *ch);
+bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len,
+                          const tr_jv_t *root);
+void gd_chat_fetch_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason);
+void gd_chat_fetch_devices(gd_chat_t *c);
+void gd_chat_fetch_pump(gd_chat_t *c);
+int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bool start, char *err, size_t cap);
+void gd_chat_files_recheck(gd_chat_t *c);
+void gd_chat_fetch_free(gd_chat_t *c);

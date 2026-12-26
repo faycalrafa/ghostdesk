@@ -6,3 +6,4 @@ pass
 - Slice 4: pass — second pass (K1 `gen`/`dropped`): cmake build; ctest test_person 1/1; ASan and UBSan run clean; check_caps 0 violations; exit 0.
 - Slice 5: pass — cmake build; ctest test_chat and test_chat_store 2/2; ASan and UBSan run clean; links 0 broken; check_caps 0 violations; exit 0.
 - Slice 6: pass — cmake build; ctest chat, chat_store, nearby*, host_nearby, host_hub 21/21; ASan and UBSan run clean; TSan: 2 races in unchanged test_host_hub.c only; check_caps 0 violations; exit 0.
+- Slice 7: pass — `missing` added to `tr_nearby_wire.c`; cmake build; ctest chat*, nearby*, host_nearby, host_hub, person 23/23; ASan+UBSan and TSan clean (scratch copy with the same word); check_caps 0 violations; links 0 broken; exit 0.

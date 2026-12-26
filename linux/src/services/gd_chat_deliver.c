@@ -1,5 +1,5 @@
 /* What goes over the chat's channels: the messages that wait, their acknowledgements, and what was
- * seen. */
+ * seen. The bytes of files are in gd_chat_blob.c. */
 
 #include "gd_chat_internal.h"
 
@@ -25,22 +25,35 @@ char *gd_chat_args(gd_chat_t *c) {
     return tr_jb_take(&jb, NULL);
 }
 
+static void put_file(tr_jb_t *jb, const gd_chat_file_t *f) {
+    tr_jb_kv_obj_begin(jb, "file");
+    tr_jb_kv_str(jb, "name", f->name);
+    tr_jb_kv_str(jb, "mime", f->mime);
+    tr_jb_kv_uint(jb, "size", f->size);
+    if (f->sha[0]) tr_jb_kv_str(jb, "sha", f->sha);
+    if (f->w) tr_jb_kv_int(jb, "w", f->w);
+    if (f->h) tr_jb_kv_int(jb, "h", f->h);
+    if (f->ms) tr_jb_kv_int(jb, "ms", f->ms);
+    if (f->thumb) tr_jb_kv_str(jb, "thumb", f->thumb);
+    if (f->holder[0]) tr_jb_kv_str(jb, "holder", f->holder);
+    tr_jb_obj_end(jb);
+}
+
 static bool viewed(gd_chat_t *c, const char *contact) {
     char id[GD_CHAT_ID_LEN + 1];
     return c->open[0] && gd_chat_clock_ms(CLOCK_MONOTONIC) - c->looked_ms < SHOWN_MS &&
            gd_chat_resolve(c, c->open, id) && strcmp(id, contact) == 0;
 }
 
-/* A version 1 peer gets only plain text; files and voice need their bytes, which do not go yet. */
+/* A version 1 peer gets only plain text. */
 static bool may_go(const gd_chat_msg_t *m, bool v2) {
     if (!m->out || m->state != GD_CHAT_WAITING || m->gone) return false;
-    if (m->kind == GD_KIND_FILE || m->kind == GD_KIND_VOICE) return false;
     return v2 || (m->kind == GD_KIND_TEXT && !m->reply[0]);
 }
 
-bool gd_chat_waits(const thread_t *t) {
+bool gd_chat_waits(const thread_t *t, bool v2) {
     for (size_t i = 0; i < t->log.count; ++i) {
-        if (may_go(&t->log.msg[i], true)) return true;
+        if (may_go(&t->log.msg[i], v2)) return true;
     }
     return false;
 }
@@ -76,6 +89,7 @@ void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l) {
         if (l->v2) {
             tr_jb_kv_str(&jb, "kind", KINDS[m->kind]);
             if (m->reply[0]) tr_jb_kv_str(&jb, "reply", m->reply);
+            if (m->file) put_file(&jb, m->file);
         }
         tr_jb_obj_end(&jb);
         (void)tr_nearby_channel_json(l->ch, &jb);
@@ -139,7 +153,7 @@ static bool belongs(gd_chat_t *c, const gd_contact_t *k, const char *device) {
 void gd_chat_deliver(gd_chat_t *c, const thread_t *t) {
     const gd_contact_t *k = gd_contacts_find(c->contacts, t->log.device);
     if (!k || k->blocked || k->to[0]) return;
-    bool work = gd_chat_waits(t);
+    bool work = gd_chat_waits(t, true);
     /* A contact without a card may be of version 1, which never takes `seen`. */
     for (size_t i = 0; !work && k->card && i < t->log.count; ++i) work = untold(&t->log.msg[i]);
     if (!work) return;
@@ -170,6 +184,29 @@ void gd_chat_deliver(gd_chat_t *c, const thread_t *t) {
     free(args);
 }
 
+bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name[64], char **notice) {
+    gd_contact_t *k = gd_contacts_find(c->contacts, contact);
+    thread_t *t = k && !k->blocked ? gd_chat_thread_of(c, contact) : NULL;
+    if (!t) return false;
+    for (size_t i = 0; i < t->log.count; ++i) {
+        if (!strcmp(t->log.msg[i].id, m->id)) return true; /* another device brought it meanwhile */
+    }
+    int64_t now = gd_chat_clock_ms(CLOCK_REALTIME);
+    m->sort = m->at < now ? m->at : now;
+    if (m->sort <= k->cleared) return true; /* cleared here: taken and gone */
+    bool seen = viewed(c, contact);
+    m->state = seen ? GD_CHAT_READ : GD_CHAT_NEW;
+    if (!gd_chat_log_add(c->dir, &t->log, m)) return false;
+    int64_t tick = gd_chat_clock_ms(CLOCK_MONOTONIC);
+    if (!seen && m->kind != GD_KIND_REACT && m->text[0] &&
+        (!t->noticed_ms || tick - t->noticed_ms >= NOTICE_GAP_MS)) {
+        t->noticed_ms = tick;
+        snprintf(name, 64, "%s", k->name);
+        *notice = strndup(m->text, gd_chat_text_cut(m->text, NOTICE_POINTS));
+    }
+    return true;
+}
+
 /* A message received; `notice` gets what to show of it, if anything. */
 void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char name[64], char **notice) {
     const char *id = tr_jv_str(tr_jv_get(root, "id"), "");
@@ -194,24 +231,12 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
     const tr_jv_t line = {.type = TR_JV_OBJECT, .u.obj = {.pairs = pairs, .count = count}};
     gd_chat_msg_t m;
     if (!stored && gd_chat_msg_parse(&line, &m)) {
-        /* A small file is acknowledged only with its bytes, which do not come yet. */
-        bool waits_for_bytes = m.file && m.file->size <= GD_CHAT_SMALL;
-        int64_t now = gd_chat_clock_ms(CLOCK_REALTIME);
-        m.sort = m.at < now ? m.at : now;
-        if (m.sort <= k->cleared) {
-            stored = true; /* cleared here: taken and gone */
-        } else if (!waits_for_bytes) {
-            bool seen = viewed(c, l->contact);
-            m.state = seen ? GD_CHAT_READ : GD_CHAT_NEW;
-            stored = gd_chat_log_add(c->dir, &t->log, &m);
-            int64_t tick = gd_chat_clock_ms(CLOCK_MONOTONIC);
-            if (stored && !seen && m.kind != GD_KIND_REACT && m.text[0] &&
-                (!t->noticed_ms || tick - t->noticed_ms >= NOTICE_GAP_MS)) {
-                t->noticed_ms = tick;
-                snprintf(name, 64, "%s", k->name);
-                *notice = strndup(m.text, gd_chat_text_cut(m.text, NOTICE_POINTS));
-            }
+        /* A small file is stored and acknowledged only with its bytes. */
+        if (m.file && m.file->size <= GD_CHAT_SMALL) {
+            gd_chat_want(c, l, &m, name, notice);
+            return;
         }
+        stored = gd_chat_keep(c, l->contact, &m, name, notice);
         gd_chat_msg_free(&m);
     } else if (!stored) {
         /* A kind of a later version, without text: nothing to keep, and nothing to send again. */
@@ -230,12 +255,13 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
         (void)tr_nearby_channel_json(l->ch, &jb);
     }
     /* Read as it arrived: say so now, unless an acknowledgement is still due to us. */
-    if (stored && viewed(c, l->contact) && !gd_chat_waits(t)) gd_chat_flush(c, t, l);
+    if (stored && viewed(c, l->contact) && !gd_chat_waits(t, l->v2)) gd_chat_flush(c, t, l);
 }
 
 void gd_chat_devices_changed(gd_chat_t *c) {
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
     pthread_mutex_lock(&c->mu);
+    gd_chat_fetch_devices(c);
     size_t count = tr_nearby_devices(c->n, devices, TR_NEARBY_DEVICES_MAX);
     for (size_t d = 0; d < count; ++d) {
         size_t at = 0;

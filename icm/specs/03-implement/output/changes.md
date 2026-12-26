@@ -128,3 +128,16 @@
     lose one right after a clear.
   - `tr_person_adopt`/`_unite` callers (slice 8) must still block what `tr_person_dropped` reports.
   - The `walkie` side of an own device is unchanged.
+
+## Slice 7 — Linux: media and large files
+
+- Files: new `gd_chat_media.{h,c}`, `gd_chat_blob.c`, `gd_chat_fetch.c`, `tests/test_chat_media.c`; edited `gd_chat.c`,
+  `gd_chat_internal.h`, `CMakeLists.txt`, `gd_chat_deliver.c`, `gd_chat_page.c`.
+- Tests added: `test_chat_media` (folder rules, small file, wrong hash, offer and fetch, refusals, hostile name).
+- Accepted on review: `missing` added to `known_reason()` of `nearby/tr_nearby_wire.c`; slice 11 adds it on Android.
+- Deviations (files the slice does not name): `gd_chat_deliver.c` (sends file messages, asks for bytes before storing);
+  `gd_chat_page.c` (holds `chat/file`, `save`, `fetch`, `fetch-stop`, to keep new files within 300 lines). The three extra files are accepted.
+- Choices: a part file is `<sha>.part`, with a random middle when that name is taken; after sending a large file the
+  holder waits up to 30 s for the reader to close before its own `ended`; a chat channel that closes `quiet` during a
+  wait stores the message as `lost` (the 15 s of the channel end before the 20 s of K3).
+- Left for slice 9: `fetches`, `here` and `saved` in the hub state.

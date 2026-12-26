@@ -237,6 +237,11 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         *reason = "hidden";
     } else if (own) {
         *reason = "invalid";
+    } else if (tr_jv_get(ask->args, "fetch")) { /* never a question to the owner */
+        if (!(*reason = gd_chat_fetch_refusal(c, ask, theirs))) {
+            verdict = TR_NEARBY_LET_IN;
+            *answer_args = gd_chat_args(c);
+        }
     } else {
         bool in = ask->relation == TR_NEARBY_FRIEND || any_id(c, ask->id, theirs, accepted_id) ||
                   (theirs && friends_person(c, theirs));
@@ -267,9 +272,19 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
     bool incoming = tr_nearby_channel_incoming(ch);
     const char *device = tr_nearby_channel_device(ch);
     pthread_mutex_lock(&c->mu);
+    if (!incoming && tr_nearby_channel_tag(ch)) { /* a large file, asked from here */
+        gd_chat_fetch_open(c, ch);
+        pthread_mutex_unlock(&c->mu);
+        return;
+    }
     if (!incoming) settle(c, device);
     tr_card_t card, mine;
     bool v2 = read_card(c, incoming ? ask->args : answer_args, device, &card);
+    if (incoming && tr_jv_get(ask->args, "fetch")) {
+        gd_chat_fetch_serve(c, ch, ask, v2 ? &card : NULL);
+        pthread_mutex_unlock(&c->mu);
+        return;
+    }
     link_t l = {0};
     size_t i = 0;
     while (i < TR_NEARBY_CHANNELS_MAX && c->links[i].ch) ++i;
@@ -312,15 +327,18 @@ static const link_t *link_of(const gd_chat_t *c, const tr_nearby_channel_t *ch) 
 
 static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
     gd_chat_t *c = user;
-    if (kind != TR_NEARBY_PACKET_JSON) return;
-    tr_jv_t *root = tr_json_parse((const char *)data, len);
+    if (kind != TR_NEARBY_PACKET_JSON && kind != 0x70) return;
+    tr_jv_t *root = kind == TR_NEARBY_PACKET_JSON ? tr_json_parse((const char *)data, len) : NULL;
     const char *type = tr_jv_str(tr_jv_get(root, "t"), "");
     char name[64] = "", *notice = NULL;
     pthread_mutex_lock(&c->mu);
     const link_t *l = link_of(c, ch);
     thread_t *t = l ? gd_chat_find(c, l->contact) : NULL;
+    bool quiet = false; /* a piece of a file: the page has nothing new */
     if (!l) {
-        /* closing */
+        quiet = gd_chat_fetch_packet(c, ch, kind, data, len, root) && kind == 0x70;
+    } else if (gd_chat_blob_packet(c, l, kind, data, len, root, name, &notice)) {
+        quiet = kind == 0x70;
     } else if (strcmp(type, "msg") == 0) {
         gd_chat_receive(c, l, root, name, &notice);
     } else if (strcmp(type, "ack") == 0) {
@@ -330,7 +348,7 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
     }
     pthread_mutex_unlock(&c->mu);
     tr_json_free(root);
-    gd_services_changed(c->services);
+    if (!quiet) gd_services_changed(c->services);
     if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightout", notice);
     free(notice);
 }
@@ -338,26 +356,66 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
 static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     gd_chat_t *c = user;
     pthread_mutex_lock(&c->mu);
-    if (!tr_nearby_channel_incoming(ch)) settle(c, tr_nearby_channel_device(ch));
+    char name[64] = "", *notice = NULL;
+    gd_chat_blob_closed(c, ch, reason, name, &notice);
+    if (!tr_nearby_channel_incoming(ch)) {
+        if (tr_nearby_channel_tag(ch)) gd_chat_fetch_closed(c, ch, reason);
+        else settle(c, tr_nearby_channel_device(ch));
+    }
     thread_t *t = NULL;
+    bool v2 = false;
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
         if (c->links[i].ch != ch) continue;
         t = gd_chat_find(c, c->links[i].contact);
+        v2 = c->links[i].v2;
         tr_nearby_channel_unref(ch);
         c->links[i] = (link_t){0};
     }
     /* A message written while it closed for being quiet goes at once. After any other end it waits
      * until the device appears or a channel opens, or two devices could reconnect without end. */
-    if (t && strcmp(reason, "quiet") == 0 && gd_chat_waits(t)) gd_chat_deliver(c, t);
+    if (t && strcmp(reason, "quiet") == 0 && gd_chat_waits(t, v2)) gd_chat_deliver(c, t);
     pthread_mutex_unlock(&c->mu);
     gd_services_changed(c->services);
+    if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightout", notice);
+    free(notice);
 }
 
 /* ---- life ---- */
 
+static bool files_start(gd_chat_t *c) {
+    snprintf(c->files.media, sizeof(c->files.media), "%s/media", c->dir);
+    gd_media_sweep(c->files.media);
+    pthread_cond_init(&c->files.idle, NULL);
+    pthread_cond_init(&c->files.tick, NULL);
+    c->files.transfer = tr_transfer_create();
+    c->files.watching = c->files.transfer && pthread_create(&c->files.watcher, NULL, gd_chat_watch, c) == 0;
+    return c->files.watching;
+}
+
+/* After every channel ended. */
+static void files_stop(gd_chat_t *c) {
+    pthread_mutex_lock(&c->mu);
+    c->files.quit = true;
+    pthread_cond_broadcast(&c->files.tick);
+    for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
+        if (c->files.jobs[i]) atomic_store(&c->files.jobs[i]->stop, true);
+    }
+    while (c->files.running) pthread_cond_wait(&c->files.idle, &c->mu);
+    for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
+        if (c->files.want[i].ch) gd_chat_want_drop(&c->files.want[i]);
+    }
+    gd_chat_fetch_free(c);
+    pthread_mutex_unlock(&c->mu);
+    if (c->files.watching) pthread_join(c->files.watcher, NULL);
+    if (c->files.transfer) tr_transfer_destroy(c->files.transfer);
+    pthread_cond_destroy(&c->files.idle);
+    pthread_cond_destroy(&c->files.tick);
+}
+
 /* After the nearby engine stopped, so no channel calls back any more. */
 static void stop(void *self) {
     gd_chat_t *c = self;
+    files_stop(c);
     tr_nearby_notify_stop(c->notify);
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) tr_nearby_channel_unref(c->links[i].ch);
     for (size_t i = 0; i < c->count; ++i) {
@@ -401,6 +459,10 @@ gd_chat_t *gd_chat_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     /* The list may gain no entry here, but loading numbers lines, and blocked ones are listed. */
     for (size_t i = 0; i < c->contacts->count; ++i) {
         if (!c->contacts->list[i]->to[0]) (void)gd_chat_thread_of(c, c->contacts->list[i]->id);
+    }
+    if (!files_start(c)) {
+        stop(c);
+        return NULL;
     }
     static const tr_nearby_notify_actions_t none = {0};
     c->notify = tr_nearby_notify_start("", &none);

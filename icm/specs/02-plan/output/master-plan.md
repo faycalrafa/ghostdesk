@@ -42,7 +42,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 4 — Linux: person key and card
 - [x] Slice 5 — Linux: chat store by person
 - [x] Slice 6 — Linux: chat wire version 2
-- [ ] Slice 7 — Linux: media and large files
+- [x] Slice 7 — Linux: media and large files
 - [ ] Slice 8 — Linux: history sync service
 - [ ] Slice 9 — Linux: voice messages, live talk, hub API
 - [ ] Slice 10 — Android: person and store
@@ -568,6 +568,7 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 | `A/chat/ChatPhotos.kt` | create | `prepare(uri): PreparedPhoto` |
 | `A/nearby/NearbyHub.kt`, `NearbyServices.kt` | edit | `person`; `welcomes` for the service `chat` |
   Also in this slice: raise `PROMPT_ARGS_MAX` (1024 in `NearbyServices.kt`) to 8192, as slice 6 did on Linux. A person card does not fit in 1024 bytes, so strangers' cards would be refused.
+  Also add `"missing"` to the known reasons in `NearbyWire.kt`, as slice 7 did in `tr_nearby_wire.c`, or a fetch waits instead of failing.
 | `A/nearby/NearbyNotifications.kt`, `NearbyService.kt` | edit | chat notification by contact; pictures named "Photo", voice "Voice message" |
 | `android/app/src/test/java/com/ghostdesk/android/ChatTest.kt`, `ChatMediaTest.kt` | edit, create | |
 
