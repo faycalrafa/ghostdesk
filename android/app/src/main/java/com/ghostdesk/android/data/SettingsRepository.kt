@@ -2,6 +2,7 @@ package com.ghostdesk.android.data
 
 import android.content.Context
 import android.util.AtomicFile
+import com.ghostdesk.android.tv.isTv
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,7 @@ internal fun parseSettings(text: String): AppSettings = try {
 
 class SettingsRepository(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "settings.json"))
+    private val television = isTv(context)
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -43,7 +45,7 @@ class SettingsRepository(context: Context) {
 
     private fun load(): AppSettings {
         return try {
-            if (!file.baseFile.exists()) return AppSettings()
+            if (!file.baseFile.exists()) return AppSettings(receiveInBackground = television) // a TV waits for a cast
             parseSettings(file.readFully().toString(Charsets.UTF_8))
         } catch (_: Exception) {
             AppSettings(who = NearbyWho.NOBODY)

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Android TV launcher banner: the ghost of ic_launcher and the name drawn as paths. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:pathData="M0,0H320V180H0Z" android:fillColor="#FF111113" />
+    <group android:translateX="18" android:translateY="50" android:scaleX="1.25" android:scaleY="1.25">
+        <path android:fillColor="#FF0284C7" android:fillType="evenOdd"
+            android:pathData="M32,5C18.75,5 8,15.75 8,29V54.2C8,57.05 11.12,58.8 13.55,57.32L19.1,53.92C20.88,52.83 23.12,52.83 24.9,53.92L29.1,56.5C30.88,57.59 33.12,57.59 34.9,56.5L39.1,53.92C40.88,52.83 43.12,52.83 44.9,53.92L50.45,57.32C52.88,58.8 56,57.05 56,54.2V29C56,15.75 45.25,5 32,5ZM22.5,23.5C25.54,23.5 28,25.96 28,29V33C28,36.04 25.54,38.5 22.5,38.5C19.46,38.5 17,36.04 17,33V29C17,25.96 19.46,23.5 22.5,23.5ZM41.5,23.5C44.54,23.5 47,25.96 47,29V33C47,36.04 44.54,38.5 41.5,38.5C38.46,38.5 36,36.04 36,33V29C36,25.96 38.46,23.5 41.5,23.5Z" />
+    </group>
+    <group android:translateX="104" android:translateY="75">
+        <path android:pathData="M15,5C13,2 11,0 8,0C3,0 0,6 0,15C0,24 3,30 8,30C12,30 15,28 15,25V17H9" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="125.5" android:translateY="75">
+        <path android:pathData="M1,0V30M1,17C3,13 5,11 8,11C12,11 14,14 14,18V30" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="147.0" android:translateY="75">
+        <path android:pathData="M7.5,11C3,11 0,15 0,20.5C0,26 3,30 7.5,30C12,30 15,26 15,20.5C15,15 12,11 7.5,11Z" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="168.5" android:translateY="75">
+        <path android:pathData="M13,13C11,11.5 9.5,11 7,11C4,11 2,13 2,15.5C2,21 14,19 14,25C14,28 11,30 8,30C5,30 3,29 1,27.5" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="190.0" android:translateY="75">
+        <path android:pathData="M5,3V25C5,28 7,30 10,30H13M1,11H12" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="211.5" android:translateY="75">
+        <path android:pathData="M1,0V30H6C12,30 15,24 15,15C15,6 12,0 6,0Z" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="233.0" android:translateY="75">
+        <path android:pathData="M1,20H14C14,15 11,11 7.5,11C3.5,11 1,15 1,20.5C1,26 4,30 8,30C10.5,30 12.5,29 14,27" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="254.5" android:translateY="75">
+        <path android:pathData="M13,13C11,11.5 9.5,11 7,11C4,11 2,13 2,15.5C2,21 14,19 14,25C14,28 11,30 8,30C5,30 3,29 1,27.5" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:translateX="276.0" android:translateY="75">
+        <path android:pathData="M2,0V30M13,11L2,22M6,18L14,30" android:strokeColor="#FFF4F4F5" android:strokeWidth="3.6"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
