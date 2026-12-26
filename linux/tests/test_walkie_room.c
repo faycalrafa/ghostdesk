@@ -1,12 +1,29 @@
 /* The rules of a walkie-talkie channel. */
 
+#include "services/gd_tick.h"
 #include "services/gd_walkie_room.h"
 
 #undef NDEBUG
 #include <assert.h>
 #include <string.h>
 
+/* The clock of the sound, on a test clock. */
+static void ticks(void) {
+    uint64_t clock = 0, next = 0;
+    for (int i = 0; i < 3000; ++i) {
+        clock += 3000; /* the work of one step */
+        next = gd_tick_next(next, clock);
+        if (next > clock) clock = next; /* asleep until then */
+    }
+    assert(clock >= 60000000 - 40000 && clock <= 60000000 + 40000);
+    clock += 1000000; /* a stop of 1 s: one step at once, then in time again */
+    next = gd_tick_next(next, clock);
+    assert(next == clock);
+    assert(gd_tick_next(next, clock) == clock + 20000);
+}
+
 int main(void) {
+    ticks();
     gd_walkie_room_t r;
     gd_walkie_room_init(&r);
     for (int i = 1; i <= GD_WALKIE_MEMBERS_MAX; ++i) assert(gd_walkie_room_join(&r) == i);

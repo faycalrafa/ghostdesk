@@ -17,6 +17,7 @@ import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkieRoom
 import com.ghostdesk.android.walkie.WalkieService
 import com.ghostdesk.android.walkie.WalkieTone
+import com.ghostdesk.android.walkie.walkieNextTick
 import com.ghostdesk.android.walkie.walkieText
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -85,6 +86,22 @@ class WalkieTest {
         assertEquals(3 to "\u00e9\u00e9", walkieText("\u00e9\u00e9\u00e9", 2))
         assertEquals(0 to "", walkieText("", 16))
         assertEquals(0 to "", walkieText("\ud800", 16))
+    }
+
+    @Test
+    fun clockOfTheSound() {
+        var clock = 0L // microseconds, a test clock
+        var next = 0L
+        repeat(3000) {
+            clock += 3000 // the work of one step
+            next = walkieNextTick(next, clock)
+            if (next > clock) clock = next // asleep until then
+        }
+        assertTrue(clock in 59_960_000L..60_040_000L)
+        clock += 1_000_000 // a stop of 1 s: one step at once, then in time again
+        next = walkieNextTick(next, clock)
+        assertEquals(clock, next)
+        assertEquals(clock + 20_000, walkieNextTick(next, clock))
     }
 
     @Test

@@ -22,6 +22,7 @@ typedef struct tr_nearby_channel tr_nearby_channel_t;
 #define TR_NEARBY_JSON_MAX 65536u
 #define TR_NEARBY_QUEUE_PACKETS 512
 #define TR_NEARBY_QUEUE_BYTES (4u << 20)
+#define TR_NEARBY_QUEUE_DROPPABLE 12 /* 240 ms of sound; old ones are worth nothing */
 
 enum { TR_NEARBY_PACKET_PING = 0, TR_NEARBY_PACKET_JSON = 1 };
 

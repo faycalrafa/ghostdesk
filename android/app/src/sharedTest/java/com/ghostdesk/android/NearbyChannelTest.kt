@@ -179,6 +179,33 @@ class NearbyChannelTest {
         held.countDown()
     }
 
+    /** Whether the writer takes all that waits, soon. */
+    private fun drains(channel: NearbyChannel): Boolean {
+        repeat(300) {
+            if (channel.backlog == 0) return true
+            Thread.sleep(1)
+        }
+        return false
+    }
+
+    @Test
+    fun onlyTheNewestDroppablePacketsWait() {
+        val held = CountDownLatch(1)
+        hosting.hold = held // the peer does not read
+        val (mine, _) = open()
+        var fillers = 0
+        do {
+            assertTrue(fillers++ < 1000 && mine.send(2, ByteArray(65_536)))
+        } while (drains(mine))
+        assertTrue(mine.send(2, byteArrayOf(7))) // must arrive
+        for (i in 0 until 200) assertTrue(mine.send(2, ByteBuffer.allocate(4).putInt(i).array(), droppable = true))
+        held.countDown()
+        repeat(fillers) { assertEquals(65_536, hosting.packets.next().size) }
+        assertEquals(listOf<Byte>(7), hosting.packets.next().toList())
+        for (i in 188 until 200) assertEquals(i, ByteBuffer.wrap(hosting.packets.next()).int)
+        assertNull(hosting.packets.poll(200, TimeUnit.MILLISECONDS))
+    }
+
     @Test
     fun pingsDoNotKeepAQuietChannel() {
         asking.quietMs = 200

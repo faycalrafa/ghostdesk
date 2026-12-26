@@ -634,3 +634,9 @@ Deviations:
 - Files: linux/src/nearby/tr_nearby_channel.{h,c}, linux/src/services/gd_chat.c, linux/tests/test_nearby_channel.c, linux/tests/test_chat.c, android nearby/{NearbyChannel,NearbyServices,NearbyService,NearbyNotifications}.kt, chat/ChatService.kt, NearbyChannelTest.kt, ChatTest.kt, icm/docs/nearby-services.md.
 - Tests added: quiet closing with pings only and with traffic (both systems); message after and during the closing goes over a new channel (both); service role table, six rows.
 - Deviations: none. The Linux chat test shortens the 15 s through the registered service; ChatService takes `quietMs` as a parameter.
+
+## Slice 50 — Voice: exact clock, no old sound
+
+- Files: linux/src/services/gd_tick.h (new), gd_walkie.c, linux/src/nearby/tr_nearby_channel.{h,c}, linux/tests/{test_walkie_room,test_nearby_channel}.c, android walkie/{WalkieService,WalkieWords}.kt, nearby/NearbyChannel.kt, WalkieTest.kt, NearbyChannelTest.kt, icm/docs/nearby-services.md.
+- Tests added: 3000-step clock and 1 s stop on a test clock (both systems); 12 newest droppable packets wait for a peer that does not read (both).
+- Deviations: none.

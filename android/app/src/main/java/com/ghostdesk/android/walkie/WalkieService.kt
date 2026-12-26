@@ -41,6 +41,7 @@ class WalkieService(
         removeOnCancelPolicy = true
     }
     private var ticking: ScheduledFuture<*>? = null
+    private var tickAt = 0L // microseconds
     private var lookUntil = 0L
     private var nextLook = 0L
     private var levelAt = 0L
@@ -235,7 +236,14 @@ class WalkieService(
     /* ---- the clock ---- */
 
     override fun wake() {
-        if (ticking == null) ticking = timer.scheduleWithFixedDelay(::tick, TICK_MS, TICK_MS, TimeUnit.MILLISECONDS)
+        if (ticking != null) return
+        tickAt = System.nanoTime() / 1000
+        plan()
+    }
+
+    private fun plan() {
+        tickAt = walkieNextTick(tickAt, System.nanoTime() / 1000)
+        ticking = timer.schedule(::tick, tickAt * 1000 - System.nanoTime(), TimeUnit.NANOSECONDS)
     }
 
     /** What was recorded goes out only while the floor is ours. */
@@ -263,7 +271,6 @@ class WalkieService(
             val time = clock()
             if (role == Role.IDLE && time >= lookUntil) {
                 queue.clear()
-                ticking?.cancel(false)
                 ticking = null
                 return
             }
@@ -289,6 +296,8 @@ class WalkieService(
         } catch (e: Exception) { // without a clock the microphone must not stay open
             closeMic()
             AppLog.e("Walkie", "A step failed: ${e.javaClass.simpleName}")
+        } finally {
+            if (ticking != null) plan() // unless the service went idle
         }
     }
 

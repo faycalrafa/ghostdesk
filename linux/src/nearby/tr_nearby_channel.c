@@ -181,6 +181,12 @@ static bool drop_oldest_locked(tr_nearby_channel_t *c) {
     return false;
 }
 
+static bool crowded_locked(const tr_nearby_channel_t *c) {
+    size_t waiting = 0;
+    for (const packet_t *p = c->head; p; p = p->next) waiting += p->droppable;
+    return waiting >= TR_NEARBY_QUEUE_DROPPABLE;
+}
+
 static bool close_locked(tr_nearby_channel_t *c, const char *reason) {
     if (c->closing) return false;
     c->closing = true;
@@ -208,6 +214,7 @@ bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *da
     packet_t *p = packet(kind, data, len, droppable);
     if (!p) return false;
     pthread_mutex_lock(&c->mu);
+    if (!c->closing && droppable && crowded_locked(c)) (void)drop_oldest_locked(c);
     while (!c->closing && full_locked(c, p->len) && drop_oldest_locked(c)) {}
     bool ok = !c->closing && !full_locked(c, p->len);
     if (ok) {

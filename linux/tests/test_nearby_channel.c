@@ -329,6 +329,38 @@ static void test_overflow(void) {
     end_channels();
 }
 
+/* Whether the writer takes all that waits, soon. */
+static bool drains(tr_nearby_channel_t *c) {
+    for (int i = 0; i < 300; ++i) {
+        if (!tr_nearby_channel_backlog(c)) return true;
+        usleep(1000);
+    }
+    return false;
+}
+
+/* With a peer that does not read, only the newest droppable packets wait. */
+static void test_droppable(void) {
+    begin_channels(false, 0);
+    opens();
+    SB.block = true;
+    uint32_t seq = 0;
+    do assert(seq < 1000 && send_seq(&SA, seq++, 65536, false));
+    while (drains(SA.channel));
+    const uint32_t fillers = seq;
+    size_t want = tr_nearby_channel_backlog(SA.channel); /* the last filler */
+    assert(send_seq(&SA, seq++, 32, false));
+    want += 5 + 32;
+    for (int i = 0; i < 200; ++i) { /* each of its own length, to tell them apart */
+        assert(send_seq(&SA, seq++, 100 + (size_t)i, true));
+        if (i >= 200 - TR_NEARBY_QUEUE_DROPPABLE) want += 5 + 100 + (size_t)i;
+    }
+    assert(TR_NEARBY_QUEUE_DROPPABLE == 12 && tr_nearby_channel_backlog(SA.channel) == want);
+    SB.block = false;
+    WAIT(SB.last == (long)seq - 1);
+    assert(SB.got == (int)fillers + 1 + TR_NEARBY_QUEUE_DROPPABLE && !SB.bad && !SA.closed);
+    end_channels();
+}
+
 static void *close_b(void *arg) {
     tr_nearby_channel_close(arg, "theirs");
     return NULL;
@@ -451,6 +483,7 @@ int main(void) {
     assert(g_prompt_changes > 1 && g_prompt_changes % 2 == 0);
     test_prompts_full();
     test_overflow();
+    test_droppable();
     test_close_both();
     test_quiet();
     test_revoked();

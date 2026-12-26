@@ -1,11 +1,14 @@
 #include "gd_walkie_internal.h"
 
+#include "gd_tick.h"
 #include "tr_settings.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* ---- the service ---- */
@@ -239,15 +242,22 @@ static void send_recorded(gd_walkie_t *w) {
     }
 }
 
+static uint64_t now_us(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000 + (uint64_t)t.tv_nsec / 1000;
+}
+
 static void *tick_main(void *arg) {
     gd_walkie_t *w = arg;
-    uint64_t level_at = 0;
+    uint64_t level_at = 0, next = now_us();
     pthread_mutex_lock(&w->mu);
     while (!w->stopping) {
         uint64_t now = gd_walkie_now_ms();
         if (w->role == IDLE && now >= w->look_until) {
             w->queued = 0;
             pthread_cond_wait(&w->cond, &w->mu);
+            next = now_us();
             continue;
         }
         bool changed = now < w->look_until && gd_walkie_look(w, now);
@@ -268,7 +278,9 @@ static void *tick_main(void *arg) {
         }
         pthread_mutex_unlock(&w->mu);
         if (changed) gd_services_changed(w->services);
-        usleep(TICK_MS * 1000);
+        next = gd_tick_next(next, now_us());
+        const struct timespec at = {.tv_sec = (time_t)(next / 1000000), .tv_nsec = (long)(next % 1000000) * 1000};
+        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &at, NULL) == EINTR) {}
         pthread_mutex_lock(&w->mu);
     }
     pthread_mutex_unlock(&w->mu);

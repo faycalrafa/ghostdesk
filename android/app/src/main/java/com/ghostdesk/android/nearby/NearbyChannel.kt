@@ -18,6 +18,9 @@ internal const val NEARBY_IDLE_MS = 30_000L
 private const val QUEUE_PACKETS = 512
 private const val QUEUE_BYTES = 4 shl 20
 
+/** 240 ms of sound; old droppable packets are worth nothing. */
+private const val QUEUE_DROPPABLE = 12
+
 /** For the last packets, so that a dropped device is gone within a second. */
 private const val BYE_MS = 500L
 
@@ -79,11 +82,8 @@ class NearbyChannel(
         val packet = NearbyPacket(kind, data.copyOf(), droppable)
         synchronized(lock) {
             if (closing) return false
-            while (full(packet)) {
-                val old = queue.indexOfFirst { it.droppable }
-                if (old < 0) break
-                bytes -= queue.removeAt(old).size
-            }
+            if (droppable && queue.count { it.droppable } >= QUEUE_DROPPABLE) dropOldest()
+            while (full(packet) && dropOldest()) Unit
             if (!full(packet)) {
                 add(packet)
                 movedAt = clock()
@@ -124,6 +124,12 @@ class NearbyChannel(
     }
 
     private fun full(packet: NearbyPacket) = queue.size >= QUEUE_PACKETS || bytes + packet.size > QUEUE_BYTES
+
+    private fun dropOldest(): Boolean {
+        val old = queue.indexOfFirst { it.droppable }
+        if (old >= 0) bytes -= queue.removeAt(old).size
+        return old >= 0
+    }
 
     private fun add(packet: NearbyPacket) {
         queue.addLast(packet)

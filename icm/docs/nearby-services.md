@@ -16,7 +16,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 - A service may name a quiet time: after that long without a packet other than a ping, sent or received,
   either side closes with `quiet`. Only `chat` does (15 s).
 - Ending: `{"t":"bye","reason":R}`, then close. A queue holds 512 packets and 4 MiB; droppable packets push out
-  the oldest droppable one. At most 32 channels, 6 per device.
+  the oldest droppable one. At most 12 droppable packets wait (240 ms of sound): a new one pushes out the oldest of
+  them. At most 32 channels, 6 per device.
 
 ## C2 — `friend`, and who may do what
 
