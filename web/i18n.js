@@ -1,4 +1,4 @@
-export const I18N_VERSION = '3317f5119841';
+export const I18N_VERSION = '7e49ef534840';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -27,6 +27,8 @@ const EN_DICT = {
   "hud.audio": "sound {ms} ms",
   "net.slowHint": "Slow connection",
   "net.slowHintCheckRelay": "Slow connection · Check relay in Stream",
+  "net.deviceBehind": "This device cannot keep up with the picture",
+  "net.lowerQuality": "Lower quality",
   "net.switchedH264": "Switched to H.264 for smoother playback.",
   "toast.dismiss": "Dismiss",
   "drop.downloads.title": "Downloads",
@@ -127,6 +129,7 @@ const EN_DICT = {
   "read.decoder": "Browser decoder",
   "read.connection": "Connection",
   "read.direct": "Direct",
+  "read.lan": "Local network",
   "read.waitMedia": "Waiting for media…",
   "read.waitEncoder": "Waiting for encoder…",
   "read.waitNetwork": "Waiting for network…",

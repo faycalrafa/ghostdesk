@@ -567,3 +567,9 @@ Deviations:
 - Files: `web/cast/cast.js`, `linux/src/services/gd_cast_internal.h`, `gd_cast_link.c`, `gd_cast.{c,h}`, `linux/tests/test_cast.c`, `tests/cast-player.test.mjs`, `icm/docs/nearby-services.md` (C9).
 - Tests added: `test_hidden_page` (hidden page kept, then gone; `bye`), `stateBody` in the player test. No real browser tab was tried.
 - decided: `gd_cast_test_advance` (`GD_CAST_TEST_HOOKS`, `gd_cast.{c,h}`) moves the cast clock, so `test_hidden_page` does not wait the 90 s out.
+
+## Slice 40 — Viewer: LAN buffer and honest warning
+
+- Files: `web/stream-health.js` (new), `web/{codec,overlay,panel-stream}.js`, `web/i18n.js`, `web/i18n/*.json`, `web/CONTEXT.md`.
+- Tests added: `tests/stream-health.test.mjs`. Not tried in a browser or on a phone.
+- decided: `web/index.html` is not in the slice, so `stream-health.js` has no `modulepreload` link there, which `web/CONTEXT.md` asks for; it loads through the imports.

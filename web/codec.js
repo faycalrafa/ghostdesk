@@ -1,3 +1,5 @@
+import { nextBuffer } from './stream-health.js';
+
 // H.264 level limits, in macroblocks per frame and macroblocks per second.
 const levels = [
   [0x1f, 3600, 108000], [0x20, 5120, 216000], [0x28, 8192, 245760],
@@ -376,6 +378,8 @@ export function createJitterBufferController(pc, isActive) {
   let videoReceiver = null;
   let targetMs = null;
   let timer = null;
+  let extra = 0;
+  let lastDropped = null;
   const apply = (ms) => {
     if (!videoReceiver || targetMs === ms) return;
     targetMs = ms;
@@ -394,19 +398,17 @@ export function createJitterBufferController(pc, isActive) {
       const report = await pc.getStats();
       if (!isActive()) return;
       let pair = null;
+      let dropped = null;
       for (const r of report.values()) {
-        if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) {
-          pair = r;
-          break;
-        }
+        if (!pair && r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) pair = r;
+        if (r.type === 'inbound-rtp' && r.kind === 'video') dropped = r.framesDropped ?? null;
       }
+      const droppedDelta = dropped === null || lastDropped === null ? 0 : Math.max(0, dropped - lastDropped);
+      lastDropped = dropped;
       const rttMs = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null;
-      if (rttMs !== null) {
-        if (rttMs >= 80) apply(50);
-        else if (rttMs >= 20) apply(30);
-        else if (rttMs < 3) apply(0);
-        else if (rttMs < 15) apply(null);
-      }
+      const next = nextBuffer({ rttMs, droppedDelta, extra });
+      extra = next.extra;
+      if (next.targetMs !== null) apply(next.targetMs);
     } catch {}
   };
   const schedule = (delayMs, step = 0) => {
@@ -415,7 +417,7 @@ export function createJitterBufferController(pc, isActive) {
     timer = setTimeout(async () => {
       timer = null;
       await probe();
-      schedule(step === 0 ? 400 : (step === 1 ? 900 : 5000), step + 1);
+      schedule(step === 0 ? 400 : (step === 1 ? 900 : 2000), step + 1);
     }, delayMs);
   };
   return {

@@ -5,6 +5,9 @@ import { setGhost } from './ghost.js';
 import { getLanguage, localizeError, t } from './i18n.js';
 import { createLatencyMeter } from './latency.js';
 import { formatNetworkPath } from './panels.js';
+import { createWeakNetworkDetector } from './stream-health.js';
+
+export { createWeakNetworkDetector };
 
 export const $ = (id) => document.getElementById(id);
 
@@ -60,46 +63,6 @@ const TOUCH_CURSORS = {
     svg: '<circle cx="12" cy="12" r="7.5" fill="rgba(17,17,20,0.85)" stroke="#ffffff" stroke-width="1.7"/><path d="M7.2 7.2l9.6 9.6" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>',
   },
 };
-
-export function createWeakNetworkDetector({ warmupTicks = 5, requiredStreak = 4 } = {}) {
-  let ticks = 0;
-  let streak = 0;
-  let triggered = false;
-  return {
-    reset() {
-      ticks = 0;
-      streak = 0;
-      triggered = false;
-    },
-    sample({ rttMs = null, lossPct = 0, pktsDelta = 0, framesDroppedDelta = 0, canTrigger = true } = {}) {
-      if (triggered) return { trigger: false, congested: false, streak };
-      ticks++;
-      if (ticks <= warmupTicks) {
-        streak = 0;
-        return { trigger: false, congested: false, streak: 0 };
-      }
-      const pkts = Number.isFinite(pktsDelta) ? pktsDelta : 0;
-      const loss = Number.isFinite(lossPct) ? lossPct : 0;
-      const rtt = Number.isFinite(rttMs) ? rttMs : null;
-      const dropped = Number.isFinite(framesDroppedDelta) ? framesDroppedDelta : 0;
-      const congested =
-        (pkts >= 20 && loss >= 5) ||
-        (rtt !== null && rtt >= 220 && pkts >= 10) ||
-        (dropped >= 5 && pkts >= 10);
-      if (congested) {
-        streak++;
-        if (streak >= requiredStreak) {
-          if (!canTrigger) return { trigger: false, congested: true, streak };
-          triggered = true;
-          return { trigger: true, congested: true, streak };
-        }
-        return { trigger: false, congested: true, streak };
-      }
-      streak = 0;
-      return { trigger: false, congested: false, streak: 0 };
-    },
-  };
-}
 
 export function resolveSlowConnectActions({
   ice = 'new',
@@ -489,9 +452,10 @@ export function initOverlay({
             canTrigger: canShow,
           });
           if (check.trigger) {
+            const behind = check.cause === 'device';
             if (prefs.quality !== 'saver') {
-              transfer.showToast(t('net.slowHint'), {
-                actionLabel: t('panel.dataSaver'),
+              transfer.showToast(t(behind ? 'net.deviceBehind' : 'net.slowHint'), {
+                actionLabel: t(behind ? 'net.lowerQuality' : 'panel.dataSaver'),
                 onAction: () => {
                   getPanels()?.setQuality?.('saver');
                   transfer.hideToast?.();
@@ -499,7 +463,8 @@ export function initOverlay({
                 autoHideMs: 12000,
               });
             } else {
-              transfer.showToast(t('net.slowHintCheckRelay'), { autoHideMs: 10000 });
+              const key = behind ? 'net.deviceBehind' : hudPath.startsWith('relay:') ? 'net.slowHintCheckRelay' : 'net.slowHint';
+              transfer.showToast(t(key), { autoHideMs: 10000 });
             }
           }
         }
@@ -515,13 +480,12 @@ export function initOverlay({
               : 'ok';
         updateTopDockStats(fps, delay, state);
         if (!getPrefs()?.hud) return;
-        const relayLabel = hudPath.startsWith('relay:') ? formatNetworkPath(hudPath) : null;
         const parts = [
           codec?.mimeType && !matchMedia('(max-width: 480px)').matches ? codec.mimeType.split('/')[1]?.toUpperCase() : null,
           fps !== null ? fps + ' fps' : null,
           videoMs !== null ? t('hud.video', { ms: videoMs }) : null,
           audioMs !== null ? t('hud.audio', { ms: audioMs }) : null,
-          relayLabel,
+          formatNetworkPath(hudPath),
           lossPct >= 0.1 ? t('hud.loss', { pct: lossPct.toFixed(1) }) : null,
           mbps !== null ? mbps.toFixed(1) + ' Mbps' : null,
         ].filter(Boolean);
