@@ -1,6 +1,7 @@
 #define TR_NEARBY_WIRE_INTERNAL
 #include "tr_nearby_wire.h"
 
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,6 +195,51 @@ tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
     return out;
 }
 
+static bool wire_ipv4_shareable(const char *s, size_t len, char out[16]) {
+    if (!s || len == 0 || len >= 16) return false;
+    char buf[16];
+    memcpy(buf, s, len);
+    buf[len] = '\0';
+    struct in_addr in = {0};
+    if (inet_pton(AF_INET, buf, &in) != 1) return false;
+    uint32_t h = ntohl(in.s_addr);
+    uint8_t a = (uint8_t)(h >> 24), b = (uint8_t)((h >> 16) & 0xFF);
+    bool lan = (a == 10) || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+               (a == 169 && b == 254);
+    bool tailnet = (a == 100 && (b & 0xC0) == 0x40);
+    if (!lan && !tailnet) return false;
+    return inet_ntop(AF_INET, &in, out, 16) != NULL;
+}
+
+static size_t parse_ip_list(const tr_jv_t *arr, char out[][16], size_t cap) {
+    if (!tr_jv_is_arr(arr)) return 0;
+    size_t n = 0;
+    for (size_t i = 0; i < arr->u.arr.count && n < cap; ++i) {
+        const tr_jv_t *it = arr->u.arr.items[i];
+        char ip[16];
+        if (!tr_jv_is_str(it) || !wire_ipv4_shareable(it->u.str.s, it->u.str.len, ip)) continue;
+        bool dup = false;
+        for (size_t k = 0; k < n && !dup; ++k) dup = strcmp(out[k], ip) == 0;
+        if (!dup) memcpy(out[n++], ip, sizeof(ip));
+    }
+    return n;
+}
+
+static void parse_hello_mesh(const tr_jv_t *root, tr_nearby_hello_t *out) {
+    out->ip_count = parse_ip_list(tr_jv_get(root, "ips"), out->ips, TR_NEARBY_HELLO_IPS_MAX);
+    const tr_jv_t *peers = tr_jv_get(root, "peers");
+    if (!tr_jv_is_arr(peers)) return;
+    for (size_t i = 0; i < peers->u.arr.count && out->peer_count < TR_NEARBY_HELLO_PEERS_MAX; ++i) {
+        const tr_jv_t *p = peers->u.arr.items[i];
+        if (!tr_jv_is_obj(p)) continue;
+        const tr_jv_t *port = tr_jv_get(p, "port");
+        if (!tr_jv_is_int(port) || port->u.num.i < 1 || port->u.num.i > UINT16_MAX) continue;
+        tr_nearby_peer_hint_t hint = {.port = (uint16_t)port->u.num.i};
+        hint.ip_count = parse_ip_list(tr_jv_get(p, "ips"), hint.ips, TR_NEARBY_PEER_IPS_MAX);
+        if (hint.ip_count > 0) out->peers[out->peer_count++] = hint;
+    }
+}
+
 bool tr_nearby_hello_parse(const char *json, size_t len, bool answer, tr_nearby_hello_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
@@ -214,11 +260,52 @@ bool tr_nearby_hello_parse(const char *json, size_t len, bool answer, tr_nearby_
                  tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
         tr_nearby_wire_user(root, out->user);
         if (port) out->port = (uint16_t)port->u.num.i;
+        parse_hello_mesh(root, out);
     } else {
         memset(out, 0, sizeof(*out)); /* part of an introduction is none */
     }
     tr_json_free(root);
     return ok;
+}
+
+static void build_ip_array(tr_jb_t *jb, const char *key, const char ips[][16], size_t count, size_t cap) {
+    size_t lim = count < cap ? count : cap;
+    bool opened = false;
+    for (size_t i = 0; i < lim; ++i) {
+        char norm[16];
+        if (!wire_ipv4_shareable(ips[i], strnlen(ips[i], 16), norm)) continue;
+        if (!opened) {
+            tr_jb_kv_arr_begin(jb, key);
+            opened = true;
+        }
+        tr_jb_str(jb, norm);
+    }
+    if (opened) tr_jb_arr_end(jb);
+}
+
+static void build_hello_mesh(tr_jb_t *jb, const tr_nearby_hello_t *hello) {
+    if (hello->ip_count > 0) build_ip_array(jb, "ips", hello->ips, hello->ip_count, TR_NEARBY_HELLO_IPS_MAX);
+    size_t peers = hello->peer_count < TR_NEARBY_HELLO_PEERS_MAX ? hello->peer_count : TR_NEARBY_HELLO_PEERS_MAX;
+    bool opened = false;
+    for (size_t i = 0; i < peers; ++i) {
+        const tr_nearby_peer_hint_t *p = &hello->peers[i];
+        if (p->port == 0 || p->ip_count == 0) continue;
+        char valid[TR_NEARBY_PEER_IPS_MAX][16];
+        size_t vc = 0, lim = p->ip_count < TR_NEARBY_PEER_IPS_MAX ? p->ip_count : TR_NEARBY_PEER_IPS_MAX;
+        for (size_t k = 0; k < lim; ++k) {
+            if (wire_ipv4_shareable(p->ips[k], strnlen(p->ips[k], 16), valid[vc])) vc++;
+        }
+        if (vc == 0) continue;
+        if (!opened) {
+            tr_jb_kv_arr_begin(jb, "peers");
+            opened = true;
+        }
+        tr_jb_obj_begin(jb);
+        tr_jb_kv_int(jb, "port", p->port);
+        build_ip_array(jb, "ips", valid, vc, TR_NEARBY_PEER_IPS_MAX);
+        tr_jb_obj_end(jb);
+    }
+    if (opened) tr_jb_arr_end(jb);
 }
 
 char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
@@ -229,7 +316,7 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
         return NULL;
     }
     tr_jb_t jb;
-    tr_jb_init(&jb, 128);
+    tr_jb_init(&jb, 256);
     tr_jb_obj_begin(&jb);
     if (!answer) tr_jb_kv_int(&jb, "v", 1);
     tr_jb_kv_str(&jb, "type", "hello");
@@ -238,6 +325,7 @@ char *tr_nearby_hello_build(const tr_nearby_hello_t *hello, bool answer) {
         tr_jb_kv_str(&jb, "device", strcmp(hello->device, "phone") == 0 ? "phone" : "desktop");
         if (hello->user[0]) tr_jb_kv_str(&jb, "user", hello->user);
         if (!answer) tr_jb_kv_int(&jb, "port", hello->port);
+        build_hello_mesh(&jb, hello);
     }
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);

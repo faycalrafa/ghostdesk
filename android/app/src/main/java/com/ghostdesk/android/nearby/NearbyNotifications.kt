@@ -157,7 +157,7 @@ internal class NearbyNotifications(private val context: Context) {
     )
 
     /** For the service, which must have one. [walkie] is the name of the walkie-talkie channel, when in one. */
-    internal fun service(role: NearbyService.Role, walkie: String): Notification =
+    internal fun service(role: NearbyService.Role, walkie: String, talking: Boolean = false): Notification =
         builder(READY, android.R.drawable.stat_sys_download_done)
             .setContentTitle(
                 when (role) {
@@ -167,10 +167,16 @@ internal class NearbyNotifications(private val context: Context) {
                     else -> "Transferring files"
                 }
             )
+            .apply {
+                if (role == NearbyService.Role.WALKIE) {
+                    setContentText(if (talking) "Talking… Tap Stop when done" else "Tap Reply to talk")
+                }
+            }
             .setOngoing(true)
             .setShowWhen(false)
             .apply {
                 if (role == NearbyService.Role.WALKIE) {
+                    addAction(0, if (talking) "Stop" else "Reply", action(NearbyActionReceiver.WALKIE_REPLY))
                     addAction(0, "Leave", action(NearbyActionReceiver.WALKIE_LEAVE))
                     addAction(0, "Turn off", action(NearbyActionReceiver.WALKIE_OFF))
                 } else if (role == NearbyService.Role.READY) addAction(0, "Turn off", action(NearbyActionReceiver.TURN_OFF))

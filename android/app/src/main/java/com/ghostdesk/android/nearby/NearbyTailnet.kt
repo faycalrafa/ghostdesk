@@ -108,7 +108,9 @@ internal fun throwawayIdentity(): NearbyIdentity {
  */
 internal fun askHello(
     host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, clock: () -> Long = ::nearbyClock,
-    onPeer: (String) -> Unit = {}, allowed: (peer: InetAddress, local: InetAddress) -> Boolean
+    onPeer: (String) -> Unit = {},
+    onAnswer: (peerId: String, answer: NearbyHello, peer: InetAddress) -> Unit = { _, _, _ -> },
+    allowed: (peer: InetAddress, local: InetAddress) -> Boolean
 ): NearbyDevice {
     val saved = host.endsWith(".ts.net")
     val address = InetAddress.getAllByName(host).firstOrNull { !saved || isTailnetAddress(it) } ?: throw NearbyException("unreachable")
@@ -128,6 +130,7 @@ internal fun askHello(
         onPeer(link.peerId)
         writeFrame(link.output, hello.encode())
         val answer = NearbyHello.parse(readFrame(link.input), answer = true)
+        onAnswer(link.peerId, answer, address)
         return NearbyDevice(link.peerId, answer.name, answer.device, listOf(NearbyRoute(address, port, tailnet = true, host = host)), user = answer.user)
     } finally {
         watchdog.close()
@@ -140,14 +143,21 @@ internal fun askHello(
  * paired devices refuses that first question, but its key has told who it is.
  */
 internal fun askHelloIfPaired(
-    host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, paired: (String) -> Boolean,
+    host: String, port: Int, identity: NearbyIdentity, hello: (String) -> NearbyHello, paired: (String) -> Boolean,
+    onAnswer: (peerId: String, answer: NearbyHello, peer: InetAddress) -> Unit = { _, _, _ -> },
     allowed: (peer: InetAddress, local: InetAddress) -> Boolean
 ): NearbyDevice {
     var id = ""
-    val asStranger = runCatching { askHello(host, port, identity, NearbyHello(), onPeer = { id = it }, allowed = allowed) }
-    if (hello.port == 0 || !paired(id)) return asStranger.getOrThrow()
-    return askHello(host, port, identity, hello, onPeer = { if (it != id) throw NearbyException("identity") }, allowed = allowed)
+    val asStranger = runCatching { askHello(host, port, identity, NearbyHello(), onPeer = { id = it }, onAnswer = onAnswer, allowed = allowed) }
+    val named = hello(id)
+    if (named.port == 0 || !paired(id)) return asStranger.getOrThrow()
+    return askHello(host, port, identity, named, onPeer = { if (it != id) throw NearbyException("identity") }, onAnswer = onAnswer, allowed = allowed)
 }
+
+internal fun askHelloIfPaired(
+    host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, paired: (String) -> Boolean,
+    allowed: (peer: InetAddress, local: InetAddress) -> Boolean
+): NearbyDevice = askHelloIfPaired(host, port, identity, { hello }, paired, allowed = allowed)
 
 /**
  * One entry per device, paired ones first, then by name. Routes are merged across LAN, direct, Tailscale, and
@@ -187,8 +197,8 @@ internal class NearbyTailnet(
     private val computers: () -> List<String>, private val ask: (host: String, port: Int, own: InetAddress) -> NearbyDevice,
     private val clock: () -> Long = ::nearbyClock, private val onDevices: (List<NearbyDevice>) -> Unit
 ) {
-    /** An address to ask: of a saved computer, or of a device that called. */
-    private class Target(val host: String, val port: Int, val saved: Boolean) {
+    /** An address to ask: of a saved computer, a mesh hint, or a device that called. */
+    private class Target(val host: String, val port: Int, val saved: Boolean, val hinted: Boolean = false) {
         var device: NearbyDevice? = null
         var askedMs = NEVER
         var seenMs = NEVER
@@ -222,6 +232,43 @@ internal class NearbyTailnet(
         if (!on) forget(null)
     }
 
+    /** Adds gossiped Tailscale `(ip, port)` endpoints (bounded, deduplicated, TTL 5 min). */
+    fun addHints(hints: List<Pair<String, Int>>) = worker.execute {
+        guarded {
+            val here = own() ?: return@guarded
+            val now = clock()
+            for ((ip, port) in hints) {
+                if (port !in 1..65535 || ip == here.hostAddress || !isShareableIpv4(ip)) continue
+                val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: continue
+                if (!isTailnetAddress(addr)) continue
+                val k = key(ip, port)
+                val existing = targets[k]
+                if (existing != null) {
+                    existing.seenMs = now
+                    existing.misses = 0
+                } else {
+                    val hinted = targets.entries.filter { it.value.hinted }
+                    if (hinted.size >= MESH_HINTS_MAX) {
+                        hinted.minByOrNull { it.value.seenMs }?.let { targets.remove(it.key) }
+                    }
+                    targets[k] = Target(ip, port, saved = false, hinted = true).also { it.seenMs = now }
+                }
+            }
+            if (looking != null) look()
+        }
+    }
+
+    /** Resets retry timers and immediately re-probes known Tailscale peers and hints. */
+    fun scanNow() = worker.execute {
+        guarded {
+            targets.values.forEach {
+                it.askedMs = NEVER
+                it.misses = 0
+            }
+            if (looking != null) look()
+        }
+    }
+
     private fun forget(newAddress: InetAddress?) {
         address = newAddress
         targets.clear()
@@ -235,9 +282,10 @@ internal class NearbyTailnet(
         if (here == null) return
         val hosts = computers().filter { it != here.hostAddress }
         targets.values.removeAll { it.saved && it.host !in hosts }
+        val now = clock()
+        targets.values.removeAll { it.hinted && !it.busy && it.device == null && now - it.seenMs >= MESH_HINT_TTL_MS }
         for (host in hosts) if (targets[key(host, ASK_PORT)]?.saved != true) targets[key(host, ASK_PORT)] = Target(host, ASK_PORT, true)
         publish()
-        val now = clock()
         val free = ASKS_MAX - targets.values.count { it.busy }
         targets.values.filter { it.due(now) }.sortedBy { it.askedMs }.take(maxOf(0, free)).forEach { start(it, now, here) }
     }

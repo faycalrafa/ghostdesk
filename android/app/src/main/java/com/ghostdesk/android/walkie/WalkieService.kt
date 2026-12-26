@@ -401,17 +401,21 @@ class WalkieService(
 
     /** The talk button went down or up. Returns what is wrong, or null. */
     @Synchronized
-    fun talk(on: Boolean): String? {
-        val problem = if (on) talkOn() else null.also { talkOff() }
+    fun talk(on: Boolean, fromNotification: Boolean = false): String? {
+        val problem = if (on) talkOn(fromNotification) else null.also { talkOff() }
         publish()
         return problem
     }
 
-    /** Whether the app is on screen; without it the microphone closes. */
+    /** Toggles push-to-talk directly from the ongoing Walkie-Talkie notification. */
+    @Synchronized
+    fun toggleNotificationReply(): String? = talk(on = !button, fromNotification = true)
+
+    /** Whether the app is on screen; without it the microphone closes unless replying from the notification. */
     @Synchronized
     fun screen(shown: Boolean) {
         onScreen = shown
-        if (!shown && button) {
+        if (!shown && button && !replyFromNotification) {
             talkOff()
             publish()
         }

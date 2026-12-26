@@ -16,7 +16,7 @@ export function installMobileUI({
   input,
   getHost,
   getPrefs,
-  getHideVirtualMouse = () => false,
+  getHideVirtualMouse = () => true,
   save,
   closePanel,
   restoreStageFocus,

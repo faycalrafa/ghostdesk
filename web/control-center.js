@@ -5,6 +5,11 @@ import { t } from './i18n.js';
 import { renderStreamSection } from './panel-stream.js';
 import { buildHostSection, buildSessionSection, h, onStatusChange, switchRow } from './session-controls.js';
 
+export function defaultHideVirtualMouse(stored) {
+  if (stored === null || stored === undefined) return true;
+  return stored === '1';
+}
+
 export function pointerModeFrom(touch, hidden) {
   if (touch === 'direct') return 'direct';
   return hidden ? 'trackpad' : 'buttons';
@@ -24,7 +29,7 @@ function section(content, id, titleKey) {
 function renderInput(node, { touchViewer, input, getHost, canSwapCtrlCmd, getSwapCtrlCmd, setSwapCtrlCmd, getPointerMode, setPointerMode, closePanel }) {
   if (touchViewer) {
     const group = h('div', { class: 'ccSeg ccSeg3', role: 'group', 'aria-label': t('cc.pointer') });
-    for (const [mode, key] of [['buttons', 'cc.pointerButtons'], ['trackpad', 'cc.pointerTrackpad'], ['direct', 'cc.pointerDirect']]) {
+    for (const [mode, key] of [['trackpad', 'cc.pointerTrackpad'], ['buttons', 'cc.pointerButtons'], ['direct', 'cc.pointerDirect']]) {
       group.append(h('button', {
         type: 'button',
         'aria-pressed': String(getPointerMode() === mode),

@@ -51,7 +51,7 @@ data class AppSettings(
     val autoReconnectLast: Boolean = false,
     val keepScreenAwake: Boolean = true,
     val autoSyncClipboard: Boolean = true,
-    val receiveInBackground: Boolean = false,
+    val receiveInBackground: Boolean = true,
     val who: NearbyWho = NearbyWho.EVERYONE,
     /** The owner was asked for a username and passkey, or has set them. */
     val setupDone: Boolean = false,
@@ -63,8 +63,8 @@ data class AppSettings(
     val callsign: String = "",
     /** The volume-down key is the talk key while the walkie-talkie screen is open. */
     val walkieVolumeKey: Boolean = false,
-    /** Find and be found over Bluetooth when there is no network; off until the owner agreed once. */
-    val bluetoothWithoutNetwork: Boolean = false
+    /** Find and be found over Bluetooth when there is no network. */
+    val bluetoothWithoutNetwork: Boolean = true
 )
 
 sealed interface MachineStatus {

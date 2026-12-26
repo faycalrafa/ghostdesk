@@ -2,7 +2,7 @@
 import './ghostdesk-ui.js';
 import { api } from './api.js';
 import { setAudioOffer } from './codec.js';
-import { pointerModeFrom, pointerStateFor } from './control-center.js';
+import { defaultHideVirtualMouse, pointerModeFrom, pointerStateFor } from './control-center.js';
 import { resolveOfferMaxSize, sameOfferMaxSize, viewerMatchTarget } from './display-mode.js';
 import { installDisplaySwitcher } from './display-switcher.js';
 import { installDockMenu } from './dock-menu.js';
@@ -100,9 +100,9 @@ function startViewer() {
     } catch {}
     input?.releaseAll?.();
   };
-  let hideVirtualMouse = false;
+  let hideVirtualMouse = true;
   try {
-    hideVirtualMouse = localStorage.getItem('ghostdesk.hideVirtualMouse') === '1';
+    hideVirtualMouse = defaultHideVirtualMouse(localStorage.getItem('ghostdesk.hideVirtualMouse'));
   } catch {}
   const getHideVirtualMouse = () => hideVirtualMouse;
   const setHideVirtualMouse = (hidden) => {

@@ -16,10 +16,12 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -132,11 +134,26 @@ data class NearbyReply(
     }
 }
 
+const val NEARBY_HELLO_IPS_MAX = 8
+const val NEARBY_HELLO_PEERS_MAX = 16
+const val NEARBY_PEER_IPS_MAX = 4
+
+/** One online peer endpoint advertised for mesh discovery (port + LAN/Tailscale IPv4s). */
+data class NearbyPeerHint(val port: Int, val ips: List<String>)
+
 /**
  * Asks who a device is, or answers that. [port] is where the asker can be reached; it is 0 unless the asker told
  * its name, type and port, and then [name] and [device] are empty. An answer has both and no port.
+ * Optional [ips] and [peers] carry LAN/Tailscale IPv4s for mesh peer discovery.
  */
-data class NearbyHello(val name: String = "", val device: String = "", val port: Int = 0, val user: String = "") {
+data class NearbyHello(
+    val name: String = "",
+    val device: String = "",
+    val port: Int = 0,
+    val user: String = "",
+    val ips: List<String> = emptyList(),
+    val peers: List<NearbyPeerHint> = emptyList()
+) {
     fun encode(answer: Boolean = false): String = buildJsonObject {
         if (!answer) put("v", 1)
         put("type", "hello")
@@ -145,6 +162,22 @@ data class NearbyHello(val name: String = "", val device: String = "", val port:
             put("device", if (device == "phone") "phone" else "desktop")
             if (user.isNotEmpty()) put("user", user)
             if (!answer) put("port", port)
+            val ownIps = ips.filter(::isShareableIpv4).distinct().take(NEARBY_HELLO_IPS_MAX)
+            if (ownIps.isNotEmpty()) put("ips", buildJsonArray { ownIps.forEach { add(JsonPrimitive(it)) } })
+            val validPeers = peers.mapNotNull { hint ->
+                val list = hint.ips.filter(::isShareableIpv4).distinct().take(NEARBY_PEER_IPS_MAX)
+                if (hint.port in 1..65535 && list.isNotEmpty()) NearbyPeerHint(hint.port, list) else null
+            }.take(NEARBY_HELLO_PEERS_MAX)
+            if (validPeers.isNotEmpty()) {
+                put("peers", buildJsonArray {
+                    for (hint in validPeers) {
+                        add(buildJsonObject {
+                            put("port", hint.port)
+                            put("ips", buildJsonArray { hint.ips.forEach { add(JsonPrimitive(it)) } })
+                        })
+                    }
+                })
+            }
         }
     }.toString()
 
@@ -159,9 +192,43 @@ data class NearbyHello(val name: String = "", val device: String = "", val port:
             val port = if (answer) null else fields.number("port")
             if (fields.string("type") != "hello" || !answer && fields.number("v") != 1L) throw NearbyException("invalid")
             if (port != null && port !in 1..65535) throw NearbyException("invalid")
-            if (name != null && device != null && (answer || port != null)) return NearbyHello(name, device, port?.toInt() ?: 0, fields.user())
+            if (name != null && device != null && (answer || port != null)) {
+                return NearbyHello(
+                    name, device, port?.toInt() ?: 0, fields.user(),
+                    parseIpArray(fields["ips"], NEARBY_HELLO_IPS_MAX),
+                    parsePeerHints(fields["peers"])
+                )
+            }
             if (answer) throw NearbyException("invalid")
             return NearbyHello() // part of an introduction is none
+        }
+
+        private fun parseIpArray(element: JsonElement?, max: Int): List<String> {
+            val array = element as? JsonArray ?: return emptyList()
+            val out = LinkedHashSet<String>()
+            for (item in array) {
+                val ip = (item as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content ?: continue
+                if (isShareableIpv4(ip)) {
+                    out.add(ip)
+                    if (out.size >= max) break
+                }
+            }
+            return out.toList()
+        }
+
+        private fun parsePeerHints(element: JsonElement?): List<NearbyPeerHint> {
+            val array = element as? JsonArray ?: return emptyList()
+            val out = mutableListOf<NearbyPeerHint>()
+            for (item in array) {
+                val obj = item as? JsonObject ?: continue
+                val port = (obj["port"] as? JsonPrimitive)?.wholeNumber()?.takeIf { it in 1..65535 }?.toInt() ?: continue
+                val ips = parseIpArray(obj["ips"], NEARBY_PEER_IPS_MAX)
+                if (ips.isNotEmpty()) {
+                    out.add(NearbyPeerHint(port, ips))
+                    if (out.size >= NEARBY_HELLO_PEERS_MAX) break
+                }
+            }
+            return out
         }
     }
 }

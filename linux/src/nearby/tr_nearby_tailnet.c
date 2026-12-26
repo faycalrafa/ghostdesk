@@ -86,7 +86,7 @@ bool tr_nearby_arrived_tailnet(tr_nearby_t *n, uint32_t peer, int fd) {
 
 /* A key for one question, so that whoever is asked cannot tell which device asks. Its
  * certificate looks like every other one. */
-static SSL_CTX *throwaway_context(const tr_nearby_identity_t *own) {
+SSL_CTX *tr_nearby_throwaway_context(const tr_nearby_identity_t *own) {
     uint64_t serial = 0;
     tr_nearby_identity_t once = {.key = EVP_EC_gen("P-256"), .cert = X509_dup(own->cert)};
     bool ok = once.key && once.cert && RAND_bytes((unsigned char *)&serial, sizeof(serial)) == 1 &&
@@ -101,7 +101,7 @@ static SSL_CTX *throwaway_context(const tr_nearby_identity_t *own) {
 }
 
 /* 0 while hidden */
-static uint16_t open_port(tr_nearby_t *n) {
+uint16_t tr_nearby_open_port(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     uint16_t port = n->visible ? n->port : 0;
     pthread_mutex_unlock(&n->mu);
@@ -128,10 +128,10 @@ static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ask_t 
     char id[TR_NEARBY_ID_LEN + 1];
     uint32_t local;
     int64_t deadline = tr_nearby_now_ms() + ASK_LIMIT_MS;
-    uint16_t own_port = open_port(n);
+    uint16_t own_port = tr_nearby_open_port(n);
     bool open = own_port && (!n->trust || tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE);
     if (!open) {
-        SSL_CTX *once = throwaway_context(&n->identity);
+        SSL_CTX *once = tr_nearby_throwaway_context(&n->identity);
         bool met = once && meet(n, t, once, ask, deadline, id, &local);
         SSL_CTX_free(once); /* the connection has its own reference */
         if (!met) return false;
@@ -144,7 +144,8 @@ static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ask_t 
     memcpy(own.name, n->name, sizeof(own.name));
     if (open) tr_nearby_own_user(n, own.user);
     /* It may be somebody else now, or we may be hidden meanwhile. */
-    own.port = open && open_port(n) == own_port && tr_nearby_welcomes(n, id) ? own_port : 0;
+    own.port = open && tr_nearby_open_port(n) == own_port && tr_nearby_welcomes(n, id) ? own_port : 0;
+    if (own.port != 0) tr_nearby_mesh_fill_hello(n, id, &own);
     int64_t left = deadline - tr_nearby_now_ms();
     if (left <= 0 || tr_nearby_frame_write(t, tr_nearby_hello_build(&own, false), (int)left) != TR_NEARBY_IO_OK) {
         return false;
@@ -154,7 +155,10 @@ static bool say_hello(tr_nearby_t *n, tr_nearby_tls_t *t, const tr_nearby_ask_t 
     bool ok = tr_nearby_frame_read(t, &json, &len, deadline) == TR_NEARBY_IO_OK &&
               tr_nearby_hello_parse(json, len, true, &peer);
     free(json);
-    if (ok) tr_nearby_heard(n, id, &peer, ask->addr, ask->port, local, true);
+    if (ok) {
+        tr_nearby_heard(n, id, &peer, ask->addr, ask->port, local, true);
+        tr_nearby_mesh_ingest(n, ask->addr, ask->port, &peer);
+    }
     return ok;
 }
 
@@ -164,7 +168,12 @@ static void *ask_one(void *arg) {
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, -1}};
     bool answered = say_hello(n, &t, ask);
     tr_nearby_tls_close(&t, false);
-    if (!answered) tr_nearby_missed(n, ask->addr, ask->port, ask->asked_ms);
+    if (!answered) {
+        tr_nearby_missed(n, ask->addr, ask->port, ask->asked_ms);
+        pthread_mutex_lock(&n->mu);
+        tr_nearby_mesh_miss_locked(n, ask->addr, ask->port, ask->asked_ms);
+        pthread_mutex_unlock(&n->mu);
+    }
     pthread_mutex_lock(&n->mu);
     ask->used = false;
     pthread_mutex_unlock(&n->mu);
@@ -239,11 +248,19 @@ static target_t next_target_locked(const tr_nearby_t *n, const search_t *s, bool
         }
         consider(&best, addr, g_ask_port, s->asked_ms[k], s->net.peers[k].is_phone, looking);
     }
+    uint32_t h_addr = 0;
+    uint16_t h_port = 0;
+    int64_t h_due = 0;
+    int64_t now = tr_nearby_tailnet_ms(n);
+    if (tr_nearby_mesh_next_tailnet_locked(n, now, looking ? ASK_LOOKING_MS : ASK_DESKTOP_MS, &h_addr, &h_port, &h_due)) {
+        if (best.port == 0 || h_due < best.due_ms) best = (target_t){h_addr, h_port, h_due};
+    }
     return best;
 }
 
 /* Notes the time for the peer and for every device listed exactly there. */
 static void note_asked_locked(tr_nearby_t *n, search_t *s, const target_t *to, int64_t now) {
+    tr_nearby_mesh_note_tailnet_locked(n, to->addr, to->port, now);
     for (size_t k = 0; k < s->net.count; ++k) {
         if (s->net.peers[k].addr == to->addr && to->port == g_ask_port) s->asked_ms[k] = now;
     }

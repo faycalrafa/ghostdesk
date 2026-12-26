@@ -39,13 +39,15 @@ fun receiveFiles(
     socket: Socket, visit: NearbyGuard.Visit, identity: NearbyIdentity, visible: () -> Boolean,
     store: NearbyStore, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket(),
-    name: () -> String = { "" }, pairing: NearbyPairer? = null, services: NearbyServices? = null
+    name: () -> String = { "" }, pairing: NearbyPairer? = null, services: NearbyServices? = null,
+    answerIps: () -> List<String> = { emptyList() },
+    answerPeers: (String) -> List<NearbyPeerHint> = { emptyList() }
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
         val helloEnd = clock() + HELLO_MS
         val link = nearbyAccept(socket, identity, clock, waits.handshake)
-        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd).run(visible)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd, answerIps, answerPeers).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -60,7 +62,8 @@ private class Receiving(
     private val link: NearbyLink, private val visit: NearbyGuard.Visit, private val store: NearbyStore,
     private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
     private val ticket: NearbyTicket, private val name: () -> String, private val pairing: NearbyPairer?,
-    private val services: NearbyServices?, private val helloEnd: Long
+    private val services: NearbyServices?, private val helloEnd: Long,
+    private val answerIps: () -> List<String>, private val answerPeers: (String) -> List<NearbyPeerHint>
 ) {
     private var done = 0L
 
@@ -174,8 +177,14 @@ private class Receiving(
         val left = helloEnd - clock()
         if (left <= 0) return
         val refusal = closed ?: if (hello == null) "invalid" else null
-        val answer = refusal?.let { NearbyReply.refuse(it).encode() } ?: NearbyHello(nearbyName(name()), "phone", user = pairing?.user().orEmpty()).encode(answer = true)
-        if (hello != null && refusal == null && hello.port != 0) events.onHello(link.peerId, hello)
+        val answer = refusal?.let { NearbyReply.refuse(it).encode() } ?: NearbyHello(
+            nearbyName(name()), "phone", user = pairing?.user().orEmpty(),
+            ips = if (hello != null && hello.port != 0) answerIps() else emptyList(),
+            peers = if (hello != null && hello.port != 0) answerPeers(link.peerId) else emptyList()
+        ).encode(answer = true)
+        if (hello != null && refusal == null && (hello.port != 0 || hello.ips.isNotEmpty() || hello.peers.isNotEmpty())) {
+            events.onHello(link.peerId, hello)
+        }
         close(answer, minOf(left, LINGER_MS))
     }
 

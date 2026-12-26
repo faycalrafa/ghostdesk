@@ -71,7 +71,7 @@
           <circle cx="40" cy="27" r="4" fill="#111113"/>
         </svg>
         <span class="truncate">GhostDesk</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v2.4.0</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v2.5.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -130,10 +130,10 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v2.5.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v2.4.0 Release Notes</span>
+          <span id="releaseBtnLabel">v2.5.0 Release Notes</span>
         </a>
       </div>
     </section>
@@ -143,12 +143,17 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v2.4.0</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v2.5.0</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
-        <p class="text-sm text-muted mb-4">Tailscale grant fallback, Android BLE and LAN/hotspot discovery fixes, Copy remote desktop URL, Desktop Tailscale peers, and a single desktop UI. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
+        <p class="text-sm text-muted mb-4">Mesh LAN/Tailscale peer discovery with multi-IP sharing, always-online Android background receiving, Walkie-Talkie notification Reply, BLE Scan nearby, and Trackpad default. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="nearby"><span class="text-ink font-medium">Mesh peer discovery &amp; multi-IP sharing.</span> Devices share all local and Tailscale IPs plus verified online peers via TLS <code class="font-mono text-xs text-ink">hello</code> gossip, and Android remembers paired/friend Tailscale IPs so phones find each other over 4G or LAN without a PC.</li>
+          <li data-feature="android-app"><span class="text-ink font-medium">Always-online background receiving.</span> <code class="font-mono text-xs text-ink">Ready to receive</code> is now on by default on Android, keeping your device and other users visible and online even after leaving the app.</li>
+          <li data-feature="no-network"><span class="text-ink font-medium">BLE on by default &amp; Scan nearby.</span> Bluetooth nearby fallback is enabled by default, with a dedicated <span class="text-ink">Scan nearby</span> button on the Devices tab to re-probe LAN, Tailscale, mesh, and BLE peers on demand.</li>
+          <li data-feature="walkie"><span class="text-ink font-medium">Walkie-talkie notification Reply.</span> Tap <span class="text-ink">Reply</span> / <span class="text-ink">Stop</span> straight from the active walkie-talkie notification without leaving your current screen.</li>
+          <li data-feature="control-center"><span class="text-ink font-medium">Trackpad default.</span> Touch viewers now start in Trackpad mode (virtual mouse buttons hidden); switch to buttons or direct touch anytime in Control Center.</li>
           <li data-feature="desktop-app"><span class="text-ink font-medium">Single desktop app &amp; Tailscale peers.</span> Online Tailscale peers now appear right in <code class="font-mono text-xs text-ink">ghostdesk-desktop</code>; the old Cairo panel and browser hub page are retired.</li>
           <li data-feature="view-screen"><span class="text-ink font-medium">Copy remote desktop URL.</span> Copy a ready-to-open remote desktop link (with token attached) from any computer's <code class="font-mono text-xs text-ink">⋯</code> menu on Android and Desktop.</li>
           <li data-feature="no-network"><span class="text-ink font-medium">Android BLE &amp; LAN/hotspot fixes.</span> Improved foreground Bluetooth scanning, hotspot/LAN subnet detection, and automatic discovery restarts when networks change.</li>
@@ -202,11 +207,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v2.4.0</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v2.5.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk_2.4.0_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/ghostdesk_2.5.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -221,7 +226,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk-headless_2.4.0_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/ghostdesk-headless_2.5.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -236,7 +241,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/GhostDesk-2.4.0-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/GhostDesk-2.5.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -269,9 +274,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Desktop app, ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk_2.4.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/ghostdesk-desktop_2.4.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.4.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/ghostdesk_2.5.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/ghostdesk-desktop_2.5.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>

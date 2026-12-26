@@ -88,7 +88,7 @@ static void answered(raw_t *r) {
     size_t len = 0;
     tr_nearby_hello_t h;
     OK(tr_nearby_frame_read(&r->t, &json, &len, soon()));
-    assert(strcmp(json, "{\"type\":\"hello\",\"name\":\"b\",\"device\":\"desktop\"}") == 0);
+    assert(strncmp(json, "{\"type\":\"hello\",\"name\":\"b\",\"device\":\"desktop\"", 45) == 0);
     assert(tr_nearby_hello_parse(json, len, true, &h) && strcmp(h.name, "b") == 0);
     free(json);
     /* Then both close. */

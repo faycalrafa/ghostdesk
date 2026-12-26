@@ -30,13 +30,28 @@ typedef struct {
     uint64_t total;
 } tr_nearby_offer_t;
 
+#define TR_NEARBY_HELLO_IPS_MAX 8
+#define TR_NEARBY_HELLO_PEERS_MAX 16
+#define TR_NEARBY_PEER_IPS_MAX 4
+
+typedef struct {
+    uint16_t port;
+    char ips[TR_NEARBY_PEER_IPS_MAX][16];
+    size_t ip_count;
+} tr_nearby_peer_hint_t;
+
 /* `port` is 0 unless a request told all three; then name and device are empty.
- * An answer has a name and a device, and never a port. */
+ * An answer has a name and a device, and never a port. Optional `ips` and
+ * `peers` advertise reachable LAN/Tailscale endpoints for mesh discovery. */
 typedef struct {
     char name[64];
     char device[8]; /* "desktop" or "phone" */
     char user[TR_NEARBY_USER_CAP]; /* only with the name */
     uint16_t port;
+    char ips[TR_NEARBY_HELLO_IPS_MAX][16];
+    size_t ip_count;
+    tr_nearby_peer_hint_t peers[TR_NEARBY_HELLO_PEERS_MAX];
+    size_t peer_count;
 } tr_nearby_hello_t;
 
 typedef enum {

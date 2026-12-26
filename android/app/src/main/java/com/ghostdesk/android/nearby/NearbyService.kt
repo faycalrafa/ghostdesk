@@ -1,10 +1,12 @@
 package com.ghostdesk.android.nearby
 
+import android.Manifest
 import androidx.core.app.RemoteInput
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.IBinder
@@ -28,7 +30,8 @@ class NearbyService : Service() {
 
     private val scope = MainScope()
     private var lastStart = 0
-    private var shown: Pair<Role, String>? = null
+    private var shown: Triple<Role, String, Boolean>? = null
+    private var activeFgsType = 0
     private var watching = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -39,9 +42,10 @@ class NearbyService : Service() {
         val busy = NearbyHub.services.busy
         val walkie = NearbyHub.walkie.state
         val channel = walkie.value.channel?.name
+        val talking = walkie.value.channel?.talking == true
         val role = role(settings.value.receiveInBackground, NearbyHub.transfers.value, busy.value, channel)
         // Shown even when there is nothing left to do: Android demands it after every start.
-        if (!show(role, channel.orEmpty())) return START_NOT_STICKY
+        if (!show(role, channel.orEmpty(), talking)) return START_NOT_STICKY
         if (role == Role.NONE) {
             end()
         } else if (!watching) {
@@ -49,35 +53,74 @@ class NearbyService : Service() {
             NearbyHub.serviceStarted(this)
             scope.launch {
                 combine(settings, NearbyHub.transfers, busy, walkie) { now, transfers, open, talk ->
-                    role(now.receiveInBackground, transfers, open, talk.channel?.name) to talk.channel?.name.orEmpty()
+                    Triple(
+                        role(now.receiveInBackground, transfers, open, talk.channel?.name),
+                        talk.channel?.name.orEmpty(),
+                        talk.channel?.talking == true
+                    )
                 }
                     .distinctUntilChanged()
-                    .collect { if (it.first == Role.NONE) end() else if (it != shown) change(it.first, it.second) }
+                    .collect { if (it.first == Role.NONE) end() else if (it != shown) change(it.first, it.second, it.third) }
             }
         }
         return if (settings.value.receiveInBackground) START_STICKY else START_NOT_STICKY
     }
 
-    private fun notification(role: Role, walkie: String) =
-        NearbyNotifications(this).service(role, walkie)
-
-    private fun show(role: Role, walkie: String): Boolean = try {
-        ServiceCompat.startForeground(
-            this, NearbyNotifications.SERVICE_ID, notification(role, walkie),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        )
-        shown = role to walkie
-        true
-    } catch (e: Exception) {
-        NearbyHub.serviceRefused(this, e)
-        stopSelf()
-        false
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep the background listener alive when "Ready to receive" is enabled.
+        if (!NearbyHub.settings(this).settings.value.receiveInBackground) super.onTaskRemoved(rootIntent)
     }
 
-    /** Asking for the foreground again could be refused while the app is not on screen, so only the text changes. */
-    private fun change(role: Role, walkie: String) {
-        shown = role to walkie
-        NearbyNotifications(this).changeService(notification(role, walkie))
+    private fun desiredFgsType(role: Role): Int {
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        return if (role == Role.WALKIE && hasMic) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else base
+    }
+
+    private fun notification(role: Role, walkie: String, talking: Boolean) =
+        NearbyNotifications(this).service(role, walkie, talking)
+
+    private fun show(role: Role, walkie: String, talking: Boolean): Boolean {
+        val notif = notification(role, walkie, talking)
+        val want = desiredFgsType(role)
+        return try {
+            ServiceCompat.startForeground(this, NearbyNotifications.SERVICE_ID, notif, want)
+            activeFgsType = want
+            shown = Triple(role, walkie, talking)
+            true
+        } catch (e: Exception) {
+            val fallback = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            if (want != fallback) {
+                try {
+                    ServiceCompat.startForeground(this, NearbyNotifications.SERVICE_ID, notif, fallback)
+                    activeFgsType = fallback
+                    shown = Triple(role, walkie, talking)
+                    return true
+                } catch (inner: Exception) {
+                    AppLog.w("Nearby", "Foreground service fallback failed: $inner")
+                }
+            }
+            NearbyHub.serviceRefused(this, e)
+            stopSelf()
+            false
+        }
+    }
+
+    /** Upgrades FGS type only when permitted and safe; otherwise updates notification content in place. */
+    private fun change(role: Role, walkie: String, talking: Boolean) {
+        val notif = notification(role, walkie, talking)
+        val want = desiredFgsType(role)
+        shown = Triple(role, walkie, talking)
+        if (want != activeFgsType) {
+            try {
+                ServiceCompat.startForeground(this, NearbyNotifications.SERVICE_ID, notif, want)
+                activeFgsType = want
+                return
+            } catch (e: Exception) {
+                AppLog.w("Nearby", "Could not switch foreground service type ($want): $e")
+            }
+        }
+        NearbyNotifications(this).changeService(notif)
     }
 
     /** Does nothing when another start is on its way; that one decides again. */
@@ -133,6 +176,11 @@ class NearbyActionReceiver : BroadcastReceiver() {
         val id = intent.data?.schemeSpecificPart.orEmpty()
         when (intent.action) {
             TURN_OFF -> NearbyHub.settings(context).update { it.copy(receiveInBackground = false) }
+            WALKIE_REPLY -> {
+                NearbyHub.settings(context)
+                val problem = NearbyHub.walkie.toggleNotificationReply()
+                if (problem != null) AppLog.w("Walkie", "Notification reply failed: $problem")
+            }
             WALKIE_LEAVE -> {
                 NearbyHub.settings(context)
                 NearbyHub.walkie.leave()
@@ -171,6 +219,7 @@ class NearbyActionReceiver : BroadcastReceiver() {
         const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"
         const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
         const val UNPAIR = "com.ghostdesk.android.nearby.UNPAIR"
+        const val WALKIE_REPLY = "com.ghostdesk.android.nearby.WALKIE_REPLY"
         const val WALKIE_LEAVE = "com.ghostdesk.android.nearby.WALKIE_LEAVE"
         const val WALKIE_OFF = "com.ghostdesk.android.nearby.WALKIE_OFF"
     }

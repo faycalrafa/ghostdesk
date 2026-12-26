@@ -82,21 +82,22 @@ class NearbyHubTest {
     @Test
     fun startAndStopConditions() {
         val background = AppSettings(receiveInBackground = true)
+        val foregroundOnly = AppSettings(receiveInBackground = false)
         fun check(needs: NearbyNeeds, run: Boolean, visible: Boolean, browse: Boolean, startService: Boolean) {
             assertEquals("$needs run", run, needs.run)
             assertEquals("$needs visible", visible, needs.visible)
             assertEquals("$needs browse", browse, needs.browse)
             assertEquals("$needs startService", startService, needs.startService)
         }
-        check(NearbyNeeds(), run = false, visible = false, browse = false, startService = false)
+        check(NearbyNeeds(settings = foregroundOnly), run = false, visible = false, browse = false, startService = false)
         check(NearbyNeeds(settings = background), run = false, visible = false, browse = false, startService = false)
-        check(NearbyNeeds(activities = 1), run = true, visible = true, browse = true, startService = false)
+        check(NearbyNeeds(activities = 1, settings = foregroundOnly), run = true, visible = true, browse = true, startService = false)
         check(NearbyNeeds(activities = 2, settings = background), run = true, visible = true, browse = true, startService = true)
-        check(NearbyNeeds(activities = 1, busy = true), run = true, visible = true, browse = true, startService = true)
-        check(NearbyNeeds(1, service = true, busy = true), run = true, visible = true, browse = true, startService = false)
-        check(NearbyNeeds(service = true, settings = background), run = true, visible = true, browse = false, startService = false)
+        check(NearbyNeeds(activities = 1, settings = foregroundOnly, busy = true), run = true, visible = true, browse = true, startService = true)
+        check(NearbyNeeds(1, service = true, settings = foregroundOnly, busy = true), run = true, visible = true, browse = true, startService = false)
+        check(NearbyNeeds(service = true, settings = background), run = true, visible = true, browse = true, startService = false)
         // Only finishing a transfer after the app was left.
-        check(NearbyNeeds(service = true, busy = true), run = true, visible = false, browse = false, startService = false)
+        check(NearbyNeeds(service = true, settings = foregroundOnly, busy = true), run = true, visible = false, browse = false, startService = false)
         val hidden = background.copy(who = NearbyWho.NOBODY)
         check(NearbyNeeds(1, true, settings = hidden), run = true, visible = false, browse = true, startService = false)
     }
@@ -104,16 +105,17 @@ class NearbyHubTest {
     @Test
     fun aPairingEndsWithTheScreenUnlessTheHubStillRuns() {
         val background = AppSettings(receiveInBackground = true)
+        val foregroundOnly = AppSettings(receiveInBackground = false)
         val own = NearbyPairing("1", id, "Zoé", "desktop", false, NearbyPairState.CONNECTING)
         val theirs = own.copy(incoming = true)
         fun allowed(needs: NearbyNeeds) = needs.allows(own) to needs.allows(theirs)
         assertEquals(true to true, allowed(NearbyNeeds(1)))
-        assertEquals(true to false, allowed(NearbyNeeds(service = true, busy = true)))
+        assertEquals(true to false, allowed(NearbyNeeds(service = true, settings = foregroundOnly, busy = true)))
         assertEquals(true to true, allowed(NearbyNeeds(service = true, settings = background)))
         assertEquals("hidden", true to false, allowed(NearbyNeeds(1, settings = AppSettings(who = NearbyWho.NOBODY))))
+        assertTrue("stays online without account", NearbyNeeds(service = true, settings = background).browse)
         assertTrue("to pair by itself", NearbyNeeds(service = true, settings = background, account = true).browse)
-        assertFalse(NearbyNeeds(service = true, settings = background).browse)
-        assertFalse(NearbyNeeds(service = true, busy = true, account = true).browse)
+        assertFalse(NearbyNeeds(service = true, settings = foregroundOnly, busy = true, account = true).browse)
     }
 
     @Test

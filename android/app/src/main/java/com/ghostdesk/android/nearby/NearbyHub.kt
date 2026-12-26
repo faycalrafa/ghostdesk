@@ -127,7 +127,7 @@ object NearbyHub {
     private lateinit var repository: SettingsRepository
     private lateinit var notifications: NearbyNotifications
     private lateinit var discovery: NearbyDiscovery
-    private lateinit var tailnet: NearbyTailnet
+    private lateinit var mesh: NearbyMeshCoordinator
     private lateinit var ble: NearbyBle
     private lateinit var trust: NearbyTrust
     private lateinit var pairer: NearbyPairer
@@ -136,8 +136,6 @@ object NearbyHub {
 
     // Only on the worker.
     private var needs = NearbyNeeds()
-    private var onNetwork = emptyList<NearbyDevice>()
-    private var onTailnet = emptyList<NearbyDevice>()
     private var nextLook: ScheduledFuture<*>? = null
     private var notified = emptySet<String>()
 
@@ -187,18 +185,19 @@ object NearbyHub {
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
-            discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
-            tailnet = createTailnet(this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName, pairer::user,
-                { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts) { onTailnet = it; mergeDevices() }
+            discovery = NearbyDiscovery(this.context, worker, mesh::onNetwork)
+            mesh = NearbyMeshCoordinator(
+                this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
+                pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
+                { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value, ::mergeDevices
+            )
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
-            scope.launch { repository.settings.collect { change() } }
-            scope.launch { trust.devices.collect { pruneFriends(); mergeDevices() } }
-            scope.launch { trust.removedDevices.collect { pruneFriends(); mergeDevices() } }
-            scope.launch { services.prompts.collect { showPrompts() } }
-            scope.launch { trust.user.collect { change() } }
-            scope.launch { services.busy.collect { change() } }
-            scope.launch { walkie.state.map { it.channel != null }.distinctUntilChanged().collect { change() } }
+            scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { change() } }
+            scope.launch { trust.devices.collect { pruneFriends(); mesh.prune(); mergeDevices() } }
+            scope.launch { trust.removedDevices.collect { pruneFriends(); mesh.prune(); mergeDevices() } }
+            scope.launch { services.prompts.collect { showPrompts() } }; scope.launch { services.busy.collect { change() } }
+            scope.launch { walkie.state.map { (it.channel != null) to (it.channel?.talking == true) }.distinctUntilChanged().collect { change() } }
         }
         return repository
     }
@@ -213,7 +212,7 @@ object NearbyHub {
 
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */
     fun appStopped() {
-        if (::walkie.isInitialized) walkie.talk(false) // the microphone does not wait
+        if (::walkie.isInitialized) walkie.screen(false) // stops screen-held PTT while keeping notification reply alive
         change(2_000) { it.copy(activities = maxOf(0, it.activities - 1)) }
     }
 
@@ -227,7 +226,7 @@ object NearbyHub {
     /** Android did not allow the service. Without this the switch would claim something untrue. */
     internal fun serviceRefused(context: Context, e: Exception) {
         AppLog.w(TAG, "Android refused the background service: $e")
-        settings(context).run { if (settings.value.receiveInBackground) update { it.copy(receiveInBackground = false) } }
+        if (needs.app) settings(context).run { if (settings.value.receiveInBackground) update { it.copy(receiveInBackground = false) } }
     }
 
     private fun change(delayMs: Long = 0, edit: (NearbyNeeds) -> NearbyNeeds = { it }) {
@@ -265,7 +264,7 @@ object NearbyHub {
         val everyone = needs.settings.who == NearbyWho.EVERYONE
         discovery.announce(id, if (everyone) ownName() else "GhostDesk", port, if (everyone) pairer.user() else "")
         discovery.browse(needs.browse, id)
-        tailnet.browse(needs.browse, id)
+        mesh.browse(needs.browse, id)
         ble.update(needs)
         look()
     }
@@ -280,9 +279,12 @@ object NearbyHub {
         services.closeAll()
         discovery.announce("", "", null)
         discovery.browse(false, "")
-        tailnet.browse(false, "")
+        mesh.browse(false, "")
         ble.stop()
     }
+
+    /** Immediately refreshes mDNS, Tailscale/LAN mesh gossip, and BLE discovery. */
+    fun scanNow() = worker.execute { if (::discovery.isInitialized) { discovery.rescan(); mesh.scanNow(); ble.scanBrief(needs) } }
 
     /** Triggers a 20-second BLE scan while something waits to be sent. */
     fun bleScanBrief() = worker.execute { if (::ble.isInitialized) ble.scanBrief(needs) }
@@ -307,10 +309,8 @@ object NearbyHub {
     }
 
     private fun mergeDevices() {
-        deviceList.value = mergedDevices(onNetwork, onTailnet, trust.devices.value, trust.removedDevices.value,
-            pairer::mismatched, direct = listOfNotNull(link.direct), bluetooth = ble.devices.value)
-        chat.devicesChanged(deviceList.value)
-        look()
+        val merged = mesh.merge(trust.devices.value, trust.removedDevices.value, pairer::mismatched, link.direct, ble.devices.value)
+        deviceList.value = merged; chat.devicesChanged(merged); look()
     }
 
     private fun current(id: String): NearbyDevice? = withDirect(deviceList.value.find { it.id == id }, link.direct, id)
@@ -341,7 +341,8 @@ object NearbyHub {
     private fun serve(socket: Socket, visit: NearbyGuard.Visit, ticket: NearbyTicket) {
         receiveFiles(
             socket, visit, identity, visibleNow::value, NearbyStorage(context), tracker(from = socket),
-            SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer, services = services
+            SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer, services = services,
+            answerIps = mesh::ownIps, answerPeers = mesh::peerHints
         )
     }
 
@@ -487,7 +488,7 @@ object NearbyHub {
     /** Keeps the transfer [id] up to date, or the one that comes in over [from]. */
     private fun tracker(id: String = "", from: Socket? = null) = NearbyTracker(
         id, from, SystemClock::elapsedRealtime,
-        heard = { peer, hello -> from?.let { tailnet.heard(peer, hello, it.inetAddress, it.localAddress) } },
+        heard = { peer, hello -> from?.let { mesh.tailnet.heard(peer, hello, it.inetAddress, it.localAddress); mesh.ingest(peer, hello, it.inetAddress, hello.port) } },
         paired = trust::find, ownUser = { trust.user.value },
         add = { transfer, ticket ->
             kept.add(transfer, ticket).also { if (transfer.incoming && !visibleNow.value) ticket.cancel() }

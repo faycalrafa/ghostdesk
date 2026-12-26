@@ -8,10 +8,34 @@ import java.net.InetAddress
  */
 internal fun askWho(
     host: String, port: Int, own: InetAddress, open: Int?, name: () -> String, user: () -> String,
-    identity: NearbyIdentity, everyone: Boolean, trusts: (String) -> Boolean
+    identity: NearbyIdentity, everyone: Boolean, trusts: (String) -> Boolean,
+    ips: () -> List<String> = { emptyList() }, peers: (String) -> List<NearbyPeerHint> = { emptyList() },
+    onAnswer: (peerId: String, hello: NearbyHello, peer: InetAddress, port: Int) -> Unit = { _, _, _, _ -> }
 ): NearbyDevice {
-    val hello = if (open == null) NearbyHello() else NearbyHello(name(), "phone", open, user())
+    val makeHello: (String) -> NearbyHello = { peerId ->
+        if (open == null) NearbyHello() else NearbyHello(name(), "phone", open, user(), ips(), peers(peerId))
+    }
     val allowed = { peer: InetAddress, local: InetAddress -> isOverTailnet(peer, local, own) }
-    if (everyone) return askHello(host, port, identity, hello, allowed = allowed)
-    return askHelloIfPaired(host, port, identity, hello, trusts, allowed)
+    if (everyone) {
+        return askHello(host, port, identity, makeHello(""), onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+    }
+    return askHelloIfPaired(host, port, identity, makeHello, trusts, onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+}
+
+internal fun askWhoLan(
+    host: String, port: Int, subnets: List<NearbySubnet>, open: Int?, name: () -> String, user: () -> String,
+    identity: NearbyIdentity, everyone: Boolean, trusts: (String) -> Boolean,
+    ips: () -> List<String> = { emptyList() }, peers: (String) -> List<NearbyPeerHint> = { emptyList() },
+    onAnswer: (peerId: String, hello: NearbyHello, peer: InetAddress, port: Int) -> Unit = { _, _, _, _ -> }
+): NearbyDevice {
+    val makeHello: (String) -> NearbyHello = { peerId ->
+        if (open == null) NearbyHello() else NearbyHello(name(), "phone", open, user(), ips(), peers(peerId))
+    }
+    val allowed = { peer: InetAddress, _: InetAddress -> !peer.isLoopbackAddress && isNearbyAddress(peer, subnets) }
+    val dev = if (everyone) {
+        askHello(host, port, identity, makeHello(""), onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+    } else {
+        askHelloIfPaired(host, port, identity, makeHello, trusts, onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+    }
+    return dev.copy(routes = dev.routes.map { it.copy(kind = NearbyRouteKind.LAN, host = "") })
 }

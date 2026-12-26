@@ -477,6 +477,7 @@ void *tr_nearby_discovery_main(void *arg) {
             own_anonymous = anonymous;
         }
         bool more = check_one_silent_device(n);
+        tr_nearby_mesh_tick_lan(n);
         struct pollfd p[2] = {{.fd = n->stop_fd, .events = POLLIN},
                               {.fd = n->wake_fd, .events = POLLIN}};
         (void)poll(p, 2, more ? 0 : DISCOVERY_TICK_MS);

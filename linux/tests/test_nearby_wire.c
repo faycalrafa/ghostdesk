@@ -268,6 +268,35 @@ static void test_hello(void) {
     assert(tr_nearby_message_type("{\"type\":\"offer\"}", 16) == TR_NEARBY_MESSAGE_OFFER);
     assert(tr_nearby_message_type("{\"type\":\"hello\\u0000\"}", 22) == TR_NEARBY_MESSAGE_OTHER);
     assert(tr_nearby_message_type("{\"type\":1}", 10) == TR_NEARBY_MESSAGE_OTHER);
+
+    /* Optional mesh multi-IP & peer hint fields (backward-compatible). */
+    tr_nearby_hello_t mh = {.name = "mesh", .device = "desktop", .port = 7445, .ip_count = 2};
+    strcpy(mh.ips[0], "192.168.1.51");
+    strcpy(mh.ips[1], "100.119.15.28");
+    mh.peer_count = 1;
+    mh.peers[0].port = 7445;
+    mh.peers[0].ip_count = 2;
+    strcpy(mh.peers[0].ips[0], "192.168.1.8");
+    strcpy(mh.peers[0].ips[1], "100.119.245.75");
+    char *mjson = tr_nearby_hello_build(&mh, false);
+    assert(mjson);
+    tr_nearby_hello_t mp;
+    assert(tr_nearby_hello_parse(mjson, strlen(mjson), false, &mp));
+    assert(mp.ip_count == 2 && strcmp(mp.ips[0], "192.168.1.51") == 0 && strcmp(mp.ips[1], "100.119.15.28") == 0);
+    assert(mp.peer_count == 1 && mp.peers[0].port == 7445 && mp.peers[0].ip_count == 2);
+    assert(strcmp(mp.peers[0].ips[0], "192.168.1.8") == 0 && strcmp(mp.peers[0].ips[1], "100.119.245.75") == 0);
+    free(mjson);
+
+    /* Public, loopback, malformed, and invalid-port entries are ignored without failing parse. */
+    const char *mixed =
+        "{\"v\":1,\"type\":\"hello\",\"name\":\"n\",\"device\":\"phone\",\"port\":7445,"
+        "\"ips\":[\"127.0.0.1\",\"8.8.8.8\",\"not-an-ip\",\"192.168.1.9\",\"192.168.1.9\",\"100.96.202.23\"],"
+        "\"peers\":[{\"port\":0,\"ips\":[\"192.168.1.10\"]},{\"port\":7445,\"ips\":[\"1.1.1.1\"]},"
+        "{\"port\":7446,\"ips\":[\"10.0.0.5\",\"127.0.0.2\"]}]}";
+    assert(tr_nearby_hello_parse(mixed, strlen(mixed), false, &mp));
+    assert(mp.ip_count == 2 && strcmp(mp.ips[0], "192.168.1.9") == 0 && strcmp(mp.ips[1], "100.96.202.23") == 0);
+    assert(mp.peer_count == 1 && mp.peers[0].port == 7446 && mp.peers[0].ip_count == 1);
+    assert(strcmp(mp.peers[0].ips[0], "10.0.0.5") == 0);
 }
 
 static void write_file(const char *path, const char *data, size_t len) {

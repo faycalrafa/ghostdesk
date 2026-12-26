@@ -63,8 +63,7 @@ internal class NearbyTracker(
     private val overTailnet = isTailnetAddress(from?.inetAddress) // the guard has checked the rest
 
     override fun onHello(peerId: String, hello: NearbyHello) {
-        // Devices on the local network announce themselves.
-        if (overTailnet) heard(peerId, hello)
+        heard(peerId, hello)
     }
 
     override fun onRequest(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {

@@ -5,6 +5,7 @@
 #include "tr_nearby_channel.h"
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
+#include "tr_nearby_mesh.h"
 #include "tr_nearby_route.h"
 #include "tr_nearby_transfer.h"
 #include "tr_nearby_trust.h"
@@ -331,6 +332,8 @@ struct tr_nearby {
     int64_t looked_ms;       /* a tr_nearby_tailnet_ms() time; 0: never */
     int64_t clock_ahead_ms;  /* tests only; also for the pauses */
     tr_nearby_ask_t asks[TR_NEARBY_ASKS_MAX];
+    tr_nearby_mesh_hint_t mesh_hints[TR_NEARBY_MESH_HINTS_MAX];
+    size_t mesh_hint_count;
     tr_nearby_seen_t devices[TR_NEARBY_DEVICES_MAX];
     size_t device_count;
     tr_nearby_device_t told[TR_NEARBY_DEVICES_MAX]; /* the list at the last on_devices */

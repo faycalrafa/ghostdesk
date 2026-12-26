@@ -301,6 +301,30 @@ class WalkieTest {
     }
 
     @Test
+    fun notificationReplyWorksOffScreenAndIgnoresScreenHide() {
+        val a = Peer("Anna")
+        val b = Peer("Ben")
+        meet(a, b)
+        assertNull(a.walkie.create("Field"))
+        b.walkie.scan()
+        until("found") { b.state.found.singleOrNull()?.name == "Field" }
+        val found = b.state.found.single()
+        assertNull(b.walkie.join(found.device, found.channel))
+        until("joined") { a.channel?.members?.size == 2 }
+
+        a.walkie.screen(false)
+        assertEquals("Open GhostDesk to talk.", a.walkie.talk(true))
+        assertNull(a.walkie.toggleNotificationReply())
+        assertTrue(a.sound.recording)
+        assertTrue(a.channel?.talking == true)
+        a.walkie.screen(false) // leaving screen again does not cancel notification reply
+        assertTrue(a.sound.recording)
+        assertNull(a.walkie.toggleNotificationReply())
+        assertFalse(a.sound.recording)
+        assertFalse(a.channel?.talking == true)
+    }
+
+    @Test
     fun opusOnlyWhileEverybodyHasIt() {
         val a = Peer("Anna")
         val b = Peer("Ben")

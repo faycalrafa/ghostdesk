@@ -156,8 +156,8 @@ class BleHintTest {
         val bg = on.copy(receiveInBackground = true)
         val hidden = bg.copy(who = NearbyWho.NOBODY)
 
-        // Until the owner agreed, nothing is sent or searched.
-        val off = NearbyNeeds(activities = 1)
+        // Explicitly disabled: nothing is sent or searched.
+        val off = NearbyNeeds(activities = 1, settings = AppSettings(bluetoothWithoutNetwork = false))
         assertFalse(off.bleAdvertise)
         assertFalse(off.bleScan)
         assertFalse(off.shouldBleScan(briefScan = true))

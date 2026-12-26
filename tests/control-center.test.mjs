@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pointerModeFrom, pointerStateFor } from '../web/control-center.js';
+import { defaultHideVirtualMouse, pointerModeFrom, pointerStateFor } from '../web/control-center.js';
 import { buildUnlockBox, fetchStatus, renderConnectionControls } from '../web/session-controls.js';
 import { SUPPORTED_LOCALES, t } from '../web/i18n.js';
 
@@ -27,6 +27,14 @@ test('pointer mode mapping round-trips', () => {
     }
   }
   assert.deepEqual(pointerStateFor('direct', true), { touch: 'direct', hidden: true });
+});
+
+test('trackpad (hidden virtual mouse) is the default when unset', () => {
+  assert.equal(defaultHideVirtualMouse(null), true);
+  assert.equal(defaultHideVirtualMouse(undefined), true);
+  assert.equal(defaultHideVirtualMouse('0'), false);
+  assert.equal(defaultHideVirtualMouse('1'), true);
+  assert.equal(pointerModeFrom('mouse', defaultHideVirtualMouse(null)), 'trackpad');
 });
 
 function fakeElement(tag) {

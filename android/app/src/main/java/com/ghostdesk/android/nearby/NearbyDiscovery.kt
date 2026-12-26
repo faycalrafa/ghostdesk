@@ -332,6 +332,8 @@ internal class NearbyDiscovery(
         }
     }
 
+    fun rescan() = post { restart() }
+
     private fun startBrowser() {
         val listener = object : NsdManager.DiscoveryListener {
             private fun ifCurrent(block: () -> Unit) = post { if (browser === this) block() }
@@ -440,7 +442,8 @@ internal class NearbyDiscovery(
         val listener = object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo?, error: Int) = post { finished(this) }
             override fun onServiceResolved(info: NsdServiceInfo) = post {
-                if (resolving === this) onResolved(key, info, listOfNotNull(info.host))
+                val addrs = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
+                if (resolving === this) onResolved(key, info, addrs)
                 finished(this)
             }
         }

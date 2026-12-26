@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
+import com.ghostdesk.android.nearby.BleStatus
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
@@ -32,6 +33,7 @@ import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
+import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -209,6 +211,14 @@ fun AppNav(
             )
         } else {
             var held by remember { mutableStateOf(false) } // the talk key
+            val bleSetup = rememberBluetoothSetup(viewModel::updateSettings)
+            val scanNearby: () -> Unit = {
+                NearbyHub.scanNow()
+                viewModel.refreshAllStatuses()
+                viewModel.postMessage("Scanning for nearby devices…")
+                val bleState = NearbyHub.bleStatus.value
+                if (bleState == BleStatus.NO_PERMISSION || bleState == BleStatus.OFF) bleSetup()
+            }
             SidePages(
                 enabled = route.tab == MainTab.DEVICES, locked = held, channelOpen = walkie.channel != null,
                 side = { goBack -> WalkieScreen(goBack) { held = it } }
@@ -246,6 +256,7 @@ fun AppNav(
                                         .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
                                 },
                                 onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                                onScanNearby = scanNearby,
                                 walkie = walkie,
                                 onScanWalkie = NearbyHub.walkie::scan,
                                 findNearby = {

@@ -72,6 +72,7 @@ abstract class WalkieLine(
     protected var heldSince = 0L
     protected var seq = 0
     protected var onScreen = false
+    protected var replyFromNotification = false
     protected var note = ""
     protected var refusals = 0
     protected var opus = false // the channel's codec: decided by the owner, told to a member
@@ -223,6 +224,7 @@ abstract class WalkieLine(
 
     protected fun closeMic() {
         button = false
+        replyFromNotification = false
         audio.record(false)
     }
 
@@ -267,11 +269,11 @@ abstract class WalkieLine(
         }
     }
 
-    protected fun talkOn(): String? {
+    protected fun talkOn(fromNotification: Boolean = false): String? {
         if (role != Role.OWNER && !(role == Role.MEMBER && me != 0)) return "Not in a channel."
         if (button) return null
         note = ""
-        if (!onScreen) return "Open GhostDesk to talk."
+        if (!onScreen && !fromNotification) return "Open GhostDesk to talk."
         if (audio.inCall()) return "Not during a call.".also { refused("call") }
         when (audio.mic()) {
             WalkieMic.ASK -> return "The microphone is not allowed. You can only listen.".also { refused("permission") }
@@ -290,6 +292,7 @@ abstract class WalkieLine(
             return "No microphone is available.".also { refused("nomic") }
         }
         button = true
+        replyFromNotification = fromNotification
         heldSince = clock()
         if (role == Role.OWNER) {
             if (floor == me) tone(WalkieTone.GO)

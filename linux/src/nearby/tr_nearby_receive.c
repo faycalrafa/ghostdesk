@@ -226,11 +226,13 @@ static void refuse(tr_nearby_tls_t *t, const char *reason, int idle_ms) {
     tr_nearby_tls_close(t, true);
 }
 
-/* A device told where it can be reached. Only Tailscale needs that: others are announced. */
+/* A device told where it can be reached. Exchange verified tailnet or LAN routes. */
 static void introduced(tr_nearby_t *n, const char *id, const tr_nearby_conn_t *c, const tr_nearby_hello_t *hello) {
     uint32_t local;
     if (tr_nearby_through_tailnet(n, c->fd, c->addr, &local)) {
         tr_nearby_heard(n, id, hello, c->addr, hello->port, local, false);
+    } else if (!tr_nearby_key_is_bluetooth(c->addr)) {
+        tr_nearby_heard_lan(n, id, hello, c->addr, hello->port);
     }
 }
 
@@ -248,8 +250,12 @@ static void answer_hello(tr_nearby_t *n, const tr_nearby_conn_t *c, tr_nearby_tl
     }
     memcpy(own.name, n->name, sizeof(own.name));
     tr_nearby_own_user(n, own.user);
+    if (asker.port != 0) tr_nearby_mesh_fill_hello(n, peer_id, &own);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_hello_build(&own, true), (int)left);
-    if (io == TR_NEARBY_IO_OK && asker.port != 0) introduced(n, peer_id, c, &asker);
+    if (io == TR_NEARBY_IO_OK && asker.port != 0) {
+        introduced(n, peer_id, c, &asker);
+        tr_nearby_mesh_ingest(n, c->addr, asker.port, &asker);
+    }
     tr_nearby_tls_close(t, true);
 }
 

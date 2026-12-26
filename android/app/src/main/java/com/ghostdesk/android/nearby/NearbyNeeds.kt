@@ -21,8 +21,8 @@ internal data class NearbyNeeds(
 
     /** Found by others, and open to requests. The service may also run only to finish a transfer. */
     val visible: Boolean get() = settings.who != NearbyWho.NOBODY && (app || service && settings.receiveInBackground)
-    /** Without the app only to pair the devices of the account by itself. */
-    val browse: Boolean get() = app || account && service && settings.receiveInBackground
+    /** Keep discovering peers while "Ready to receive" keeps the service running in the background. */
+    val browse: Boolean get() = app || service && settings.receiveInBackground
 
     /** Advertise over BLE only while visible and not hidden from everyone. */
     val bleAdvertise: Boolean get() = settings.bluetoothWithoutNetwork && visible

@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -83,6 +84,7 @@ fun HubScreen(
     onDismissNearby: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenBluetooth: () -> Unit = {},
+    onScanNearby: () -> Unit = {},
     walkie: WalkieState = WalkieState(),
     onScanWalkie: () -> Unit = {},
     /** What helps to find devices without a network; shown while none is nearby. */
@@ -151,6 +153,7 @@ fun HubScreen(
         fun refresh() {
             pulled = true
             onRefresh()
+            onScanNearby()
         }
         LaunchedEffect(pulled) {
             if (!pulled) return@LaunchedEffect
@@ -215,6 +218,15 @@ fun HubScreen(
                 val hasNearby = groups.any { group -> group.items.any { it.device != null } }
                 Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (groups.isNotEmpty() && !hasNearby) NearbyEmpty(Modifier.padding(top = 8.dp))
+                    OutlinedButton(
+                        onClick = onScanNearby,
+                        shape = MaterialTheme.shapes.small,
+                        border = hairlineBorder()
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Scan nearby")
+                    }
                     findNearby()
                 }
             }
