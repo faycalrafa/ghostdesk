@@ -567,6 +567,7 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 | `A/chat/ChatDelivery.kt`, `ChatMedia.kt`, `ChatBlobs.kt`, `ChatFetch.kt` | create | as `gd_chat_deliver.c`, `gd_chat_media.c`, `gd_chat_blob.c`, `gd_chat_fetch.c` |
 | `A/chat/ChatPhotos.kt` | create | `prepare(uri): PreparedPhoto` |
 | `A/nearby/NearbyHub.kt`, `NearbyServices.kt` | edit | `person`; `welcomes` for the service `chat` |
+  Also in this slice: raise `PROMPT_ARGS_MAX` (1024 in `NearbyServices.kt`) to 8192, as slice 6 did on Linux. A person card does not fit in 1024 bytes, so strangers' cards would be refused.
 | `A/nearby/NearbyNotifications.kt`, `NearbyService.kt` | edit | chat notification by contact; pictures named "Photo", voice "Voice message" |
 | `android/app/src/test/java/com/ghostdesk/android/ChatTest.kt`, `ChatMediaTest.kt` | edit, create | |
 
