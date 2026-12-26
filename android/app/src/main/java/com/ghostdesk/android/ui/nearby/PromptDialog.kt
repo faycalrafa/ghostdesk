@@ -13,11 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
@@ -32,6 +35,8 @@ import com.ghostdesk.android.nearby.nearbyVia
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
 
@@ -42,6 +47,10 @@ fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Bool
     val cover = remember { DialogCover() }
     val peer = prompt.peer
     val (yes, no) = nearbyPromptButtons(prompt.service)
+    val tv = LocalTv.current
+    val refuse = remember { FocusRequester() }
+    // A button that cannot be pressed yet takes no focus.
+    if (tv) LaunchedEffect(prompt.id, ready) { if (ready) runCatching { refuse.requestFocus() } }
     fun answer(accept: Boolean) {
         ready = false
         onAnswer(accept)
@@ -100,7 +109,7 @@ fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Bool
             OutlinedButton(
                 onClick = { answer(false) },
                 enabled = ready,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.focusRequester(refuse).tvFocus().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.small,
                 border = hairlineBorder()
             ) { Text(no) }
@@ -109,7 +118,7 @@ fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Bool
             Button(
                 onClick = { answer(true) },
                 enabled = ready,
-                modifier = cover.uncovered().heightIn(min = 48.dp),
+                modifier = cover.uncovered().tvFocus().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.small
             ) { Text(yes) }
         }

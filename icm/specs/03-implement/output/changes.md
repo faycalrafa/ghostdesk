@@ -97,3 +97,12 @@
 - Tests: none listed.
 - Deviations: `TvHome` also takes the focus key (held in `AppNav`, which outlives the screen) and the message line.
   `CastScreen.kt` (not listed) no longer crashes on a TV without a file picker. Strangers have no row, as specified.
+
+## Slice 12 — Remote focus: chat, settings, walkie
+
+- Files: `theme/Focus.kt`, `ui/chat/ChatScreen.kt`, `ui/settings/SettingsSheet.kt`, `ui/nearby/PromptDialog.kt`,
+  `ui/walkie/WalkieScreen.kt`, `ui/folders/FolderScreen.kt`.
+- Tests: none listed.
+- Deviations: `Focus.kt` also has `tvFieldExit`, so a text field does not keep the remote. Settings has no Bluetooth
+  controller switch; "Use Bluetooth when there is no network" stays, a cast over a direct link may need it. Controls
+  drawn by files not listed (`FolderParts`, `PairedDevices`, `RemoteSettings`) keep Material's own focus mark.

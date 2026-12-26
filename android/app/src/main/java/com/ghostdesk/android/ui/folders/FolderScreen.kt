@@ -55,6 +55,8 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbySources
 import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import java.text.Collator
@@ -224,6 +226,7 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
     }
 
     Scaffold(
+        modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -231,7 +234,7 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text("Shared folders · $title", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
-                    IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = ::back, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 }
             )
         }
@@ -248,11 +251,11 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                 )
             }
             if (share != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                TextButton(onClick = { home = true }) { Text("Shared folders") }
-                TextButton(onClick = { list(share.id, "") }) { Text(shownText(share.name)) }
+                TextButton(modifier = Modifier.tvFocus(), onClick = { home = true }) { Text("Shared folders") }
+                TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, "") }) { Text(shownText(share.name)) }
                 val parts = if (path.isEmpty()) emptyList() else path.split('/')
                 parts.forEachIndexed { i, part ->
-                    TextButton(onClick = { list(share.id, parts.take(i + 1).joinToString("/")) }) { Text(shownText(part)) }
+                    TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, parts.take(i + 1).joinToString("/")) }) { Text(shownText(part)) }
                 }
             }
             val closed = !other && here && view.state == FolderVisitState.CLOSED
@@ -266,27 +269,28 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
             }
             if (note.isNotEmpty()) Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                if (!other && !open && view.state != FolderVisitState.OPENING) TextButton(onClick = ::browse) { Text("Try again") }
+                if (!other && !open && view.state != FolderVisitState.OPENING) TextButton(modifier = Modifier.tvFocus(), onClick = ::browse) { Text("Try again") }
                 if (chosen.isEmpty()) {
                     if (mayAdd) {
                         TextButton(
+                            modifier = Modifier.tvFocus(),
                             enabled = !view.moving(),
                             onClick = {
                                 pick = listOf(view.share, view.path)
                                 runCatching { picker.launch(arrayOf("*/*")) }.onFailure { message = "No app can choose files." }
                             }
                         ) { Text("Upload") }
-                        TextButton(onClick = { making = true }) { Text("New folder") }
+                        TextButton(modifier = Modifier.tvFocus(), onClick = { making = true }) { Text("New folder") }
                     }
                 } else {
                     val files = chosen.filterNot { it.dir }
                     if (files.isNotEmpty()) {
-                        TextButton(enabled = !view.moving(), onClick = { download(files.map { it.name }) }) {
+                        TextButton(modifier = Modifier.tvFocus(), enabled = !view.moving(), onClick = { download(files.map { it.name }) }) {
                             Text("Download (${files.size})")
                         }
                     }
-                    if (mayChange) TextButton(onClick = { deleting = chosen }) { Text("Delete selected (${chosen.size})") }
-                    TextButton(onClick = { selected = emptyList() }) { Text("Cancel") }
+                    if (mayChange) TextButton(modifier = Modifier.tvFocus(), onClick = { deleting = chosen }) { Text("Delete selected (${chosen.size})") }
+                    TextButton(modifier = Modifier.tvFocus(), onClick = { selected = emptyList() }) { Text("Cancel") }
                 }
             }
             val loading = !other && (here && view.state == FolderVisitState.OPENING || share != null && view.loading)
@@ -313,7 +317,7 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
             } else LazyColumn(Modifier.fillMaxSize()) {
                 if (open && share == null) items(view.shares, key = { it.id }) { offer ->
                     ListItem(
-                        modifier = Modifier.clickable { list(offer.id, "") },
+                        modifier = Modifier.tvFocus().clickable { list(offer.id, "") },
                         leadingContent = { Icon(Icons.Outlined.FolderShared, contentDescription = null) },
                         headlineContent = { Text(shownText(offer.name)) },
                         supportingContent = { Text(levelWord(offer.level)) }
@@ -321,23 +325,25 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                 }
                 if (share != null) items(entries) { entry ->
                     val selectable = !entry.dir || mayChange
-                    EntryRow(
-                        entry, selected = entry.name in selected, selecting = chosen.isNotEmpty(),
-                        onClick = {
-                            if (chosen.isNotEmpty()) {
-                                if (selectable) toggle(entry.name)
-                            } else if (entry.dir) {
-                                list(share.id, join(path, entry.name))
-                            }
-                        },
-                        onLongClick = if (selectable) ({ toggle(entry.name) }) else null,
-                        onDownload = if (entry.dir || view.moving()) null else ({ download(listOf(entry.name)) }),
-                        onRename = if (mayChange) ({ naming = entry }) else null,
-                        onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null
-                    )
+                    Box(Modifier.tvFocus()) {
+                        EntryRow(
+                            entry, selected = entry.name in selected, selecting = chosen.isNotEmpty(),
+                            onClick = {
+                                if (chosen.isNotEmpty()) {
+                                    if (selectable) toggle(entry.name)
+                                } else if (entry.dir) {
+                                    list(share.id, join(path, entry.name))
+                                }
+                            },
+                            onLongClick = if (selectable) ({ toggle(entry.name) }) else null,
+                            onDownload = if (entry.dir || view.moving()) null else ({ download(listOf(entry.name)) }),
+                            onRename = if (mayChange) ({ naming = entry }) else null,
+                            onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null
+                        )
+                    }
                 }
                 if (share != null && view.more) item {
-                    TextButton(enabled = !view.loading, onClick = { list(share.id, path, more = true) }) { Text("Show more") }
+                    TextButton(modifier = Modifier.tvFocus(), enabled = !view.loading, onClick = { list(share.id, path, more = true) }) { Text("Show more") }
                 }
             }
         }
@@ -379,11 +385,11 @@ private fun TransferLine(move: FolderTransfer, onCancel: () -> Unit, onOpen: () 
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (move.left > 0) Text("${move.left} more to send", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(modifier = Modifier.tvFocus(), onClick = onCancel) { Text("Cancel") }
             }
             FolderMove.DONE -> {
                 Text(if (move.put) "$name was sent." else "$name is in Downloads.")
-                if (!move.put) TextButton(onClick = onOpen) { Text("Open") }
+                if (!move.put) TextButton(modifier = Modifier.tvFocus(), onClick = onOpen) { Text("Open") }
             }
             FolderMove.FAILED -> Text("$name: ${folderWhy(move.why)}")
             FolderMove.CANCELLED -> Text("Transfer cancelled.")

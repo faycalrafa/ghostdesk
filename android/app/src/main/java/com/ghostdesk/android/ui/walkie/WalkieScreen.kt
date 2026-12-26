@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -49,6 +51,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +76,10 @@ import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.RadioTokens
 import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.tvFieldExit
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.walkie.SCAN_MS
@@ -164,6 +176,7 @@ fun WalkieScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
+        modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -171,7 +184,7 @@ fun WalkieScreen(onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text("Walkie-talkie", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 }
             )
         }
@@ -291,13 +304,33 @@ private fun Deck(
         Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // A TV without a microphone has no key to talk.
+        if (LocalTv.current && mic == WalkieMic.NONE) {
+            LevelBars(if (key == TalkKeyState.RECEIVING || key == TalkKeyState.BUSY) channel.level else 0)
+            Said("This TV can only listen.")
+            return@Column
+        }
         StencilText(words, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (channel.talking) Said("$seconds s left", radioTokens.muted)
         val why = listens.ifEmpty { if (channel.talking) "" else refused }
         if (why.isNotEmpty()) Said(why, radioTokens.amber)
         LevelBars(if (key == TalkKeyState.AIR || key == TalkKeyState.RECEIVING || key == TalkKeyState.BUSY) channel.level else 0)
-        TalkKey(key, hold.held, words, onDown, onUp, onToggle)
+        TalkKey(key, hold.held, words, onDown, onUp, onToggle, Modifier.okTalks(onDown, onUp))
     }
+}
+
+/** Holding OK on the remote is holding the key. */
+@Composable
+private fun Modifier.okTalks(onDown: () -> Unit, onUp: () -> Unit): Modifier {
+    if (!LocalTv.current) return this
+    return tvFocus(CircleShape)
+        .onFocusChanged { if (!it.isFocused) onUp() }
+        .onKeyEvent {
+            if (it.key != Key.DirectionCenter && it.key != Key.Enter && it.key != Key.NumPadEnter) return@onKeyEvent false
+            if (it.type == KeyEventType.KeyUp) onUp() else if (it.nativeKeyEvent.repeatCount == 0) onDown()
+            true
+        }
+        .focusable()
 }
 
 @Composable
@@ -320,7 +353,7 @@ private fun Section(text: String) {
 private fun RadioSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val radio: RadioTokens = radioTokens
     Switch(
-        checked, onChange, Modifier.semantics { contentDescription = label },
+        checked, onChange, Modifier.tvFocus().semantics { contentDescription = label },
         colors = SwitchDefaults.colors(
             checkedThumbColor = radio.well, checkedTrackColor = radio.amber, checkedBorderColor = radio.amber,
             uncheckedThumbColor = radio.muted, uncheckedTrackColor = radio.well, uncheckedBorderColor = radio.muted
@@ -332,7 +365,7 @@ private fun RadioSwitch(label: String, checked: Boolean, onChange: (Boolean) -> 
 private fun RadioButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val radio = radioTokens
     OutlinedButton(
-        onClick, modifier.heightIn(min = 48.dp), enabled, shape = MaterialTheme.shapes.small,
+        onClick, modifier.tvFocus().heightIn(min = 48.dp), enabled, shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, radio.muted), colors = ButtonDefaults.outlinedButtonColors(contentColor = radio.ink)
     ) { Text(text) }
 }
@@ -364,7 +397,7 @@ private fun Lobby(state: WalkieState, problem: String, onProblem: (String?) -> U
     }
     Section("Open a channel")
     OutlinedTextField(
-        name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("Channel name") }, singleLine = true,
+        name, { name = it.take(24) }, Modifier.fillMaxWidth().tvFieldExit().tvFocus(), label = { Text("Channel name") }, singleLine = true,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = radio.ink, unfocusedTextColor = radio.ink, focusedContainerColor = radio.well,
             unfocusedContainerColor = radio.well, focusedBorderColor = radio.amber, unfocusedBorderColor = radio.muted,
@@ -401,7 +434,7 @@ private fun Inside(
         RadioButton(if (inviting) "Close the invitations" else "Invite") { inviting = !inviting }
         if (inviting) Invitees(onProblem)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(volume, role = Role.Switch, onValueChange = onVolume),
+            Modifier.fillMaxWidth().tvFocus().heightIn(min = 48.dp).toggleable(volume, role = Role.Switch, onValueChange = onVolume),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Volume key talks", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)

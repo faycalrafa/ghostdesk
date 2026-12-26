@@ -8,9 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ghostdesk.android.data.ApkCheckResult
 import com.ghostdesk.android.data.ApkReleaseInfo
 import com.ghostdesk.android.data.ApkUpdater
@@ -60,11 +64,14 @@ import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountSetting
 import com.ghostdesk.android.ui.nearby.PairedDevices
+import com.ghostdesk.android.ui.nearby.WhoChoice
 import com.ghostdesk.android.ui.nearby.bluetoothLine
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
-import com.ghostdesk.android.ui.nearby.WhoChoice
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,14 +104,8 @@ fun SettingsSheet(
         if (granted) onUpdate { it.copy(receiveInBackground = true) }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shape = MaterialTheme.shapes.extraLarge
-    ) {
+    val tv = LocalTv.current
+    SettingsFrame(onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,12 +121,14 @@ fun SettingsSheet(
                     SegmentedButton(
                         selected = settings.themeMode == ThemeMode.DARK,
                         onClick = { onUpdate { it.copy(themeMode = ThemeMode.DARK) } },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        modifier = Modifier.tvFocus()
                     ) { Text("Dark") }
                     SegmentedButton(
                         selected = settings.themeMode == ThemeMode.LIGHT,
                         onClick = { onUpdate { it.copy(themeMode = ThemeMode.LIGHT) } },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        modifier = Modifier.tvFocus()
                     ) { Text("Light") }
                 }
             }
@@ -144,7 +147,7 @@ fun SettingsSheet(
                 checked = settings.keepScreenAwake,
                 onCheckedChange = { checked -> onUpdate { it.copy(keepScreenAwake = checked) } }
             )
-            SettingSwitchRow(
+            if (!tv) SettingSwitchRow(
                 title = "Auto-sync clipboard",
                 subtitle = "Push phone clipboard to host when returning to the viewer",
                 checked = settings.autoSyncClipboard,
@@ -153,7 +156,7 @@ fun SettingsSheet(
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
-            SettingSwitchRow(
+            if (!tv) SettingSwitchRow(
                 title = "Receive in the background",
                 subtitle = if (notificationRefused) "Allow notifications for GhostDesk in Android's settings first"
                 else "Shows a small permanent notification",
@@ -187,7 +190,7 @@ fun SettingsSheet(
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
             OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tvFocus(),
                 shape = MaterialTheme.shapes.small,
                 border = hairlineBorder(),
                 onClick = onOpenShares
@@ -220,6 +223,7 @@ fun SettingsSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         enabled = !checking && !downloading,
+                        modifier = Modifier.tvFocus(),
                         shape = MaterialTheme.shapes.small,
                         border = hairlineBorder(),
                         onClick = {
@@ -248,6 +252,7 @@ fun SettingsSheet(
                     if (info != null) {
                         Button(
                             enabled = !downloading,
+                            modifier = Modifier.tvFocus(),
                             shape = MaterialTheme.shapes.small,
                             onClick = {
                                 downloading = true
@@ -278,7 +283,7 @@ fun SettingsSheet(
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
             OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tvFocus(),
                 shape = MaterialTheme.shapes.small,
                 border = hairlineBorder(),
                 onClick = {
@@ -298,6 +303,7 @@ fun SettingsSheet(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tvFocus(MaterialTheme.shapes.medium)
                         .clip(MaterialTheme.shapes.medium)
                         .clickable {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/faycalrafa/ghostdesk"))
@@ -331,6 +337,27 @@ fun SettingsSheet(
     }
 }
 
+/** A sheet from below; on a TV the whole screen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    if (LocalTv.current) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Box(Modifier.tvPadding()) { content() }
+            }
+        }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.extraLarge
+        ) { content() }
+    }
+}
+
 @Composable
 private fun SettingSwitchRow(
     title: String,
@@ -341,6 +368,7 @@ private fun SettingSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .tvFocus()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,

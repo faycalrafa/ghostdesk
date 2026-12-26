@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ghostdesk.android.chat.CHAT_TEXT_MAX
 import com.ghostdesk.android.chat.ChatMessage
@@ -67,6 +68,10 @@ import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.theme.tvFieldExit
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 
@@ -129,6 +134,7 @@ fun ChatScreen(id: String, onBack: () -> Unit) {
     }
 
     Scaffold(
+        modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -136,19 +142,19 @@ fun ChatScreen(id: String, onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
-                    IconButton(onClick = { menu = true }) {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.tvFocus()) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = "Options for this chat")
                     }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Clear history") }, enabled = messages.isNotEmpty(),
+                            text = { Text("Clear history") }, modifier = Modifier.tvFocus(), enabled = messages.isNotEmpty(),
                             onClick = { menu = false; clearing = true }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (blocked) "Unblock" else "Block") },
+                            text = { Text(if (blocked) "Unblock" else "Block") }, modifier = Modifier.tvFocus(),
                             onClick = {
                                 menu = false
                                 NearbyHub.inChat { problem = if (blocked) unblock(id) else block(id) }
@@ -186,9 +192,9 @@ fun ChatScreen(id: String, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it; problem = null }, enabled = !blocked, maxLines = 5,
-                    placeholder = { Text("Message") }, modifier = Modifier.weight(1f)
+                    placeholder = { Text("Message") }, modifier = Modifier.weight(1f).tvFieldExit().tvFocus()
                 )
-                IconButton(onClick = ::send, enabled = !blocked && draft.isNotBlank()) {
+                IconButton(onClick = ::send, enabled = !blocked && draft.isNotBlank(), modifier = Modifier.tvFocus()) {
                     Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send")
                 }
             }
@@ -202,9 +208,9 @@ fun ChatScreen(id: String, onBack: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = { Text("Clear this history?") },
             text = { Text("The messages are removed from this phone only.") },
-            dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { clearing = false }, modifier = Modifier.tvFocus()) { Text("Cancel") } },
             confirmButton = {
-                TextButton(onClick = { clearing = false; NearbyHub.inChat { problem = clear(id) } }) {
+                TextButton(onClick = { clearing = false; NearbyHub.inChat { problem = clear(id) } }, modifier = Modifier.tvFocus()) {
                     Text("Clear", color = LocalAppTokens.current.danger)
                 }
             }
@@ -218,7 +224,7 @@ private fun Bubble(message: ChatMessage) {
     val context = LocalContext.current
     Box(Modifier.fillMaxWidth(), contentAlignment = if (message.out) Alignment.CenterEnd else Alignment.CenterStart) {
         Surface(
-            modifier = Modifier.widthIn(max = 300.dp).combinedClickable(
+            modifier = Modifier.widthIn(max = if (LocalTv.current) 600.dp else 300.dp).tvFocus().combinedClickable(
                 onClick = {},
                 onLongClickLabel = "Copy",
                 onLongClick = {
@@ -231,7 +237,9 @@ private fun Bubble(message: ChatMessage) {
             border = hairlineBorder()
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(remember(message.text) { linked(message.text) }, style = MaterialTheme.typography.bodyMedium)
+                Text(remember(message.text) { linked(message.text) }, style = MaterialTheme.typography.bodyMedium.let {
+                    if (LocalTv.current) it.copy(fontSize = 18.sp, lineHeight = 26.sp) else it
+                })
                 if (message.out) {
                     Text(
                         if (message.state == ChatState.WAITING) "Waiting" else "Delivered",
