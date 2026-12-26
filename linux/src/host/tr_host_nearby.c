@@ -182,6 +182,7 @@ void tr_host_nearby_start(tr_host_t *host) {
     }
     /* Right away: services must be registered before their first channel. */
     gd_services_t *services = gd_services_new(n, h->trust);
+    gd_services_web_dir(services, host->web_dir);
     tr_host_hub_t *hub = services ? tr_host_hub_new() : NULL;
     pthread_mutex_lock(&h->mu);
     h->services = services;

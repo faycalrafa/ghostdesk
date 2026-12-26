@@ -1,6 +1,7 @@
 #include "gd_services.h"
 
 #include "gd_av.h"
+#include "gd_cast.h"
 #include "gd_chat.h"
 #include "gd_remote.h"
 #include "gd_share.h"
@@ -30,6 +31,9 @@
 #pragma weak gd_share_serve
 #pragma weak gd_av_new
 #pragma weak gd_av_serve
+#pragma weak gd_cast_new
+#pragma weak gd_cast_serve
+#pragma weak gd_cast_web
 
 struct gd_services {
     tr_nearby_t *n;
@@ -39,6 +43,7 @@ struct gd_services {
     size_t count;
     gd_chat_t *chat; /* likewise */
     gd_remote_t *remote;
+    gd_cast_t *cast;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
@@ -65,6 +70,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (folders) gd_share_serve(folders);
     gd_av_t *av = gd_av_new && n && trust ? gd_av_new(s, trust) : NULL;
     if (av) gd_av_serve(av);
+    if (gd_cast_new && n && trust && (s->cast = gd_cast_new(s, trust))) gd_cast_serve(s->cast);
     return s;
 }
 
@@ -72,6 +78,7 @@ void gd_services_free(gd_services_t *s) {
     if (!s) return;
     s->chat = NULL;
     s->remote = NULL;
+    s->cast = NULL;
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
@@ -102,6 +109,10 @@ bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self) 
 }
 
 tr_nearby_t *gd_services_nearby(const gd_services_t *s) { return s->n; }
+
+void gd_services_web_dir(gd_services_t *s, const char *dir) {
+    if (s && s->cast) gd_cast_web(s->cast, dir);
+}
 
 void gd_services_changed(gd_services_t *s) {
     if (!s) return;

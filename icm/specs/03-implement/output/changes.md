@@ -548,3 +548,22 @@ Deviations:
 - decided: the server streams through `tailhttp_internal.h`; "4 connections each" is 4 requests at once; a state post needs `Origin` equal to `http://<Host>` and at most 1 KiB.
 - decided: a local playlist file is refused; `#EXT-X-DATERANGE` and `#EXT-X-CONTENT-STEERING` lines are dropped (they name addresses without `URI=`); non-http addresses become `r/0` (404).
 - Open risk: `yt-dlp` makes its own requests, which these address rules do not cover; only the address it prints is checked.
+
+## Slice 38 — Cast control and browser player
+
+- Files: `linux/src/services/gd_cast{,_link,_page}.c`, `gd_cast{,_internal}.h`, `linux/src/cli_cast.c`, `web/cast/*` (new); `gd_services.{c,h}`, `gd_cast_http.{c,h}`, `host/tr_host_nearby.c`, `main.c`, `cli_commands.h`, `linux/CMakeLists.txt`, `scripts/minify-web.py`, `linux/CONTEXT.md`, `web/CONTEXT.md`, `icm/docs/nearby-services.md` (C9).
+- Tests added: `linux/tests/test_cast.c` (fake `xdg-open`, no browser), `tests/cast-player.test.mjs`. The player was run once against a stub page in node; no real browser, receiver, friend prompt or second computer was tried.
+- Packaging: `build-deb.sh` and the OTA step of `release.yml` copy all of `web/`, so `web/cast/` is included; no change.
+- decided: `gd_cast` split into `.c`, `_link.c`, `_page.c`, `_internal.h` for the 500-line cap.
+- decided: a receiver's token is made with no address and bound to it when the connection opens (`gd_cast_http_bind`); the receiver opens its player only at the first `clock`, so the page is never refused.
+- decided: a page sends its commands through `POST /c/<token>/state`, the only way it has; `state` also carries `dur`; 120 s for a page to appear before the 10 s rule.
+- decided: the server also serves `ghost.js` and `ghost.css` (the mascot is not copied into the player); `minify-web.py` copies `ghost.js` into `cast/`, because bundling `app.js` removes the root modules.
+- decided: the player has its own strings in the eight locales; `correction` is a pure function of `cast.js` tested with node (where it runs), the clock is pure C.
+- decided: the host hands its web folder over with `gd_services_web_dir`; one cast at a time (`start` while casting is refused); `stop {"channel"}` ends one that casts to here.
+- decided: background tabs that the browser slows below one request in 10 s count as closed (open risk).
+
+## Slice 39 — Background tab keeps its cast
+
+- Files: `web/cast/cast.js`, `linux/src/services/gd_cast_internal.h`, `gd_cast_link.c`, `gd_cast.{c,h}`, `linux/tests/test_cast.c`, `tests/cast-player.test.mjs`, `icm/docs/nearby-services.md` (C9).
+- Tests added: `test_hidden_page` (hidden page kept, then gone; `bye`), `stateBody` in the player test. No real browser tab was tried.
+- decided: `gd_cast_test_advance` (`GD_CAST_TEST_HOOKS`, `gd_cast.{c,h}`) moves the cast clock, so `test_hidden_page` does not wait the 90 s out.

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>GhostDesk</title>
+  <link rel="stylesheet" href="ghost.css">
+  <link rel="stylesheet" href="cast.css">
+  <script type="module" src="cast.js"></script>
+</head>
+<body>
+  <main id="stage">
+    <video id="video" playsinline preload="auto" tabindex="-1"></video>
+    <img id="picture" alt="" hidden>
+    <div id="card">
+      <span id="ghost" class="gdGhost"></span>
+      <h1 id="title"></h1>
+      <p id="status" role="status"></p>
+      <button type="button" id="tap" hidden></button>
+    </div>
+    <div id="controls" hidden>
+      <button type="button" id="play"></button>
+      <input type="range" id="seek" min="0" max="0" step="1000" value="0">
+      <output id="time"></output>
+      <button type="button" id="mute"></button>
+      <input type="range" id="volume" min="0" max="100" step="5" value="100">
+      <button type="button" id="full"></button>
+    </div>
+  </main>
+</body>
+</html>

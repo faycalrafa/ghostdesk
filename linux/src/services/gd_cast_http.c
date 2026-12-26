@@ -245,7 +245,9 @@ static void route(const ask_t *a, const char *rest) {
     } assets[] = {{"", "text/html; charset=utf-8"},
                   {"cast.css", "text/css; charset=utf-8"},
                   {"cast.js", "application/javascript; charset=utf-8"},
-                  {"hls.light.min.js", "application/javascript; charset=utf-8"}};
+                  {"hls.light.min.js", "application/javascript; charset=utf-8"},
+                  {"ghost.js", "application/javascript; charset=utf-8"},
+                  {"ghost.css", "text/css; charset=utf-8"}};
     bool get = strcmp(a->req->method, "GET") == 0 || strcmp(a->req->method, "HEAD") == 0;
     if (strcmp(rest, "state") == 0) {
         if (strcmp(a->req->method, "POST") == 0) state(a);
@@ -393,6 +395,17 @@ bool gd_cast_http_add(gd_cast_http_t *h, uint32_t addr, char token[GD_CAST_TOKEN
     }
     pthread_mutex_unlock(&h->mu);
     return added;
+}
+
+bool gd_cast_http_bind(gd_cast_http_t *h, unsigned receiver, uint32_t addr) {
+    char ip[INET_ADDRSTRLEN];
+    if (receiver >= GD_CAST_RECEIVERS || !addr || !inet_ntop(AF_INET, &addr, ip, sizeof(ip))) return false;
+    pthread_mutex_lock(&h->mu);
+    receiver_t *r = &h->receiver[receiver];
+    bool ok = r->used && strcmp(r->ip, "0.0.0.0") == 0; /* once */
+    if (ok) memcpy(r->ip, ip, sizeof(ip));
+    pthread_mutex_unlock(&h->mu);
+    return ok;
 }
 
 void gd_cast_http_remove(gd_cast_http_t *h, unsigned receiver) {

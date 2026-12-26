@@ -111,6 +111,8 @@ static void print_help(void) {
         "  ghostdesk nearby [cmd]     Nearby devices: pair | unpair | who | accept | refuse | on | off\n"
         "  ghostdesk send --to <name or code> <file>...\n"
         "                             Send files to a nearby device\n"
+        "  ghostdesk cast <name or code> <file or address> | stop\n"
+        "                             Play it on a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
         "  ghostdesk panel [options]  Open the native Wayland Hub UI\n"
 #endif
@@ -918,6 +920,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "nearby") == 0) {
         return gd_cmd_nearby(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "cast") == 0) {
+        return gd_cmd_cast(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "send") == 0) {
         return gd_cmd_send(argc - 2, argv + 2);

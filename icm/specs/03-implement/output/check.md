@@ -36,3 +36,5 @@ slice 34: pass — both linux builds exit 0; ctest test_av and test_jitter 2/2 p
 - Slice 35: pass — `gradlew :app:testDebugUnitTest --tests com.ghostdesk.android.AvTest :app:assembleDebug` exit 0 (all unit tests too)
 - Slice 36: pass — node hub-av, i18n 7/7; `gradlew :app:testDebugUnitTest --tests com.ghostdesk.android.AvTest :app:assembleDebug` exit 0; RemoteTargetTest, minify-web.py --check, check_caps.py, links.py ok; not run on a device
 - Slice 37: pass — both linux builds exit 0; ctest test_cast_relay 1/1 passed (also 20 repeats, ASan/UBSan, TSan); check_caps.py, links.py, check_icm.py ok; loopback only
+- Slice 38: pass — build-full and build-headless ok; ctest test_cast, test_cast_relay 2/2; hls.js SHA-256 matches THIRD_PARTY.md; node tests/cast-player.test.mjs 2/2.
+slice 39: pass — node cast-player test, full and headless builds exit 0; ctest test_cast, test_cast_relay 2/2 passed

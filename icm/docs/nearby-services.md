@@ -111,9 +111,15 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   the address of this connection, never one from the message.
 - Control both ways: `{"t":"cmd","do":"play"|"pause"|"seek"|"stop","pos":ms}`; from the source
   `{"t":"clock","playing","pos":ms,"dur":ms or 0}`; from the receiver
-  `{"t":"state","at":"loading"|"playing"|"paused"|"ended"|"format"|"lost","pos"}`.
+  `{"t":"state","at":"loading"|"playing"|"paused"|"ended"|"format"|"lost","pos","dur"?,"hidden"?}`;
+  from a page being closed `{"t":"bye"}`.
+- The source sends the first `clock` once it serves the receiver's address: the receiver opens its player only
+  then. A page sends its `state` and `cmd` objects with `POST /c/<token>/state`; the channel takes both too.
+  A receiver whose page is silent for 10 s (120 s before it first appears, 90 s once it said `hidden:true`, as a
+  background tab speaks seldom) has left; `bye` ends it at once. A page sends `state` at once when it is hidden or shown.
+- `GET /c/<token>/clock` is the `clock` object with `title`, `kind`, `mime`, `live` and `stop`.
 - HTTP on the source's temporary port, only with the token and from the receiver's address:
-  `GET /c/<token>/` (page), `/c/<token>/cast.css|cast.js|hls.light.min.js`, `/c/<token>/media` (ranges),
+  `GET /c/<token>/` (page), `/c/<token>/cast.css|cast.js|ghost.js|ghost.css|hls.light.min.js`, `/c/<token>/media` (ranges),
   `/c/<token>/r/<n>` (parts of a playlist), `GET /c/<token>/clock`, `POST /c/<token>/state` (with `Origin` of the page).
 - Plain HTTP, because browsers trust no certificate of a device at home: whoever can listen on the local
   network can see what is cast. Over Tailscale it is encrypted.

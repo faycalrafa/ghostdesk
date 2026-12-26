@@ -11,6 +11,7 @@ One job: zero-framework ES module browser viewer styled strictly in GhostDesk's 
 - Input: `input.js` (includes `keyHold`/`keyRelease`), `input-sender.js`, `input-touch.js`, `input-soft-keyboard.js`, `zoom.js`.
 - Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-physical.js` (controller paired with the phone), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
 - Local hub page: `hub/index.html`, `hub/hub.js` (device list, one device, prompts; `HUB_TABS` gets one line per feature), `hub/hub-api.js` (`hubState`, `hubPost`), `hub/hub-model.js` (pure, no imports), `hub/hub.css`. Served to this computer only; the panel's `⋯` button opens it.
+- Cast player: `cast/index.html`, `cast/cast.css`, `cast/cast.js` (`correction`, `textsFor`; its own strings in the eight locales, as only its folder and the mascot reach a receiver), `cast/hls.light.min.js` (see `cast/THIRD_PARTY.md`). Served by the casting device, not by the host's web server; `scripts/minify-web.py` copies `ghost.js` beside it.
 - Transfer: `transfer.js`, `transfer-clipboard.js`, `transfer-queue.js`, `clipboard-data.js`.
 - Mascot: `ghost.js` (`ghostSvg`, `setGhost`, no imports) with `ghost.css` (loaded after `surfaces.css`); moods in `icm/_rules/14-mascot.md`.
 - `i18n.js` (English dictionary) and `i18n/*.json` (8 locales, packaged with the viewer and loaded from `/i18n/` on the host).

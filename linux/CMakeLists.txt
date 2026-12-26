@@ -210,6 +210,9 @@ set(TR_LINUX_SOURCES
   src/services/gd_cast_hls.c
   src/services/gd_cast_http.c
   src/services/gd_cast_net.c
+  src/services/gd_cast.c
+  src/services/gd_cast_link.c
+  src/services/gd_cast_page.c
   src/host/tr_ota.c
   src/host/tr_update.c
   src/session/tr_game_presets.c
@@ -219,6 +222,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_session_env.c
   src/cli_commands.c
   src/cli_link.c
+  src/cli_cast.c
   src/cli_nearby.c
   src/cli_nearby_pair.c
   src/cli_account.c
@@ -1112,6 +1116,36 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_cast_relay PRIVATE tailhttp dl pthread)
   add_test(NAME test_cast_relay COMMAND test_cast_relay)
+
+  # Peers on loopback; PATH holds a fake xdg-open only, so no browser is ever opened.
+  add_executable(test_cast
+    tests/test_cast.c
+    tests/test_cast_upstream.c
+    src/services/gd_services.c
+    src/services/gd_cast.c
+    src/services/gd_cast_link.c
+    src/services/gd_cast_page.c
+    src/services/gd_cast_cache.c
+    src/services/gd_cast_source.c
+    src/services/gd_cast_hls.c
+    src/services/gd_cast_http.c
+    src/services/gd_cast_net.c
+    src/util/tr_curl.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_cast PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_cast PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS GD_CAST_TEST_HOOKS
+    WEB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../web")
+  target_compile_options(test_cast PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_cast PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto dl pthread)
+  add_test(NAME test_cast COMMAND test_cast)
 
   # Everything stays in temporary folders: HOME, settings and Downloads are all there.
   add_executable(test_share

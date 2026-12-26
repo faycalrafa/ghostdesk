@@ -41,6 +41,9 @@ int gd_cmd_connect(int argc, char **argv);
 /* Send files to a nearby device and wait for the result. */
 int gd_cmd_send(int argc, char **argv);
 
+/* Cast a file or an address to a nearby device: <device> <what> | stop. */
+int gd_cmd_cast(int argc, char **argv);
+
 /* Shared helper to send a local authenticated HTTP request to GhostDesk. */
 char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body);
 

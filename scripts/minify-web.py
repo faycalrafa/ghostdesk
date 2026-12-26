@@ -361,7 +361,7 @@ def _check_web_dir(web_dir: str) -> int:
             for name in sorted(files):
                 path = os.path.join(root, name)
                 ext = os.path.splitext(name)[1].lower()
-                if ext not in (".js", ".css", ".html", ".json", ".webmanifest"):
+                if ext not in (".js", ".css", ".html", ".json", ".webmanifest") or name.endswith(".min.js"):
                     continue
                 orig = open(path, "r", encoding="utf-8").read()
                 if ext == ".js":
@@ -555,6 +555,12 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
         for name in os.listdir(os.path.dirname(hub_js)):
             if name.endswith(".js") and name != "hub.js":
                 os.remove(os.path.join(os.path.dirname(hub_js), name))
+    # The cast player gets only its own folder from the server, and bundling app.js removes the
+    # root modules: the mascot goes along.
+    cast_dir = os.path.join(web_dir, "cast")
+    ghost_js = os.path.join(web_dir, "ghost.js")
+    if os.path.isdir(cast_dir) and os.path.isfile(ghost_js):
+        shutil.copyfile(ghost_js, os.path.join(cast_dir, "ghost.js"))
     app_js = os.path.join(web_dir, "app.js")
     if esbuild and os.path.isfile(app_js):
         bundle_bytes = _esbuild_bundle_app(esbuild, app_js)
@@ -577,7 +583,7 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
         for name in sorted(files):
             path = os.path.join(root, name)
             ext = os.path.splitext(name)[1].lower()
-            if ext not in (".js", ".css", ".html", ".json", ".webmanifest"):
+            if ext not in (".js", ".css", ".html", ".json", ".webmanifest") or name.endswith(".min.js"):
                 continue
             if bundled_js and ext == ".js":
                 continue

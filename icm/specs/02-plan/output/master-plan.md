@@ -116,7 +116,7 @@ verification passes.
 
 - [x] Slice 37 — Cast source on Linux
 - [x] Slice 38 — Cast control and browser player
-- [ ] Slice 39 — Background tab keeps its cast
+- [x] Slice 39 — Background tab keeps its cast
 
 **Stutter on the LAN**
 

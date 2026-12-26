@@ -1,0 +1,92 @@
+/* The cast player. Only these files reach the receiver, so the few tokens it needs are here. */
+:root {
+  color-scheme: dark;
+  --bg-elevated: #1E1E21;
+  --bg-hover: #222226;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --text-primary: #E4E4E7;
+  --text-muted: #8E8E93;
+  --cta-bg: #F4F4F5;
+  --cta-fg: #111113;
+  font: 14px/1.45 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  color: var(--text-primary);
+  background: #000;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; overflow: hidden; }
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#stage.idle { cursor: none; }
+
+#video, #picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  max-width: min(90vw, 640px);
+  text-align: center;
+}
+#card h1 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+#card p { margin: 0; color: var(--text-muted); }
+#card p:empty { display: none; }
+
+button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: var(--bg-hover); }
+:focus-visible { outline: 2px solid var(--cta-bg); outline-offset: 2px; }
+#tap { background: var(--cta-bg); color: var(--cta-fg); }
+
+#controls {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  transition: opacity 0.2s;
+}
+/* Hidden for the eye only: a keyboard still reaches them, and focus brings them back. */
+#stage.idle #controls:not(:focus-within) { opacity: 0; pointer-events: none; }
+
+input[type='range'] { accent-color: var(--cta-bg); min-height: 44px; margin: 0; }
+#seek { flex: 1 1 160px; min-width: 120px; }
+#volume { width: 96px; }
+#time { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+#time:empty { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  #controls { transition: none; }
+}
