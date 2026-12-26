@@ -76,6 +76,23 @@ static void removal(const char *one_dir, const char *two_dir, bool reverse_first
     tr_person_close(b);
 }
 
+/* Removed by the other: a new person that drops nobody and gives way to the key it had. */
+static void parted(const char *one_dir) {
+    tr_person_t *p = fresh(one_dir, PHONE);
+    const char paired[][TR_NEARBY_ID_LEN + 1] = {OTHER, THIRD};
+    assert(tr_person_refresh(p, "Karim", paired, 2));
+    tr_person_share_t old = share_of(p), now;
+    assert(!tr_person_parted(p, DESK, TR_NEARBY_PARTED_THERE) && !tr_person_parted(p, OTHER, TR_NEARBY_PARTED_ACCOUNT));
+    assert(strcmp(share_of(p).id, old.id) == 0);
+    assert(tr_person_parted(p, OTHER, TR_NEARBY_PARTED_THERE));
+    now = share_of(p);
+    assert(strcmp(now.id, old.id) != 0 && now.gen == 0 && !now.dropped_count && !now.was_count && now.count == 1);
+    assert(stays(&old, &now) && !stays(&now, &old) && now.since > old.since);
+    assert(tr_person_refresh(p, "Karim", paired, 2) && tr_person_parted(p, THIRD, TR_NEARBY_PARTED_LEFT));
+    assert(share_of(p).gen == 1 && tr_person_dropped(p, THIRD) && share_of(p).was_count == 1);
+    tr_person_close(p);
+}
+
 /* Each removes another device while apart. */
 static void apart(const char *one_dir, const char *two_dir) {
     tr_person_t *a = fresh(one_dir, PHONE), *b = fresh(two_dir, DESK);
@@ -207,6 +224,7 @@ static void hostile_share(const char *one_dir, const char *two_dir) {
 void merged(const char *one_dir, const char *two_dir) {
     removal(one_dir, two_dir, true);
     removal(one_dir, two_dir, false);
+    parted(one_dir);
     apart(one_dir, two_dir);
     hostile_share(one_dir, two_dir);
     char path[4200];

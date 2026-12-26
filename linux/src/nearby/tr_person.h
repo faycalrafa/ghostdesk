@@ -2,6 +2,7 @@
 
 #include "tr_json.h"
 #include "tr_nearby_identity.h"
+#include "tr_nearby_trust.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -57,7 +58,9 @@ bool tr_person_refresh(tr_person_t *p, const char *name, const char (*paired)[TR
 /* A removal: a new key, a signed move and a new card. True when the device is removed now; one that
  * already was stays as it is. */
 bool tr_person_drop(tr_person_t *p, const char *device_id);
-bool tr_person_renew(tr_person_t *p); /* another account */
+bool tr_person_renew(tr_person_t *p); /* another account, or removed by another own device */
+/* `device_id` is no longer paired. True: a new key. */
+bool tr_person_parted(tr_person_t *p, const char *device_id, tr_nearby_parted_t why);
 /* Paired again: no new key, and the device is back on the card at the next refresh. */
 bool tr_person_allow(tr_person_t *p, const char *device_id);
 bool tr_person_dropped(tr_person_t *p, const char *device_id);

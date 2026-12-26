@@ -94,7 +94,7 @@ typedef struct {
      * on_change may. Optional. */
     void (*on_passkey_pause)(void *user);
     /* No longer paired: removed here or there, or another account. Optional. */
-    void (*on_unpaired)(void *user, const char *id);
+    void (*on_unpaired)(void *user, const char *id, tr_nearby_parted_t why);
     /* What lets the device in; false, or no callback: it cannot control this computer. */
     bool (*grant)(void *user, const tr_nearby_access_ask_t *ask, tr_nearby_access_grant_t *out);
     /* Each new state of a request to control, in either direction. Optional. */
@@ -314,7 +314,7 @@ struct tr_nearby {
     tr_nearby_friends_t *friends; /* likewise */
     void (*on_pairing)(void *, const tr_nearby_pairing_t *);
     void (*on_passkey_pause)(void *);
-    void (*on_unpaired)(void *, const char *);
+    void (*on_unpaired)(void *, const char *, tr_nearby_parted_t);
     bool (*grant)(void *, const tr_nearby_access_ask_t *, tr_nearby_access_grant_t *);
     void (*on_access)(void *, const tr_nearby_access_t *);
     void (*on_prompts)(void *);
@@ -463,8 +463,8 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
                             const char *json, size_t len, const char *refusal);
 /* Ends every request of this device that is not over. */
 bool tr_nearby_access_drop(tr_nearby_t *n, const char *peer_id);
-/* The device with this key says that it unpaired us. */
-void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, const char *refusal);
+/* The device with this key says that it unpaired us; `left`: because it has another account. */
+void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, bool left, const char *refusal);
 /* ---- services (tr_nearby_service.c, tr_nearby_channel.c) ---- */
 
 /* A request for a channel. A channel when let in: the caller then runs it with what is in `out`

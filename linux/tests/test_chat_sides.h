@@ -36,6 +36,18 @@ static void on_devices(void *user) {
     gd_services_changed(atomic_load(&s->services));
 }
 
+/* As the host does it. */
+static void on_unpaired(void *user, const char *id, tr_nearby_parted_t why) {
+    side_t *s = user;
+    (void)tr_person_parted(s->person, id, why);
+    tr_nearby_paired_t paired[TR_NEARBY_PAIRED_MAX];
+    char ids[TR_NEARBY_PAIRED_MAX][TR_NEARBY_ID_LEN + 1];
+    size_t n = tr_nearby_trust_list(s->trust, paired);
+    for (size_t i = 0; i < n; ++i) memcpy(ids[i], paired[i].id, sizeof(ids[i]));
+    (void)tr_person_refresh(s->person, s->name, (const char (*)[TR_NEARBY_ID_LEN + 1])ids, n);
+    gd_services_changed(atomic_load(&s->services));
+}
+
 static void start_side(side_t *s) {
     snprintf(s->config, sizeof(s->config), "%s", in_root(s->name));
     (void)mkdir(s->config, 0700);
@@ -44,7 +56,7 @@ static void start_side(side_t *s) {
     char key[300];
     snprintf(key, sizeof(key), "%s/key", s->config);
     tr_nearby_config_t cfg = {.identity_path = key, .display_name = s->name, .transfer = g_transfer,
-                              .trust = s->trust, .on_devices = on_devices, .user = s};
+                              .trust = s->trust, .on_devices = on_devices, .on_unpaired = on_unpaired, .user = s};
     assert((s->n = tr_nearby_start(&cfg)));
     snprintf(s->id, sizeof(s->id), "%s", tr_nearby_id(s->n));
     if (!s->old) {

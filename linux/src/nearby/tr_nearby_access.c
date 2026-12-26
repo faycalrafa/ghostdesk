@@ -170,7 +170,7 @@ static const char *permit(tr_nearby_t *n, const tr_nearby_request_t *r, bool una
     if (!n->grant || !n->grant(n->user, ask, grant)) return "unavailable";
     /* Removed while it was made: the end of its permissions may have come before this one. */
     if ((ask->paired && !tr_nearby_trusts(n, ask->id)) || (!was_removed && removed(n, ask->id))) {
-        if (n->on_unpaired) n->on_unpaired(n->user, ask->id);
+        if (n->on_unpaired) n->on_unpaired(n->user, ask->id, TR_NEARBY_PARTED_ACCOUNT);
         OPENSSL_cleanse(grant, sizeof(*grant));
         return "hidden";
     }

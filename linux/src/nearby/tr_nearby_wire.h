@@ -194,7 +194,8 @@ bool tr_nearby_access_parse(const char *json, size_t len, tr_nearby_access_grant
 /* Caller frees; NULL for what the parsers would not accept. */
 char *tr_nearby_connect_build(const tr_nearby_connect_t *ask);
 char *tr_nearby_access_build(const tr_nearby_access_grant_t *grant);
-char *tr_nearby_unpair_build(void);
+char *tr_nearby_unpair_build(bool left);
+bool tr_nearby_unpair_left(const char *json, size_t len); /* false: the receiver was removed */
 
 /* ---- services (tr_nearby_wire_service.c, icm/docs/nearby-services.md) ---- */
 

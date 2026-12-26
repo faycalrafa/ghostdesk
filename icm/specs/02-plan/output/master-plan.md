@@ -79,8 +79,12 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
   when that set or the name differs from the present card.
 - **Merging two person keys of one owner** (K6): the key with the larger `gen` stays, so that a removal is never undone; at the same `gen` the one with the smaller (`since`, person id). The other device signs the move with its old
   secret, then takes the new one.
-- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: it is noted in `dropped`, a new key pair is made with
-  `since` = now and `gen` one higher, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`, `gen` 0.
+- **An own device is removed here** (`tr_nearby_trust_block`, `NearbyTrust.block`), or it says it **left** (`{"v":1,"type":"unpair","left":true}`, sent when its account is set or removed): it is noted in `dropped`, a new key pair is made with
+  `since` = now and `gen` one higher, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`, `gen` 0,
+  `since` = max(now, old `since` + 1).
+- **This device is removed by another one** (`unpair` without `"left":true`, which is also what older versions send): it becomes a new person as after an account change, and drops nobody;
+  devices still paired are on its new card. It must never drop the device that removed it: with a key of the same or a higher `gen` it would win at a third device that it meets first, and that one would remove the remover.
+  An innocent device takes its old person back from any own device it is still paired with, as `gen` 0 with a later `since` gives way.
 - **`dropped`**: `{"id","n"}`, at most 64, each id once. Odd `n`: removed; even: allowed again. Removing takes the next odd number, `Pair again` the next even one
   (without a new key); of two lists the larger `n` of each id holds. A device learns from another own device that one was removed → it removes it here too (`tr_nearby_trust_block`,
   `NearbyTrust.block`). If the side whose key stays learns of a removal it did not know, it makes a new key once more, since the removed device may have that key.
@@ -545,7 +549,7 @@ Contract: K1, K5. The Kotlin twins of slices 4 and 5; behaviour and tests are th
 | Path | Action | Symbols |
 |---|---|---|
 | `A/nearby/PersonCard.kt` | create | `PersonCard` (`@Serializable`), `PersonCard.parse(JsonObject): PersonCard?`, `names(id)`, `replaces(stored)` |
-| `A/nearby/Person.kt` | create | `Person(folder, ownId)`: `card: StateFlow<PersonCard>`, `refresh`, `drop`, `renew`, `allow`, `share`, `adopt`, `united` |
+| `A/nearby/Person.kt` | create | `Person(folder, ownId)`: `card: StateFlow<PersonCard>`, `refresh`, `drop`, `renew`, `parted(id, why)`, `allow`, `share`, `adopt`, `united` |
 | `A/chat/ChatStore.kt`, `A/chat/ChatMessage.kt`, `A/chat/ChatContacts.kt` | edit, create, create | `ChatMessage` with the fields of K5, `ChatKind`, `ChatFile`; `ChatLog.merge`; `ChatContacts` |
 | `android/app/src/test/java/com/ghostdesk/android/PersonTest.kt`, `ChatStoreTest.kt`, `ChatTest.kt` | create, create, edit | |
 
@@ -555,6 +559,7 @@ Contract: K1, K5. The Kotlin twins of slices 4 and 5; behaviour and tests are th
 2. `ChatState` gets `SEEN` (`"seen"`) after `DELIVERED`; the rule in `ChatLog.parse` that compares with `DELIVERED` becomes `state <= SEEN`.
 3. Reading keeps `ignoreUnknownKeys`; a file of version 1 is moved as K5 says, with `NearbyTrust.devices` as the paired list.
 4. `PersonTest` reads `tests/fixtures/person-cards.json` the way `NearbyAccount`'s test reads its fixture.
+5. `parted` is `tr_person_parted`: `HERE` and `LEFT` drop, `THERE` (this phone was removed) renews and drops nobody, `ACCOUNT` does nothing. `renew` sets `since` = max(now, old `since` + 1).
 
 **Do not touch** — `NearbyIdentity.kt`, `NearbyTrust.kt`, screens.
 
@@ -576,6 +581,7 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 | `A/chat/ChatDelivery.kt`, `ChatMedia.kt`, `ChatBlobs.kt`, `ChatFetch.kt` | create | as `gd_chat_deliver.c`, `gd_chat_media.c`, `gd_chat_blob.c`, `gd_chat_fetch.c` |
 | `A/chat/ChatPhotos.kt` | create | `prepare(uri): PreparedPhoto` |
 | `A/nearby/NearbyHub.kt`, `NearbyServices.kt` | edit | `person`; `welcomes` for the service `chat` |
+| `A/nearby/NearbyWireAccess.kt`, `NearbyAccess.kt`, `NearbyReceive.kt`, `NearbyPairer.kt` | edit | `left` in the `unpair` message (K1) |
 | `A/nearby/NearbyNotifications.kt`, `NearbyService.kt` | edit | chat notification by contact; pictures named "Photo", voice "Voice message" |
 | `android/app/src/test/java/com/ghostdesk/android/ChatTest.kt`, `ChatMediaTest.kt` | edit, create | |
 
@@ -589,6 +595,8 @@ Contract: K2, K3, K4, K5. The twins of slices 6 and 7.
 6. Raise `PROMPT_ARGS_MAX` (1024 in `NearbyServices.kt`) to 8192, as slice 6 did on Linux. A person card does not fit in 1024 bytes, so strangers' cards would be refused.
 7. Add `"missing"` to the known reasons in `NearbyWire.kt`, as slice 7 did in `tr_nearby_wire.c`, or a fetch waits instead of failing.
 8. Blocking a contact, from the chat or from the nearby request, ends what is being sent to it or fetched from it.
+9. `unpair` (K1): `applyAccount` sends `"left":true`, `NearbyHub.unpair` does not. Received with it → `person.parted(id, LEFT)`, without it → `THERE`; `NearbyHub.unpair` → `HERE`. Then `refresh` with the
+   devices still paired. Without `left` from the phone, signing out there makes a computer another person. Test: both forms, and that a removed phone drops nobody.
 
 **Do not touch** — `NearbyTransfer.kt`, the other services.
 
@@ -618,6 +626,7 @@ Contract: K2 (voice), K6, K7. The twins of slices 8 and 9.
 2. Sending: `ChatService.send` calls `sync.changed()` before it looks for the other person, so that a phone that leaves at once has handed the message on first.
 3. `ChatVoice`: only while the app is on screen; `RECORD_AUDIO` is asked by the screen; without `codec.available` `canRecord` is false.
 4. Tests: the list of slice 8 and of slice 9 that is not about the hub.
+5. A removal learned by `sync` goes through `NearbyHub.unpair`, so the removed device is told without `left`. Test it with the third device away while the removed one hears of it, in both orders (`told` in `test_sync.c`).
 
 **Do not touch** — `WalkieRoom.kt`, `JitterBuffer.kt`.
 

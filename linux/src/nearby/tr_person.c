@@ -368,11 +368,21 @@ bool tr_person_renew(tr_person_t *p) {
     next.gen = 0;
     next.card.count = 0; /* the devices were the other person's: refresh names the paired ones */
     set_devices(&next, p->own, NULL, 0);
-    next.since = (int64_t)time(NULL);
+    /* Never older than the key before it: with an equal `gen` this one gives way. */
+    int64_t now = (int64_t)time(NULL);
+    next.since = now > next.since ? now : next.since < TR_PERSON_SINCE_MAX ? next.since + 1 : next.since;
     bool ok = commit(p, &next, new_secret(secret) && move_to(&next, secret, false));
     pthread_mutex_unlock(&p->mu);
     OPENSSL_cleanse(secret, sizeof(secret));
     return ok;
+}
+
+bool tr_person_parted(tr_person_t *p, const char *device_id, tr_nearby_parted_t why) {
+    tr_card_t card;
+    tr_person_card(p, &card);
+    if (why == TR_NEARBY_PARTED_ACCOUNT || !tr_card_names(&card, device_id)) return false;
+    /* A removed device must not drop the one that removed it: its key would win where it comes first. */
+    return why == TR_NEARBY_PARTED_THERE ? tr_person_renew(p) : tr_person_drop(p, device_id);
 }
 
 void tr_person_share(tr_person_t *p, tr_person_share_t *out) {

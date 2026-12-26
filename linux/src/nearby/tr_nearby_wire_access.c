@@ -105,12 +105,20 @@ char *tr_nearby_access_build(const tr_nearby_access_grant_t *g) {
     return tr_jb_take(&jb, NULL);
 }
 
-char *tr_nearby_unpair_build(void) {
+char *tr_nearby_unpair_build(bool left) {
     tr_jb_t jb;
     tr_jb_init(&jb, 64);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_int(&jb, "v", 1);
     tr_jb_kv_str(&jb, "type", "unpair");
+    if (left) tr_jb_kv_bool(&jb, "left", true);
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);
+}
+
+bool tr_nearby_unpair_left(const char *json, size_t len) {
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
+    bool left = root && tr_jv_bool(tr_jv_get(root, "left"), false);
+    tr_json_free(root);
+    return left;
 }

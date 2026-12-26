@@ -17,6 +17,14 @@ typedef enum {
     TR_NEARBY_WHO_NOBODY
 } tr_nearby_who_t;
 
+/* Why a device is no longer paired. */
+typedef enum {
+    TR_NEARBY_PARTED_HERE,   /* removed on this device, by the owner or as another own device told */
+    TR_NEARBY_PARTED_LEFT,   /* it says that it has another account now */
+    TR_NEARBY_PARTED_THERE,  /* it removed this device; also an older version that says no reason */
+    TR_NEARBY_PARTED_ACCOUNT /* another account here, or told before: only its permissions end */
+} tr_nearby_parted_t;
+
 typedef struct tr_nearby_trust tr_nearby_trust_t;
 
 /* "everyone", "paired", "nobody" */

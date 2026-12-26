@@ -305,7 +305,7 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
     }
     const char *refusal = hidden ? "hidden" : blocked ? "limit" : NULL;
     if (type == TR_NEARBY_MESSAGE_UNPAIR && n->trust) {
-        tr_nearby_unpaired_by(n, t, init.peer_id, refusal);
+        tr_nearby_unpaired_by(n, t, init.peer_id, tr_nearby_unpair_left(json, len), refusal);
         free(json);
         return;
     }

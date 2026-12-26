@@ -12,11 +12,12 @@
 static tr_nearby_account_t g_right, g_wrong;
 static tr_nearby_trust_t *g_trust[3];
 static tr_nearby_t *C;
-static atomic_int g_unpaired, g_pauses;
+static atomic_int g_unpaired, g_parted[4], g_pauses;
 
-static void on_unpaired(void *user, const char *id) {
+static void on_unpaired(void *user, const char *id, tr_nearby_parted_t why) {
     (void)user;
     assert(strlen(id) == 32);
+    g_parted[why]++;
     g_unpaired++;
 }
 
@@ -144,6 +145,7 @@ static void test_pairs_by_itself(void) {
     /* a removed device stays away until it is allowed again */
     assert(tr_nearby_unpair(B, tr_nearby_id(A)));
     WAIT(!has(A, B) && g_unpaired == 2);
+    assert(g_parted[TR_NEARBY_PARTED_HERE] == 1 && g_parted[TR_NEARBY_PARTED_THERE] == 1);
     assert(listed_as(B, tr_nearby_id(A)).removed);
     usleep(200000);
     assert(!has(A, B) && !has(B, A) && failures(A) == 0);
@@ -155,8 +157,10 @@ static void test_pairs_by_itself(void) {
 
     /* another passkey unpairs both sides and is tried once */
     g_unpaired = 0;
+    int left = g_parted[TR_NEARBY_PARTED_LEFT];
     assert(tr_nearby_set_account(A, &g_wrong));
     WAIT(!has(A, B) && !has(B, A) && g_unpaired == 2);
+    assert(g_parted[TR_NEARBY_PARTED_LEFT] == left + 1 && g_parted[TR_NEARBY_PARTED_THERE] == 1);
     WAIT(listed_as(A, tr_nearby_id(B)).mismatch && listed_as(B, tr_nearby_id(A)).mismatch);
     WAIT(failures(A) >= 0 && failures(B) >= 0);
     int before = failures(A) + failures(B);

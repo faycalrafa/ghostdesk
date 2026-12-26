@@ -286,9 +286,9 @@ static void test_refused(void) {
     stop_side(&g_a), stop_side(&g_b);
 }
 
-/* The owner removes E on A, as the host does it. */
+/* The owner removes E on A. */
 static void remove_on(side_t *s, side_t *gone) {
-    assert(tr_nearby_unpair(s->n, gone->id) && tr_person_drop(s->person, gone->id));
+    assert(tr_nearby_unpair(s->n, gone->id) && tr_person_dropped(s->person, gone->id));
 }
 
 /* C still has the old key and is paired with E, which A removed. `first`: C meets E before A. */
@@ -331,7 +331,7 @@ static void removal(const char *const name[4], bool first) {
     assert(act(&g_e, "send", g_b.id, "let me in") == 200 && act(&g_c, "send", g_b.id, "nor this") == 200);
     WAIT(said(&g_a, "nor this") == 1);
     settle();
-    assert(strcmp(key_of(&g_e), old) == 0 && atomic_load(&g_secrets) == 0 && atomic_load(&g_records) == 0);
+    assert(!one_key(&g_a, &g_e) && atomic_load(&g_secrets) == 0 && atomic_load(&g_records) == 0);
     assert(said(&g_e, "without it") == 0 && said(&g_e, "nor this") == 0 && said(&g_a, "let me in") == 0);
 
     /* `Pair again` on A. */
@@ -344,6 +344,57 @@ static void removal(const char *const name[4], bool first) {
     WAIT(said(&g_c, "let me in") == 1);
     assert(tr_nearby_trust_find(g_a.trust, g_e.id, NULL) && tr_nearby_trust_find(g_a.trust, g_c.id, NULL));
     stop_side(&g_a), stop_side(&g_b), stop_side(&g_c), stop_side(&g_e);
+}
+
+/* E is there when A removes it, and C is away. `first`: C meets E before A. */
+static void told(const char *const name[3], bool first) {
+    fresh(&g_a, name[0]), fresh(&g_c, name[1]), fresh(&g_e, name[2]);
+    own(&g_a, &g_c), own(&g_a, &g_e), own(&g_c, &g_e);
+    meet(&g_a, &g_c), meet(&g_a, &g_e);
+    WAIT(one_key(&g_a, &g_c) && one_key(&g_a, &g_e));
+    settle();
+    stop_side(&g_c);
+    char old[33], kept[33];
+    snprintf(old, sizeof(old), "%s", key_of(&g_a));
+    remove_on(&g_a, &g_e);
+    snprintf(kept, sizeof(kept), "%s", key_of(&g_a));
+    WAIT(!tr_nearby_trust_find(g_e.trust, g_a.id, NULL) && strcmp(key_of(&g_e), old) != 0);
+    assert(strcmp(old, kept) != 0 && !one_key(&g_a, &g_e));
+
+    start_side(&g_c);
+    if (first) {
+        meet(&g_c, &g_e);
+        WAIT(one_key(&g_c, &g_e));
+        settle();
+        assert(tr_nearby_trust_find(g_c.trust, g_a.id, NULL) && !tr_person_dropped(g_c.person, g_a.id));
+    }
+    meet(&g_a, &g_c);
+    WAIT(one_key(&g_a, &g_c) && !tr_nearby_trust_find(g_c.trust, g_e.id, NULL));
+    if (first) WAIT(!tr_nearby_trust_find(g_e.trust, g_c.id, NULL)); /* C tells it too */
+    else meet(&g_c, &g_e);
+    settle();
+    assert(strcmp(key_of(&g_a), kept) == 0 && strcmp(key_of(&g_c), kept) == 0 && strcmp(key_of(&g_e), kept) != 0);
+    assert(tr_nearby_trust_find(g_a.trust, g_c.id, NULL) && tr_nearby_trust_find(g_c.trust, g_a.id, NULL));
+    assert(names(&g_a, &g_c) && names(&g_c, &g_a) && !names(&g_a, &g_e) && !names(&g_c, &g_e));
+    assert(tr_person_dropped(g_a.person, g_e.id) && tr_person_dropped(g_c.person, g_e.id));
+    stop_side(&g_a), stop_side(&g_c), stop_side(&g_e);
+}
+
+/* A gets another account: C and E stay the person they were, with a new key that the old one vouches for. */
+static void test_left(void) {
+    fresh(&g_a, "la"), fresh(&g_c, "lc"), fresh(&g_e, "le");
+    own(&g_a, &g_c), own(&g_a, &g_e), own(&g_c, &g_e);
+    meet(&g_a, &g_c), meet(&g_a, &g_e), meet(&g_c, &g_e);
+    WAIT(one_key(&g_a, &g_c) && one_key(&g_a, &g_e));
+    settle();
+    tr_card_t before, after;
+    tr_person_card(g_c.person, &before);
+    assert(tr_nearby_set_account(g_a.n, NULL));
+    WAIT(tr_person_dropped(g_c.person, g_a.id) && tr_person_dropped(g_e.person, g_a.id) && one_key(&g_c, &g_e));
+    tr_person_card(g_c.person, &after);
+    assert(strcmp(before.id, after.id) != 0 && tr_card_replaces(&after, &before));
+    assert(tr_nearby_trust_find(g_c.trust, g_e.id, NULL) && !names(&g_c, &g_a) && names(&g_c, &g_e));
+    stop_side(&g_a), stop_side(&g_c), stop_side(&g_e);
 }
 
 int main(void) {
@@ -365,6 +416,9 @@ int main(void) {
     test_chain();
     test_away();
     test_refused();
+    told((const char *const[]){"ta", "tc", "te"}, false);
+    told((const char *const[]){"ua", "uc", "ue"}, true);
+    test_left();
     removal((const char *const[]){"xa", "xb", "xc", "xe"}, false);
     removal((const char *const[]){"ya", "yb", "yc", "ye"}, true);
     tr_transfer_destroy(g_transfer);

@@ -69,7 +69,7 @@ bool tr_nearby_set_account(tr_nearby_t *n, const tr_nearby_account_t *account) {
 bool tr_nearby_unpair(tr_nearby_t *n, const char *id) {
     (void)n;
     if (!tr_nearby_trust_block(g_cfg.trust, id)) return false;
-    g_cfg.on_unpaired(g_cfg.user, id);
+    g_cfg.on_unpaired(g_cfg.user, id, TR_NEARBY_PARTED_HERE);
     return true;
 }
 bool tr_nearby_connect(tr_nearby_t *n, const char *id, char out[17], char *err, size_t cap) {

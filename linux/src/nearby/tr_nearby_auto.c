@@ -139,6 +139,7 @@ void *tr_nearby_auto_main(void *arg) {
 typedef struct {
     tr_nearby_t *owner;
     tr_nearby_target_t target;
+    bool left;
 } unpair_t;
 
 /* Best effort: one try, and nothing is retried. */
@@ -148,7 +149,7 @@ static void *unpair_main(void *arg) {
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, -1}};
     bool via_tailnet;
     if (!tr_nearby_reach(n, &u->target, &t, &via_tailnet) &&
-        tr_nearby_frame_write(&t, tr_nearby_unpair_build(), UNPAIR_MS) == TR_NEARBY_IO_OK) {
+        tr_nearby_frame_write(&t, tr_nearby_unpair_build(u->left), UNPAIR_MS) == TR_NEARBY_IO_OK) {
         char *json = NULL;
         size_t len = 0;
         (void)tr_nearby_frame_read(&t, &json, &len, tr_nearby_now_ms() + UNPAIR_MS);
@@ -160,11 +161,13 @@ static void *unpair_main(void *arg) {
     return NULL;
 }
 
-static void tell(tr_nearby_t *n, const char *id) {
+/* `left`: this device goes; otherwise that one was removed. */
+static void tell(tr_nearby_t *n, const char *id, bool left) {
     unpair_t *u = calloc(1, sizeof(*u));
     char name[64], type[8], user[64];
     if (u && tr_nearby_target(n, id, &u->target, name, type, user)) {
         u->owner = n;
+        u->left = left;
         if (tr_nearby_spawn(n, unpair_main, u)) return;
     }
     free(u);
@@ -180,8 +183,8 @@ bool tr_nearby_set_account(tr_nearby_t *n, const tr_nearby_account_t *account) {
     tr_nearby_pause_forget(&n->passkey_pause);
     pthread_mutex_unlock(&n->mu);
     for (size_t i = 0; i < count; ++i) {
-        tell(n, paired[i].id);
-        if (n->on_unpaired) n->on_unpaired(n->user, paired[i].id);
+        tell(n, paired[i].id, true);
+        if (n->on_unpaired) n->on_unpaired(n->user, paired[i].id, TR_NEARBY_PARTED_ACCOUNT);
     }
     tr_nearby_devices_changed(n);
     tr_nearby_auto_wake(n);
@@ -203,19 +206,19 @@ bool tr_nearby_unpair(tr_nearby_t *n, const char *device_id) {
     if ((!paired && !waits) || !tr_nearby_trust_block(n->trust, device_id)) return false;
     (void)tr_nearby_access_drop(n, device_id);
     if (paired) {
-        tell(n, device_id);
-        if (n->on_unpaired) n->on_unpaired(n->user, device_id);
+        tell(n, device_id, false);
+        if (n->on_unpaired) n->on_unpaired(n->user, device_id, TR_NEARBY_PARTED_HERE);
     }
     tr_nearby_devices_changed(n);
     tr_nearby_auto_wake(n);
     return true;
 }
 
-void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, const char *refusal) {
+void tr_nearby_unpaired_by(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer_id, bool left, const char *refusal) {
     bool paired = tr_nearby_trust_remove(n->trust, peer_id);
     if (paired) {
         (void)tr_nearby_access_drop(n, peer_id);
-        if (n->on_unpaired) n->on_unpaired(n->user, peer_id);
+        if (n->on_unpaired) n->on_unpaired(n->user, peer_id, left ? TR_NEARBY_PARTED_LEFT : TR_NEARBY_PARTED_THERE);
         tr_nearby_devices_changed(n);
         tr_nearby_auto_wake(n);
     }

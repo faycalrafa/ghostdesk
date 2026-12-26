@@ -15,8 +15,8 @@
 static tr_nearby_trust_t *g_ta, *g_tb;
 static atomic_int g_grants, g_grant_paired, g_revoked, g_remove_meanwhile;
 
-static void on_unpaired(void *user, const char *id) {
-    (void)user;
+static void on_unpaired(void *user, const char *id, tr_nearby_parted_t why) {
+    (void)user, (void)why;
     assert(strlen(id) == 32);
     g_revoked++;
 }
@@ -241,9 +241,14 @@ static void test_messages(void) {
     free(json);
     assert(!tr_nearby_access_build(&(tr_nearby_access_grant_t){0}));
     assert(!tr_nearby_access_build(&(tr_nearby_access_grant_t){.port = 1}));
-    json = tr_nearby_unpair_build();
-    assert(json && tr_nearby_message_type(json, strlen(json)) == TR_NEARBY_MESSAGE_UNPAIR);
-    free(json);
+    for (int left = 0; left < 2; ++left) {
+        json = tr_nearby_unpair_build(left);
+        assert(json && tr_nearby_message_type(json, strlen(json)) == TR_NEARBY_MESSAGE_UNPAIR);
+        assert(tr_nearby_unpair_left(json, strlen(json)) == (left == 1));
+        free(json);
+    }
+    static const char odd[] = "{\"v\":1,\"type\":\"unpair\",\"left\":\"true\"}";
+    assert(!tr_nearby_unpair_left(odd, sizeof(odd) - 1));
 
     tr_nearby_connect_t c = {.name = "x", .device = "phone", .user = "Karim"}, parsed;
     char *ask = tr_nearby_connect_build(&c);

@@ -158,7 +158,7 @@
 - Tests added: `test_sync` (one key and one history from two, a friend's card follows, a second meeting sends nothing, a new
   epoch, a chain of three, delivery with a file by the computer while the writer is away, one notice, clear and block,
   broken records, a friend refused, a removal with the third device away in both orders, `Pair again`).
-- **Open, needs a decision before release (K1, not this slice's code): a removed device can win.** A removes X while X is in
+- **Solved below, "K1 fix" (K1, not this slice's code): a removed device can win.** A removes X while X is in
   reach and C is away. X is told, reads that as "A left", drops A and makes a key with the same `gen` as A's new one
   (`on_unpaired` in `tr_host_nearby.c`). If C then meets X before A, C takes X's key and unpairs A. Reproduced in a scratch
   test with the host's `on_unpaired`; `test_sync` covers only a removed device that did not hear of it. By reading, not
@@ -180,3 +180,20 @@
   - `Pair again` on one device does not unblock the removed device on the others: it is paired again there by hand.
   - The larger (`ver`, `dev`) wins whole (K5): of two changes to one contact made apart, one is lost, also a clear or a block.
   - The secret is wiped in what this service holds; the engine's send queue and its own JSON parse free it without wiping.
+
+## K1 fix — A removed device never beats the one that removed it
+
+- Rule: a device that hears it was removed becomes a new person (new key, `gen` 0, empty `was` and `dropped`, `since` later than before) and
+  drops nobody. Only a removal here, or a device that says it **left**, does `dropped` and `gen` + 1. The notice therefore says which: `"left":true`
+  is sent when an account is set or removed. Without this, every sign-out would make the devices that stay new persons.
+- No `left` (also from older versions) counts as a removal: the safe reading.
+- Paths: `tr_nearby_unpair` (hub, notification, CLI, removals learned by sync) sends no `left`; `tr_nearby_set_account` sends it. A removal learned by
+  sync is already in `dropped`, so it makes no further key. The report after a permission made too late ends only permissions. A notice counts only
+  while the sender is paired, so nothing loops.
+- Files: `tr_person.{h,c}` (`tr_person_parted`), `tr_nearby_trust.h` (`tr_nearby_parted_t`), `tr_nearby.h`, `tr_nearby_auto.c`, `tr_nearby_access.c`,
+  `tr_nearby_receive.c`, `tr_nearby_wire.h`, `tr_nearby_wire_access.c`, `tr_host_nearby.c`; tests `test_sync.c`, `test_chat_sides.h`,
+  `test_person_sync.c`, `test_nearby_auto.c`, `test_nearby_access.c`, `test_host_nearby.c`; K1, C12, slices 10 to 12.
+- Tests: `told` in `test_sync` in both orders (with the old rule it failed when C met X first), `test_left`, the wire flag, the reasons.
+- Still open: a removed device with changed software, or on which the owner's devices are removed by hand before it hears of its own removal, can
+  still claim a higher `gen` at a device that has not heard. K1 has no proof of who may remove whom.
+- Android does not send or read `left` before slice 11: until then a phone's sign-out makes a computer a new person.

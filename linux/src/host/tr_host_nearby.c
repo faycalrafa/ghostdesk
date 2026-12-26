@@ -64,17 +64,12 @@ static void sync_person(struct tr_host_nearby *h) {
     pthread_mutex_unlock(&g_person_mu);
 }
 
-/* Removed here, or it says it left: the key it holds is given up. After another account was set the
- * card no longer names the devices of the old one, so nothing happens twice. */
-static void on_unpaired(void *user, const char *device_id) {
+/* The key follows; tr_host_nearby_on_unpaired() then puts the devices that are still paired on the card. */
+static void on_unpaired(void *user, const char *device_id, tr_nearby_parted_t why) {
     struct tr_host_nearby *h = user;
     sync_person(h);
     tr_person_t *p = person_of(h);
-    if (p) {
-        tr_card_t card;
-        tr_person_card(p, &card);
-        if (tr_card_names(&card, device_id)) (void)tr_person_drop(p, device_id);
-    }
+    if (p) (void)tr_person_parted(p, device_id, why);
     tr_host_nearby_on_unpaired(user, device_id);
 }
 
