@@ -1,0 +1,46 @@
+// Where the window is. One place for each part, so that coming back to a part finds it as it was left.
+
+import { createContext, useContext, useSyncExternalStore } from 'react';
+
+export const TABS = ['devices', 'chats', 'folders', 'walkie', 'settings'] as const;
+export type Tab = (typeof TABS)[number];
+export type DeviceView = 'home' | 'remote' | 'screen' | 'av' | 'cast';
+
+export interface Place {
+  tab: Tab;
+  device: string;
+  view: DeviceView;
+  chat: string;
+  folder: string;
+  setting: string;
+  /** On a narrow window: the content is shown and not the list. */
+  opened: boolean;
+}
+
+export const START: Place = { tab: 'devices', device: '', view: 'home', chat: '', folder: '', setting: '', opened: false };
+
+/** The place after a move. Another part starts with its list, unless something in it was named. */
+export function moved(place: Place, to: Partial<Place>): Place {
+  const next = { ...place, ...to };
+  if (to.device !== undefined && to.view === undefined) next.view = 'home';
+  if (to.opened === undefined) {
+    if (to.device || to.chat || to.folder || to.setting || (to.view && to.view !== 'home')) next.opened = true;
+    else if (to.tab) next.opened = to.tab === 'walkie';
+  }
+  return next;
+}
+
+export interface Nav { place: Place; wide: boolean; go: (to: Partial<Place>) => void }
+
+export const NavContext = createContext<Nav>({ place: START, wide: true, go: () => {} });
+export const useNav = () => useContext(NavContext);
+
+const WIDE = '(min-width: 720px)';
+
+export function useWide(): boolean {
+  return useSyncExternalStore((tell) => {
+    const query = window.matchMedia(WIDE);
+    query.addEventListener('change', tell);
+    return () => query.removeEventListener('change', tell);
+  }, () => window.matchMedia(WIDE).matches, () => true);
+}

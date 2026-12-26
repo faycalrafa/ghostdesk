@@ -20,3 +20,17 @@ For the orchestrator: merge into `icm/specs/03-implement/output/{changes,check}.
   - Mouse capture (`pointerLock`) is a permission, and every permission is refused: the trackpad has no "Capture mouse".
 - Verified: `types`, `bun test` (8 pass), `build`; `desktop-start` against a fake host: sandbox on, no Node in the page, network closed, inline
   script blocked, unknown call refused, microphone refused, key in neither page nor log.
+
+## Slice 17 — Design parts, devices and requests
+
+- Files: `desktop/src/ui/{theme,parts,shell,devices,requests}/`, `ui/{i18n,web,act,nav,drop,format}.ts`, `desktop/test/{devices.test.tsx,sample-state.json}`,
+  `.blocks/desktop-shots.py`, `.blocks/INDEX.md`, `web/i18n.js`, `web/i18n/*.json` (81 words `desk.*`, `I18N_VERSION`).
+- Deviations:
+  - `tokens.css`, `ghost.js` and `ghost.css` are bundled straight from `web/`; there is no copy in `ui/theme/`.
+  - `ui/web.ts` is the one place that names what is taken from `web/`, with types.
+  - The page has no network, so `ui/i18n.ts` hands the packs to `web/i18n.js` in place of `fetch`.
+  - Buttons are 36 px to look at and 44 px to hit; `desktop-shots` measures what a click really meets.
+  - The rail is 72 px, not 64: "Einstellungen" and "Conversations" do not fit less. The walkie-talkie is called `Radio` there.
+  - Besides the list of the plan: a drop place for files, `Now` (transfers, control, last message), sleeping computers with `Wake`, the bar of the
+    direct Wi-Fi connection (`web/hub/link.js`), and removing or pairing again.
+- Verified: `types`, 16 tests, `build`, `tests/i18n.test.mjs`; `desktop-shots` at 1180x760, 1280x800 and 420x640: no error, no overflow, no small target.

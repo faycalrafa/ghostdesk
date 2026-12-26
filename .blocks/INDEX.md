@@ -20,3 +20,4 @@ Index:
 - ble-echo: bind an AF_BLUETOOTH/BTPROTO_L2CAP SOCK_STREAM server socket and relay bytes to 127.0.0.1:<target-port>. `python3 .blocks/ble-echo.py --psm 0 --target-port <port>`
 - phone-shots: walk through the app on a connected, unlocked phone and save a picture of each step; report small touch targets and controls beyond the screen. Never types, installs or stops the app. `python3 .blocks/phone-shots.py --serial <id> --steps steps.json --out <dir>`
 - desktop-start: start the built desktop app in Electron against a fake host, off screen; check that the page has no Node, network or key. `python3 .blocks/desktop-start.py --out <file.png> [--state state.json] [--down]`
+- desktop-shots: open the desktop app's built page with a fake bridge in headless Chrome; pictures, errors, overflow, small targets, scrolling pages and the calls made. `python3 .blocks/desktop-shots.py --out <dir> [--steps steps.json] [--sizes 1180x760,420x640] [--lang fr]`
