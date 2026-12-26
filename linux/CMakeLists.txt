@@ -228,6 +228,8 @@ set(TR_LINUX_SOURCES
   src/services/gd_cast_page.c
   src/services/gd_link.c
   src/services/gd_link_peer.c
+  src/services/gd_screen.c
+  src/services/gd_screen_page.c
   src/util/gd_hotspot.c
   src/host/tr_ota.c
   src/host/tr_update.c
@@ -1257,6 +1259,31 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_av PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   target_link_options(test_av PRIVATE -Wl,--wrap=gd_vcam_open) # a camera that is slow to change
   add_test(NAME test_av COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_av>)
+
+  # What takes the picture and notify-send are faked: no screen is read and nothing is shown.
+  add_executable(test_screen
+    tests/test_screen.c
+    src/services/gd_services.c
+    src/services/gd_screen.c
+    src/services/gd_screen_page.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_screen PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_screen PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS GD_SCREEN_TEST_HOOKS)
+  target_compile_options(test_screen PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_screen PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  target_link_options(test_screen PRIVATE -Wl,--wrap=tr_nearby_service_accept) # trust that ends right then
+  add_test(NAME test_screen COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_screen>)
 
   add_executable(test_share_fs
     tests/test_share_fs.c

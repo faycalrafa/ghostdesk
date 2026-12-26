@@ -4,6 +4,7 @@
 #include "host/tr_host_internal.h"
 #include "host/tr_host_nearby_internal.h"
 #include "host/tr_tailscale_proxy_peer.h"
+#include "services/gd_screen.h"
 #include "tr_settings.h"
 
 #undef NDEBUG
@@ -166,6 +167,19 @@ static int echo_action(void *self, const char *action, const tr_jv_t *body, tr_j
 }
 static void echo_stop(void *self) { (void)self, g_stopped = true; }
 
+/* ---- the picture of another device ---- */
+
+#define SHOT "00000000000000aa"
+
+gd_screen_t *gd_screen_new(gd_services_t *s, tr_nearby_trust_t *t) { return (void)s, (void)t, (gd_screen_t *)(void *)&g_nearby; }
+void gd_screen_serve(gd_screen_t *g) { (void)g; }
+void gd_screen_source(gd_screen_t *g, gd_still_fn fn, void *user) { (void)g, (void)fn, (void)user; }
+bool gd_screen_picture(gd_screen_t *g, const char *channel, gd_picture_fn fn, void *user) {
+    if (!g || strcmp(channel, SHOT) != 0) return false;
+    fn(user, (const uint8_t *)"\x89PNG", 4);
+    return true;
+}
+
 /* ---- asking ---- */
 
 typedef struct {
@@ -246,6 +260,7 @@ static void log_in(char out[128]) {
 static const struct {
     const char *method, *path, *body;
 } ROUTES[] = {{"GET", "/api/hub/state", ""},
+              {"GET", "/api/hub/screen/picture/" SHOT, ""},
               {"POST", "/api/hub/prompt", "{\"id\":\"" PROMPT "\",\"accept\":true}"},
               {"POST", "/api/hub/friend", "{\"id\":\"" OTHER "\",\"op\":\"remote\",\"on\":true}"},
               {"POST", "/api/hub/echo/say", "{}"},
@@ -313,7 +328,7 @@ static void test_refusals(tr_host_t *host) {
     const char *origins[] = {NULL, "null", "http://127.0.0.1:1", "https://127.0.0.1:%u", "http://localhost:%u",
                              "http://127.0.0.1:%u.evil.example", "http://evil.example"};
     for (size_t o = 0; o < sizeof(origins) / sizeof(origins[0]); ++o) {
-        for (size_t i = 1; i < ROUTE_COUNT; ++i) {
+        for (size_t i = 2; i < ROUTE_COUNT; ++i) {
             const char *extra = i == ROUTE_COUNT - 1 ? KEYED : g_cookie;
             assert(ask_at(g_port, "127.0.0.1", "POST", ROUTES[i].path, "127.0.0.1:%u", origins[o], extra, ROUTES[i].body)
                        .status == 403);
@@ -386,6 +401,15 @@ static void test_routes(tr_host_t *host) {
     assert(post("/api/hub/none/say", g_cookie, "{}").status == 404);
     assert(post("/api/hub/echo", g_cookie, "{}").status == 404);
     assert(get("/api/hub/echo/say", g_cookie).status == 404);
+
+    for (int i = 0; i < 2; ++i) {
+        r = get("/api/hub/screen/picture/" SHOT, i ? KEYED : g_cookie);
+        assert(r.status == 200 && strstr(r.text, "Content-Type: image/png\r\n") && strstr(r.text, "Cache-Control: no-store\r\n"));
+        assert(strstr(r.text, "X-Content-Type-Options: nosniff\r\n") && strstr(r.text, "\r\n\r\n\x89PNG"));
+    }
+    assert(get("/api/hub/screen/picture/", g_cookie).status == 404 && get("/api/hub/screen/picture", g_cookie).status == 404);
+    assert(get("/api/hub/screen/picture/" SHOT "/", g_cookie).status == 404);
+    assert(post("/api/hub/screen/picture/" SHOT, g_cookie, "{}").status == 404);
 
     assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"" PROMPT "\"}").status == 400);
     assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"" PROMPT "\\u0000\",\"accept\":true}").status == 400);
@@ -524,7 +548,7 @@ int main(void) {
     file(dir, "index.html");
 
     static struct tr_host_nearby h;
-    h.services = gd_services_new((tr_nearby_t *)(void *)&g_nearby, NULL);
+    h.services = gd_services_new((tr_nearby_t *)(void *)&g_nearby, (tr_nearby_trust_t *)(void *)&g_nearby);
     const gd_service_ops_t echo = {.name = "echo", .state = echo_state, .action = echo_action, .stop = echo_stop};
     const gd_service_ops_t taken = {.name = "prompt"}, bad = {.name = "a/b"};
     assert(h.services && gd_services_add(h.services, &echo, NULL) && !gd_services_add(h.services, &echo, NULL));
