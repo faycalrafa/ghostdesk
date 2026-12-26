@@ -232,3 +232,10 @@
   `android/CONTEXT.md`, `linux/CONTEXT.md`, `web/CONTEXT.md`, `desktop/CONTEXT.md` (new).
 - F12 was a fault of the block, not of the viewer: it opened the dock and left the tab of the collapsed one visible. The block hides it now; the pill and the dock stand apart on the phone.
 - Deviation: the site has no new pictures yet; it had none of the apps before.
+
+## Slice 23 — Full tests, device pass, security review
+
+- `test_screen` aborted once with other suites and a build running: its loop asks again every 10 ms, and ended channels still held the 6 places of a device. The test waits for a place now; the limit and the service are unchanged.
+- `build-deb.sh` refuses a program whose version is not the package's: the first local package said 2.2.0, because the build folder had kept an older `GHOSTDESK_VERSION`.
+- On the owner's Pixel 5 (Android 14), updated in place: tabs, handle and swipe to the walkie-talkie, device sheet, remote (connected), keyboard, gamepad, and `View screen` of this computer at full size with zoom. No crash.
+- On this computer (KDE neon, Wayland): `ghostdesk` and `ghostdesk-desktop` 2.3.0 installed; the desktop app starts sandboxed against the real host.

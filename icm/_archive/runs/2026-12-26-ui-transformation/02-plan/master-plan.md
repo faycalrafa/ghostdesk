@@ -67,7 +67,7 @@ Computer
 
 Finish
 - [x] Slice 22 — Viewer dock, words, docs and site
-- [ ] Slice 23 — Full tests, device pass, security review
+- [x] Slice 23 — Full tests, device pass, security review
 
 ## Rules for every slice
 

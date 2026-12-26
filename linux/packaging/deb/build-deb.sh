@@ -88,6 +88,13 @@ else
     PKG_DESC="GhostDesk — ultra-light headless CLI-only remote desktop host"
 fi
 
+# A build folder keeps the GHOSTDESK_VERSION it was first configured with. A binary for another processor says nothing here.
+BUILT="$("$BINARY" --version 2>/dev/null | awk 'NR == 1 {print $2}' || true)"
+if [[ -n "$BUILT" && "$BUILT" != "$VERSION" ]]; then
+    echo "The program says version ${BUILT}, not ${VERSION}: configure with -DGHOSTDESK_VERSION=${VERSION} and build again." >&2
+    exit 1
+fi
+
 WORK_DIR="$(mktemp -d)"
 STAGE_DIR="${WORK_DIR}/pkg"
 SHLIB_DIR="${WORK_DIR}/shlib"

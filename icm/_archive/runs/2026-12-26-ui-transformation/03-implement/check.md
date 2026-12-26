@@ -21,3 +21,4 @@ slice 21: pass — both Linux builds, CTest without `test_mdns`, `desktop-deb` w
 slice 14: pass — `testDebugUnitTest assembleDebug` (with `ScreenServiceTest`), `lintDebug`, check_caps, links: exit 0; `ScreenPictureTest` (2) and `MainScreensTest.settings` on an emulator, pictures looked at; no picture between two real devices, nor from or to a computer
 slice 15: pass — `testDebugUnitTest assembleDebug` (with `PictureWordsTest`), check_caps, links: exit 0; `ScreenPictureTest` and `MainScreensTest` (11, and 2 at font scale 1.5) on an emulator, pictures looked at
 slice 22: pass — `tests/*.test.mjs` 157 of 157, links, check_caps, check_icm: exit 0
+slice 23: pass — CTest 66 and 64, `test_mdns` alone, TailRTC 9, Android 297 (1 skipped) with lint and R8, web 157, web smoke, desktop 62, emulator screens 25 and 8 at font scale 1.5; part of the device pass, see `04-verify`

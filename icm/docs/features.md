@@ -461,7 +461,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Area / Module:** `linux/`, `android/`, `desktop/`
 - **Purpose:** See what is on another device's screen right now, as one PNG at its full pixel size, without opening a live view.
 - **Limits:** Own devices are let in, a friend is asked every time, strangers are refused. Not over Bluetooth. A phone needs Android 11 and GhostDesk's accessibility service; a computer needs a saved screen permission and `libpng16`. A locked device gives none, protected windows stay black, and a friend never gets a picture of GhostDesk on a phone. At most 32 MiB and 15 s. The owner sees a notification after each picture. It stays in memory unless saved or shared. Both devices need 2.3.0.
-- **Tested:** `test_png`, `test_host_still`, `test_screen`, `ScreenServiceTest`, `desktop/test/picture.test.tsx`; `ScreenPictureTest` on an emulator.
+- **Tested:** `test_png`, `test_host_still`, `test_screen`, `ScreenServiceTest`, `desktop/test/picture.test.tsx`; `ScreenPictureTest` on an emulator; a Pixel 5 took a picture of a KDE computer.
 - **Entry points:** `View screen` in the device menu of the Android app and the desktop app.
 - **Owning files:** `linux/src/services/gd_screen*.c`, `linux/src/host/tr_host_still.c`, `linux/src/util/gd_png.c`, `android/.../screen/`, `android/.../ui/screen/`, `desktop/src/ui/screen/`.
 - **Status:** `beta`
