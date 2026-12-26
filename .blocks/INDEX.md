@@ -23,3 +23,4 @@ Index:
 - desktop-shots: open the desktop app's built page with a fake bridge in headless Chrome; pictures, errors, overflow, small targets, scrolling pages and the calls made. `python3 .blocks/desktop-shots.py --out <dir> [--steps steps.json] [--sizes 1180x760,420x640] [--lang fr]`
 - desktop-deb: check a built `ghostdesk-desktop` package and run its install, upgrade and removal in a temporary root, without root rights. `python3 .blocks/desktop-deb.py --deb dist/ghostdesk-desktop_<ver>_amd64.deb [--extract <dir>]`
 - person-vectors: verify the person card test vectors with `openssl`; `--write` signs them anew from two fixed test secrets. `python3 .blocks/person-vectors.py`
+- `icon-render`: render an SVG icon to square transparent PNGs; at 32 px and below it drops the halo and enlarges the drawing. `python3 .blocks/icon-render.py --svg web/icon.svg --out dist/icons --sizes 512,180,32`

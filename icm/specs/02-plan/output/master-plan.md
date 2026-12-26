@@ -37,7 +37,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 ## Slice checklist
 
 - [x] Slice 1 — Version, protocol document, test vectors
-- [ ] Slice 2 — Logo and icons
+- [x] Slice 2 — Logo and icons
 - [ ] Slice 3 — Visible name Lightout
 - [ ] Slice 4 — Linux: person key and card
 - [ ] Slice 5 — Linux: chat store by person
@@ -242,7 +242,7 @@ The owner's choice stands in the line `Logo:` of `icm/specs/02-plan/output/logo/
 | `web/icon.svg`, `web/icon-512.png`, `web/icon-180.png`, `web/favicon-32.png`, `assets/ghostdesk-icon.png` | replace | the chosen drawing |
 | `linux/packaging/ghostdesk-tray.svg` | replace | one colour, 22 units: ghost outline with the lantern as a hole |
 | `android/app/src/main/res/drawable/ic_launcher.xml`, `tv_banner.xml` | replace | |
-| `site/index.html`, `site/features.html` | edit | the inline logo `<svg>` in the header |
+| `site/index.html` | edit | the inline logo `<svg>` in the header; a short section `id="next" data-after="2.5.1"` (`tests/site.test.mjs` wants it once the version is raised) |
 | `.blocks/icon-render.py`, `.blocks/INDEX.md` | create, edit | block `icon-render` |
 
 **Edit instructions**
@@ -808,7 +808,7 @@ Pass when: all pass. **Rollback**: restore the listed files.
 
 | Path | Action | Sections |
 |---|---|---|
-| `site/index.html`, `site/features.html`, `icm/docs/site-coverage.json` | edit | name, logo, "What is coming" with the `id="next"` banner, chat, own computers deliver, live talk |
+| `site/index.html`, `site/features.html`, `icm/docs/site-coverage.json` | edit | name, logo, the section `id="next"` (there since slice 2) lists what is new: chat, own computers deliver, live talk |
 | `README.md`, `AGENTS.md`, `CONTEXT.md`, `{linux,android,desktop,web,site,shared,tailrtc,scripts,tests}/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`, `icm/_rules/14-mascot.md` | edit | name; new modules; hub API; D1 as a table "Old name in technical words" |
 | `icm/docs/features.md`, `history.md`, `roadmap-todos.md`, `ui-kit.md` | edit | chat, sync, live talk, name; exception about the olive palette goes; TODO 1 names chat |
 | `linux/packaging/deb/build-deb.sh` | edit | `Recommends` gets `fonts-noto-color-emoji` |
