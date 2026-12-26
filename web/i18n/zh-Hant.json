@@ -273,5 +273,9 @@
   "gp.copyFailed": "無法複製。請選取上方的指令。",
   "gp.physicalInUse": "正在使用已連線的控制器",
   "gp.physicalLost": "控制器已中斷連線，已恢復螢幕控制器。",
-  "gp.physicalChoose": "已找到控制器。開啟控制器選單以選擇使用方式。"
+  "gp.physicalChoose": "已找到控制器。開啟控制器選單以選擇使用方式。",
+  "pad.close": "關閉控制器",
+  "pad.preset": "控制器類型",
+  "pad.guide": "主頁鍵",
+  "pad.controller": "正在使用已連接的控制器"
 }

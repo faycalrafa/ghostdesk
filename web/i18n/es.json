@@ -273,5 +273,9 @@
   "gp.copyFailed": "No se pudo copiar. Selecciona el comando de arriba.",
   "gp.physicalInUse": "Se está usando tu mando conectado",
   "gp.physicalLost": "Mando desconectado. Vuelve el mando en pantalla.",
-  "gp.physicalChoose": "Mando detectado. Abre el menú del mando para elegir cómo funciona."
+  "gp.physicalChoose": "Mando detectado. Abre el menú del mando para elegir cómo funciona.",
+  "pad.close": "Cerrar el mando",
+  "pad.preset": "Tipo de mando",
+  "pad.guide": "Botón de inicio",
+  "pad.controller": "Se usa el mando conectado"
 }

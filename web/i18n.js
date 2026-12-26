@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'c53211ee96fc';
+export const I18N_VERSION = '6acf4d0191b9';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -294,6 +294,10 @@ const EN_DICT = {
   'gp.physicalInUse': 'Using your connected controller',
   'gp.physicalLost': 'Controller disconnected. The on-screen one is back.',
   'gp.physicalChoose': 'Controller found. Open the controller menu to choose how it works.',
+  "pad.close": "Close controller",
+  "pad.preset": "Controller type",
+  "pad.guide": "Guide",
+  "pad.controller": "Using your connected controller",
   "hub.devices": "Devices",
   "hub.self": "This computer: {name} · {code}",
   "hub.none": "No devices found nearby.",

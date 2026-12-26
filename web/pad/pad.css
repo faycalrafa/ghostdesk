@@ -1,0 +1,204 @@
+/* GhostDesk — the controller as a page of its own, in the phone app and the desktop app.
+ * The controller itself is styled by gamepad.css. */
+:root {
+  --pad-bar: 40px;
+  --dock-top: calc(var(--space-1) + env(safe-area-inset-top)); /* where the edit bar goes */
+  --pad-top: calc(var(--dock-top) + var(--pad-bar) + var(--space-1));
+}
+[data-pad],
+[data-pad] body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg-canvas);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#padBar + #gamepadLayer {
+  top: var(--pad-top);
+}
+[data-pad] :is(.gpControl, .gpEditButton) {
+  font-family: inherit;
+}
+/* Nothing lies behind the controller here, so its parts are solid. */
+#padBar + #gamepadLayer :is(.gpButton, .gpStick) {
+  background-color: var(--bg-elevated);
+}
+#padBar + #gamepadLayer .gpCross {
+  fill: var(--bg-elevated);
+}
+#padBar + #gamepadLayer .gpButton {
+  transition: background-color 80ms linear;
+}
+#padBar + #gamepadLayer .gpButton.pressed {
+  background-color: rgba(244, 244, 245, 0.34);
+  transition: none;
+}
+
+#padBar {
+  position: absolute;
+  z-index: 2;
+  top: var(--dock-top);
+  right: calc(var(--space-2) + env(safe-area-inset-right));
+  left: calc(var(--space-2) + env(safe-area-inset-left));
+  height: var(--pad-bar);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.padGroup {
+  display: flex;
+  gap: var(--space-2);
+}
+.padEnd {
+  grid-column: 3;
+  justify-content: flex-end;
+}
+.padButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--pad-bar);
+  height: var(--pad-bar);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+  white-space: nowrap;
+  touch-action: none;
+}
+/* The bar is 40px high; a finger gets 48px. */
+.padButton::after {
+  position: absolute;
+  inset: calc(-1 * var(--space-1));
+  content: '';
+}
+.padButton.padIcon {
+  padding: 0;
+}
+.padButton:active,
+.padButton.pressed,
+.padButton[aria-expanded='true'] {
+  border-color: var(--border-strong);
+  background: var(--bg-active);
+}
+.padButton:focus-visible,
+.padMenuItem:focus-visible {
+  outline: 2px solid var(--cta-bg);
+  outline-offset: 2px;
+}
+.padButton[hidden] {
+  display: none;
+}
+.padButton svg,
+.padMenuItem svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.padButton .padChevron {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+.padGuide {
+  grid-column: 2;
+  min-width: calc(var(--pad-bar) * 1.6);
+}
+
+.padMenu {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + var(--space-2));
+  left: calc(var(--pad-bar) + var(--space-2));
+  box-sizing: border-box;
+  width: 208px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+}
+.padMenu[hidden] {
+  display: none;
+}
+.padMenuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+.padMenuItem:active,
+.padMenuItem:hover {
+  background: var(--bg-active);
+}
+.padMenuItem:focus-visible {
+  outline-offset: -2px;
+}
+.padMenuItem svg {
+  visibility: hidden;
+}
+.padMenuItem[aria-checked='true'] svg {
+  visibility: visible;
+}
+/* Upright there is no room for the words */
+@media (max-width: 480px) {
+  .padEnd .padButton {
+    padding: 0;
+  }
+  .padEnd span {
+    display: none;
+  }
+  .padGuide {
+    min-width: var(--pad-bar);
+  }
+}
+
+/* A real controller is in use */
+.padNote {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  padding: 0 var(--space-6);
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  text-align: center;
+}
+.padNote:empty {
+  display: none;
+}
+
+body.gp-editing :is(#padBar, .padNote) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  #padBar + #gamepadLayer .gpButton {
+    transition: none;
+  }
+}

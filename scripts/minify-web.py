@@ -571,6 +571,8 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
     ghost_js = os.path.join(web_dir, "ghost.js")
     if os.path.isdir(cast_dir) and os.path.isfile(ghost_js):
         shutil.copyfile(ghost_js, os.path.join(cast_dir, "ghost.js"))
+    # Only the phone and desktop apps show the controller as a page, from their own copies.
+    shutil.rmtree(os.path.join(web_dir, "pad"), ignore_errors=True)
     app_js = os.path.join(web_dir, "app.js")
     if esbuild and os.path.isfile(app_js):
         bundle_bytes = _esbuild_bundle_app(esbuild, app_js)

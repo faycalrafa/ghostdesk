@@ -2,7 +2,7 @@
 """
 name: hub-shots
 summary: Open the local hub page in headless Chrome over a mock hub API; save PNGs, report page errors, overflow, small remote buttons and the posts made.
-params: --out DIR (required), --state FILE (JSON of /api/hub/state), --steps FILE (JSON list of [name, javascript]), --sizes WxH,... (default 360x740,1280x800)
+params: --out DIR (required), --state FILE (JSON of /api/hub/state), --steps FILE (JSON list of [name, javascript]), --sizes WxH,... (default 360x740,1280x800), --page PATH (another page of web/, such as /pad/index.html)
 effects: read, exec, writes PNGs to --out only
 example: python3 .blocks/hub-shots.py --out /tmp/shots --state state.json --steps steps.json
 """
@@ -25,6 +25,7 @@ def main():
     p.add_argument("--state", required=True)
     p.add_argument("--steps", required=True)
     p.add_argument("--sizes", default="360x740,1280x800")
+    p.add_argument("--page", default="/hub/index.html")
     a = p.parse_args()
     state = json.loads(Path(a.state).read_text())
     steps = json.loads(Path(a.steps).read_text())
@@ -69,7 +70,7 @@ def main():
                 cdp.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": w < 900}, session_id=sid)
                 cdp.call("Page.addScriptToEvaluateOnNewDocument", {"source": "window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message)));addEventListener('unhandledrejection',e=>__errors.push(String(e.reason)));"}, session_id=sid)
                 device = state["devices"][0]["id"]
-                cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_address[1]}/hub/index.html#device={device}"}, session_id=sid)
+                cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_address[1]}{a.page}#device={device}"}, session_id=sid)
                 time.sleep(1.5)
                 for name, js in steps:
                     posts.clear()

@@ -1,2 +1,3 @@
 pass
 slice 1: pass — `version.test.mjs`, `py_compile`, `testDebugUnitTest assembleDebug assembleDebugAndroidTest`, check_caps, links: exit 0; `NearbyOwnerTest` and `NearbyAutoTest` 15 of 15 on an emulator; `phone-shots` ran on the emulator only, the phone is left to slice 23
+slice 2: pass — the five suites of the slice and all of `tests/*.test.mjs` (157), `minify-web.py --check`, check_caps, links: exit 0

@@ -273,5 +273,9 @@
   "gp.copyFailed": "Não foi possível copiar. Selecione o comando acima.",
   "gp.physicalInUse": "A usar o seu comando ligado",
   "gp.physicalLost": "Comando desligado. O comando no ecrã está de volta.",
-  "gp.physicalChoose": "Comando encontrado. Abra o menu do comando para escolher como funciona."
+  "gp.physicalChoose": "Comando encontrado. Abra o menu do comando para escolher como funciona.",
+  "pad.close": "Fechar o comando",
+  "pad.preset": "Tipo de comando",
+  "pad.guide": "Botão de início",
+  "pad.controller": "A usar o comando ligado"
 }
