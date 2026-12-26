@@ -10,6 +10,10 @@ object HidKeymap {
     const val SHIFT = 0x02
     const val ALT = 0x04
     const val META = 0x08
+    const val RIGHT_CTRL = 0x10
+    const val RIGHT_SHIFT = 0x20
+    const val RIGHT_ALT = 0x40
+    const val RIGHT_META = 0x80
 
     private const val ENTER = 0x28
 
@@ -37,6 +41,7 @@ object HidKeymap {
         put("Backspace", 0x2A)
         put("Tab", 0x2B)
         put("Space", 0x2C)
+        put("PrintScreen", 0x46)
         put("Insert", 0x49)
         put("Home", 0x4A)
         put("PageUp", 0x4B)
@@ -48,6 +53,17 @@ object HidKeymap {
         put("ArrowDown", 0x51)
         put("ArrowUp", 0x52)
     }
+
+    private val MODIFIER_CODES = mapOf(
+        "ControlLeft" to CTRL,
+        "ShiftLeft" to SHIFT,
+        "AltLeft" to ALT,
+        "MetaLeft" to META,
+        "ControlRight" to RIGHT_CTRL,
+        "ShiftRight" to RIGHT_SHIFT,
+        "AltRight" to RIGHT_ALT,
+        "MetaRight" to RIGHT_META
+    )
 
     /** Null for a character that this layout does not have. */
     fun char(c: Char): HidKey? = when {
@@ -64,12 +80,12 @@ object HidKeymap {
 
     /** [mods] are those of [RemoteWire]. */
     fun code(domCode: String, mods: Int): HidKey? {
-        val usage = CODES[domCode] ?: return null
         fun held(bit: Int, modifier: Int) = if (mods and bit != 0) modifier else 0
-        return HidKey(
-            usage, held(RemoteWire.SHIFT, SHIFT) or held(RemoteWire.CTRL, CTRL) or
-                held(RemoteWire.ALT, ALT) or held(RemoteWire.META, META)
-        )
+        val heldMods = held(RemoteWire.SHIFT, SHIFT) or held(RemoteWire.CTRL, CTRL) or
+            held(RemoteWire.ALT, ALT) or held(RemoteWire.META, META)
+        MODIFIER_CODES[domCode]?.let { return HidKey(0, it or heldMods) }
+        val usage = CODES[domCode] ?: return null
+        return HidKey(usage, heldMods)
     }
 
     /** The arrows and OK are keys of a keyboard. */

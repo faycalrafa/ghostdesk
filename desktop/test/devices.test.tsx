@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import type { AppState } from '../src/shared/api.ts';
+import type { AppState, TailscalePeer } from '../src/shared/api.ts';
 import { DeviceList } from '../src/ui/devices/DeviceList.tsx';
-import { DevicePage } from '../src/ui/devices/DevicePage.tsx';
-import { askWords, deviceGroups, deviceTiles, knownDevices, outcome, requestQueue } from '../src/ui/devices/deviceModel.ts';
+import { DevicePage, PeerPage } from '../src/ui/devices/DevicePage.tsx';
+import { askWords, deviceGroups, deviceTiles, knownDevices, outcome, requestQueue, tailscalePeers } from '../src/ui/devices/deviceModel.ts';
 import { START, moved } from '../src/ui/nav.ts';
 import { Requests } from '../src/ui/requests/Requests.tsx';
 import sample from './sample-state.json';
@@ -78,4 +78,50 @@ test('on a narrow window a part starts with its list, and a chosen thing opens',
   expect(moved(there, { tab: 'chats' }).opened).toBe(false);
   expect(moved(there, { tab: 'chats', chat: 'y' }).opened).toBe(true);
   expect(moved({ ...there, view: 'remote' }, { device: 'z' }).view).toBe('home');
+});
+
+const peerOf = (over: Partial<TailscalePeer> = {}): TailscalePeer => ({
+  id: 'workbox', name: 'Workstation', dns: 'workstation.tail9a2f.ts.net.', os: 'linux',
+  url: 'https://workstation.tail9a2f.ts.net:7443', deviceType: 'desktop',
+  available: true, canWake: true, viewing: false, latencyMs: 14, networkPath: 'direct', ...over,
+});
+
+test('tailscale peers exclude offline and already nearby devices', () => {
+  const nearby = {
+    ...app.nearby!,
+    devices: [{ ...app.nearby!.devices[0]!, tailnetAddress: '100.64.0.9' }],
+  };
+  const peers: TailscalePeer[] = [
+    peerOf(),
+    peerOf({ id: 'off', name: 'Offline Box', dns: 'offline.ts.net', available: false }),
+    peerOf({ id: 'same-name', name: 'thinkpad x1', dns: 'other.ts.net' }),
+    peerOf({ id: 'same-dns', name: 'Other', dns: 'ThinkPad X1.tail.ts.net.' }),
+    peerOf({ id: 'same-ip', name: 'IP Box', dns: 'ipbox.ts.net', url: 'https://100.64.0.9:7443' }),
+  ];
+  expect(tailscalePeers(peers, devices, nearby).map((p) => p.id)).toEqual(['workbox']);
+});
+
+test('device list shows tailscale peers and deduplicates asleep entries', () => {
+  const tsPeer = peerOf({ id: 'nas', name: 'Attic server', latencyMs: 22, networkPath: 'relay' });
+  const withPeer: AppState = { ...app, peers: [tsPeer] };
+  const list = renderToStaticMarkup(<DeviceList app={withPeer} devices={devices} chosen="ts:nas" />);
+  expect(list).toContain('Tailscale');
+  expect(list).toContain('Attic server');
+  expect(list).toContain('Relay · 22 ms');
+  expect(list).not.toContain('Asleep');
+});
+
+test('computer device page has a three-dots menu and phone device page does not', () => {
+  const desktopHtml = renderToStaticMarkup(<DevicePage app={app} device={named('ThinkPad X1')} />);
+  const phoneHtml = renderToStaticMarkup(<DevicePage app={app} device={named('Pixel 8')} />);
+  expect(desktopHtml).toContain('aria-haspopup="menu"');
+  expect(phoneHtml).not.toContain('aria-haspopup="menu"');
+});
+
+test('peer page renders peer metadata, control button, and three-dots menu', () => {
+  const html = renderToStaticMarkup(<PeerPage peer={peerOf()} />);
+  expect(html).toContain('Workstation');
+  expect(html).toContain('linux · Direct · 14 ms');
+  expect(html).toContain('data-action="control"');
+  expect(html).toContain('aria-haspopup="menu"');
 });

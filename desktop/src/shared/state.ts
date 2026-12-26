@@ -114,10 +114,17 @@ export interface SystemState { appVersion: string; addresses: string[]; startAtL
 /** `down` while nothing answers, `refused` when the host does not take this computer's key. */
 export type Connection = 'starting' | 'up' | 'down' | 'refused';
 
+export interface TailscalePeer {
+  id: string; name: string; dns: string; os: string; url: string; deviceType: string;
+  available: boolean; canWake: boolean; viewing: boolean;
+  latencyMs?: number; networkPath?: string; lastSeen?: string;
+}
+
 export interface AppState {
   connection: Connection;
   hub: HubState | null;
   nearby: NearbyState | null;
   status: StatusState | null;
   system: SystemState | null;
+  peers: TailscalePeer[];
 }

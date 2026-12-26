@@ -225,5 +225,11 @@
   "desk.why.identity": "Outro dispositivo respondeu no lugar dele",
   "desk.why.connection": "A ligação perdeu-se",
   "desk.why.access": "O pedido falhou",
-  "desk.why.transfer": "A transferência falhou"
+  "desk.why.transfer": "A transferência falhou",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "Copiar URL do ambiente de trabalho remoto",
+  "desk.copyingUrl": "A copiar URL do ambiente de trabalho remoto de {name}",
+  "desk.peerReady": "Pronto",
+  "desk.peerPathDirect": "Direta",
+  "desk.peerPathRelay": "Retransmissão"
 }

@@ -16,7 +16,14 @@ import kotlinx.coroutines.launch
 sealed interface HubPurpose {
     data object View : HubPurpose
     data object Paste : HubPurpose
+    data object CopyUrl : HubPurpose
     data class Text(val text: String) : HubPurpose
+}
+
+/** Formats a remote desktop URL, attaching `/t/<token>` when a token is present. */
+internal fun formatRemoteDesktopUrl(baseUrl: String, token: String): String {
+    val base = baseUrl.trimEnd('/')
+    return if (token.isNotBlank()) "$base/t/${token.trim()}" else base
 }
 
 /** A request that still waits. [trusted] is false for a device that is not paired. */
@@ -95,8 +102,8 @@ class HubConnect(
         waiting.update { it - asked }
         if (access.state != NearbyAccessState.GRANTED) {
             val saved = item.machine
-            if (saved != null && asked.purpose == HubPurpose.View && access.reason in NOT_REACHED) {
-                return fallback(saved) { granted.value = HubGrant(it, true, HubPurpose.View) }
+            if (saved != null && (asked.purpose == HubPurpose.View || asked.purpose == HubPurpose.CopyUrl) && access.reason in NOT_REACHED) {
+                return fallback(saved) { granted.value = HubGrant(it, true, asked.purpose) }
             }
             return onMessage("${nearbyPlain(item.name)}: ${nearbyAccessFailure(access.reason)}")
         }

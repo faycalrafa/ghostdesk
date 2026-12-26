@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { castChoices, castState, castWhyKey, timeText } from '../web/hub/cast-model.js';
+import { castChoices, castState, castWhyKey, timeText } from '../desktop/src/shared/hub/cast-model.js';
 
 test('a host that says nothing gives safe defaults', () => {
   assert.deepEqual(castState(undefined), {

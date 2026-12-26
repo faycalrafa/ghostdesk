@@ -212,11 +212,10 @@ fun HubScreen(
                 }
             }
             item(key = "empty-nearby") {
-                if (groups.none { group -> group.items.any { it.device != null } }) {
-                    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (groups.isNotEmpty()) NearbyEmpty(Modifier.padding(top = 8.dp))
-                        findNearby()
-                    }
+                val hasNearby = groups.any { group -> group.items.any { it.device != null } }
+                Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (groups.isNotEmpty() && !hasNearby) NearbyEmpty(Modifier.padding(top = 8.dp))
+                    findNearby()
                 }
             }
             if (ownCode.isNotEmpty()) item(key = "own-code") { OwnCode(ownCode) }

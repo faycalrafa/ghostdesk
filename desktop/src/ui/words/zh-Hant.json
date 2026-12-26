@@ -225,5 +225,11 @@
   "desk.why.identity": "由另一部裝置回應",
   "desk.why.connection": "連線已中斷",
   "desk.why.access": "請求失敗",
-  "desk.why.transfer": "傳輸失敗"
+  "desk.why.transfer": "傳輸失敗",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "複製遠端桌面 URL",
+  "desk.copyingUrl": "正在複製 {name} 的遠端桌面 URL",
+  "desk.peerReady": "就緒",
+  "desk.peerPathDirect": "直連",
+  "desk.peerPathRelay": "中繼"
 }

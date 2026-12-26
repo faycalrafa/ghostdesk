@@ -1,6 +1,6 @@
 // Sizes and dates in the language of the window.
 
-import { formatSize } from '../../../web/hub/folders-model.js';
+import { formatSize } from '../shared/hub/folders-model.js';
 import { language } from './i18n.ts';
 
 export const size = (bytes: number): string => formatSize(bytes, language());

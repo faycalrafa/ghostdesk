@@ -86,7 +86,7 @@ print(json.dumps({**{key: source[key] for key in kept}, "version": sys.argv[2]},
 EOF
 chmod -R u=rwX,go=rX "${LIB}/resources"
 
-# While this package is here, its entry is the one in the menu. The panel's stays for the
+# While this package is here, its entry is the one in the menu. The host's entry stays for the
 # desktop portal, which knows the host by the name `ghostdesk`, but is not shown.
 install -m644 "${SOURCE_DIR}/linux/packaging/${PKG}.desktop" "$APPS/"
 { cat "${SOURCE_DIR}/linux/packaging/ghostdesk.desktop"; echo "NoDisplay=true"; } > "${APPS}/ghostdesk.desktop"
@@ -149,7 +149,7 @@ Depends: ${DEPENDS}
 Description: GhostDesk — the desktop app
  A window for the GhostDesk host on this computer: devices, remote control,
  pictures of their screens, files, chat, sound, casting and walkie-talkie.
- It is optional; without it "ghostdesk panel" opens the small built-in panel.
+ This package provides the desktop UI for GhostDesk.
 EOF
 
 cat > "${STAGE}/DEBIAN/preinst" <<'EOF'

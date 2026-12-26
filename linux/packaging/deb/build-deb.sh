@@ -68,8 +68,8 @@ if command -v ldd >/dev/null 2>&1; then
         echo "Error: unexpected GUI toolkit dependency in ${BINARY}" >&2
         exit 1
     fi
-    if [[ "$VARIANT" == "headless" ]] && printf '%s\n' "$LDD_OUT" | grep -qiE 'libcairo|libpango|libwayland-cursor'; then
-        echo "Error: headless CLI build must not link Cairo/Pango/cursor libraries" >&2
+    if printf '%s\n' "$LDD_OUT" | grep -qiE 'libcairo|libpango|libwayland-cursor'; then
+        echo "Error: ${VARIANT} build must not link Cairo/Pango/cursor libraries" >&2
         exit 1
     fi
 fi
@@ -78,7 +78,7 @@ if [[ "$VARIANT" == "full" ]]; then
     PKG_NAME="ghostdesk"
     BIN_NAME="ghostdesk"
     SVC_NAME="app-ghostdesk.service"
-    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libpng16-16t64 | libpng16-16"
+    DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0, libpng16-16t64 | libpng16-16"
     PKG_DESC="GhostDesk — native Wayland remote desktop host (Full Desktop)"
 else
     PKG_NAME="ghostdesk-headless"

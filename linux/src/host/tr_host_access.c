@@ -42,8 +42,8 @@ bool tr_host_access_grant(tr_host_t *host, const tr_nearby_access_ask_t *ask,
     pthread_mutex_unlock(&host->mu);
     if (stopping) return false;
     memcpy(out->url, url, sizeof(url));
-    /* Over Tailscale only the address that Tailscale serves reaches back. */
-    if (ask->via_tailnet) return url[0] != '\0';
+    /* Over Tailscale prefer the served HTTPS URL; fall back to direct IP-bound grant. */
+    if (ask->via_tailnet && url[0] != '\0') return true;
     struct in_addr in = {.s_addr = ask->addr};
     char ip[INET_ADDRSTRLEN];
     if (!inet_ntop(AF_INET, &in, ip, sizeof(ip))) return false;

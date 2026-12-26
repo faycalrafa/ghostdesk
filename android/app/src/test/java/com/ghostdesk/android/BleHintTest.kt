@@ -9,6 +9,7 @@ import com.ghostdesk.android.nearby.BLE_FLAG_HOST
 import com.ghostdesk.android.nearby.BLE_FLAG_STRANGERS
 import com.ghostdesk.android.nearby.BLE_SERVICE_UUID_STRING
 import com.ghostdesk.android.nearby.BleAd
+import com.ghostdesk.android.nearby.BlePeer
 import com.ghostdesk.android.nearby.NearbyNeeds
 import com.ghostdesk.android.nearby.bleHintAt
 import com.ghostdesk.android.nearby.bleHintKey
@@ -183,5 +184,14 @@ class BleHintTest {
         val hiddenOpen = NearbyNeeds(activities = 1, settings = hidden)
         assertFalse(hiddenOpen.bleAdvertise)
         assertTrue(hiddenOpen.bleScan)
+    }
+
+    @Test
+    fun blePeerDefaultsDeviceToNull() {
+        val ad = BleAd(BLE_AD_VERSION, 0x0081, BLE_FLAG_STRANGERS, ByteArray(6))
+        val peer = BlePeer("AA:BB:CC:DD:EE:FF", ad)
+        assertEquals("AA:BB:CC:DD:EE:FF", peer.address)
+        assertEquals(ad, peer.ad)
+        assertNull(peer.device)
     }
 }

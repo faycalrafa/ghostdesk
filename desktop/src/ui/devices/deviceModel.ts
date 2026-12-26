@@ -1,6 +1,6 @@
 // What the device pages and the queue of requests show, as pure functions.
 
-import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, Transfer } from '../../shared/api.ts';
+import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, TailscalePeer, Transfer } from '../../shared/api.ts';
 import { t } from '../i18n.ts';
 import type { IconName } from '../parts/Icon.tsx';
 import { routeKey, shownName, sortDevices } from '../web.ts';
@@ -24,6 +24,52 @@ export function knownDevices(hub: HubState | null, nearby: NearbyState | null): 
       lookalike: device.relation === 'stranger' && user !== '' && folded(user) === folded(own),
     };
   });
+}
+
+export function peerStateLine(peer: TailscalePeer): string {
+  const parts: string[] = [t('desk.peerReady')];
+  if (peer.os) parts.push(peer.os);
+  if (peer.networkPath === 'direct') parts.push(t('desk.peerPathDirect'));
+  else if (peer.networkPath === 'relay') parts.push(t('desk.peerPathRelay'));
+  else if (peer.networkPath) parts.push(peer.networkPath);
+  if (typeof peer.latencyMs === 'number' && Number.isFinite(peer.latencyMs)) {
+    parts.push(`${Math.round(peer.latencyMs)} ms`);
+  }
+  return parts.join(' · ');
+}
+
+function hostOf(value: string): string {
+  const raw = value.trim();
+  if (!raw) return '';
+  if (raw.includes('://')) {
+    try { return new URL(raw).hostname.replace(/\.$/, '').toLowerCase(); } catch { return ''; }
+  }
+  return raw.replace(/\.$/, '').toLowerCase();
+}
+
+function peerMatchesNearby(peer: TailscalePeer, devices: Known[], tailnetAddrs: Set<string>): boolean {
+  const name = folded(peer.name.trim());
+  const dns = folded(peer.dns.trim().replace(/\.$/, ''));
+  const dnsFirst = dns.split('.')[0] ?? '';
+  for (const device of devices) {
+    const deviceName = folded(device.name.trim());
+    if (deviceName && (deviceName === name || deviceName === dns || (dnsFirst !== '' && deviceName === dnsFirst))) return true;
+  }
+  const dnsHost = hostOf(peer.dns);
+  const urlHost = hostOf(peer.url);
+  if (dnsHost && tailnetAddrs.has(dnsHost)) return true;
+  if (urlHost && tailnetAddrs.has(urlHost)) return true;
+  return false;
+}
+
+/** Online Tailscale peers that are not already represented by a nearby device. */
+export function tailscalePeers(peers: TailscalePeer[], devices: Known[], nearby: NearbyState | null): TailscalePeer[] {
+  const tailnetAddrs = new Set<string>();
+  for (const entry of nearby?.devices ?? []) {
+    const addr = hostOf(entry.tailnetAddress);
+    if (addr) tailnetAddrs.add(addr);
+  }
+  return peers.filter((peer) => peer.available === true && !peerMatchesNearby(peer, devices, tailnetAddrs));
 }
 
 export interface Group { key: string; title: string; devices: Known[] }

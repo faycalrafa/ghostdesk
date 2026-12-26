@@ -225,5 +225,11 @@
   "desk.why.identity": "Ein anderes Gerät hat geantwortet",
   "desk.why.connection": "Die Verbindung ist abgebrochen",
   "desk.why.access": "Die Anfrage ist fehlgeschlagen",
-  "desk.why.transfer": "Die Übertragung ist fehlgeschlagen"
+  "desk.why.transfer": "Die Übertragung ist fehlgeschlagen",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "Remote-Desktop-URL kopieren",
+  "desk.copyingUrl": "Remote-Desktop-URL für {name} wird kopiert",
+  "desk.peerReady": "Bereit",
+  "desk.peerPathDirect": "Direkt",
+  "desk.peerPathRelay": "Relay"
 }

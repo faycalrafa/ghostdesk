@@ -1,13 +1,14 @@
 // Follows what GhostDesk says about itself and hands it on. No Electron here, so that it can be tested.
 
-import type { Access, AppState, HubState, NearbyState, StatusState, SystemState } from '../shared/api.ts';
-import { hubState, nearbyState, statusState } from './calls.ts';
+import type { Access, AppState, HubState, NearbyState, StatusState, SystemState, TailscalePeer } from '../shared/api.ts';
+import { hubState, nearbyState, peersState, statusState } from './calls.ts';
 import type { HostCall } from './calls.ts';
 import { HostError } from './host.ts';
 
 const BACKOFF_MS = [1000, 2000, 4000, 8000];
 const STATUS_MS = 5000;
 const NEARBY_MS = 2000;
+const PEERS_MS = 15_000;
 const BUSY_MS = 700; // while something moves or waits for an answer
 
 type WithAddress = Access & { url?: string };
@@ -17,7 +18,7 @@ export interface FollowOptions {
   emit: (state: AppState) => void;
   system: () => Promise<SystemState>;
   /** A request of this app to control a computer was allowed: its address, which is used once. */
-  granted?: (url: string) => void;
+  granted?: (url: string, action: 'open' | 'copy') => void;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
@@ -28,7 +29,7 @@ export interface Follower {
   /** Asks again now, after something was changed. */
   refresh(): void;
   /** The address goes to `granted` when the request `access` is allowed. */
-  expect(access: string): void;
+  expect(access: string, action?: 'open' | 'copy'): void;
   stop(): void;
 }
 
@@ -45,9 +46,9 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function followState({ get, emit, system, granted = () => {}, sleep = pause }: FollowOptions): Follower {
-  const state: AppState = { connection: 'starting', hub: null, nearby: null, status: null, system: null };
+  const state: AppState = { connection: 'starting', hub: null, nearby: null, status: null, system: null, peers: [] };
   const life = new AbortController();
-  const expected = new Set<string>();
+  const expected = new Map<string, 'open' | 'copy'>();
   let seen = true;
   let wake = new AbortController();
   let last = '';
@@ -89,7 +90,11 @@ export function followState({ get, emit, system, granted = () => {}, sleep = pau
   // The address carries the permission: it is used here, once, and never handed on.
   function withoutAddresses(nearby: NearbyState): NearbyState {
     const access = nearby.access.map(({ url, ...rest }: WithAddress) => {
-      if (rest.state !== 'waiting' && expected.delete(rest.id) && rest.state === 'granted' && url) granted(url);
+      if (rest.state !== 'waiting') {
+        const action = expected.get(rest.id);
+        expected.delete(rest.id);
+        if (action && rest.state === 'granted' && url) granted(url, action);
+      }
       return rest;
     });
     return { ...nearby, access };
@@ -112,6 +117,11 @@ export function followState({ get, emit, system, granted = () => {}, sleep = pau
   void every(() => (busy() ? BUSY_MS : NEARBY_MS), async () => {
     change({ nearby: withoutAddresses(await get(nearbyState(seen), life.signal) as NearbyState) });
   });
+  void every(() => PEERS_MS, async () => {
+    if (!seen) return;
+    const peers = await get(peersState(), life.signal);
+    if (Array.isArray(peers)) change({ peers: peers as TailscalePeer[] });
+  });
   void system().then((own) => change({ system: own }), () => {});
 
   return {
@@ -121,8 +131,8 @@ export function followState({ get, emit, system, granted = () => {}, sleep = pau
       seen = on;
     },
     refresh: nudge,
-    expect(access) {
-      expected.add(access);
+    expect(access, action = 'open') {
+      expected.set(access, action);
       nudge();
     },
     stop: () => life.abort(),

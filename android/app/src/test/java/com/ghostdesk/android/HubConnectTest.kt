@@ -7,6 +7,7 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.ui.hub.HubConnect
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubPurpose
+import com.ghostdesk.android.ui.hub.formatRemoteDesktopUrl
 import com.ghostdesk.android.ui.hub.hubOwner
 import java.net.InetAddress
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,29 @@ class HubConnectTest {
         assertEquals("no other fallback", 4, fallbacks.size)
         assertEquals(2, messages.size)
         assertNull(connect.grant.value)
+        scope.cancel()
+    }
+
+    @Test
+    fun copyUrlFormatGrantAndFallback() {
+        assertEquals("http://192.168.1.2:7442/t/abc", formatRemoteDesktopUrl("http://192.168.1.2:7442", "abc"))
+        assertEquals("http://192.168.1.2:7442/t/abc", formatRemoteDesktopUrl("http://192.168.1.2:7442/", " abc "))
+        assertEquals("https://pc.tail.ts.net", formatRemoteDesktopUrl("https://pc.tail.ts.net/", ""))
+        assertEquals("https://pc.tail.ts.net", formatRemoteDesktopUrl("https://pc.tail.ts.net", "   "))
+        val machine = SavedMachine("m1", "PC", "http://192.168.1.2:7442", "saved")
+        val own = stranger.copy(own = true, machine = machine)
+        connect.start(own, HubPurpose.CopyUrl)
+        end("a1", NearbyAccessState.GRANTED)
+        val direct = connect.grant.value!!
+        assertEquals(HubPurpose.CopyUrl, direct.purpose)
+        assertEquals("t0", direct.machine.token)
+        connect.taken()
+        connect.start(own, HubPurpose.CopyUrl)
+        end("a2", NearbyAccessState.REFUSED, "unreachable")
+        val fb = connect.grant.value!!
+        assertEquals(HubPurpose.CopyUrl, fb.purpose)
+        assertEquals("saved", fb.machine.token)
+        assertEquals(listOf("m1"), fallbacks)
         scope.cancel()
     }
 }

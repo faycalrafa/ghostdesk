@@ -64,6 +64,18 @@ const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
   },
   openLink: (message, index) => browse(linkOf(follower?.state.hub ?? null, message, index)),
   openPage: (page) => browse(typeof page === 'string' && Object.hasOwn(PAGES, page) ? PAGES[page as keyof typeof PAGES] : null),
+  openPeer: (id) => {
+    const peer = typeof id === 'string' ? follower?.state.peers.find((p) => p.id === id) : undefined;
+    const url = peer ? webAddress(peer.url) : null;
+    if (!url) throw new Error('This address cannot be opened.');
+    browse(url);
+  },
+  copyPeerUrl: (id) => {
+    const peer = typeof id === 'string' ? follower?.state.peers.find((p) => p.id === id) : undefined;
+    const url = peer ? webAddress(peer.url) : null;
+    if (!url) throw new Error('This address cannot be opened.');
+    clipboard.writeText(url);
+  },
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
 };
 
@@ -76,7 +88,8 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   if (!isHostCall(name)) throw new Error('Invalid request.');
   const result = await callHost(buildCall(name, values));
   leaving.note(name, values, result);
-  if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access));
+  if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access), 'open');
+  else if (name === 'copyControlUrl') follower?.expect(String((result as { access?: unknown }).access), 'copy');
   else if (name !== 'remoteEvents' && name !== 'walkieScan') follower?.refresh();
   // The new session code comes with the status; nothing of an answer is needed but these.
   const { channel, transfer, pairing, ok } = result as Record<string, unknown>;
@@ -148,7 +161,15 @@ function open() {
       if (window && !window.isDestroyed()) window.webContents.send(CHANNEL.state, state);
     },
     system,
-    granted: (url) => { try { browse(url); } catch {} },
+    granted: (url, action) => {
+      try {
+        if (action === 'open') browse(url);
+        else {
+          const safe = webAddress(url);
+          if (safe) clipboard.writeText(safe);
+        }
+      } catch {}
+    },
   });
   window.on('hide', () => follower?.visible(false));
   window.on('minimize', () => follower?.visible(false));

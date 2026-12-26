@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupByDay, linkParts, unreadTotal, withThreads } from '../web/hub/chat-model.js';
+import { groupByDay, linkParts, unreadTotal, withThreads } from '../desktop/src/shared/hub/chat-model.js';
 
 test('messages are grouped by local day, in the order given', () => {
   const at = (day, hour) => new Date(2026, 0, day, hour).getTime();

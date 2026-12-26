@@ -225,5 +225,11 @@
   "desk.why.identity": "Another device answered in its place",
   "desk.why.connection": "The connection was lost",
   "desk.why.access": "The request failed",
-  "desk.why.transfer": "The transfer failed"
+  "desk.why.transfer": "The transfer failed",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "Copy remote desktop URL",
+  "desk.copyingUrl": "Copying remote desktop URL for {name}",
+  "desk.peerReady": "Ready",
+  "desk.peerPathDirect": "Direct",
+  "desk.peerPathRelay": "Relay"
 }

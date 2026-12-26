@@ -2,7 +2,10 @@ package com.ghostdesk.android.nearby
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -13,10 +16,12 @@ import com.ghostdesk.android.tv.isTv
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -26,8 +31,10 @@ private const val DEVICES_PER_ADDRESS = 8
 private const val RETRY_MS = 5_000L
 private const val RESOLVE_MS = 10_000L
 private const val ROUND_MS = 20_000L
+private const val RESTART_DEBOUNCE_MS = 800L
 private const val PROBE_MS = 1_000
 private const val TAG = "Nearby"
+private val EXCLUDED_IFACE_PREFIXES = listOf("tun", "tap", "tailscale", "wg", "rmnet", "ccmni", "pdp", "clat", "v4-", "dummy")
 
 /** Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
 enum class NearbyRouteKind { LAN, DIRECT, TAILNET, BLUETOOTH }
@@ -115,18 +122,48 @@ internal fun announcedDevice(
 internal fun nearbyCrowded(device: NearbyDevice, others: Collection<NearbyDevice>): Boolean =
     others.count { it.address == device.address } >= DEVICES_PER_ADDRESS
 
-/** The networks this phone is on through Wi-Fi or a cable: not mobile data, and no VPN. */
+internal data class InterfaceEntry(
+    val name: String, val up: Boolean, val loopback: Boolean,
+    val pointToPoint: Boolean, val address: InetAddress, val prefix: Int
+)
+
+/** Filters interface addresses to local non-VPN, non-cellular LAN/hotspot subnets. */
+internal fun localInterfaceSubnets(interfaces: List<InterfaceEntry>): List<NearbySubnet> =
+    interfaces.filter { e ->
+        val lower = e.name.lowercase()
+        e.up && !e.loopback && !e.pointToPoint && e.prefix in 1..31 && isLocalAddress(e.address) &&
+            EXCLUDED_IFACE_PREFIXES.none { lower.startsWith(it) }
+    }.map { NearbySubnet(it.address, it.prefix) }
+
+/** The networks this phone is on through Wi-Fi, Ethernet, or a local hotspot: not mobile data, and no VPN. */
 @Suppress("DEPRECATION") // The newer way reports changes, but this needs the state right now.
-internal fun nearbySubnets(context: Context): List<NearbySubnet> = try {
-    val manager = context.getSystemService(ConnectivityManager::class.java)
-    manager.allNetworks.filter { network ->
-        val type = manager.getNetworkCapabilities(network)
-        type != null && !type.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-            (type.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || type.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-    }.flatMap { manager.getLinkProperties(it)?.linkAddresses.orEmpty() }.map { NearbySubnet(it.address, it.prefixLength) }
-} catch (e: Exception) {
-    AppLog.w(TAG, "The networks cannot be read: $e")
-    emptyList()
+internal fun nearbySubnets(context: Context): List<NearbySubnet> {
+    val seen = LinkedHashSet<Pair<InetAddress, Int>>()
+    try {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks.filter { n ->
+            val cap = cm.getNetworkCapabilities(n)
+            cap != null && !cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        }.flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }
+            .forEach { seen.add(it.address to it.prefixLength) }
+    } catch (e: Exception) {
+        AppLog.w(TAG, "The networks cannot be read: $e")
+    }
+    val out = seen.map { (addr, prefix) -> NearbySubnet(addr, prefix) }.toMutableList()
+    val entries = try {
+        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { iface ->
+            val name = iface.name.orEmpty(); val up = iface.isUp; val lo = iface.isLoopback; val p2p = iface.isPointToPoint
+            iface.interfaceAddresses.mapNotNull { ia ->
+                ia.address?.let { InterfaceEntry(name, up, lo, p2p, it, ia.networkPrefixLength.toInt()) }
+            }
+        }
+    } catch (e: Exception) {
+        AppLog.w(TAG, "The interfaces cannot be read: $e")
+        emptyList()
+    }
+    out.addAll(localInterfaceSubnets(entries.filter { seen.add(it.address to it.prefix) }))
+    return out
 }
 
 /**
@@ -143,7 +180,7 @@ internal class NearbyDiscovery(
         var watcher: Any? = null
     }
 
-    private class Announced(val name: String, val port: Int, val user: String)
+    private class Announced(val id: String, val name: String, val port: Int, val user: String)
 
     private val nsd by lazy { attempt("NsdManager") { context.getSystemService(NsdManager::class.java) } }
     private val found = LinkedHashMap<String, Found>()
@@ -151,9 +188,12 @@ internal class NearbyDiscovery(
     private var resolving: Any? = null
     private var ownId = ""
     private var announced: Announced? = null
+    private var registeredName: String? = null
     private var registration: NsdManager.RegistrationListener? = null
     private var browser: NsdManager.DiscoveryListener? = null
     private var lock: WifiManager.MulticastLock? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var restartTask: ScheduledFuture<*>? = null
 
     /** Anything Android throws here costs discovery, never the app. */
     private fun <T> attempt(what: String, block: () -> T): T? = try {
@@ -172,17 +212,24 @@ internal class NearbyDiscovery(
 
     /** Announces [port], or stops when it is null. [user] is left out when empty. */
     fun announce(id: String, name: String, port: Int?, user: String = "") {
-        if (port == announced?.port && (port == null || name == announced?.name && user == announced?.user)) return
+        if (port == announced?.port && (port == null || id == announced?.id && name == announced?.name && user == announced?.user)) return
         registration?.let { old -> attempt("unregisterService") { nsd?.unregisterService(old) } }
         registration = null
-        announced = port?.let { Announced(name, it, user) }
+        registeredName = null
+        announced = port?.let { Announced(id, name, it, user) }
+        syncMulticastLock()
+        syncNetworkCallback()
         if (port != null) register(id, name, port, user)
     }
 
     private fun register(id: String, name: String, port: Int, user: String) {
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo?) = Unit
-            override fun onServiceUnregistered(info: NsdServiceInfo?) = Unit
+            override fun onServiceRegistered(info: NsdServiceInfo?) {
+                post { if (registration === this) registeredName = info?.serviceName }
+            }
+            override fun onServiceUnregistered(info: NsdServiceInfo?) {
+                post { if (registration === this || registration == null) registeredName = null }
+            }
             override fun onUnregistrationFailed(info: NsdServiceInfo?, error: Int) = Unit
             override fun onRegistrationFailed(info: NsdServiceInfo?, error: Int) = retryRegister(this, id, name, port, user, error)
         }
@@ -214,11 +261,9 @@ internal class NearbyDiscovery(
         this.ownId = ownId
         if (on == (browser != null)) return
         if (on) {
-            lock = attempt("MulticastLock") {
-                context.getSystemService(WifiManager::class.java)?.createMulticastLock("ghostdesk-nearby")
-                    ?.apply { setReferenceCounted(false); acquire() }
-            }
+            syncMulticastLock(active = true)
             startBrowser()
+            syncNetworkCallback()
             return
         }
         val old = browser
@@ -228,9 +273,63 @@ internal class NearbyDiscovery(
         found.clear()
         unresolved.clear()
         resolving = null
-        lock?.let { attempt("MulticastLock") { it.release() } }
-        lock = null
+        syncMulticastLock()
+        syncNetworkCallback()
         publish()
+    }
+
+    private fun syncMulticastLock(active: Boolean = announced != null || browser != null) {
+        if (active && lock == null) {
+            lock = attempt("MulticastLock") {
+                context.getSystemService(WifiManager::class.java)?.createMulticastLock("ghostdesk-nearby")
+                    ?.apply { setReferenceCounted(false); acquire() }
+            }
+        } else if (!active && lock != null) {
+            lock?.let { attempt("MulticastLock") { it.release() } }
+            lock = null
+        }
+    }
+
+    private fun syncNetworkCallback() {
+        val needed = announced != null || browser != null
+        val cm = attempt("ConnectivityManager") { context.getSystemService(ConnectivityManager::class.java) } ?: return
+        if (needed && netCallback == null) {
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = scheduleRestart()
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = scheduleRestart()
+                override fun onLost(network: Network) = scheduleRestart()
+            }
+            val req = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                .build()
+            netCallback = cb
+            if (attempt("registerNetworkCallback") { cm.registerNetworkCallback(req, cb) } == null) netCallback = null
+        } else if (!needed) {
+            val old = netCallback ?: return
+            netCallback = null
+            restartTask?.cancel(false); restartTask = null
+            attempt("unregisterNetworkCallback") { cm.unregisterNetworkCallback(old) }
+        }
+    }
+
+    private fun scheduleRestart() = post {
+        restartTask?.cancel(false)
+        restartTask = worker.schedule({ attempt("Discovery", ::restart) }, RESTART_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun restart() {
+        restartTask = null
+        announced?.let { a ->
+            registration?.let { old -> attempt("unregisterService") { nsd?.unregisterService(old) } }
+            registration = null; registeredName = null
+            register(a.id, a.name, a.port, a.user)
+        }
+        browser?.let { old ->
+            attempt("stopServiceDiscovery") { nsd?.stopServiceDiscovery(old) }
+            found.values.forEach(::unwatch); found.clear(); unresolved.clear(); resolving = null
+            startBrowser(); publish()
+        }
     }
 
     private fun startBrowser() {
@@ -272,7 +371,8 @@ internal class NearbyDiscovery(
 
     private fun onFound(info: NsdServiceInfo) {
         val key = key(info)
-        if (key in found || found.size >= DEVICES_MAX || info.serviceName == "GhostDesk $ownId") return
+        if (key in found || found.size >= DEVICES_MAX || info.serviceName == "GhostDesk $ownId" ||
+            (registeredName != null && info.serviceName == registeredName)) return
         found[key] = Found(info)
         resolve(key)
     }
@@ -310,7 +410,10 @@ internal class NearbyDiscovery(
                 attempt("Discovery") { if (entry.watcher === this) block() }
             }
             override fun onServiceUpdated(info: NsdServiceInfo) = ifCurrent { onResolved(key, info, info.hostAddresses) }
-            override fun onServiceLost() = ifCurrent { entry.device = null; publish() }
+            override fun onServiceLost() = ifCurrent {
+                found.remove(key)?.let(::unwatch)
+                publish()
+            }
             override fun onServiceInfoCallbackUnregistered() = Unit
             override fun onServiceInfoCallbackRegistrationFailed(error: Int) = ifCurrent { entry.watcher = null }
         }
@@ -368,8 +471,11 @@ internal class NearbyDiscovery(
                 for ((key, entry) in found.toList()) {
                     val (device, reachable) = answers[key] ?: (null to false)
                     if (device == entry.device) entry.reachable = reachable
-                    // Its address may have changed.
-                    if (!reachable) resolve(key)
+                    // Its address may have changed, or resolution stalled.
+                    if (!reachable || entry.device == null) {
+                        if (Build.VERSION.SDK_INT >= 34) unwatch(entry)
+                        resolve(key)
+                    }
                 }
                 publish()
                 later(ROUND_MS) { round(browser) }

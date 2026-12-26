@@ -400,5 +400,6 @@
   ],
   "startAtLogin": true,
   "packaged": true
- }
+ },
+ "peers": []
 }

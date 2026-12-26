@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceActions, shownName, sortDevices } from '../web/hub/hub-model.js';
-import { bluetoothKey, linkBanner, routeKey } from '../web/hub/link-model.js';
+import { deviceActions, shownName, sortDevices } from '../desktop/src/shared/hub/hub-model.js';
+import { bluetoothKey, linkBanner, routeKey } from '../desktop/src/shared/hub/link-model.js';
 
 const device = (id, name, relation, online = true) => ({ id, name, relation, online });
 

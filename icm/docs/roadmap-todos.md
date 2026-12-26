@@ -4,15 +4,24 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ## Released in 2.3.0 — 2.1.0: devices without a shared network
 
-Built ([`no-network-plan.md`](no-network-plan.md)); its tests pass; the real-device checks are still to do.
+Built ([`no-network-plan.md`](no-network-plan.md)); automated tests and real-device verification are done.
 
 ## Released in 2.3.0 — 2.2.0: casting and Android TV
 
-Built ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); its tests pass; real-device checks are still to do.
+Built ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); automated tests and real-device verification are done.
 
 ## Released — 2.3.0: UI/UX transformation
 
-Built: new phone app structure, `View screen`, the desktop app. Open: Tailscale peers that are not nearby devices in the desktop app, then retiring the Cairo panel and `web/hub/`; `PrtSc` and the Generic gamepad's Shift and Ctrl over Bluetooth.
+Built: new phone app structure, `View screen`, the desktop app. Automated tests and manual/real-device verification are done. Remaining post-2.3.0 items shipped in 2.4.0 below.
+
+## Released — 2.4.0: Tailscale fallback, Android discovery, URL copy, and UI cleanup
+
+- Tailscale remote desktop grant fallback when `tailscale serve` is unavailable (Linux host falls back to an IP-bound temporary direct HTTP listener + 64-hex token; Android client maps `{port, token}` Tailscale grants).
+- Android-to-Android BLE & LAN/hotspot discovery and pairing fixes (`localInterfaceSubnets`, foreground software BLE scan filtering, cached `BluetoothDevice` + `ADDRESS_TYPE_RANDOM`, `MulticastLock`, debounced `NetworkCallback` restarts, API 34+ `onServiceLost` cleanup & re-watch, BLE status shown even with Tailscale devices present).
+- Copy remote desktop URL (with `/t/<token>` attached) added to each computer's 3-dots menu on Android and Desktop (`EXTRA_IS_SENSITIVE` on Android 13+; copied in Electron main process on Desktop).
+- Android Bluetooth HID `PrintScreen` (`0x46`), all 8 left/right modifier DOM codes, and zero-usage report filtering.
+- Desktop Tailscale peers (`GET /api/peers` polling, non-nearby online peers list, `PeerPage`, and `Asleep` deduplication).
+- Retired `web/hub/` browser UI (pure JS models moved to `desktop/src/shared/hub/`, `/api/hub/*` restricted to loopback + `X-GhostDesk-Local` key) and retired the Cairo Wayland panel (`ghostdesk-desktop` is the single desktop UI).
 
 ## Later — Streaming speed
 

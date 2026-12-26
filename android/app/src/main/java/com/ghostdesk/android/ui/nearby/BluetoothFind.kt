@@ -77,9 +77,14 @@ fun rememberBluetoothSetup(onUpdate: ((AppSettings) -> AppSettings) -> Unit): ()
 
 /** Under an empty list: the way to devices without a network, and what is missing for it. */
 @Composable
-fun FindWithoutNetwork(on: Boolean, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+fun FindWithoutNetwork(
+    on: Boolean,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    hasDevices: Boolean = false
+) {
     val status by NearbyHub.bleStatus.collectAsState()
     val setup = rememberBluetoothSetup(onUpdate)
+    if (on && status == BleStatus.READY && hasDevices) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             bluetoothSentence(status, on), style = MaterialTheme.typography.bodySmall,

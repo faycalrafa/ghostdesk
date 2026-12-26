@@ -2,6 +2,7 @@ package com.ghostdesk.android.nearby
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
@@ -25,7 +26,7 @@ private const val TAG = "NearbyBle"
 
 enum class BleStatus { READY, OFF, NO_PERMISSION, UNSUPPORTED_API, NO_HARDWARE }
 
-data class BlePeer(val address: String, val ad: BleAd)
+data class BlePeer(val address: String, val ad: BleAd, val device: BluetoothDevice? = null)
 
 /**
  * Checks whether BLE discover/advertise/connect permissions are granted for the current API level.
@@ -111,7 +112,7 @@ internal class BleFinder(
         val ad = BleAd.decode(raw) ?: return
         val address = result.device?.address?.uppercase() ?: return
         if (address.isEmpty()) return
-        onPeer(BlePeer(address, ad))
+        onPeer(BlePeer(address, ad, result.device))
     }
 
     fun computeStatus(): BleStatus {
@@ -219,14 +220,22 @@ internal class BleFinder(
 
     @SuppressLint("MissingPermission")
     private fun startScanLocked(leScanner: BluetoothLeScanner, open: Boolean) {
-        val filter = ScanFilter.Builder()
-            .setServiceData(serviceParcelUuid, byteArrayOf(BLE_AD_VERSION.toByte()), byteArrayOf(0xFF.toByte()))
-            .build()
+        val filters = if (open) {
+            null
+        } else {
+            listOf(ScanFilter.Builder().setServiceUuid(serviceParcelUuid).build())
+        }
         val settings = ScanSettings.Builder()
             .setScanMode(if (open) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER)
+            .apply {
+                if (open) {
+                    setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+                    setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
+                }
+            }
             .build()
         try {
-            leScanner.startScan(listOf(filter), settings, scanCallback)
+            leScanner.startScan(filters, settings, scanCallback)
             scanner = leScanner
             scanning = true
             scanOpen = open

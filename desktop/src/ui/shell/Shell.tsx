@@ -7,7 +7,7 @@ import { CastPage } from '../cast/CastPage.tsx';
 import { ChatList, chatEntries } from '../chat/ChatList.tsx';
 import { ThreadPage } from '../chat/Thread.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
-import { DevicePage } from '../devices/DevicePage.tsx';
+import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
 import type { Known } from '../devices/deviceModel.ts';
 import { Browse } from '../folders/Browse.tsx';
 import { FolderList, MINE } from '../folders/FolderList.tsx';
@@ -32,6 +32,12 @@ const nothing = (text: string) => <div className="whole"><Empty mood="calm" titl
 
 function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const { place, wide } = useNav();
+  if (place.device.startsWith('ts:')) {
+    const peerId = place.device.slice(3);
+    const peer = app.peers.find((entry) => entry.id === peerId);
+    const list = <DeviceList app={app} devices={devices} chosen={peer ? place.device : ''} />;
+    return { list, page: peer ? <PeerPage key={place.device} peer={peer} /> : nothing(t('hub.gone')) };
+  }
   const device = devices.find((entry) => entry.id === place.device) ?? (wide && !place.device ? devices[0] : undefined);
   const list = <DeviceList app={app} devices={devices} chosen={device?.id ?? ''} />;
   if (!device) return { list, page: nothing(t(place.device ? 'hub.gone' : 'hub.choose')) };

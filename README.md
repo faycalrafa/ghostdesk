@@ -16,18 +16,18 @@
 
 ## Highlights
 
-- **Minimalist Linear / Obsidian Dark UI everywhere** — redesigned Web viewer, native Linux Wayland Hub UI, and Windows control panel built around `#111113` matte charcoal surfaces, hairline borders, `#F4F4F5` primary actions, `#8FB2F2` monospace chips, and `#4ADE80` / `#F87171` semantic telemetry.
+- **Minimalist Linear / Obsidian Dark UI everywhere** — Web viewer, Electron desktop app (`ghostdesk-desktop`), and Windows control panel built around `#111113` matte charcoal surfaces, hairline borders, `#F4F4F5` primary actions, `#8FB2F2` monospace chips, and `#4ADE80` / `#F87171` semantic telemetry.
 - **Fast startup & steady 30/60fps game streaming** — resolution menu (360p, 480p, 720p, 1080p or native) and refresh menu (30, 60 or the highest rate), pre-warmed GPU backend cache, warm standby `xdg-desktop-portal` restore, DMA-BUF zero-copy capture with cursor preserved into VA-API VPP + VCN/NVENC hardware encoding, and tuned low-latency `libx264` CPU fallback.
 - **Screen-off control & dual session modes (Linux / KDE Plasma 6)** —
   - **Open Session (Physical):** attach to your active desktop and auto-wake DPMS if dark.
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
-- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code. Other people's files wait for Accept, and they can ask to connect to your computer. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
-- **More than the screen (beta, Linux & Android)** — friends, chat, remote control without a picture, an Android phone as Bluetooth controller, walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command. Not tried on real devices yet.
-- **A desktop app for Linux (beta)** — `ghostdesk-desktop` (Electron) shows devices, chats, folders, walkie-talkie, remote and settings in one window. It needs `ghostdesk` of the same version; without it the small panel opens.
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
+- **More than the screen (beta, Linux & Android)** — friends, chat, remote control without a picture, an Android phone as Bluetooth controller (with `PrintScreen` and all 8 left/right modifier DOM codes), walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command.
+- **Single desktop app for Linux (beta)** — `ghostdesk-desktop` (Electron) is the single desktop UI in v2.4.0 (replacing the retired Cairo Wayland panel and `web/hub/` browser page). Shows nearby devices, online Tailscale peers, chats, folders, walkie-talkie, remote and settings in one window.
 - **View screen (beta, Linux & Android)** — one full-resolution picture of another device's screen. Friends are asked every time.
-- **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
+- **Two Linux host builds** — Full Desktop host (`ghostdesk`, with SNI system tray and no Cairo/Pango links) and ultra-light Headless CLI-only (`ghostdesk-cli`).
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 
 ## Quick Install (Ubuntu 24.04+ / KDE neon / Debian)
@@ -35,9 +35,12 @@
 Download the latest `.deb` from [GitHub Releases](https://github.com/faycalrafa/ghostdesk/releases):
 
 ```sh
-# Full Desktop + native Wayland Hub UI
+# Full host + SNI tray
 sudo apt install ./ghostdesk_*_amd64.deb
 systemctl --user enable --now app-ghostdesk.service
+
+# Desktop app UI (companion window)
+sudo apt install ./ghostdesk-desktop_*_amd64.deb
 
 # Ultra-light Headless CLI-only (no GUI deps)
 sudo apt install ./ghostdesk-headless_*_amd64.deb

@@ -225,5 +225,11 @@
   "desk.why.identity": "다른 기기가 대신 응답함",
   "desk.why.connection": "연결이 끊김",
   "desk.why.access": "요청 실패",
-  "desk.why.transfer": "전송 실패"
+  "desk.why.transfer": "전송 실패",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "원격 데스크톱 URL 복사",
+  "desk.copyingUrl": "{name}의 원격 데스크톱 URL 복사 중",
+  "desk.peerReady": "준비됨",
+  "desk.peerPathDirect": "직접",
+  "desk.peerPathRelay": "릴레이"
 }

@@ -552,19 +552,6 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True) -> int:
 
     bundled_js = False
     removed_js: set[str] = set()
-    # The local hub page imports modules from the root, which bundling app.js removes: it gets a
-    # bundle of its own first.
-    hub_js = os.path.join(web_dir, "hub", "hub.js")
-    if esbuild and os.path.isfile(hub_js):
-        hub_bytes = _esbuild_bundle_app(esbuild, hub_js)
-        if hub_bytes is None:
-            print(f"Error: could not bundle {hub_js}", file=sys.stderr)
-            return 1
-        with open(hub_js, "wb") as f:
-            f.write(hub_bytes)
-        for name in os.listdir(os.path.dirname(hub_js)):
-            if name.endswith(".js") and name != "hub.js":
-                os.remove(os.path.join(os.path.dirname(hub_js), name))
     # The cast player gets only its own folder from the server, and bundling app.js removes the
     # root modules: the mascot goes along.
     cast_dir = os.path.join(web_dir, "cast")

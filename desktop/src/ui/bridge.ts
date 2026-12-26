@@ -10,7 +10,7 @@ declare global {
 
 export const bridge = (): Bridge => window.ghostdesk;
 
-let state: AppState = { connection: 'starting', hub: null, nearby: null, status: null, system: null };
+let state: AppState = { connection: 'starting', hub: null, nearby: null, status: null, peers: [], system: null };
 const listeners = new Set<() => void>();
 let following = false;
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { AppState } from '../../shared/api.ts';
+import type { AppState, TailscalePeer } from '../../shared/api.ts';
 import { act, say } from '../act.ts';
 import { bridge } from '../bridge.ts';
 import { useDrop } from '../drop.ts';
@@ -9,12 +9,13 @@ import { useNav } from '../nav.ts';
 import { Button } from '../parts/Button.tsx';
 import { Dialog } from '../parts/Dialog.tsx';
 import { Icon } from '../parts/Icon.tsx';
+import { Menu } from '../parts/Menu.tsx';
 import { Card, Row, Tile } from '../parts/Row.tsx';
 import { SwitchRow } from '../parts/Switch.tsx';
 import { PageHead } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
 import { Activity } from './Activity.tsx';
-import { deviceIcon, deviceTiles, kindKey, stateLine } from './deviceModel.ts';
+import { deviceIcon, deviceTiles, kindKey, peerStateLine, stateLine } from './deviceModel.ts';
 import type { Action, Known } from './deviceModel.ts';
 
 /** Asks to control a computer. The main process opens the viewer when it is allowed. */
@@ -93,6 +94,20 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
           </p>
         </div>
         {device.code && <span className="codeChip plainChip">{device.code}</span>}
+        {device.type !== 'phone' && (
+          <Menu
+            label={t('desk.manage')}
+            items={[{
+              label: t('desk.copyControlUrl'),
+              icon: 'copy',
+              onClick: () => {
+                void (async () => {
+                  if (await act('copyControlUrl', device.id)) say(t('desk.copyingUrl', { name }));
+                })();
+              },
+            }]}
+          />
+        )}
       </PageHead>
       <div className="pageBody">
         <div className="tiles">
@@ -114,6 +129,42 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
           </div>
         )}
         <Manage device={device} />
+      </div>
+    </div>
+  );
+}
+
+export function PeerPage({ peer }: { peer: TailscalePeer }) {
+  const name = shownName(peer.name);
+  const copyPeer = async () => {
+    if (await act('copyPeerUrl', peer.id)) say(t('desk.copied'));
+  };
+  return (
+    <div className="page">
+      <PageHead>
+        <Tile icon="computer" large />
+        <div className="headWords">
+          <h1 dir="auto">{name}</h1>
+          <p className="headState">
+            <span className="dot on" />
+            <span>{peerStateLine(peer)}</span>
+          </p>
+        </div>
+        <Menu
+          label={t('desk.manage')}
+          items={[{ label: t('desk.copyControlUrl'), icon: 'copy', onClick: () => void copyPeer() }]}
+        />
+      </PageHead>
+      <div className="pageBody">
+        <div className="tiles">
+          <button
+            type="button" className="actionTile" data-action="control"
+            onClick={() => void act('openPeer', peer.id)}
+          >
+            <Icon name="control" size={22} />
+            <span>{t('desk.control')}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

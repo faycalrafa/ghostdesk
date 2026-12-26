@@ -3,6 +3,7 @@ package com.ghostdesk.android.nearby
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
@@ -154,7 +155,8 @@ internal fun dialBleLink(
     identity: NearbyIdentity,
     ticket: NearbyTicket,
     clock: () -> Long = ::nearbyClock,
-    waits: NearbyWaits = NearbyWaits()
+    waits: NearbyWaits = NearbyWaits(),
+    resolveDevice: (String) -> BluetoothDevice? = { null }
 ): NearbyLink {
     if (!route.bluetooth || route.btAddress.isEmpty() || route.btPsm !in 1..0xFFFF) {
         throw NearbyException("unreachable")
@@ -163,7 +165,7 @@ internal fun dialBleLink(
     if (!hasBluetoothConnect(context)) throw NearbyException("permission")
     val adapter = bluetoothAdapter(context) ?: throw NearbyException("unreachable")
     if (!adapter.isEnabled) throw NearbyException("unreachable")
-    return connectL2cap(adapter, route, expectedId, identity, ticket, clock, waits)
+    return connectL2cap(adapter, route, expectedId, identity, ticket, clock, waits, resolveDevice)
 }
 
 @RequiresApi(Build.VERSION_CODES.Q)
@@ -175,10 +177,19 @@ private fun connectL2cap(
     identity: NearbyIdentity,
     ticket: NearbyTicket,
     clock: () -> Long,
-    waits: NearbyWaits
+    waits: NearbyWaits,
+    resolveDevice: (String) -> BluetoothDevice? = { null }
 ): NearbyLink {
-    val device = try {
-        adapter.getRemoteDevice(route.btAddress)
+    val device = resolveDevice(route.btAddress) ?: try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                adapter.getRemoteLeDevice(route.btAddress, BluetoothDevice.ADDRESS_TYPE_RANDOM)
+            } catch (_: IllegalArgumentException) {
+                adapter.getRemoteDevice(route.btAddress)
+            }
+        } else {
+            adapter.getRemoteDevice(route.btAddress)
+        }
     } catch (e: IllegalArgumentException) {
         throw NearbyException("unreachable", e)
     }

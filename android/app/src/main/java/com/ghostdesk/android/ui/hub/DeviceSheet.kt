@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
@@ -78,6 +79,7 @@ internal fun deviceTiles(actions: HubActions, computer: Boolean): List<SheetActi
 
 /** What is done rarely; what takes something away comes last. */
 internal fun deviceRows(actions: HubActions): List<SheetAction> = listOfNotNull(
+    actions.onCopyUrl?.let { SheetAction("Copy remote desktop URL", Icons.Outlined.ContentCopy, run = it) },
     actions.onPaste?.let { SheetAction("Paste to clipboard", Icons.Outlined.ContentPaste, run = it) },
     actions.onPairAgain?.let { SheetAction("Pair again", Icons.Outlined.Link, run = it) },
     actions.onAddFriend?.let { SheetAction("Add friend", Icons.Outlined.PersonAdd, run = it) },

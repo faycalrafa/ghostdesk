@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { avChoices, avSession } from '../web/hub/av.js';
+import { avChoices, avSession } from '../desktop/src/shared/hub/av-model.js';
 
 const phone = { id: 'p', relation: 'own', type: 'phone', online: true };
 

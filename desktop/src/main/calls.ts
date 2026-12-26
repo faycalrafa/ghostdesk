@@ -152,6 +152,7 @@ const BUILDERS: Builders = {
   transferAnswer: (transfer, accept) => nearby('answer', { transfer: id(transfer), accept: flag(accept) }),
   transferCancel: (transfer) => nearby('cancel', { transfer: id(transfer) }),
   connect: (device) => nearby('connect', { id: id(device) }),
+  copyControlUrl: (device) => nearby('connect', { id: id(device) }),
   accessAnswer: (access, accept) => nearby('access-answer', { access: id(access), accept: flag(accept) }),
   accessCancel: (access) => nearby('access-cancel', { access: id(access) }),
   pairAgain: (device) => nearby('pair', { id: id(device) }),
@@ -189,5 +190,6 @@ export const hubState = (since: number): HostCall =>
 export const nearbyState = (looking: boolean): HostCall =>
   ({ path: looking ? '/api/nearby' : '/api/nearby?follow=1', method: 'GET' });
 export const statusState = (): HostCall => ({ path: '/api/status', method: 'GET' });
+export const peersState = (): HostCall => ({ path: '/api/peers', method: 'GET', timeoutMs: 10_000 });
 export const pictureOf = (channel: unknown): HostCall =>
   ({ path: `/api/hub/screen/picture/${id(channel)}`, method: 'GET', timeoutMs: 20_000 });

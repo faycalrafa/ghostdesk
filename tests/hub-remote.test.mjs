@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { modifiersOf, sentAsKey, speed } from '../web/hub/remote-pad.js';
+import { modifiersOf, sentAsKey, speed } from '../desktop/src/shared/hub/remote-pad.js';
 import {
   ACTION, action, base64, button, createRemoteSender, key, move, pad, scroll, text,
-} from '../web/hub/remote-wire.js';
+} from '../desktop/src/shared/hub/remote-wire.js';
 import { encodeConnect, encodeDisconnect, encodeState } from '../web/gamepad-wire.js';
 
 const fixtures = JSON.parse(fs.readFileSync(new URL('./fixtures/remote-packets.json', import.meta.url))).packets;

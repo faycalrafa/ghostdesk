@@ -1,7 +1,13 @@
 package com.ghostdesk.android.ui.hub
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ghostdesk.android.data.AppLog
@@ -150,9 +156,23 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     fun useGrant(grant: HubGrant) {
         when (val purpose = grant.purpose) {
             HubPurpose.Paste -> pasteLocalClipboardToMachine(grant.machine)
+            HubPurpose.CopyUrl -> copyRemoteUrl(grant.machine)
             is HubPurpose.Text -> sendText(grant.machine, purpose.text)
             HubPurpose.View -> Unit
         }
+    }
+
+    fun copyRemoteUrl(machine: SavedMachine) {
+        val fullUrl = formatRemoteDesktopUrl(machine.baseUrl, machine.token)
+        val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("GhostDesk URL", fullUrl)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        clipboard.setPrimaryClip(clip)
+        postMessage("Copied remote desktop URL for ${machine.name}")
     }
 
     /** Takes a moment, and goes on behind a new screen. */

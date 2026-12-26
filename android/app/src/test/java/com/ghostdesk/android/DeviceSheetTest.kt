@@ -47,7 +47,18 @@ class DeviceSheetTest {
 
     @Test
     fun whatTakesAwayComesLast() = assertEquals(
-        listOf("Paste to clipboard", "Pair again", "Add friend", "Edit", "End friendship", "Remove"),
-        deviceRows(HubActions(act, onPaste = act, onPairAgain = act, onEdit = act, onRemove = act, onAddFriend = act, onEndFriend = act)).titles()
+        listOf("Copy remote desktop URL", "Paste to clipboard", "Pair again", "Add friend", "Edit", "End friendship", "Remove"),
+        deviceRows(
+            HubActions(
+                act, onPaste = act, onPairAgain = act, onEdit = act, onRemove = act,
+                onAddFriend = act, onEndFriend = act, onCopyUrl = act
+            )
+        ).titles()
     )
+
+    @Test
+    fun copyRemoteDesktopUrlComesFirst() {
+        val rows = deviceRows(known.copy(onCopyUrl = act, onPaste = act))
+        assertEquals(listOf("Copy remote desktop URL", "Paste to clipboard"), rows.titles())
+    }
 }

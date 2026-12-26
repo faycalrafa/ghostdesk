@@ -174,7 +174,7 @@ static const char *permit(tr_nearby_t *n, const tr_nearby_request_t *r, bool una
         OPENSSL_cleanse(grant, sizeof(*grant));
         return "hidden";
     }
-    if (ask->via_tailnet) { /* only the address that Tailscale serves reaches back */
+    if (ask->via_tailnet && grant->url[0]) { /* only the address that Tailscale serves reaches back */
         grant->port = 0;
         OPENSSL_cleanse(grant->token, sizeof(grant->token));
     }
@@ -266,7 +266,10 @@ static bool finished_url(const tr_nearby_tls_t *t, const tr_nearby_access_grant_
     struct sockaddr_in peer;
     socklen_t len = sizeof(peer);
     char ip[INET_ADDRSTRLEN];
-    if (!via_tailnet && g->port) {
+    if (via_tailnet && g->url[0]) {
+        return snprintf(out, cap, "%s", g->url) < (int)cap;
+    }
+    if (g->port) {
         if (getpeername(t->fd, (struct sockaddr *)&peer, &len) != 0 ||
             !inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip))) {
             return false;

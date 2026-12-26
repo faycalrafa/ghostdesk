@@ -199,7 +199,12 @@ static void test_access(tr_host_t *host) {
     tr_nearby_access_grant_t g;
     char path[96];
     host->direct_port = 0;
-    assert(!ask_access(host, false, true, &g)); /* over Tailscale without Serve */
+    /* Over Tailscale without Serve: falls back to direct IP-bound grant. */
+    assert(ask_access(host, false, true, &g) && g.port != 0 && strlen(g.token) == 64 && !g.url[0]);
+    assert(host->direct_access_only && host->direct_http);
+    tr_host_access_revoke(host, STRANGER);
+    tr_host_access_tick(host);
+    assert(!host->direct_http && !host->direct_access_only);
     host->serve_started = true;
     assert(ask_access(host, false, true, &g) && !g.port && !g.token[0] && strcmp(g.url, host->ts.url) == 0);
     assert(!host->direct_http);

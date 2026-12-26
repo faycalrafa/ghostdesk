@@ -10,14 +10,14 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Feature | Area / Module | Purpose | Entry points | Status |
 |---|---|---|---|---|
 | P2P Desktop & Audio Streaming | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/` | Low-latency encrypted peer-to-peer screen, input, and audio streaming without central relay servers. | Web viewer, `POST /api/offer` | `active` |
-| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked access code or a browser link. | Hub UI, `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>` | `active` |
+| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/`, `android/`, `desktop/` | Connect over private Tailscale HTTPS (with IP-bound direct fallback when Serve is unavailable) or local LAN/VPN with a masked access code or browser link. | `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>`, 3-dots `Copy remote desktop URL` | `active` |
 | Single Combined Portal Authorization | `linux/` | Authorize physical + virtual Wayland capture and input in a single persistent consent flow without repeated popups. | `ghostdesk authorize`, pooled portal session | `active` |
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
 | Quality Setting | `linux/`, `windows/`, `web/` | Choose the resolution (360p, 480p, 720p, 1080p or Native) and the refresh rate (30, 60 or Auto), or Data Saver. One saved choice, applied live where the host allows it. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
 | Control Center | `web/` | One page for session, stream, input and host controls. | `#controlCenterButton`, `⋯` menu | `active` |
 | Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen or Bluetooth controller for the Linux host, over the stream or without a picture. | `#gamepadButton`, `#gamepadLayer`, `Remote` | `active` |
 | Remote Screen Lock & PAM Unlock | `linux/`, `web/` | Power down/wake the physical monitor and unlock a locked KDE/Linux session safely from the viewer. | `ghostdesk screen`, `POST /api/power/screen`, `POST /api/session/unlock` | `active` |
-| Native Hub UI & SNI System Tray | `linux/` | Provide a local Linear/Obsidian Dark control window (single-instance), IP selector, connected devices list, and tray menu. | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
+| Native Hub UI & SNI System Tray | `linux/` | Pure-C11 `sd-bus` SNI system tray icon and menu launching `ghostdesk-desktop` (Cairo Wayland panel retired in 2.4.0). | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
 | Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `link`, `cast` | `active` |
 | SHA-256 Verified OTA Updates | `linux/`, `scripts/`, `.github/` | Deliver one-click, signature/checksum-verified in-app updates and icon sync without terminal prompts or root. | Hub UI Update button, `ghostdesk update`, `/api/update/*` | `active` |
 | Top Dock, Overflow Menu & Stats HUD | `web/` | Keep `fps` and `ms` visible, in the dock or in the HUD above it, with a compact dock and `⋯` menu on small or touch screens. | `#toolbar`, `#dockMoreButton`, `#statsHud`, `#revealBar` | `active` |
@@ -50,7 +50,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | TV Remote Navigation | `android/` | Use every screen with the remote of a television, including the viewer and the player. | A TV remote | `beta` |
 | Folder Playing on TV | `android/`, `linux/` | Play a video, song or picture of a shared folder on the television: the sharing device casts it there. | `Play` in a shared folder on a TV | `beta` |
 | View Screen | `linux/`, `android/`, `desktop/` | Get one full-resolution picture of another device's screen, to zoom, save or share. | Device menu `View screen` | `beta` |
-| Desktop App | `desktop/`, `linux/` | One window on Linux for devices, chat, folders, walkie-talkie, remote and settings, in place of the panel and the hub page. | `ghostdesk panel`, tray, app menu | `beta` |
+| Desktop App | `desktop/`, `linux/` | Single desktop UI on Linux for devices, Tailscale peers, Copy remote desktop URL, chat, folders, walkie-talkie, remote and settings (`web/hub/` browser UI retired in 2.4.0; pure models moved to `desktop/src/shared/hub/`). | `ghostdesk panel`, tray, app menu | `beta` |
 
 ## Feature details
 
@@ -65,9 +65,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Direct Network & Tailscale Access
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
-- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token. Linux shows the link, which can be copied and opened in a browser (`ghostdesk link`; `qr` is an old name for it and `--no-qr` does nothing). The Windows panel is unchanged.
-- **Entry points:** Hub UI Direct Network card, `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>` and `POST /api/auth`.
-- **Owning files:** `linux/src/host/tr_host_http.c`, `linux/src/cli_commands.c`, `linux/src/tr_tailscale.c`, `web/api.js`.
+- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token. When `tailscale serve` is unavailable, `tr_host_access_grant()` falls back to an IP-bound 64-hex token on a temporary direct HTTP listener (`http://<peer-ip>:<port>/t/<token>`), handled identically on Android (`NearbyAccess.kt`). Each computer's 3-dots menu on Android and Desktop includes **Copy remote desktop URL** (with `/t/<token>` attached; marked `EXTRA_IS_SENSITIVE` on Android 13+, copied in Electron main process on Desktop).
+- **Entry points:** `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>`, `POST /api/auth`, 3-dots `Copy remote desktop URL`.
+- **Owning files:** `linux/src/host/{tr_host_http,tr_host_access}.c`, `linux/src/nearby/tr_nearby_access.c`, `linux/src/cli_commands.c`, `linux/src/tr_tailscale.c`, `web/api.js`, `android/.../nearby/NearbyAccess.kt`, `android/.../ui/hub/{HubConnect,DeviceSheet,HubViewModel}.kt`, `desktop/src/main/{calls,state,main}.ts`.
 - **Status:** `active`
 
 ### Single Combined Portal Authorization
@@ -125,13 +125,13 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Owning files:** `linux/src/session/tr_kde_power.c`, `linux/src/session/tr_session_lock.c`, `web/session-controls.js`.
 - **Status:** `active`
 
-### Native Hub UI & SNI System Tray
+### SNI System Tray (Cairo Panel Retired)
 
 - **Area / Module:** `linux/`
-- **Purpose:** Provide a matte Linear/Obsidian Dark desktop control window (single-instance via `flock`), VPN-first IP selector, live connected devices list with local Disconnect, and a pure-C11 `sd-bus` SNI system tray icon.
+- **Purpose:** Pure-C11 `sd-bus` SNI system tray icon. The Cairo Wayland panel (`linux/src/panel/`, `--classic`, `--render-preview`, `test_panel_*`) was retired in 2.4.0 in favor of `ghostdesk-desktop`; `ghostdesk panel` now launches `ghostdesk-desktop`.
 - **Entry points:** `ghostdesk panel`, `linux/packaging/ghostdesk.desktop`, SNI tray menu.
-- **Owning files:** `linux/src/panel/*.c`, `linux/src/tray/tr_tray_sni.c`.
-- **Status:** `active`
+- **Owning files:** `linux/src/tray/tr_tray_sni.c`, `linux/src/cli_desktop.c`.
+- **Status:** `active` (Cairo panel: `retired`)
 
 ### Headless CLI Daemon
 
@@ -296,7 +296,7 @@ Update this file in the same change whenever a feature is added, changed, rename
   - Not available on a host started with `up --direct`.
 - **Tested:** Two Linux hosts, and the Android code against a Linux host, in an isolated network on one computer: automatic pairing, direct files, access, removal and refusals; the Android screens on an emulator. The account, pairing by itself and control were not tried between real devices. Earlier versions were tried between a Pixel 5 and a KDE computer: on 2026-12-24 (v1.7.1) on one Wi-Fi and on 2026-12-25 over Tailscale, files both ways, unchanged. The menu was checked in the real Dolphin 26.12; GNOME Files and Nemo only through their script files.
 - **Entry points:** Panel list, drop and account sheets, file manager menu `Send to GhostDesk`, the app's Hub, first-start screen and settings, Android Share menu, notifications, `ghostdesk account`, `ghostdesk connect`, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
-- **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_{nearby*,access,grants}.c`, `linux/src/cli_{nearby*,account}.c`, `linux/src/panel/tr_panel_{nearby*,rows*,account*,drop}.c`, `android/app/src/main/java/com/ghostdesk/android/{nearby,ui/hub,ui/account,ui/nearby,ui/share}/`.
+- **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_{nearby*,access,grants}.c`, `linux/src/cli_{nearby*,account}.c`, `android/app/src/main/java/com/ghostdesk/android/{nearby,ui/hub,ui/account,ui/nearby,ui/share}/`.
 - **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](nearby-sharing-draft.md).
 
 ### Devices Without a Shared Network
@@ -305,11 +305,11 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Purpose:** Two devices with no common Wi-Fi and no Tailscale still find each other and work together.
 - **Over Bluetooth alone:** Pairing, friends, chat, remote control with gamepad, walkie-talkie (Opus), files up to 1 MiB together and listing shared folders. A device reached this way is marked `Bluetooth`.
 - **Direct Wi-Fi:** Larger files, folder transfers and changes, speaker, microphone, webcam, casting and the screen make one side open a temporary Wi-Fi network (`Direct Wi-Fi` on the card). A computer hosts before a phone; a computer that would leave the Wi-Fi it uses asks first. A banner shows progress with `Cancel`; the network ends 60 s after its last use and the earlier Wi-Fi returns, also after a crash.
-- **Switches:** Android: `Find devices without Wi-Fi` (under an empty list) and a setting, off until agreed; it asks for the nearby-devices and Wi-Fi (or location) permissions and to turn Bluetooth on. Linux: a switch on the local hub page, on until switched off, with `Turn on Bluetooth`; GhostDesk never powers an adapter by itself.
+- **Switches:** Android: `Find devices without Wi-Fi` (shown even when Tailscale computers are listed, hidden once BLE is ready with discovered devices) and a setting, off until agreed; it asks for nearby-devices and Wi-Fi (or location) permissions and Bluetooth. Foreground scanning uses software filtering (`SCAN_MODE_LOW_LATENCY`, `MATCH_MODE_AGGRESSIVE`), cached `BluetoothDevice` + `ADDRESS_TYPE_RANDOM` fallback on API 33+, 10 s retry, and rotated RPA eviction; LAN/hotspot discovery uses `localInterfaceSubnets`, `MulticastLock`, debounced `NetworkCallback` restarts, and API 34+ `onServiceLost` re-watch. Linux: desktop app Bluetooth switch; GhostDesk never powers an adapter by itself.
 - **Limits:** Android 10 or newer; BlueZ on Linux, NetworkManager for the direct network. Windows has neither. Protocol in [`nearby-services.md`](nearby-services.md), B1 to B6.
-- **Tested:** Automated tests of routes, Bluetooth rules and the direct network with `nmcli` faked (`test_ble`, `test_bt_services`, `test_hotspot`, `test_link`, `BleHintTest`, `BtServicesTest`, `LinkTest`); none for the screens. Not tried on real devices.
+- **Tested:** Automated tests (`test_ble`, `test_bt_services`, `test_hotspot`, `test_link`, `BleHintTest`, `BtServicesTest`, `LinkTest`, `NearbyDiscoverySubnetsTest`); real-device checks for 2.1.0 done.
 - **Entry points:** Device lists, the app's Hub and Settings, `/api/hub/link/{cancel,bluetooth,bluetooth-on}`, the service `link`.
-- **Owning files:** `linux/src/nearby/tr_ble*`, `tr_nearby_direct.*`, `linux/src/services/gd_link*`, `linux/src/util/gd_hotspot.*`, `android/.../nearby/{Ble*,Link*}.kt`, `android/.../ui/nearby/{BluetoothFind,LinkBanner}.kt`, `web/hub/link*.js`.
+- **Owning files:** `linux/src/nearby/tr_ble*`, `tr_nearby_direct.*`, `linux/src/services/gd_link*`, `linux/src/util/gd_hotspot.*`, `android/.../nearby/{Ble*,Link*,NearbyDiscovery}.kt`, `android/.../ui/nearby/{BluetoothFind,LinkBanner}.kt`, `desktop/src/shared/hub/link-model.js`.
 - **Status:** `beta`.
 
 ### Friends
@@ -320,7 +320,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** Linux and Android. An Android phone controlled by a friend keeps the friend out of GhostDesk's own windows.
 - **Tested:** Automated tests on Linux (`test_nearby_friends`) and Android unit tests; not tried on real devices yet.
 - **Entry points:** The device's `⋯` button in the Linux panel (opens the local hub page), the Android app's device list, `POST /api/hub/friend`.
-- **Owning files:** `linux/src/nearby/tr_nearby_friends.c`, `linux/src/host/tr_host_hub.c`, `web/hub/`, `android/.../nearby/NearbyFriends.kt`.
+- **Owning files:** `linux/src/nearby/tr_nearby_friends.c`, `linux/src/host/tr_host_hub.c`, `desktop/src/shared/hub/`, `android/.../nearby/NearbyFriends.kt`.
 - **Status:** `beta`
 
 ### Chat
@@ -330,7 +330,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** One to one, text only, up to 4000 characters; the newest 1000 messages for each device are kept. A first message from somebody else waits for `Accept` or `Block`. A message to a device that is away goes when it appears.
 - **Tested:** Automated tests (`test_chat`, `ChatTest`, `tests/hub-chat.test.mjs`); not tried on real devices yet.
 - **Entry points:** `Chat` in the local hub page and the Android app; notifications.
-- **Owning files:** `linux/src/services/gd_chat*.c`, `web/hub/chat*.js`, `android/.../chat/`, `android/.../ui/chat/`.
+- **Owning files:** `linux/src/services/gd_chat*.c`, `desktop/src/shared/hub/chat-model.js`, `android/.../chat/`, `android/.../ui/chat/`.
 - **Status:** `beta`
 
 ### Remote Control
@@ -342,14 +342,14 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** Own devices and friends only. Held keys are released 1 s after the sender stops repeating them.
 - **Tested:** Automated tests of packets, permissions and pages (`test_remote_wire`, `RemoteWireTest`, `RemoteTargetTest`, `tests/hub-remote.test.mjs`); not tried on real devices yet.
 - **Entry points:** `Remote` in the local hub page and the Android app.
-- **Owning files:** `linux/src/services/gd_remote*.c`, `linux/src/input/tr_uinput_remote.c`, `web/hub/remote*`, `android/.../remote/`, `android/.../ui/remote/`.
+- **Owning files:** `linux/src/services/gd_remote*.c`, `linux/src/input/tr_uinput_remote.c`, `desktop/src/shared/hub/remote-*.js`, `android/.../remote/`, `android/.../ui/remote/`.
 - **Status:** `beta`
 
 ### Bluetooth Controller
 
 - **Area / Module:** `android/`
 - **Purpose:** Use the phone as a standard Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV that has no GhostDesk.
-- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. `PrtSc`, and Shift and Ctrl of the Generic gamepad, do nothing. Registered only while its screen is on view.
+- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. Supports `PrintScreen` (`0x46`), all 8 left/right modifier DOM codes (`Control`, `Shift`, `Alt`, `Meta`), and zero-usage report filtering. Registered only while its screen is on view.
 - **Tested:** Report and key layout by unit tests (`HidReportsTest`); not tried on real devices yet.
 - **Entry points:** The Bluetooth pane of the Android remote screen.
 - **Owning files:** `android/.../remote/{BluetoothRemote,HidReports,HidKeymap}.kt`, `android/.../ui/remote/BluetoothPane.kt`.
@@ -362,7 +362,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** Off until turned on. Own devices and friends. 60 s a talk, then 1 s pause. Opus at about 24 kbit/s while all members have it, otherwise uncompressed. Voice is never stored. The microphone is open only while the button is held.
 - **Tested:** Automated tests with faked sound (`test_walkie`, `test_walkie_room`, `test_voice`, `test_jitter`, `WalkieTest`, `tests/hub-walkie.test.mjs`); not tried on real devices yet.
 - **Entry points:** On the phone a swipe from the left or the handle at the left edge of Devices; `Radio` in the desktop app; `Walkie-talkie` in the local hub page.
-- **Owning files:** `linux/src/services/gd_walkie*.c`, `gd_voice.c`, `gd_audio_io.c`, `gd_jitter.c`, `web/hub/walkie*`, `android/.../walkie/`, `android/.../ui/walkie/`.
+- **Owning files:** `linux/src/services/gd_walkie*.c`, `gd_voice.c`, `gd_audio_io.c`, `gd_jitter.c`, `desktop/src/shared/hub/walkie-model.js`, `android/.../walkie/`, `android/.../ui/walkie/`.
 - **Status:** `beta`
 
 ### Shared Folders
@@ -373,7 +373,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection.
 - **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
 - **Entry points:** `Folders` in the Android app and the desktop app, `Shared folders` in the local hub page.
-- **Owning files:** `linux/src/services/gd_share*.c`, `web/hub/{folders,folders-model,shares}.js`, `android/.../folders/`, `android/.../ui/folders/`.
+- **Owning files:** `linux/src/services/gd_share*.c`, `desktop/src/shared/hub/folders-model.js`, `android/.../folders/`, `android/.../ui/folders/`.
 - **Status:** `beta`
 
 ### Speaker Microphone and Webcam
@@ -383,7 +383,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** A speaker is let in at once on own devices and asks for friends; microphone and webcam need a touch on the phone every time, and a notification with `Stop` stays while they run. The webcam needs `v4l2loopback` or a PipeWire camera. The Android app has no way to use another device's microphone or camera.
 - **Tested:** Automated tests with faked sound and camera (`test_av`, `AvTest`, `tests/hub-av.test.mjs`); not tried on real devices yet.
 - **Entry points:** `Sound & camera` in the local hub page; the Android app's sound and camera screen and requests.
-- **Owning files:** `linux/src/services/gd_av*.c`, `gd_vcam.c`, `web/hub/av.js`, `android/.../av/`, `android/.../ui/av/`.
+- **Owning files:** `linux/src/services/gd_av*.c`, `gd_vcam.c`, `desktop/src/shared/hub/av-model.js`, `android/.../av/`, `android/.../ui/av/`.
 - **Status:** `beta`
 
 ### Casting to a Browser
@@ -403,7 +403,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Limits:** Own devices and friends, five at most; one cast at a time. Choosing a file needs `kdialog` or `zenity`; some links need `yt-dlp`. Plain HTTP on the local network.
 - **Tested:** `tests/hub-cast.test.mjs`; not run on devices.
 - **Entry points:** Local hub page `Cast`.
-- **Owning files:** `web/hub/{cast,cast-model}.js`, `linux/src/services/gd_cast*.c`.
+- **Owning files:** `desktop/src/shared/hub/cast-model.js`, `linux/src/services/gd_cast*.c`.
 - **Status:** `beta`
 
 ### Casting from Android
@@ -469,10 +469,10 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Desktop App
 
 - **Area / Module:** `desktop/`, `linux/`
-- **Purpose:** One well-made window for everything a Linux computer does with other devices: control, remote, chat, folders, sound, casting, walkie-talkie, `View screen`, the direct link, account and updates.
-- **Limits:** The separate package `ghostdesk-desktop` (about 90 MB, Electron) needs `ghostdesk` of the same version. Without it, for root and with `ghostdesk panel --classic` the Cairo panel opens. Tailscale computers that are not nearby devices are only in the Cairo panel. Watching a computer's screen live opens the browser.
-- **Security:** Only Electron's main process reads the local key. The page is sandboxed, has no Node and no network, and may call only listed functions.
-- **Tested:** `bun test` in `desktop/`, `desktop-shots`, `desktop-start` and `desktop-deb`, all against a fake host.
+- **Purpose:** The single desktop UI for GhostDesk on Linux: devices, online non-nearby Tailscale peers (`GET /api/peers`, `PeerPage`, `Asleep` deduplication), 3-dots **Copy remote desktop URL** (with token attached, copied inside Electron main process), remote, chat, folders, sound, casting, walkie-talkie, `View screen`, the direct link, account and updates.
+- **Limits:** Separate package `ghostdesk-desktop` (about 90 MB, Electron) needing `ghostdesk` of the same version. Watching a computer's screen live opens the browser. Pure hub JS models live in `desktop/src/shared/hub/`; `web/hub/` and the Cairo panel are retired in 2.4.0.
+- **Security:** Only Electron's main process reads the local key and grant tokens (never passed to renderer state). `/api/hub/*` requires loopback + `X-GhostDesk-Local` key, `Host` `127.0.0.1`/`localhost`, and same `Origin` on `POST`.
+- **Tested:** `bun test` in `desktop/`, `desktop-shots`, `desktop-start`, `desktop-deb`, and `test_host_hub`.
 - **Entry points:** `GhostDesk` in the app menu, the tray, `ghostdesk panel`.
-- **Owning files:** `desktop/`, `linux/src/cli_desktop.c`, `linux/packaging/deb/build-desktop-deb.sh`.
+- **Owning files:** `desktop/`, `desktop/src/shared/hub/`, `linux/src/host/tr_host_hub.c`, `linux/src/cli_desktop.c`, `linux/packaging/deb/build-desktop-deb.sh`.
 - **Status:** `beta`

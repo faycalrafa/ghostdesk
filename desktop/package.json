@@ -2,7 +2,7 @@
   "name": "ghostdesk-desktop",
   "productName": "GhostDesk",
   "desktopName": "ghostdesk-desktop.desktop",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "The GhostDesk desktop app",
   "author": "Faycal Rafa",
   "license": "AGPL-3.0-only",

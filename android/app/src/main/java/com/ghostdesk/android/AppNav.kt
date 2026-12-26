@@ -156,6 +156,12 @@ fun AppNav(
             },
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
+            },
+            onCopyUrl = when {
+                !item.computer || item.removed -> null
+                device != null && (item.own || machine == null) -> { { viewModel.connect.start(item, HubPurpose.CopyUrl) } }
+                machine != null -> { { viewModel.open(machine, viewModel::copyRemoteUrl) } }
+                else -> null
             }
         )
     }
@@ -242,7 +248,13 @@ fun AppNav(
                                 onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
                                 walkie = walkie,
                                 onScanWalkie = NearbyHub.walkie::scan,
-                                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
+                                findNearby = {
+                                    FindWithoutNetwork(
+                                        settings.bluetoothWithoutNetwork,
+                                        viewModel::updateSettings,
+                                        hasDevices = groups.any { g -> g.items.any { it.device != null } }
+                                    )
+                                },
                                 castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
                             )
                             handle()

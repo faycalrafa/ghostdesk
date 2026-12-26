@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
-import { buildCall, hubState, pictureOf } from '../src/main/calls.ts';
+import { buildCall, hubState, peersState, pictureOf } from '../src/main/calls.ts';
 import { HostError, callHost, fetchPicture, keyPath } from '../src/main/host.ts';
 import { followState } from '../src/main/state.ts';
 import type { AppState } from '../src/shared/api.ts';
@@ -135,4 +135,41 @@ test('the address of an allowed request is used once and never reaches the windo
   expect(opened).toEqual([access.url]);
   expect(JSON.stringify(seen)).not.toContain('secret');
   expect(seen.at(-1)?.nearby?.access[0]?.state).toBe('granted');
+});
+
+test('copyControlUrl builds nearby connect call and peersState queries /api/peers', () => {
+  expect(buildCall('copyControlUrl', [ID])).toEqual({ path: '/api/nearby/connect', method: 'POST', body: { id: ID } });
+  expect(() => buildCall('copyControlUrl', ['bad-id'])).toThrow('Invalid request.');
+  expect(peersState()).toEqual({ path: '/api/peers', method: 'GET', timeoutMs: 10_000 });
+});
+
+test('expect with copy action delivers grant url once with copy action and polls peers', async () => {
+  const access = { id: 'bbbbbbbbbbbbbbbb', peerId: ID, state: 'granted', incoming: false, url: 'http://100.64.0.2:7444/t/copysecret' };
+  const peer = {
+    id: 'box', name: 'Box', dns: 'box.ts.net', os: 'linux', url: 'https://box.ts.net:7443',
+    deviceType: 'desktop', available: true, canWake: false, viewing: false,
+  };
+  answer = (seen) => {
+    if (seen.path.startsWith('/api/hub/state?since=0')) return { body: '{"version":1,"devices":[],"prompts":[],"services":{}}' };
+    if (seen.path.startsWith('/api/nearby')) return { body: JSON.stringify({ devices: [], transfers: [], access: [access] }) };
+    if (seen.path === '/api/peers') return { body: JSON.stringify([peer]) };
+    if (seen.path === '/api/status') return { body: '{}' };
+    return new Promise(() => {});
+  };
+  const grants: [string, 'open' | 'copy'][] = [];
+  const seen: AppState[] = [];
+  const follower = followState({
+    get: (call, signal) => callHost(call, { ...port(), signal }),
+    emit: (state) => seen.push(state),
+    system,
+    granted: (url, action) => grants.push([url, action]),
+  });
+  follower.expect(access.id, 'copy');
+  while (!grants.length || !seen.at(-1)?.peers.length) await new Promise((done) => { setTimeout(done, 5); });
+  follower.refresh();
+  await new Promise((done) => { setTimeout(done, 100); });
+  follower.stop();
+  expect(grants).toEqual([[access.url, 'copy']]);
+  expect(seen.at(-1)?.peers).toEqual([peer]);
+  expect(JSON.stringify(seen)).not.toContain('copysecret');
 });

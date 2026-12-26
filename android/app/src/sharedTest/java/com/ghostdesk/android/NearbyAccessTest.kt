@@ -7,8 +7,10 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyException
 import com.ghostdesk.android.nearby.NearbyHello
 import com.ghostdesk.android.nearby.NearbyOffer
+import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyTicket
 import com.ghostdesk.android.nearby.NearbyWaits
+import com.ghostdesk.android.nearby.applyNearbyGrant
 import com.ghostdesk.android.nearby.nearbyAccept
 import com.ghostdesk.android.nearby.nearbyAccessUrlOk
 import com.ghostdesk.android.nearby.parseNearbyGrant
@@ -55,6 +57,25 @@ class NearbyAccessTest : NearbyPairingPeers() {
         )
         assertFalse("never in a log", token in access.toString())
         assertEquals("https://pc.tail.ts.net", ask("""{"type":"access","url":"https://pc.tail.ts.net"}""").first.url)
+    }
+
+    @Test
+    fun tailscaleGrantFallsBackToPortAndTokenWithoutUrl() {
+        val tailnetAddr = java.net.InetAddress.getByName("100.64.0.10")
+        val route = NearbyRoute(tailnetAddr, 7445, tailnet = true)
+        val device = NearbyDevice(testIdentity().id, "PC", "desktop", listOf(route))
+        val fallback = applyNearbyGrant(NearbyAccess("1", device), route, """{"type":"access","port":7443,"token":"$token"}""")!!
+        assertEquals(
+            Triple(NearbyAccessState.GRANTED, "http://100.64.0.10:7443", token),
+            Triple(fallback.state, fallback.url, fallback.token)
+        )
+        val serve = applyNearbyGrant(
+            NearbyAccess("2", device), route, """{"type":"access","port":7443,"token":"$token","url":"https://pc.tail.ts.net"}"""
+        )!!
+        assertEquals(
+            Triple(NearbyAccessState.GRANTED, "https://pc.tail.ts.net", ""),
+            Triple(serve.state, serve.url, serve.token)
+        )
     }
 
     @Test

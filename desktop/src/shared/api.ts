@@ -71,6 +71,7 @@ export interface HostCalls {
   transferAnswer: (id: string, accept: boolean) => Done;
   transferCancel: (id: string) => Done;
   connect: (id: string) => { access: string };
+  copyControlUrl: (id: string) => { access: string };
   accessAnswer: (id: string, accept: boolean) => Done;
   accessCancel: (id: string) => Done;
   pairAgain: (id: string) => { pairing: string };
@@ -98,6 +99,8 @@ export interface SystemCalls {
   /** Address number `index` in a message of the open conversation, as the main process received it. */
   openLink: (message: string, index: number) => void;
   openPage: (page: 'repository' | 'release' | 'licence') => void;
+  openPeer: (id: string) => void;
+  copyPeerUrl: (id: string) => void;
   revealDownloads: () => void;
 }
 

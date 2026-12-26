@@ -10,7 +10,6 @@
 #include "tr_omarchy.h"
 #ifndef GHOSTDESK_HEADLESS_ONLY
 #include "cli_desktop.h"
-#include "panel/tr_panel.h"
 #include "tray/tr_tray_sni.h"
 #endif
 #include "tr_proc.h"
@@ -116,8 +115,7 @@ static void print_help(void) {
         "  ghostdesk cast <name or code> <file or address> | stop\n"
         "                             Play it on a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
-        "  ghostdesk panel [--classic] Open the desktop app when it is installed, else the Hub UI\n"
-        "                             (--classic: always the Hub UI)\n"
+        "  ghostdesk panel            Open the GhostDesk desktop app (ghostdesk-desktop)\n"
 #endif
         "  ghostdesk --version, -v    Print version\n"
         "  ghostdesk --help, -h       Show this help\n\n"
@@ -830,76 +828,11 @@ static int cmd_up(int argc, char **argv) {
 
 #ifndef GHOSTDESK_HEADLESS_ONLY
 static int cmd_panel(int argc, char **argv) {
-    if (argc == 0) gd_desktop_open(GD_DESKTOP_PROGRAM);
-    tr_panel_config_t cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    cfg.host_port = 7442;
-    cfg.preview_scale = 2;
-
-    for (int i = 0; i < argc; ++i) {
-        if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
-            int p = atoi(argv[++i]);
-            if (p <= 0 || p > 65535) {
-                fprintf(stderr, "Invalid --port value\n");
-                return 1;
-            }
-            cfg.host_port = (uint16_t)p;
-        } else if (strcmp(argv[i], "--classic") == 0) {
-            continue; /* any option keeps the panel */
-        } else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
-            cfg.theme_path = argv[++i];
-        } else if (strcmp(argv[i], "--render-preview") == 0 && i + 1 < argc) {
-            cfg.render_preview_path = argv[++i];
-        } else if (strcmp(argv[i], "--preview-update-sheet") == 0) {
-            cfg.preview_update_sheet = true;
-        } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
-            int s = atoi(argv[++i]);
-            if (s < 1 || s > 4) {
-                fprintf(stderr, "Invalid --scale value (expected 1..4)\n");
-                return 1;
-            }
-            cfg.preview_scale = s;
-        } else if (strcmp(argv[i], "--fuzz-seed") == 0) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "Invalid --fuzz-seed value\n");
-                return 1;
-            }
-            const char *s = argv[++i];
-            char *end = NULL;
-            errno = 0;
-            unsigned long long v = strtoull(s, &end, 0);
-            if (s[0] < '0' || s[0] > '9' || errno != 0 || !end || *end != '\0') {
-                fprintf(stderr, "Invalid --fuzz-seed value\n");
-                return 1;
-            }
-            cfg.fuzz_seed = (uint64_t)v;
-        } else if (strcmp(argv[i], "--fuzz-steps") == 0) {
-            if (i + 1 >= argc) {
-                fprintf(stderr, "Invalid --fuzz-steps value\n");
-                return 1;
-            }
-            const char *s = argv[++i];
-            char *end = NULL;
-            errno = 0;
-            long long v = strtoll(s, &end, 10);
-            if (s[0] < '0' || s[0] > '9' || errno != 0 || !end || *end != '\0' || v < 1 || v > INT_MAX) {
-                fprintf(stderr, "Invalid --fuzz-steps value\n");
-                return 1;
-            }
-            cfg.fuzz_steps = (int)v;
-        } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            print_help();
-            return 0;
-        } else {
-            fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            return 1;
-        }
-    }
-
-    if (cfg.render_preview_path && cfg.render_preview_path[0]) {
-        return tr_panel_render_preview(&cfg);
-    }
-    return tr_panel_run(&cfg);
+    (void)argc;
+    (void)argv;
+    gd_desktop_open(GD_DESKTOP_PROGRAM);
+    fprintf(stderr, "GhostDesk desktop app (ghostdesk-desktop) is not installed. Install ghostdesk-desktop or run 'ghostdesk up'.\n");
+    return 1;
 }
 #endif
 
@@ -980,11 +913,6 @@ int main(int argc, char **argv) {
         return 1;
 #endif
     }
-#ifndef GHOSTDESK_HEADLESS_ONLY
-    if (strcmp(argv[1], "--render-preview") == 0) {
-        return cmd_panel(argc - 1, argv + 1);
-    }
-#endif
     if (strcmp(argv[1], "up") == 0 || strcmp(argv[1], "start") == 0) {
         return cmd_up(argc - 2, argv + 2);
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { holdToTalk, radioState, timeLeft } from '../web/hub/walkie-model.js';
+import { holdToTalk, radioState, timeLeft } from '../desktop/src/shared/hub/walkie-model.js';
 
 const members = [{ n: 1, callsign: 'Base', you: false }, { n: 2, callsign: 'Me', you: true }];
 const walkie = (channel, note = '') => ({

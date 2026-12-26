@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 
 import type { HubState } from '../shared/api.ts';
-import { linkParts } from '../../../web/hub/chat-model.js';
+import { linkParts } from '../shared/hub/chat-model.js';
 
 const REPOSITORY = 'https://github.com/faycalrafa/ghostdesk';
 export const PAGES = {

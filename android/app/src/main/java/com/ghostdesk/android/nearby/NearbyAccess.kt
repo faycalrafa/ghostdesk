@@ -50,15 +50,7 @@ internal fun requestAccess(
         open.onTick = { if (ticket.cancelled || open.late) throw IOException() }
         val text = readFrame(open.input)
         if (isNearbyGrant(text)) {
-            val grant = parseNearbyGrant(text)
-            when {
-                !route.tailnet && grant.port != 0 -> access.copy(
-                    state = NearbyAccessState.GRANTED, url = "http://${route.address.hostAddress}:${grant.port}",
-                    token = grant.token
-                )
-                grant.url.isNotEmpty() -> access.copy(state = NearbyAccessState.GRANTED, url = grant.url)
-                else -> failed("invalid")
-            }
+            applyNearbyGrant(access, route, text) ?: failed("invalid")
         } else {
             val reply = NearbyReply.parse(text)
             if (reply.type == "refuse" && !reply.reason.isNullOrEmpty()) ended(NearbyAccessState.REFUSED, reply.reason)
@@ -70,6 +62,20 @@ internal fun requestAccess(
         failed(if (link?.late == true) "timeout" else "connection")
     } finally {
         link?.abort()
+    }
+}
+
+/** Maps a validated grant frame onto [access] for [route], preferring Serve HTTPS over Tailscale when present. */
+internal fun applyNearbyGrant(access: NearbyAccess, route: NearbyRoute, text: String): NearbyAccess? {
+    val grant = parseNearbyGrant(text)
+    return when {
+        route.tailnet && grant.url.isNotEmpty() -> access.copy(state = NearbyAccessState.GRANTED, url = grant.url)
+        grant.port != 0 -> access.copy(
+            state = NearbyAccessState.GRANTED, url = "http://${route.address.hostAddress}:${grant.port}",
+            token = grant.token
+        )
+        grant.url.isNotEmpty() -> access.copy(state = NearbyAccessState.GRANTED, url = grant.url)
+        else -> null
     }
 }
 

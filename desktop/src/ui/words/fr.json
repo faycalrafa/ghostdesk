@@ -225,5 +225,11 @@
   "desk.why.identity": "Un autre appareil a répondu à sa place",
   "desk.why.connection": "La connexion a été perdue",
   "desk.why.access": "La demande a échoué",
-  "desk.why.transfer": "Le transfert a échoué"
+  "desk.why.transfer": "Le transfert a échoué",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "Copier l’URL du bureau à distance",
+  "desk.copyingUrl": "Copie de l’URL du bureau à distance de {name}",
+  "desk.peerReady": "Prêt",
+  "desk.peerPathDirect": "Direct",
+  "desk.peerPathRelay": "Relais"
 }

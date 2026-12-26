@@ -207,7 +207,6 @@ static reply_t talk(uint16_t port, const char *from, const char *raw) {
 }
 
 static uint16_t g_port, g_direct;
-static char g_cookie[128]; /* "Cookie: gd_hub=…\r\n" */
 static const char *const KEYED = "X-GhostDesk-Local: " KEY "\r\n";
 
 /* `host` and `origin` may be NULL for none; %u in them is the port asked. */
@@ -233,30 +232,6 @@ static reply_t post(const char *path, const char *extra, const char *body) {
     return ask_at(g_port, "127.0.0.1", "POST", path, "127.0.0.1:%u", "http://127.0.0.1:%u", extra, body);
 }
 
-static void ticket(char out[65]) {
-    reply_t r = post("/api/hub/ticket", KEYED, "");
-    const char *at = strstr(r.text, "{\"ticket\":\"");
-    assert(r.status == 200 && at && strspn(at + 11, "0123456789abcdef") == 64 && at[75] == '"');
-    snprintf(out, 65, "%.64s", at + 11);
-}
-
-static reply_t enter(const char *t) {
-    char path[128];
-    snprintf(path, sizeof(path), "/hub/enter/%s", t);
-    return get(path, NULL);
-}
-
-static void log_in(char out[128]) {
-    char t[65];
-    ticket(t);
-    reply_t r = enter(t);
-    const char *at = strstr(r.text, "Set-Cookie: gd_hub=");
-    assert(r.status == 303 && strstr(r.text, "Location: /hub/index.html\r\n") && at);
-    assert(strspn(at + 19, "0123456789abcdef") == 64);
-    assert(strncmp(at + 83, "; HttpOnly; SameSite=Strict; Path=/api/hub\r\n", 44) == 0);
-    snprintf(out, 128, "Cookie: gd_hub=%.64s\r\n", at + 19);
-}
-
 static const struct {
     const char *method, *path, *body;
 } ROUTES[] = {{"GET", "/api/hub/state", ""},
@@ -267,10 +242,10 @@ static const struct {
               {"POST", "/api/hub/ticket", ""}};
 #define ROUTE_COUNT (sizeof(ROUTES) / sizeof(ROUTES[0]))
 
-/* Every route refuses, with a key and a cookie that would do otherwise. */
+/* Every route refuses, even with the local key. */
 static void refused(uint16_t port, const char *from, const char *host, const char *origin, const char *more) {
     char extra[512];
-    snprintf(extra, sizeof(extra), "%s%s%s", KEYED, g_cookie, more);
+    snprintf(extra, sizeof(extra), "%s%s", KEYED, more);
     for (size_t i = 0; i < ROUTE_COUNT; ++i) {
         assert(ask_at(port, from, ROUTES[i].method, ROUTES[i].path, host, origin, extra, ROUTES[i].body).status == 403);
     }
@@ -278,7 +253,7 @@ static void refused(uint16_t port, const char *from, const char *host, const cha
 
 static void test_refusals(tr_host_t *host) {
     int answers = g_answers;
-    /* neither key nor cookie, or wrong ones */
+    /* missing or wrong key, or stale cookie */
     const char *wrong[] = {NULL, "X-GhostDesk-Local: nope\r\n", "Cookie: gd_hub=nope\r\n",
                            "Cookie: gd_hub=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\r\n",
                            "Cookie: tr_auth=A3K9M7\r\n"};
@@ -288,9 +263,6 @@ static void test_refusals(tr_host_t *host) {
                           wrong[w], ROUTES[i].body).status == 403);
         }
     }
-    assert(post("/api/hub/ticket", g_cookie, "").status == 403); /* a page makes no tickets */
-    assert(ask_at(g_port, "127.0.0.1", "POST", "/api/hub/ticket", "localhost:%u", "http://localhost:%u", KEYED, "")
-               .status == 403);
     /* wrong Host */
     const char *hosts[] = {"evil.example:%u", "127.0.0.1", "127.0.0.1:1", "[::1]:%u", "127.0.0.2:%u",
                            "localhost.evil.example:%u", "linux.ts.net"};
@@ -306,130 +278,99 @@ static void test_refusals(tr_host_t *host) {
     const char *forwarded[] = {"X-Forwarded-For: 100.64.0.9\r\n", "X-Forwarded-Host: here.ts.net\r\n",
                                "Tailscale-User-Login: a@b.c\r\n", "Tailscale-Funnel-Request: ?1\r\n",
                                "x-forwarded-for: \r\n"};
-    char t[65], path[128];
-    ticket(t);
-    snprintf(path, sizeof(path), "/hub/enter/%s", t);
     for (size_t i = 0; i < sizeof(forwarded) / sizeof(forwarded[0]); ++i) {
         refused(g_port, "127.0.0.1", "127.0.0.1:%u", "http://127.0.0.1:%u", forwarded[i]);
-        assert(get(path, forwarded[i]).status == 403);
         assert(get("/hub/index.html", forwarded[i]).status == 403);
         assert(get("/tokens.css", forwarded[i]).status == 403);
     }
     /* the direct listener, with the access token or not */
     refused(g_direct, "127.0.0.1", "127.0.0.1:%u", "http://127.0.0.1:%u", "");
-    assert(ask_at(g_direct, "127.0.0.1", "GET", path, "127.0.0.1:%u", NULL, NULL, "").status == 403);
     assert(ask_at(g_direct, "127.0.0.1", "GET", "/hub/index.html", "127.0.0.1:%u", NULL, "Cookie: tr_auth=A3K9M7\r\n", "")
-               .status == 403);
+               .status == 404);
     /* direct mode */
     host->cfg.direct_mode = true;
     refused(g_port, "127.0.0.1", "127.0.0.1:%u", "http://127.0.0.1:%u", "");
     host->cfg.direct_mode = false;
-    /* wrong or missing Origin on a POST, with key or cookie */
+    /* wrong or missing Origin on a POST, even with key */
     const char *origins[] = {NULL, "null", "http://127.0.0.1:1", "https://127.0.0.1:%u", "http://localhost:%u",
                              "http://127.0.0.1:%u.evil.example", "http://evil.example"};
     for (size_t o = 0; o < sizeof(origins) / sizeof(origins[0]); ++o) {
         for (size_t i = 2; i < ROUTE_COUNT; ++i) {
-            const char *extra = i == ROUTE_COUNT - 1 ? KEYED : g_cookie;
-            assert(ask_at(g_port, "127.0.0.1", "POST", ROUTES[i].path, "127.0.0.1:%u", origins[o], extra, ROUTES[i].body)
+            assert(ask_at(g_port, "127.0.0.1", "POST", ROUTES[i].path, "127.0.0.1:%u", origins[o], KEYED, ROUTES[i].body)
                        .status == 403);
         }
     }
-    assert(ask_at(g_port, "127.0.0.1", "DELETE", "/api/hub/echo/say", "127.0.0.1:%u", NULL, g_cookie, "").status == 403);
-    assert(ask_at(g_port, "127.0.0.1", "HEAD", path, "127.0.0.1:%u", NULL, NULL, "").status == 403);
-    /* nothing happened, and the ticket was not used up */
+    assert(ask_at(g_port, "127.0.0.1", "DELETE", "/api/hub/echo/say", "127.0.0.1:%u", NULL, KEYED, "").status == 403);
+    /* nothing happened */
     assert(g_answers == answers && !g_remote);
-    assert(enter(t).status == 303);
-    /* the rest of the host is as closed to a browser of this computer as before */
-    const char *closed[] = {"/", "/index.html", "/display/1", "/api/status", "/api/peers", "/api/nearby",
-                            "/api/hub", "/api/x.json"};
-    for (size_t i = 0; i < sizeof(closed) / sizeof(closed[0]); ++i) assert(get(closed[i], g_cookie).status == 403);
+    /* retired hub page and static files are no longer served without local key */
+    const char *closed[] = {"/", "/index.html", "/hub/index.html", "/hub/enter/abc", "/tokens.css",
+                            "/display/1", "/api/status", "/api/peers", "/api/nearby", "/api/hub", "/api/x.json"};
+    for (size_t i = 0; i < sizeof(closed) / sizeof(closed[0]); ++i) {
+        assert(get(closed[i], NULL).status == 403);
+        assert(get(closed[i], "Cookie: gd_hub=nope\r\n").status == 403);
+    }
+    assert(get("/hub/index.html", KEYED).status == 404);
+    assert(get("/hub/enter/abc", KEYED).status == 404);
     assert(post("/tokens.css", NULL, "").status == 403);
-}
-
-static void test_way_in(void) {
-    char t[65], first[65], cookie[128];
-    ticket(t);
-    assert(enter(t).status == 303);
-    assert(enter(t).status == 403); /* once */
-    assert(enter("").status == 403 && enter("abc").status == 403);
-    ticket(t);
-    g_now += 30000;
-    assert(enter(t).status == 403); /* expired */
-    ticket(t);
-    g_now += 29999;
-    assert(enter(t).status == 303);
-    ticket(first);
-    for (int i = 0; i < 8; ++i) {
-        g_now++;
-        ticket(t);
-    }
-    assert(enter(first).status == 403 && enter(t).status == 303); /* 8 at most */
-
-    log_in(cookie);
-    assert(get("/api/hub/state", cookie).status == 200);
-    g_now += 12ULL * 3600 * 1000;
-    assert(get("/api/hub/state", cookie).status == 403);
-    log_in(cookie);
-    for (int i = 0; i < 8; ++i) {
-        g_now++;
-        log_in(g_cookie);
-    }
-    assert(get("/api/hub/state", cookie).status == 403 && get("/api/hub/state", g_cookie).status == 200);
+    /* ticket endpoint is retired even with key and own Origin */
+    assert(post("/api/hub/ticket", KEYED, "").status == 404);
+    assert(get("/api/hub/ticket", KEYED).status == 404);
+    assert(ask_at(g_port, "127.0.0.1", "POST", "/api/hub/ticket", "localhost:%u", "http://localhost:%u", KEYED, "")
+               .status == 404);
+    /* direct calls to tr_host_handle_hub return false for non-/api/hub/ paths */
+    tailhttp_req_t non_hub = {.method = "GET", .path = "/hub/index.html"};
+    assert(!tr_host_handle_hub(host, NULL, &non_hub, false));
 }
 
 static void test_routes(tr_host_t *host) {
-    reply_t r = get("/api/hub/state", g_cookie);
+    reply_t r = get("/api/hub/state", KEYED);
     assert(r.status == 200 && strstr(r.text, "\"self\":{\"name\":\"here\""));
     assert(strstr(r.text, "\"id\":\"" OTHER "\"") && strstr(r.text, "\"relation\":\"friend\",\"online\":true"));
     assert(strstr(r.text, "\"name\":\"Mum \\\"") && strstr(r.text, "\"relation\":\"own\",\"online\":false"));
     assert(strstr(r.text, "\"prompts\":[{\"id\":\"" PROMPT "\",\"service\":\"echo\""));
     assert(strstr(r.text, "\"services\":{\"echo\":{\"on\":true}}"));
-    assert(ask_at(g_port, "127.0.0.1", "GET", "/api/hub/state", "localhost:%u", NULL, g_cookie, "").status == 200);
-    assert(get("/api/hub/state", KEYED).status == 200);
-    assert(ask_at(g_port, "127.0.0.1", "POST", "/api/hub/echo/say", "localhost:%u", "http://localhost:%u", g_cookie, "{}")
+    assert(ask_at(g_port, "127.0.0.1", "GET", "/api/hub/state", "localhost:%u", NULL, KEYED, "").status == 200);
+    assert(ask_at(g_port, "127.0.0.1", "POST", "/api/hub/echo/say", "localhost:%u", "http://localhost:%u", KEYED, "{}")
                .status == 200);
-    assert(get("/hub/index.html", NULL).status == 200 && get("/tokens.css", NULL).status == 200);
-    assert(get("/hub/%2e%2e/%2e%2e/secret.json", NULL).status == 403);
 
-    r = post("/api/hub/echo/say", g_cookie, "{}");
+    r = post("/api/hub/echo/say", KEYED, "{}");
     assert(r.status == 200 && strstr(r.text, "{\"said\":\"hi\"}"));
-    assert(post("/api/hub/echo/quiet", g_cookie, "{}").status == 200);
-    r = post("/api/hub/echo/other", g_cookie, "{}");
+    assert(post("/api/hub/echo/quiet", KEYED, "{}").status == 200);
+    r = post("/api/hub/echo/other", KEYED, "{}");
     assert(r.status == 409 && strstr(r.text, "Busy."));
-    assert(post("/api/hub/echo/say", g_cookie, "[1]").status == 400);
-    assert(post("/api/hub/echo/Say", g_cookie, "{}").status == 404);
-    assert(post("/api/hub/none/say", g_cookie, "{}").status == 404);
-    assert(post("/api/hub/echo", g_cookie, "{}").status == 404);
-    assert(get("/api/hub/echo/say", g_cookie).status == 404);
+    assert(post("/api/hub/echo/say", KEYED, "[1]").status == 400);
+    assert(post("/api/hub/echo/Say", KEYED, "{}").status == 404);
+    assert(post("/api/hub/none/say", KEYED, "{}").status == 404);
+    assert(post("/api/hub/echo", KEYED, "{}").status == 404);
+    assert(get("/api/hub/echo/say", KEYED).status == 404);
 
-    for (int i = 0; i < 2; ++i) {
-        r = get("/api/hub/screen/picture/" SHOT, i ? KEYED : g_cookie);
-        assert(r.status == 200 && strstr(r.text, "Content-Type: image/png\r\n") && strstr(r.text, "Cache-Control: no-store\r\n"));
-        assert(strstr(r.text, "X-Content-Type-Options: nosniff\r\n") && strstr(r.text, "\r\n\r\n\x89PNG"));
-    }
-    assert(get("/api/hub/screen/picture/", g_cookie).status == 404 && get("/api/hub/screen/picture", g_cookie).status == 404);
-    assert(get("/api/hub/screen/picture/" SHOT "/", g_cookie).status == 404);
-    assert(post("/api/hub/screen/picture/" SHOT, g_cookie, "{}").status == 404);
+    r = get("/api/hub/screen/picture/" SHOT, KEYED);
+    assert(r.status == 200 && strstr(r.text, "Content-Type: image/png\r\n") && strstr(r.text, "Cache-Control: no-store\r\n"));
+    assert(strstr(r.text, "X-Content-Type-Options: nosniff\r\n") && strstr(r.text, "\r\n\r\n\x89PNG"));
+    assert(get("/api/hub/screen/picture/", KEYED).status == 404 && get("/api/hub/screen/picture", KEYED).status == 404);
+    assert(get("/api/hub/screen/picture/" SHOT "/", KEYED).status == 404);
+    assert(post("/api/hub/screen/picture/" SHOT, KEYED, "{}").status == 404);
 
-    assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"" PROMPT "\"}").status == 400);
-    assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"" PROMPT "\\u0000\",\"accept\":true}").status == 400);
-    assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"x\",\"accept\":true}").status == 404 && g_answers == 0);
-    assert(post("/api/hub/prompt", g_cookie, "{\"id\":\"" PROMPT "\",\"accept\":false}").status == 200 && g_answers == 1);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"x\",\"op\":\"ask\"}").status == 400);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" OTHER "\",\"op\":\"nope\"}").status == 400);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" OTHER "\",\"op\":\"remote\"}").status == 400);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" PEER "\",\"op\":\"remote\",\"on\":true}").status == 404);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" OTHER "\",\"op\":\"remote\",\"on\":true}").status == 200);
+    assert(post("/api/hub/prompt", KEYED, "{\"id\":\"" PROMPT "\"}").status == 400);
+    assert(post("/api/hub/prompt", KEYED, "{\"id\":\"" PROMPT "\\u0000\",\"accept\":true}").status == 400);
+    assert(post("/api/hub/prompt", KEYED, "{\"id\":\"x\",\"accept\":true}").status == 404 && g_answers == 0);
+    assert(post("/api/hub/prompt", KEYED, "{\"id\":\"" PROMPT "\",\"accept\":false}").status == 200 && g_answers == 1);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"x\",\"op\":\"ask\"}").status == 400);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" OTHER "\",\"op\":\"nope\"}").status == 400);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" OTHER "\",\"op\":\"remote\"}").status == 400);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" PEER "\",\"op\":\"remote\",\"on\":true}").status == 404);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" OTHER "\",\"op\":\"remote\",\"on\":true}").status == 200);
     assert(g_remote);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" OTHER "\",\"op\":\"ask\"}").status == 200);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" PEER "\",\"op\":\"ask\"}").status == 409);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" OTHER "\",\"op\":\"end\"}").status == 200);
-    assert(post("/api/hub/friend", g_cookie, "{\"id\":\"" PEER "\",\"op\":\"end\"}").status == 404);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" OTHER "\",\"op\":\"ask\"}").status == 200);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" PEER "\",\"op\":\"ask\"}").status == 409);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" OTHER "\",\"op\":\"end\"}").status == 200);
+    assert(post("/api/hub/friend", KEYED, "{\"id\":\"" PEER "\",\"op\":\"end\"}").status == 404);
 
     /* without nearby sharing */
     struct tr_host_nearby *h = host->nearby;
     host->nearby = NULL;
-    assert(get("/api/hub/state", g_cookie).status == 503);
+    assert(get("/api/hub/state", KEYED).status == 503);
     host->nearby = h;
 }
 
@@ -445,7 +386,7 @@ static void *ask_main(void *arg) {
 static void test_portal_route(void) {
     /* without the local key */
     assert(post(ASK, NULL, "{}").status == 403);
-    assert(post(ASK, g_cookie, "{}").status == 403);
+    assert(post(ASK, "Cookie: gd_hub=nope\r\n", "{}").status == 403);
     reply_t r = ask_at(g_direct, "127.0.0.1", "POST", ASK, "127.0.0.1:%u", "http://127.0.0.1:%u",
                        "Cookie: tr_auth=A3K9M7\r\n", "{}");
     assert(r.status == 403 && strstr(r.text, "Local access required."));
@@ -481,13 +422,13 @@ typedef struct {
 
 static void *wait_main(void *arg) {
     waiter_t *w = arg;
-    w->reply = get(w->path, g_cookie);
+    w->reply = get(w->path, KEYED);
     w->done = true;
     return NULL;
 }
 
 static uint64_t version(void) {
-    reply_t r = get("/api/hub/state", g_cookie);
+    reply_t r = get("/api/hub/state", KEYED);
     const char *at = strstr(r.text, "\"version\":");
     assert(at);
     return strtoull(at + 10, NULL, 10);
@@ -502,7 +443,7 @@ static void test_waiting(tr_host_t *host) {
     }
     usleep(500 * 1000);
     for (int i = 0; i < GD_SERVICES_WAITING_MAX; ++i) assert(!w[i].done);
-    assert(get(w[0].path, g_cookie).status == 503); /* the ninth */
+    assert(get(w[0].path, KEYED).status == 503); /* the ninth */
     assert(version() == v);                         /* who does not wait still gets an answer */
     gd_services_changed(host->nearby->services);
     for (int i = 0; i < GD_SERVICES_WAITING_MAX; ++i) {
@@ -529,7 +470,7 @@ static void file(const char *dir, const char *name) {
 }
 
 int main(void) {
-    char dir[] = "/tmp/tr-host-hub-XXXXXX", hub_dir[64], settings[64];
+    char dir[] = "/tmp/tr-host-hub-XXXXXX", settings[64];
     assert(mkdtemp(dir));
     snprintf(settings, sizeof(settings), "%s/settings.json", dir);
     assert(setenv("GHOSTDESK_SETTINGS_PATH", settings, 1) == 0);
@@ -541,9 +482,6 @@ int main(void) {
     snprintf(host->local_key, sizeof(host->local_key), KEY);
     snprintf(host->direct_token, sizeof(host->direct_token), "A3K9M7");
     snprintf(host->web_dir, sizeof(host->web_dir), "%s", dir);
-    snprintf(hub_dir, sizeof(hub_dir), "%s/hub", dir);
-    assert(mkdir(hub_dir, 0700) == 0);
-    file(dir, "hub/index.html");
     file(dir, "tokens.css");
     file(dir, "index.html");
 
@@ -561,9 +499,7 @@ int main(void) {
     assert(g_port && host->direct_http);
     g_direct = tailhttp_port(host->direct_http);
 
-    log_in(g_cookie);
     test_refusals(host);
-    test_way_in();
     test_routes(host);
     test_portal_route();
     test_waiting(host);

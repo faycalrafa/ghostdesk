@@ -225,5 +225,11 @@
   "desk.why.identity": "別のデバイスが応答しました",
   "desk.why.connection": "接続が切れました",
   "desk.why.access": "要求に失敗しました",
-  "desk.why.transfer": "転送に失敗しました"
+  "desk.why.transfer": "転送に失敗しました",
+  "desk.tailscalePeers": "Tailscale",
+  "desk.copyControlUrl": "リモートデスクトップ URL をコピー",
+  "desk.copyingUrl": "{name} のリモートデスクトップ URL をコピーしています",
+  "desk.peerReady": "準備完了",
+  "desk.peerPathDirect": "直接",
+  "desk.peerPathRelay": "リレー"
 }

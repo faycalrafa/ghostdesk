@@ -85,4 +85,30 @@ class HidReportsTest {
         assertEquals(0x224, HidKeymap.consumer(RemoteAction.BACK))
         assertNull(HidKeymap.consumer(RemoteAction.UP))
     }
+
+    @Test
+    fun printScreenModifierDomCodesAndZeroUsageFiltering() {
+        assertEquals(HidKey(0x46, 0), HidKeymap.code("PrintScreen", 0))
+        val expectedModifiers = mapOf(
+            "ControlLeft" to HidKeymap.CTRL,
+            "ShiftLeft" to HidKeymap.SHIFT,
+            "AltLeft" to HidKeymap.ALT,
+            "MetaLeft" to HidKeymap.META,
+            "ControlRight" to HidKeymap.RIGHT_CTRL,
+            "ShiftRight" to HidKeymap.RIGHT_SHIFT,
+            "AltRight" to HidKeymap.RIGHT_ALT,
+            "MetaRight" to HidKeymap.RIGHT_META
+        )
+        for ((domCode, bit) in expectedModifiers) {
+            assertEquals(domCode, HidKey(0, bit), HidKeymap.code(domCode, 0))
+        }
+        assertEquals(
+            HidKey(0, HidKeymap.RIGHT_ALT or HidKeymap.SHIFT),
+            HidKeymap.code("AltRight", RemoteWire.SHIFT)
+        )
+        assertArrayEquals(
+            bytes(HidKeymap.SHIFT, 0, 0x1A, 0, 0, 0, 0, 0),
+            HidReports.keyboard(HidKeymap.SHIFT, listOf(0, 0x1A))
+        )
+    }
 }

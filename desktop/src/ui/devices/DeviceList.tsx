@@ -8,7 +8,7 @@ import { Badge, Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
-import { deviceGroups, deviceIcon, stateLine } from './deviceModel.ts';
+import { deviceGroups, deviceIcon, peerStateLine, stateLine, tailscalePeers } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
 
 /** What happens with a device now, in place of its state. */
@@ -45,7 +45,14 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
   const { go } = useNav();
   const { hub, nearby, status } = app;
   const unread = new Map((hub?.services.chat?.threads ?? []).filter((thread) => !thread.blocked).map((thread) => [thread.id, thread.unread]));
-  const asleep = status?.wakeablePeers ?? [];
+  const tsPeers = tailscalePeers(app.peers, devices, nearby);
+  const shownIds = new Set([...devices.map((d) => d.id.toLowerCase()), ...tsPeers.map((p) => p.id.toLowerCase())]);
+  const shownNames = new Set([...devices.map((d) => d.name.toLowerCase()), ...tsPeers.map((p) => p.name.toLowerCase())]);
+  const asleep = (status?.wakeablePeers ?? []).filter((peer) => {
+    const pid = (peer.id ?? '').toLowerCase();
+    const pname = (peer.name ?? '').toLowerCase();
+    return (!pid || !shownIds.has(pid)) && (!pname || !shownNames.has(pname));
+  });
   const setUp = nearby && !nearby.account && !nearby.setupDone;
   const wake = async (peer: string) => { if (await act('wake', peer)) say(t('desk.wakeSent')); };
   return (
@@ -63,7 +70,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           </span>
         </section>
       )}
-      {devices.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
+      {devices.length === 0 && tsPeers.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
       {deviceGroups(devices).map((group) => (
         <section key={group.key} aria-label={t(group.title)}>
           <h2 className="listTitle">{t(group.title)}</h2>
@@ -80,6 +87,21 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           })}
         </section>
       ))}
+      {tsPeers.length > 0 && (
+        <section aria-label={t('desk.tailscalePeers')}>
+          <h2 className="listTitle">{t('desk.tailscalePeers')}</h2>
+          {tsPeers.map((peer) => {
+            const key = `ts:${peer.id}`;
+            return (
+              <Row
+                key={key} icon={deviceIcon({ type: peer.deviceType || 'desktop' })} presence="on"
+                title={shownName(peer.name)} text={peerStateLine(peer)} current={key === chosen}
+                onClick={() => go({ device: key })}
+              />
+            );
+          })}
+        </section>
+      )}
       {asleep.length > 0 && (
         <section aria-label={t('desk.asleep')}>
           <h2 className="listTitle">{t('desk.asleep')}</h2>

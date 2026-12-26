@@ -49,7 +49,7 @@ object HidReports {
     /** 8 bytes: modifiers, nothing, and up to six keys that are down. */
     fun keyboard(modifiers: Int, usages: List<Int>): ByteArray = ByteArray(8).also { report ->
         report[0] = low(modifiers)
-        usages.take(6).forEachIndexed { i, usage -> report[2 + i] = low(usage) }
+        usages.filter { it != 0 }.take(6).forEachIndexed { i, usage -> report[2 + i] = low(usage) }
     }
 
     /** Buttons left, right, middle in bits 0 to 2. Positive is right and down; [wheel] is up, [pan] right. */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowedActions, crumbs, formatSize, joinPath, needsSecondTick, pickResult, shareName, sortEntries, validName,
-} from '../web/hub/folders-model.js';
+} from '../desktop/src/shared/hub/folders-model.js';
 
 test('folders come first, then names; the list of the host stays as it was', () => {
   const list = [{ name: 'b10', dir: false }, { name: 'z', dir: true }, { name: 'b9', dir: false }, { name: 'A', dir: true }];

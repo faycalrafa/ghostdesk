@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(GhostDeskLinux LANGUAGES C)
 
-option(GHOSTDESK_ENABLE_HUB_UI "Build native Wayland Hub UI (Cairo/Pango)" ON)
+option(GHOSTDESK_ENABLE_HUB_UI "Build full host (ON) or headless CLI (OFF)" ON)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -292,30 +292,6 @@ if(GHOSTDESK_ENABLE_HUB_UI)
   list(APPEND TR_LINUX_SOURCES
     src/cli_desktop.c
     src/tray/tr_tray_sni.c
-    src/panel/tr_panel_state.c
-    src/panel/tr_panel_peers.c
-    src/panel/tr_panel_theme.c
-    src/panel/tr_panel_runtime.c
-    src/panel/tr_panel_layout.c
-    src/panel/tr_panel_draw.c
-    src/panel/tr_panel_ghost.c
-    src/panel/tr_panel_render.c
-    src/panel/tr_panel_update_sheet.c
-    src/panel/tr_panel_actions.c
-    src/panel/tr_panel_browser.c
-    src/panel/tr_panel_peer_actions.c
-    src/panel/tr_panel_nearby.c
-    src/panel/tr_panel_hub.c
-    src/panel/tr_panel_nearby_view.c
-    src/panel/tr_panel_account.c
-    src/panel/tr_panel_account_state.c
-    src/panel/tr_panel_account_view.c
-    src/panel/tr_panel_rows.c
-    src/panel/tr_panel_rows_view.c
-    src/panel/tr_panel_typing.c
-    src/panel/tr_panel_drop.c
-    src/panel/tr_panel_events.c
-    src/panel/tr_panel_wayland.c
   )
 else()
   set(GD_TARGET_NAME ghostdesk-cli)
@@ -329,7 +305,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "2.3.0")
+  set(GHOSTDESK_VERSION "2.4.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -1683,39 +1659,6 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_test(NAME test_nearby_menu COMMAND test_nearby_menu)
 
   if(GHOSTDESK_ENABLE_HUB_UI)
-    add_executable(test_panel_nearby
-      tests/test_panel_nearby.c
-      tests/test_panel_account.c
-      tests/test_panel_rows.c
-      src/panel/tr_panel_nearby.c
-      src/panel/tr_panel_hub.c
-      src/panel/tr_panel_nearby_view.c
-      src/panel/tr_panel_account.c
-      src/panel/tr_panel_account_state.c
-      src/panel/tr_panel_account_view.c
-      src/panel/tr_panel_rows.c
-      src/panel/tr_panel_rows_view.c
-      src/panel/tr_panel_typing.c
-      src/panel/tr_panel_drop.c
-      src/panel/tr_panel_layout.c
-      src/panel/tr_panel_draw.c
-      src/panel/tr_panel_ghost.c
-      src/nearby/tr_nearby_text.c
-      src/tr_json.c
-    )
-    target_include_directories(test_panel_nearby PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/include"
-      "${CMAKE_CURRENT_SOURCE_DIR}/src"
-      "${TR_SHARED_DIR}"
-    )
-    target_compile_definitions(test_panel_nearby PRIVATE _GNU_SOURCE)
-    target_compile_options(test_panel_nearby PRIVATE
-      -Wall -Wextra -Werror
-      $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
-    )
-    target_link_libraries(test_panel_nearby PRIVATE PkgConfig::WAYLAND_CLIENT ${CMAKE_DL_LIBS} pthread m)
-    add_test(NAME test_panel_nearby COMMAND test_panel_nearby)
-
     add_executable(test_cli_desktop
       tests/test_cli_desktop.c
       src/cli_desktop.c
