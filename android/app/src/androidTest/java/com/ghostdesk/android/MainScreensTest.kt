@@ -107,7 +107,7 @@ class MainScreensTest {
         return HubActions(
             onOpen = say("open"), onSendFiles = say("send").takeIf { item.device != null }, onRemote = say("remote").takeIf { known },
             onChat = say("chat"), onFolders = say("folders").takeIf { known }, onSound = say("sound").takeIf { known },
-            onCast = say("cast").takeIf { known }, onPaste = say("paste").takeIf { item.computer && item.own },
+            onCast = say("cast").takeIf { known }, onScreen = say("screen").takeIf { known }, onPaste = say("paste").takeIf { item.computer && item.own },
             onAddFriend = say("friend").takeIf { !known }, onEndFriend = say("end").takeIf { item.friend }
         )
     }
@@ -290,7 +290,7 @@ class MainScreensTest {
     fun deviceSheet() {
         hub(five)
         screens.tap(screens.control("Options for Living room PC"))
-        val tiles = listOf("Control", "Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast")
+        val tiles = listOf("View screen", "Control", "Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast")
         screens.assertUsable(*tiles.toTypedArray())
         screens.picture("sheet-own")
         screens.tap(screens.control("Cast"))

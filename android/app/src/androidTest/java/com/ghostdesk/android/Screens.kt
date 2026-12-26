@@ -131,6 +131,12 @@ class Screens(private val instrumentation: Instrumentation) {
         instrumentation.waitForIdleSync()
     }
 
+    fun doubleTap(at: Rect) = repeat(2) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) touch(down, action, at.exactCenterX(), at.exactCenterY())
+        Thread.sleep(80)
+    }
+
     /** A finger that moves sideways, in parts of the screen's width, at [y] of its height. */
     fun swipe(from: Float, to: Float, y: Float = 0.7f) {
         val screen = instrumentation.targetContext.resources.displayMetrics

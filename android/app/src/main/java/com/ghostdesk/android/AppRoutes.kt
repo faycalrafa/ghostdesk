@@ -19,11 +19,12 @@ import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
+import com.ghostdesk.android.ui.screen.PictureScreen
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN }
 
 /** The parts of the app in its bar, in their order. */
 enum class MainTab(val title: String) { DEVICES("Devices"), CHATS("Chats"), FOLDERS("Folders"), SETTINGS("Settings") }
@@ -102,5 +103,6 @@ internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppR
         FeatureRoutes.SHARES -> SharesScreen(onBack)
         FeatureRoutes.AV -> AvScreen(route.id, onBack)
         FeatureRoutes.CAST -> CastScreen(route.id, onBack)
+        FeatureRoutes.SCREEN -> PictureScreen(route.id, onBack)
     }
 }

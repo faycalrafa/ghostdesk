@@ -217,3 +217,18 @@
 - Deviation: `clear()` also does what `cancel()` was planned for. `offline` is a reason of the phone itself, `limit` too.
 - `link` stays while a picture is on its way. `lintDebug` ran for the first time: a false alarm about `PadBridge` is silenced in `PadPage.kt`.
 - For the security review: Android leaves protected windows (`FLAG_SECURE`) black. A phone that forbids GhostDesk notifications tells its owner nothing.
+
+## Slice 15 — Android picture screen
+
+- Files: `ui/screen/{PictureScreen,PictureWords,PictureZoom,ZoomPicture}.kt`, `screen/PictureFiles.kt`, `AppNav.kt`, `AppRoutes.kt`, `ui/tv/TvHome.kt`, `res/xml/file_paths.xml`,
+  `androidTest/{ScreenPictureTest,MainScreensTest,Screens}.kt`, `PictureWordsTest.kt`.
+- Tests: `PictureWordsTest` (3); `ScreenPictureTest` (4) and `MainScreensTest` (7) on an emulator at 360x640 dp and font scale 1.0 and 1.5, pictures looked at.
+- Deviation: `offline` and `large` (over 64 megapixels) have sentences too. `unavailable` also names an update, as a 2.2 device does not know the service.
+- The agents of slices 11 and 15 stalled near the end; their work was reviewed and finished in the main session.
+
+## Slice 22 — Viewer dock, words, docs and site
+
+- Files: `.blocks/web-shots.py`, `icm/docs/{features,history,roadmap-todos}.md`, `icm/docs/site-coverage.json`, `site/{index,features}.html`, `AGENTS.md`,
+  `android/CONTEXT.md`, `linux/CONTEXT.md`, `web/CONTEXT.md`, `desktop/CONTEXT.md` (new).
+- F12 was a fault of the block, not of the viewer: it opened the dock and left the tab of the collapsed one visible. The block hides it now; the pill and the dock stand apart on the phone.
+- Deviation: the site has no new pictures yet; it had none of the apps before.

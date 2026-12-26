@@ -55,7 +55,7 @@ Phone
 - [x] Slice 12 — Contract C10 and Linux picture
 - [x] Slice 13 — Linux service `screen`
 - [x] Slice 14 — Android service `screen`
-- [ ] Slice 15 — Android picture screen
+- [x] Slice 15 — Android picture screen
 
 Computer
 - [x] Slice 16 — Desktop app shell and host bridge
@@ -66,7 +66,7 @@ Computer
 - [x] Slice 21 — Desktop package and start
 
 Finish
-- [ ] Slice 22 — Viewer dock, words, docs and site
+- [x] Slice 22 — Viewer dock, words, docs and site
 - [ ] Slice 23 — Full tests, device pass, security review
 
 ## Rules for every slice

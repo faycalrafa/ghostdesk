@@ -182,7 +182,8 @@ internal fun TvHome(
         listOf("Keep as friend" to { ending = false }, "End friendship" to then(end))
     } else {
         listOfNotNull(
-            actions.onOpen.takeIf { item.computer }?.let { "View screen" to then(it) },
+            actions.onOpen.takeIf { item.computer }?.let { "Control" to then(it) },
+            actions.onScreen?.let { "View screen" to then(it) },
             actions.onRemote?.let { "Remote control" to then(it) },
             actions.onCast?.let { "Cast" to then(it) },
             actions.onChat?.let { "Chat" to then(it) },
