@@ -21,3 +21,13 @@
   and merges both; `scripts/minify-web.py` (hash, export), `.blocks/i18n-add.py` and `tests/i18n.test.mjs` follow.
   `I18N_VERSION` is unchanged by the split; `minify-web.py --check` passes. A custom `__GHOSTDESK_I18N_BASE__` must
   serve `hub/` too.
+
+## Slice 3 — Android cast cache and source
+
+- Files: `android/app/src/main/java/com/ghostdesk/android/cast/{CastNet,CastCache,CastSource}.kt`.
+- Tests: none listed (slice 4 covers them).
+- Deviations: `CastSource` is an interface (file, ranged and spooled implementations) so the relay test and the
+  playlist code can use it without Android; it also has `direct`, `reaches` and `reason`, and
+  `openAddress` for playlist parts. `castUrlPrivate` added; `castGet` takes an optional address classifier for tests.
+  Temporary files are unlinked as soon as they are opened, so nothing is left to delete when a cast ends or at the
+  next start. `CastSource.kt` is 355 lines, `CastNet.kt` 323.
