@@ -10,15 +10,15 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Feature | Area / Module | Purpose | Entry points | Status |
 |---|---|---|---|---|
 | P2P Desktop & Audio Streaming | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/` | Low-latency encrypted peer-to-peer screen, input, and audio streaming without central relay servers. | Web viewer, `POST /api/offer` | `active` |
-| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked pairing code and QR code (automatically printed in the terminal on `status` and `up`). | Hub UI, `ghostdesk up`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` | `active` |
+| Direct Network & Tailscale Access | `linux/`, `windows/`, `web/` | Connect over private Tailscale HTTPS or local LAN/VPN with a masked access code or a browser link. | Hub UI, `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>` | `active` |
 | Single Combined Portal Authorization | `linux/` | Authorize physical + virtual Wayland capture and input in a single persistent consent flow without repeated popups. | `ghostdesk authorize`, pooled portal session | `active` |
 | Session Modes & Screen-Off Privacy | `linux/`, `web/` | Switch between active physical desktop, screen-off virtual display, or isolated headless Wayland session. | Web/Hub UI, `ghostdesk session`, `POST /api/session/mode` | `active` |
 | Quality Setting | `linux/`, `windows/`, `web/` | Choose the resolution (360p, 480p, 720p, 1080p or Native) and the refresh rate (30, 60 or Auto), or Data Saver. One saved choice, applied live where the host allows it. | Connection card, Control Center, `POST /api/sessions/<id>/stream` | `active` |
 | Control Center | `web/` | One page for session, stream, input and host controls. | `#controlCenterButton`, `⋯` menu | `active` |
-| Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen or Bluetooth controller in the Android app, seen by the host as Xbox, PlayStation or keyboard. | `#gamepadButton`, `#gamepadLayer` | `active` |
+| Virtual Gamepad | `web/`, `android/`, `linux/` | On-screen or Bluetooth controller for the Linux host, over the stream or without a picture. | `#gamepadButton`, `#gamepadLayer`, `Remote` | `active` |
 | Remote Screen Lock & PAM Unlock | `linux/`, `web/` | Power down/wake the physical monitor and unlock a locked KDE/Linux session safely from the viewer. | `ghostdesk screen`, `POST /api/power/screen`, `POST /api/session/unlock` | `active` |
 | Native Hub UI & SNI System Tray | `linux/` | Provide a local Linear/Obsidian Dark control window (single-instance), IP selector, connected devices list, and tray menu. | `ghostdesk panel`, desktop launcher, SNI tray | `active` |
-| Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `qr` | `active` |
+| Headless CLI Daemon | `linux/` | Run GhostDesk on servers or over SSH with zero GUI toolkit dependencies. | `ghostdesk-cli up`, `stop`, `status`, `code`, `link`, `cast` | `active` |
 | SHA-256 Verified OTA Updates | `linux/`, `scripts/`, `.github/` | Deliver one-click, signature/checksum-verified in-app updates and icon sync without terminal prompts or root. | Hub UI Update button, `ghostdesk update`, `/api/update/*` | `active` |
 | Top Dock, Overflow Menu & Stats HUD | `web/` | Keep `fps` and `ms` visible, in the dock or in the HUD above it, with a compact dock and `⋯` menu on small or touch screens. | `#toolbar`, `#dockMoreButton`, `#statsHud`, `#revealBar` | `active` |
 | Rich Touch Keyboard (`Fn` / `F*`) | `web/` | Give mobile/tablet users fast access to `F1`–`F12`, navigation keys (`Home`/`End`/`PgUp`/`PgDn`), and OS-aware shortcuts. | Keybar `Fn` and `F*` toggles | `active` |
@@ -26,7 +26,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Bidirectional Clipboard & Image Paste | `linux/`, `web/`, `android/` | Sync clipboard text between host and client (skipping password-manager items) and paste images directly to host. | `#clipboardButton`, `POST/GET /api/clipboard`, `/api/clipboard/image`, `0x12`/`0x15` frames | `active` |
 | File Send, Drag-and-Drop & Host Download | `linux/`, `web/`, `android/` | Send files via drag-and-drop, picker, or Android Share Sheet, and download files copied on the Linux host. | `#sendFileButton`, `POST /api/files/upload`, `GET /api/files/download`, `0x13` frame | `active` |
 | Wake-on-LAN & mDNS Discovery | `linux/`, `windows/` | Discover nearby hosts on LAN and wake sleeping cached peers directly or via an online relay peer. | `POST /api/wake`, mDNS `_ghostdesk._tcp.local` | `active` |
-| Native Android Companion App | `android/` | Pair hosts via QR scan, save multiple computers, share files/text with background progress notifications, paste clipboard directly from the Hub, monitor in-app logs, and install APK OTA updates. | `MainActivity`, `HubScreen`, `QrScannerScreen`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ApkUpdater` | `active` |
+| Native Android Companion App | `android/` | Find computers or add them by link, control and view them, use chat, walkie-talkie, folders and remote, share files and install APK updates. | `MainActivity`, `HubScreen`, `ViewerActivity`, `SettingsSheet` | `active` |
 | One-Line Linux Installer | `install.sh`, `.github/` | Stop/remove any existing GhostDesk install, download the latest verified `.deb`, install, start the user service, and run `ghostdesk authorize` in one command. | `install.sh` (GitHub Release asset) | `active` |
 | GitHub Pages Landing Site | `site/`, `.github/` | Present GhostDesk online with a copyable `install.sh` command and dynamic latest-release download cards using Tailwind CSS and Font Awesome. | `site/index.html`, `.github/workflows/pages.yml` | `active` |
 | Issue Info Diagnostics | `linux/`, `web/` | Surface a clean redacted diagnostics popup for troubleshooting without exposing secrets or raw passwords. | Web/Hub `Issue Info` button | `active` |
@@ -34,6 +34,14 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Remote File Browser Drawer | `linux/`, `web/` | Browse and manage host directories (`$HOME`, `Desktop`, `Downloads`) directly inside the viewer. | Planned viewer drawer | `planned` |
 | KDE Dolphin D-Bus Drop Probe | `linux/` | Drop dragged files directly into the open Dolphin folder under the cursor on KDE Plasma Wayland. | `tr_drop_target_probe()` | `planned` |
 | Nearby Devices & Direct Sharing | `linux/`, `android/` | Find GhostDesk devices on the same Wi-Fi, wired or Tailscale network and send them files; the receiver accepts or refuses, and your own devices, with the same username and passkey, pair by themselves. | Panel and app lists, file manager menu, Android Share menu, `ghostdesk nearby`, `ghostdesk send` | `beta` |
+| Friends | `linux/`, `android/` | Let another person's device use chat, walkie-talkie and, after a question, more, without your account. | Panel `⋯`, Android app | `beta` |
+| Chat | `linux/`, `android/`, `web/` | Text messages between devices nearby, with history and delivered marks. | Local hub page, Android app | `beta` |
+| Remote Control | `linux/`, `android/`, `web/` | Use a device as remote, trackpad, keyboard or gamepad for another without its screen. | Local hub page, Android app | `beta` |
+| Bluetooth Controller | `android/` | Make the phone a Bluetooth remote, keyboard, mouse and gamepad for any device. | Android remote screen | `beta` |
+| Walkie-Talkie | `linux/`, `android/`, `web/` | Push-to-talk channels for your devices and friends. | Local hub page, Android app | `beta` |
+| Shared Folders | `linux/`, `android/`, `web/` | Let ticked devices browse a folder and fetch or add files. | Local hub page, Android app | `beta` |
+| Speaker Microphone and Webcam | `linux/`, `android/`, `web/` | Use another device as speaker, or a phone as microphone or webcam. | Local hub page, Android app | `beta` |
+| Casting to a Browser | `linux/`, `web/` | Play media from a Linux computer in the browser of another. | `ghostdesk cast` | `beta` |
 
 ## Feature details
 
@@ -48,9 +56,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Direct Network & Tailscale Access
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
-- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token and QR code pairing. Running `ghostdesk up` or `ghostdesk status` (unless `--no-qr` is passed, or non-TTY foreground `up`) automatically prints a high-contrast black-on-white Unicode terminal QR code preferring the VPN-first Direct Network `/T/<code>` URL (`HTTP://...` compact alphanumeric encoding) over loopback.
-- **Entry points:** Hub UI Direct Network card, `ghostdesk up [--no-qr]`, `ghostdesk status [--no-qr]`, `ghostdesk code`, `ghostdesk qr`, `/T/<code>` and `POST /api/auth`.
-- **Owning files:** `linux/src/host/tr_host_http.c`, `linux/src/cli_commands.c`, `linux/src/cli_qr.c`, `linux/src/tr_tailscale.c`, `web/api.js`.
+- **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token. Linux shows the link, which can be copied and opened in a browser (`ghostdesk link`; `qr` is an old name for it and `--no-qr` does nothing). The Windows panel is unchanged.
+- **Entry points:** Hub UI Direct Network card, `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>` and `POST /api/auth`.
+- **Owning files:** `linux/src/host/tr_host_http.c`, `linux/src/cli_commands.c`, `linux/src/tr_tailscale.c`, `web/api.js`.
 - **Status:** `active`
 
 ### Single Combined Portal Authorization
@@ -95,6 +103,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Host access:** The `.deb` installs `60-ghostdesk-uinput.rules`, which grants the user of the active local session access to `/dev/uinput`. Any program that user runs can then create virtual input devices. An OTA update cannot install the rule.
 - **Limits:** No rumble (the phone only vibrates on presses), gyro or touchpad, and no relative mouse look. Games that read PlayStation pads through `hidraw` will not see it. The host allows four pads and releases held controls after 1 s without updates.
 - **Tested:** Linux lists both pad types as joysticks on KDE neon. Not tested with Steam or real games, on a real phone, or on any other Linux distribution.
+- **Without a picture:** The `Remote` screens of the hub page and the Android app send the same pad to a Linux computer; not tried on real devices yet.
 - **Entry points:** `#gamepadButton`, `#gamepadMenu`, `#gamepadLayer`; data channel messages `0x20` connect, `0x21` state, `0x22` disconnect; `gamepad` in `GET /api/status`.
 - **Owning files:** `web/gamepad*.js`, `web/gamepad.css`, `linux/src/input/tr_gamepad.c`, `linux/src/host/tr_host_media.c`, `linux/packaging/60-ghostdesk-uinput.rules`, `android/.../ui/viewer/ViewerClipboardBridge.kt`, `ViewerController.kt`, `ControllerState.kt`, `ViewerHaptics.kt`.
 - **Status:** `active`
@@ -119,7 +128,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `linux/`
 - **Purpose:** Offer a lightweight server/SSH binary (`ghostdesk-cli`) compiled with `-DGHOSTDESK_ENABLE_HUB_UI=OFF` and zero GUI toolkit dependencies.
-- **Entry points:** `ghostdesk-cli up|start|stop|status|code|qr|authorize|update`.
+- **Entry points:** `ghostdesk-cli up|start|stop|status|code|link|authorize|update|nearby|send|cast`.
 - **Owning files:** `linux/src/main.c`, `linux/src/cli_commands.c`, `linux/CMakeLists.txt`.
 - **Status:** `active`
 
@@ -182,8 +191,8 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Native Android Companion App
 
 - **Area / Module:** `android/`
-- **Purpose:** Give Android users a matte monochrome Material 3 hub to scan pairing QR codes offline (CameraX + ZXing), save and reconnect to multiple computers in one tap, share files/text from the OS share sheet or Hub 3-dots menu (`Share file`, `Paste to clipboard`) with background `dataSync` notification progress and cancellation, inspect runtime logs (`LogsScreen`), check/download/install APK OTA updates from GitHub Releases (`ApkUpdater` + `FileProvider`), view credits (`faycalrafa`), and launch a fullscreen viewer with native clipboard bridging and authenticated downloads.
-- **Entry points:** App launcher (`MainActivity`), `HubScreen`, `QrScannerScreen`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
+- **Purpose:** Give Android users a matte monochrome Material 3 hub that finds computers by itself or adds them by a pasted link or address, keeps one card for each computer and opens its fastest address, holds chat, walkie-talkie, shared folders, remote control, sound and camera screens, shares files and text with background progress, shows logs, installs APK updates from GitHub Releases, and opens a fullscreen viewer with clipboard bridging and downloads.
+- **Entry points:** App launcher (`MainActivity`), `HubScreen`, `Add by link`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
 - **Owning files:** `android/app/src/main/java/com/ghostdesk/android/`.
 - **Status:** `active`
 
@@ -198,9 +207,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### GitHub Pages Landing Site
 
 - **Area / Module:** `site/`, `.github/`
-- **Purpose:** Lightweight single-page marketing and download portal styled in GhostDesk's Linear/Obsidian Dark palette using Tailwind CSS and Font Awesome CDNs, featuring copyable Full/Headless `install.sh` commands and dynamic GitHub Releases asset links.
-- **Entry points:** `site/index.html`, deployed by `.github/workflows/pages.yml`.
-- **Owning files:** `site/index.html`, `site/CONTEXT.md`, `.github/workflows/pages.yml`.
+- **Purpose:** Lightweight landing site and download portal in GhostDesk's Linear/Obsidian Dark palette (Tailwind CSS and Font Awesome CDNs): copyable Full/Headless `install.sh` commands, links to the release assets, and a page with the details of the newer features.
+- **Entry points:** `site/index.html`, `site/features.html`, deployed by `.github/workflows/pages.yml`.
+- **Owning files:** `site/index.html`, `site/features.html`, `site/CONTEXT.md`, `.github/workflows/pages.yml`.
 - **Status:** `active`
 
 ### Issue Info Diagnostics
@@ -238,18 +247,18 @@ Update this file in the same change whenever a feature is added, changed, rename
 ### Nearby Devices & Direct Sharing
 
 - **Area / Module:** `linux/`, `android/`
-- **Purpose:** One list of your computers and phones and those around you: send files to any of them and control computers, without a cable or a cloud service.
+- **Purpose:** One list of your computers and phones and those around you: send files to any of them, control computers and reach the services listed below, without a cable or a cloud service.
 - **Finding devices:** The panel and the app list other devices by name, type and device code. They appear and disappear by themselves. A device reachable in both ways is listed once.
 - **Over Tailscale:** Works away from home, and on Wi-Fi that keeps devices apart. Files use the local network when it works, and Tailscale otherwise; `Tailscale` after the code marks a device reached only that way. A computer asks the online computers and phones of its Tailscale network who they are: about every 10 s while someone looks at the panel or runs `ghostdesk nearby`, otherwise every minute for computers and every 5 minutes for phones, to spare their battery. Android gives apps no list of Tailscale devices, so a phone asks its saved computers that have a Tailscale address, and lists other devices once they contact it.
-- **One list:** Each device appears once, with what can be done with it. Your own devices come first as `My devices`, then one group per username of other people, then `Other devices`; the Android app also shows saved computers that are none of these. A computer saved by QR code and the same computer found nearby are one card.
+- **One list:** Each device appears once, with what can be done with it. Your own devices come first as `My devices`, then one group per username of other people, then `Other devices`; the Android app also shows saved computers that are none of these. A computer added by link and the same computer found nearby are one card.
 - **Other people's devices:** A Tailscale network can hold devices of several people. They are found like any other, see this device's name, username and code, and can ask. Being on the same network or using the same username gives no trust.
 - **Sending:** Drop files on a device in the panel, use Android's Share menu or the app's list, or run `ghostdesk send --to <name or code> <file>...`. Whatever another app shares, text too, is sent only after a tap on its target, also with a single saved computer; the dialog names up to three files. Links to files that are not another app's are refused.
 - **From the file manager (Linux):** Right-click files and choose a device under `Send to GhostDesk`; in GNOME Files and Nemo it is inside `Scripts`. Every entry ends with the whole device code, since anyone can choose any name. The host keeps the list current, at most every 10 s while it keeps changing, and removes it when it stops. A file of your own under the menu's name is never replaced or removed, and a second host of the same user leaves the menu to the first one while that runs. `No devices found` opens the panel. The menu runs `ghostdesk send --notify`, which shows a notification when a send cannot start, for example because the device is gone or a folder was chosen; the host reports how a started one ends.
 - **Username and passkey:** Asked once on the first start (`Later` skips it), changed or removed in the settings or with `ghostdesk account`. A username has 2 to 32 characters, a passkey 8 to 64; easy ones are refused. The passkey is never sent or stored.
 - **Nearby pairing:** Devices with the same username and passkey pair by themselves, on one network or over Tailscale, without a code or a tap; a notification names the new device and offers `Remove`. A removed device stays away until `Pair again`. Changing or removing the account unpairs all devices. A device with your username and another passkey is marked as such. Any device that uses your username without being paired is marked as not one of your devices, in the list and in what it asks.
 - **Guessing:** Each attempt over the network tests one guess. Five wrong passkeys in ten minutes, over all devices, pause automatic pairing for ten minutes, and each further pause within a day is twice as long, up to 24 hours.
-- **What pairing allows:** Files from a paired device start without asking, and it can control your computer without asking: screen, mouse, keyboard and what the viewer offers. Anyone who knows your username and passkey has that. Removing a device or changing the account ends it at once.
-- **Ask to connect:** For another person's computer, `Ask to connect` (panel, app, or `ghostdesk connect <name or code>`) shows its owner who asks, with `Allow` and `Refuse`; 60 s without an answer is a refusal. Allowed, the viewer opens. The access ends when the owner disconnects, after two minutes without a viewer, or after 12 hours. The Android viewer then gives the computer nothing from the phone's clipboard and does not save its address. Phones cannot be controlled.
+- **What pairing allows:** Files from a paired device start without asking, and it can control your computer without asking: screen, mouse, keyboard and what the viewer offers. It also counts as your own device for the services of Friends, Chat, Remote Control and the entries after them. Anyone who knows your username and passkey has that. Removing a device or changing the account ends it at once.
+- **Ask to connect:** For another person's computer, `Ask to connect` (panel, app, or `ghostdesk connect <name or code>`) shows its owner who asks, with `Allow` and `Refuse`; 60 s without an answer is a refusal. Allowed, the viewer opens. The access ends when the owner disconnects, after two minutes without a viewer, or after 12 hours. The Android viewer then gives the computer nothing from the phone's clipboard and does not save its address. A phone's screen cannot be viewed; see Remote Control for its keys and pointer.
 - **Receiving:** For a device that is not paired, a prompt says `<username> · <device> wants to send 3 files`, with the device code, the total size and the file names, and warns if it uses your username. Nothing is transferred before Accept, and 60 s without an answer is a refusal. Both sides see progress and can cancel. Files go to Downloads and never replace or open anything.
 - **In the background:** A computer receives whenever the GhostDesk host runs, with the panel closed too; `ghostdesk nearby` lists devices and `ghostdesk nearby accept|refuse <transfer>` answers without a screen. A phone receives while the app is open, or always with `Receive in the background`, which shows a small permanent notification.
 - **Who can reach this device:** `Everyone nearby`, `Paired devices only` or `Nobody`, in the panel, the app or with `ghostdesk nearby who everyone|paired|nobody`. The setting from 1.8 is kept. A change also ends a pairing in progress that another device started and that it no longer allows. With `Paired devices only`, others can neither ask to send nor to control nor to pair, and get no name when they ask who this is; the announcement on the local network still shows it. With `Nobody` the device is hidden: it is not announced and its port is closed. It still finds others; over Tailscale it asks them with a key made for that one question, so its device code is not shown. They do see its Tailscale address.
@@ -280,3 +289,86 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Entry points:** Panel list, drop and account sheets, file manager menu `Send to GhostDesk`, the app's Hub, first-start screen and settings, Android Share menu, notifications, `ghostdesk account`, `ghostdesk connect`, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
 - **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_{nearby*,access,grants}.c`, `linux/src/cli_{nearby*,account}.c`, `linux/src/panel/tr_panel_{nearby*,rows*,account*,drop}.c`, `android/app/src/main/java/com/ghostdesk/android/{nearby,ui/hub,ui/account,ui/nearby,ui/share}/`.
 - **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](nearby-sharing-draft.md).
+
+### Friends
+
+- **Area / Module:** `linux/`, `android/`
+- **Purpose:** Let another person's device use a few things without giving it your account. `Ask to be friends` asks its owner once, with name, username and device code; either side can end it at any time. Up to 64 friends.
+- **What it allows:** Chat and, when it is on at both ends, the walkie-talkie start at once. Remote control, speaker and casting ask each time (remote control can be switched on for one friend); microphone and webcam always ask. A shared folder is seen only when the friend is ticked for it. Friendship never shows the screen and never accepts files.
+- **Limits:** Linux and Android. An Android phone controlled by a friend keeps the friend out of GhostDesk's own windows.
+- **Tested:** Automated tests on Linux (`test_nearby_friends`) and Android unit tests; not tried on real devices yet.
+- **Entry points:** The device's `⋯` button in the Linux panel (opens the local hub page), the Android app's device list, `POST /api/hub/friend`.
+- **Owning files:** `linux/src/nearby/tr_nearby_friends.c`, `linux/src/host/tr_host_hub.c`, `web/hub/`, `android/.../nearby/NearbyFriends.kt`.
+- **Status:** `beta`
+
+### Chat
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Write to a device nearby without another service: delivered marks, history on both sides, unread counts and notifications.
+- **Limits:** One to one, text only, up to 4000 characters; the newest 1000 messages for each device are kept. A first message from somebody else waits for `Accept` or `Block`. A message to a device that is away goes when it appears.
+- **Tested:** Automated tests (`test_chat`, `ChatTest`, `tests/hub-chat.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Chat` in the local hub page and the Android app; notifications.
+- **Owning files:** `linux/src/services/gd_chat*.c`, `web/hub/chat*.js`, `android/.../chat/`, `android/.../ui/chat/`.
+- **Status:** `beta`
+
+### Remote Control
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Use one device as a remote control, trackpad, keyboard or gamepad for another without streaming its screen.
+- **Targets:** A Linux computer needs access to `/dev/uinput`. An Android phone takes media and volume keys; pointer, navigation and typing need its accessibility service, which the owner turns on. A notification there has `Stop`.
+- **Limits:** Own devices and friends only. Held keys are released 1 s after the sender stops repeating them.
+- **Tested:** Automated tests of packets, permissions and pages (`test_remote_wire`, `RemoteWireTest`, `RemoteTargetTest`, `tests/hub-remote.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Remote` in the local hub page and the Android app.
+- **Owning files:** `linux/src/services/gd_remote*.c`, `linux/src/input/tr_uinput_remote.c`, `web/hub/remote*`, `android/.../remote/`, `android/.../ui/remote/`.
+- **Status:** `beta`
+
+### Bluetooth Controller
+
+- **Area / Module:** `android/`
+- **Purpose:** Use the phone as a standard Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV that has no GhostDesk.
+- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. Registered only while its screen is on view.
+- **Tested:** Report and key layout by unit tests (`HidReportsTest`); not tried on real devices yet.
+- **Entry points:** The Bluetooth pane of the Android remote screen.
+- **Owning files:** `android/.../remote/{BluetoothRemote,HidReports,HidKeymap}.kt`, `android/.../ui/remote/BluetoothPane.kt`.
+- **Status:** `beta`
+
+### Walkie-Talkie
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Talk to the people around you by holding a button: channels with up to 16 members, one speaker at a time, invitations.
+- **Limits:** Off until turned on. Own devices and friends. 60 s a talk, then 1 s pause. Opus at about 24 kbit/s while all members have it, otherwise uncompressed. Voice is never stored. The microphone is open only while the button is held.
+- **Tested:** Automated tests with faked sound (`test_walkie`, `test_walkie_room`, `test_voice`, `test_jitter`, `WalkieTest`, `tests/hub-walkie.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Walkie-talkie` in the local hub page and the Android app.
+- **Owning files:** `linux/src/services/gd_walkie*.c`, `gd_voice.c`, `gd_audio_io.c`, `gd_jitter.c`, `web/hub/walkie*`, `android/.../walkie/`, `android/.../ui/walkie/`.
+- **Status:** `beta`
+
+### Shared Folders
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Let chosen devices browse a folder of yours and fetch files, without sending them one by one.
+- **Levels:** `Download only`, `Download and upload` or `Full`, with a list of ticked devices for each folder. Taking a share away stops a transfer or deletion within 1 s.
+- **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection.
+- **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Shared folders` in the local hub page and the Android app.
+- **Owning files:** `linux/src/services/gd_share*.c`, `web/hub/{folders,folders-model,shares}.js`, `android/.../folders/`, `android/.../ui/folders/`.
+- **Status:** `beta`
+
+### Speaker Microphone and Webcam
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Play a computer's sound on another device, and use a phone's microphone or camera in apps on a Linux computer.
+- **Limits:** A speaker is let in at once on own devices and asks for friends; microphone and webcam need a touch on the phone every time, and a notification with `Stop` stays while they run. The webcam needs `v4l2loopback` or a PipeWire camera. The Android app has no way to use another device's microphone or camera.
+- **Tested:** Automated tests with faked sound and camera (`test_av`, `AvTest`, `tests/hub-av.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Sound & camera` in the local hub page; the Android app's sound and camera screen and requests.
+- **Owning files:** `linux/src/services/gd_av*.c`, `gd_vcam.c`, `web/hub/av.js`, `android/.../av/`, `android/.../ui/av/`.
+- **Status:** `beta`
+
+### Casting to a Browser
+
+- **Area / Module:** `linux/`, `web/`
+- **Purpose:** Play a video, song or picture of a Linux computer, or an online video, in the browser of another computer, with play, pause and seek from either side.
+- **Limits:** From Linux, by command only. Own devices at once, friends after a question, five at most. Plain HTTP on the local network, so others on it can see what is cast. Services that protect their videos cannot be cast; some addresses need `yt-dlp`, installed by the owner. A firewall must allow the temporary port from the local network.
+- **Tested:** Automated tests over loopback (`test_cast`, `test_cast_relay`, `tests/cast-player.test.mjs`); no real browser, second computer or online service; not tried on real devices yet.
+- **Entry points:** `ghostdesk cast <name or code> <file or address>`, `ghostdesk cast stop`.
+- **Owning files:** `linux/src/services/gd_cast*.c`, `linux/src/cli_cast.c`, `web/cast/`.
+- **Status:** `beta`

@@ -665,3 +665,9 @@ Deviations:
 - Files: linux/tests/test_nearby_pairing.c, .github/workflows/ci.yml, android/app/build.gradle.kts, BluetoothPane.kt, RemoteScreen.kt, MainActivity.kt, ViewerActivity.kt, icm/_rules/11-stack-adapters.md.
 - Tests added: none; CI gains jobs android and tailrtc and runs the Windows tests; lint errors now fail the build.
 - Deviations: none. Windows tests are built through build.ps1 `-Tests -Cache windows`; they have not run here or in CI before, so no `continue-on-error` is set. The android job's command also passed on a copy of the tracked files without the signing key.
+
+## Slice 55 — Site, catalog, contexts, history
+
+- Files: icm/docs/{features.md,site-coverage.json,history.md,roadmap-todos.md,nearby-services.md,nearby-sharing-draft.md}, site/{index.html,features.html (new)}, linux|android|web|tests/CONTEXT.md, AGENTS.md, icm/_rules/11-stack-adapters.md, README.md, .blocks/{nearby-e2e,live-fps}.py.
+- Tests added: none.
+- Deviations: none. icm/docs/nearby-services.md receives the nearby rows (edit instruction 5); Windows still shows QR codes and the catalog says so. site/CONTEXT.md (not listed) still calls the site single-page.

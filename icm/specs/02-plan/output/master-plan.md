@@ -150,7 +150,7 @@ verification passes.
 
 **Finish**
 
-- [ ] Slice 55 — Site, catalog, contexts, history
+- [x] Slice 55 — Site, catalog, contexts, history
 
 ## Contracts
 

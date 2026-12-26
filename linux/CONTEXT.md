@@ -5,7 +5,7 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 ## Public interfaces
 
 - Binaries: `ghostdesk` (`GHOSTDESK_ENABLE_HUB_UI=ON`) and `ghostdesk-cli` (`GHOSTDESK_ENABLE_HUB_UI=OFF`).
-- CLI commands: `up`, `status`, `link` (`qr` is an old alias), `stop`, `screen`, `session`, `nearby`, `send`, `panel` (full build only).
+- CLI commands: `up`, `status`, `code`, `link` (`qr` is an old alias), `stop`, `screen`, `session`, `account`, `connect`, `nearby`, `send`, `cast`, `panel` (full build only).
 - HTTP API: served via `src/tailhttp/` and `src/host/` (see `icm/_rules/11-stack-adapters.md`).
 - `GET /api/status` reports `gamepad: {available, reason}` (`reason`: empty, `missing` or `permission`).
 - `src/host/tr_host_route.{h,c}` picks the addresses of an answer: a viewer on our LAN, or whose Tailscale path ends there, gets the LAN address first (`networkPath` `lan`). Signed-in status also reports `nearbyId`, this computer's own nearby id (empty without nearby sharing).

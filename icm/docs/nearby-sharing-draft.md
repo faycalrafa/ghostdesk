@@ -28,7 +28,7 @@ receiver accepts when not. Example: send a file to a relative's computer without
 2. **Tailscale.** Computers find computers and phones by asking each online tailnet device. A phone
    learns of computers that contact it, and from its paired computers.
 3. **Pair from either side.** Both screens show the same short code and the other side confirms.
-   QR scanning still works.
+   Superseded by the account below; QR codes are gone in 2.0.0.
 4. **Two separate permissions.** "Send files without asking" and "Control this computer" are
    granted separately. Trusting a device for files never lets it see or control a screen.
 5. **Send by drop.** On a computer, dropping files on a device in the panel sends them to it.
@@ -53,7 +53,7 @@ receiver accepts when not. Example: send a file to a relative's computer without
 
 ## Edge cases
 
-- Guest or office Wi-Fi that blocks devices from seeing each other: say so, and offer QR or address.
+- Guest or office Wi-Fi that blocks devices from seeing each other: say so, and offer a link or address.
 - Two devices with the same name, a device on both networks (listed once), a changed address.
 - Phone asleep or network lost mid-transfer: report the failure and allow a retry.
 - An older GhostDesk version: listed only if it can receive; existing pairing keeps working.
@@ -101,6 +101,15 @@ Each step is its own spec, plan and release.
 - One username and passkey per owner; devices with the same pair by themselves. This replaces both ways of step 3.
 - Pairing now covers files and remote control. The rule that pairing is for files only no longer holds.
 - Others ask each time: `Accept` for files, `Allow` for control.
+
+## Together (2.0.0)
+
+- Friends, and services on the same connection: chat, remote control, walkie-talkie, shared folders, speaker, microphone,
+  webcam and casting. Who is let in is in [`nearby-services.md`](nearby-services.md).
+- First steps for the owner: install on both devices, set the same username and passkey (or ask to be friends), then open
+  a device in the panel (`⋯`) or in the app.
+- QR codes are removed on Linux and Android; a computer can be added by its link.
+- Next: devices without a shared network ([`no-network-plan.md`](no-network-plan.md)).
 
 ## Out of scope
 

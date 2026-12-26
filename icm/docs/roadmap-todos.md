@@ -2,6 +2,20 @@
 
 Planned features intentionally deferred from v1.0.0 so the core Linux/Windows host, 720p30/60 game streaming, screen-off virtual sessions, and Win+L remote unlock ship lean and stable first.
 
+## Next — 2.1.0: devices without a shared network
+
+Plan: [`no-network-plan.md`](no-network-plan.md). Bluetooth for small things, a direct Wi-Fi network for large ones.
+
+## Then — 2.2.0: casting and Android TV
+
+Plan: [`cast-and-tv-plan.md`](cast-and-tv-plan.md). Casting from the hub and from Android, and Android TV.
+
+## Later — Streaming speed
+
+Measure from screen to screen first, then forward error correction and shorter buffers.
+
+---
+
 ## TODO 1 — "Discover First, Then P2P" Mobile Companion Linking
 
 **Status:** Planned (not implemented in v1.0.0)
@@ -10,14 +24,12 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ### Design Architecture
 
-1. **Same Wi-Fi / LAN (zero external servers)**
-   - Reuse existing `linux/src/mdns/tr_mdns.c` mDNS advertisement (`_ghostdesk._tcp.local`).
-   - Mobile app discovers host immediately → scans QR / confirms 6-digit PIN → exchanges Ed25519 public keys → direct P2P `TailRTC` UDP stream.
+1. **Same Wi-Fi / LAN:** done by nearby sharing and its account pairing.
 2. **Over the Internet (Discover → P2P)**
    - **About free Google servers:** Google does not provide a public gRPC signaling relay out of the box, **but**:
      - Google's public STUN server (`stun.l.google.com:19302`) is free for NAT discovery and UDP hole punching.
      - Google Cloud Run (always-free tier) natively supports HTTP/2 **gRPC** and can host a tiny stateless discovery/signaling broker (alternative: Cloudflare Workers / Durable Objects).
-   - Host and mobile app exchange ~2 KB of end-to-end encrypted SDP/ICE candidates through the broker using a short-lived room ID derived from the QR/Ed25519 device key. The broker never sees credentials, plaintext metadata, or media frames.
+   - Host and mobile app exchange ~2 KB of end-to-end encrypted SDP/ICE candidates through the broker using a short-lived room ID derived from the Ed25519 device key. The broker never sees credentials, plaintext metadata, or media frames.
 3. **Direct P2P Media**
    - Both sides punch through NAT via free STUN and stream video/audio/input 100% peer-to-peer via `TailRTC` DTLS/SRTP/SCTP.
    - Optional self-hosted TURN fallback (e.g. `coturn`) only for strict symmetric NAT / carrier-grade NAT.
@@ -44,10 +56,6 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ## TODO 3 — Nearby Devices & Direct Sharing
 
-**Status:** Overall direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md); its local-network pairing replaces the LAN part of TODO 1.
+**Status:** Steps 1 to 3 and one account are released (`beta`). Direction in [`nearby-sharing-draft.md`](nearby-sharing-draft.md).
 
-- [x] Step 1 — find devices on Wi-Fi or a wired network and send files with accept or refuse, Linux and Android (v1.7.0, `beta`). Tried on 2026-12-24 between a Pixel 5 and a KDE computer on one Wi-Fi, both ways.
-- [x] Step 2 — Tailscale discovery, phones included, and the file manager menu `Send to GhostDesk` (v1.8.0, `beta`). Tried on 2026-12-25 between a Pixel 5 and a KDE computer over Tailscale, both ways
-- [x] Step 3 — pairing from either side by comparing a number or typing a passkey the owner chooses; files of paired devices start without asking, and pairing never gives remote control (1.9.0, `beta`). Tested on one computer only, not yet between real devices
-- [x] One account — the same username and passkey pair devices by themselves, for files and remote control; one row per device (1.10.0, `beta`). Not yet tried between real devices
 - [ ] Step 4, next — a drop target on the desktop itself, and the Windows host and panel

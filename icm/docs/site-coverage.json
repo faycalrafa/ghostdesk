@@ -73,5 +73,29 @@
   },
   "Nearby Devices & Direct Sharing": {
     "site": "nearby"
+  },
+  "Friends": {
+    "site": "friends"
+  },
+  "Chat": {
+    "site": "chat"
+  },
+  "Remote Control": {
+    "site": "remote"
+  },
+  "Bluetooth Controller": {
+    "site": "bluetooth"
+  },
+  "Walkie-Talkie": {
+    "site": "walkie"
+  },
+  "Shared Folders": {
+    "site": "folders"
+  },
+  "Speaker Microphone and Webcam": {
+    "site": "av"
+  },
+  "Casting to a Browser": {
+    "site": "cast"
   }
 }

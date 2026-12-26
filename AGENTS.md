@@ -26,7 +26,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | `web/` | Zero-framework ESM browser viewer (Linear/Obsidian Dark) |
 | `android/` | Kotlin/Compose companion app (`com.ghostdesk.android`) |
 | `scripts/` | Minifier, local `.deb` build wrapper, and release helpers |
-| `site/` | GitHub Pages landing site (`index.html`, Tailwind + Font Awesome) |
+| `site/` | GitHub Pages site (`index.html`, `features.html`, Tailwind + Font Awesome) |
 | `tests/` | JS unit tests, web smoke tests, and Linux/Windows test suites |
 
 ## Non-negotiables

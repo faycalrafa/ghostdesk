@@ -53,3 +53,4 @@ slice 51: pass — full and headless builds exit 0; ctest test_voice, test_walki
 slice 52: pass — gradlew :app:testDebugUnitTest (WalkieTest 8) :app:assembleDebug :app:compileDebugAndroidTestKotlin exit 0; WalkieCodecTest not yet run on a device
 slice 53: pass — full and headless builds exit 0; ctest test_share, test_share_fs, test_av 3/3 passed; TSan test_share, test_av 2/2 passed, no report
 slice 54: pass — full build and ctest test_nearby_pairing x3; gradlew lintDebug minifyReleaseWithR8; ci.yml parses; all exit 0; Windows tests not run yet (first run is in CI)
+slice 55: pass — site and version tests 4/4; links.py, check_caps.py, check_icm.py exit 0; QR grep finds nothing

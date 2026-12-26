@@ -120,7 +120,7 @@
           </button>
         </div>
         <p class="mt-2.5 text-xs text-muted leading-relaxed">
-          Stops &amp; removes older versions, verifies SHA-256 checksums, starts the systemd user service, runs one-time portal authorization, and prints a scannable terminal QR code.
+          Stops &amp; removes older versions, verifies SHA-256 checksums, starts the systemd user service, runs one-time portal authorization, and prints your session code.
         </p>
       </div>
 
@@ -138,6 +138,23 @@
       </div>
     </section>
 
+    <section id="next" data-after="1.10.0" class="py-6">
+      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
+        <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink mb-1">Coming in the next release</h2>
+        <p class="text-sm text-muted mb-4">One app for every device in the room. Beta, not tried on real devices yet. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
+        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="friends"><span class="text-ink font-medium">Friends.</span> Let someone else use a few things, without your account.</li>
+          <li data-feature="chat"><span class="text-ink font-medium">Chat.</span> Messages between devices nearby, with history.</li>
+          <li data-feature="remote"><span class="text-ink font-medium">Remote control.</span> Remote, trackpad, keyboard or gamepad, without the screen.</li>
+          <li data-feature="bluetooth"><span class="text-ink font-medium">Bluetooth controller.</span> An Android phone controls devices without GhostDesk.</li>
+          <li data-feature="walkie"><span class="text-ink font-medium">Walkie-talkie.</span> Hold to talk, up to 16 in a channel.</li>
+          <li data-feature="folders"><span class="text-ink font-medium">Shared folders.</span> You tick who sees which folder.</li>
+          <li data-feature="av"><span class="text-ink font-medium">Speaker, microphone and webcam.</span> Lend a device or use your phone.</li>
+          <li data-feature="cast"><span class="text-ink font-medium">Casting to a browser.</span> From Linux, by command.</li>
+        </ul>
+      </div>
+    </section>
+
     <section id="latest" class="py-6">
       <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -150,7 +167,7 @@
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
           <li data-feature="nearby" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">One username and passkey.</span> Set the same ones on your computers and phones and they pair by themselves. A paired computer is then one tap away, with no QR code. Linux and Android.</span>
+            <span><span class="text-ink font-medium">One username and passkey.</span> Set the same ones on your computers and phones and they pair by themselves. A paired computer is then one tap away. Linux and Android.</span>
           </li>
           <li data-feature="nearby" class="flex items-start gap-2.5">
             <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
@@ -266,7 +283,7 @@
               <i class="fa-brands fa-android text-lg"></i>
             </div>
             <h3 class="font-medium text-ink">Android App (.apk)</h3>
-            <p class="text-xs text-muted mt-1">QR pair, saved hosts, logs &amp; in-app OTA updates</p>
+            <p class="text-xs text-muted mt-1">Saved computers, nearby devices &amp; in-app OTA updates</p>
           </div>
           <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
             <span id="dlAndroidLabel">Download APK</span>
@@ -310,12 +327,6 @@
           <i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Direct P2P Encryption</h3>
           <p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, relay server, or telemetry.</p>
-        </article>
-
-        <article data-feature="qr-pairing" class="bg-surface rounded-2xl p-5 hairline">
-          <i class="fa-solid fa-qrcode text-accent text-base mb-3"></i>
-          <h3 class="font-medium text-ink">Terminal QR Pairing</h3>
-          <p class="text-sm text-muted mt-1.5 leading-relaxed">High-contrast QR codes print automatically on <code class="font-mono text-xs text-ink">ghostdesk up</code> and <code class="font-mono text-xs text-ink">status</code> for instant SSH-to-phone pairing.</p>
         </article>
 
         <article data-feature="screen-off" class="bg-surface rounded-2xl p-5 hairline">

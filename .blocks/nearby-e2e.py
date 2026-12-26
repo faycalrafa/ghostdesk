@@ -44,7 +44,7 @@ class Host:
 
     def start(self):
         self.log = open(self.home / "host.log", "a+")
-        self.proc = subprocess.Popen([self.bin, "up", "--foreground", "--port", str(self.port), "--no-serve", "--no-qr", "--web-dir", str(ROOT / "web")],
+        self.proc = subprocess.Popen([self.bin, "up", "--foreground", "--port", str(self.port), "--no-serve", "--web-dir", str(ROOT / "web")],
                                      env=self.env, stdout=self.log, stderr=self.log, stdin=subprocess.DEVNULL)
         wait("host start", lambda: self.http("GET", "/api/status")[0] == 200)
 

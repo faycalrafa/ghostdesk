@@ -38,7 +38,7 @@ def main():
         log = open(td / "host.log", "w+")
         try:
             # Its own user service: the portal ties the saved screen-share consent to the app, not to our caller.
-            procs.append(subprocess.Popen(["systemd-run", "--user", "--wait", "--pipe", "--collect", "-q", f"--unit={unit}", *[f"--setenv={k}={v}" for k, v in env.items()], str(Path(a.bin).resolve()), "up", "--foreground", "--port", str(a.port), "--direct", "--token", token, "--no-serve", "--no-qr", "--web-dir", str(ROOT / "web")], stdout=log, stderr=log))
+            procs.append(subprocess.Popen(["systemd-run", "--user", "--wait", "--pipe", "--collect", "-q", f"--unit={unit}", *[f"--setenv={k}={v}" for k, v in env.items()], str(Path(a.bin).resolve()), "up", "--foreground", "--port", str(a.port), "--direct", "--token", token, "--no-serve", "--web-dir", str(ROOT / "web")], stdout=log, stderr=log))
             url = f"http://127.0.0.1:{a.port}"
             for _ in range(50):
                 try: socket.create_connection(("127.0.0.1", a.port), 1).close(); break

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111113">
+  <title>GhostDesk — New features in detail</title>
+  <meta name="description" content="Friends, chat, remote control, walkie-talkie, shared folders, sound, camera and casting in GhostDesk: what each does and its limits.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            canvas: '#111113',
+            chrome: '#171719',
+            surface: '#1B1B1E',
+            elevated: '#1E1E21',
+            active: '#262629',
+            ink: '#E4E4E7',
+            muted: '#8E8E93',
+            accent: '#8FB2F2',
+            ok: '#4ADE80'
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    html, body {
+      background: #111113;
+      color: #E4E4E7;
+      overflow-x: clip;
+      scrollbar-color: #2e2e34 #111113;
+      scrollbar-width: thin;
+    }
+    .hairline { border: 1px solid rgba(255, 255, 255, 0.08); }
+    .hairline-soft { border: 1px solid rgba(255, 255, 255, 0.06); }
+    .chip { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .cmd-fade {
+      -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+      mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+    }
+    button:focus { outline: none; }
+    button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
+  </style>
+</head>
+<body class="bg-canvas text-ink font-sans antialiased">
+  <header class="border-b border-white/[0.06] bg-chrome/60">
+    <div class="max-w-3xl mx-auto px-4 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <a href="./" class="flex items-center gap-2 font-semibold tracking-tight text-ink"><i class="fa-solid fa-arrow-left text-muted text-xs" aria-hidden="true"></i><span>GhostDesk</span></a>
+      <a href="https://github.com/faycalrafa/ghostdesk" target="_blank" rel="noopener noreferrer" class="text-sm text-muted hover:text-ink transition-colors">GitHub</a>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
+    <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">These features are coming in the next release, as beta. They have automated tests and have not been tried on real devices yet. They work between Linux computers and Android phones on the same Wi-Fi, wired or Tailscale network, with no central server.</p>
+
+    <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
+    <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
+      <li>Install GhostDesk on both devices and put them on the same network.</li>
+      <li>For your own devices, set the same username and passkey on each. They pair by themselves.</li>
+      <li>For somebody else, choose <span class="text-ink">Ask to be friends</span> on their device. They answer once.</li>
+      <li>On Linux, press <span class="text-ink">⋯</span> on a device in the panel. On Android, tap the device.</li>
+    </ol>
+
+    <section id="friends" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Friends</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Another person's device can chat and use the walkie-talkie with you. Remote control, speaker and casting ask you each time, and you can let one friend control your computer without asking. Microphone and webcam always ask. A folder is visible only when you tick the friend. Either side can end the friendship.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> A friend never sees your screen through friendship and never sends files without your Accept.</p>
+    </section>
+
+    <section id="chat" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Chat</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Text between two devices, with delivered marks, history on both sides, unread counts and notifications. A first message from someone who is neither yours nor a friend waits for Accept or Block.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Text only, one to one, up to 4000 characters. The newest 1000 messages for each device are kept.</p>
+    </section>
+
+    <section id="remote" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Remote control</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Use a phone or computer as a remote, trackpad, keyboard or gamepad for another of your devices or a friend's, without streaming its screen.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> A Linux target needs access to /dev/uinput. An Android target takes volume and media keys; the pointer, navigation and typing need its accessibility service.</p>
+    </section>
+
+    <section id="bluetooth" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Bluetooth controller</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">An Android phone acts as a Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV without GhostDesk.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Android 9 or newer, on phones whose maker allows it. US keyboard layout.</p>
+    </section>
+
+    <section id="walkie" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Walkie-talkie</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Turn it on, open or join a channel and hold the button to talk. One person speaks at a time, and members can invite others.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> 16 members, 60 seconds a talk. Your own devices and friends only.</p>
+    </section>
+
+    <section id="folders" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Shared folders</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Share a folder and tick who may see it: download only, download and upload, or full access. Taking it away stops a running transfer.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Your home folder, settings, key folders and system folders cannot be shared on Linux.</p>
+    </section>
+
+    <section id="av" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Speaker, microphone and webcam</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Hear one computer's sound on another device, or use an Android phone as microphone or webcam of a Linux computer. A notice with Stop stays on the phone.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> The phone asks for a touch every time it lends microphone or camera. A webcam needs v4l2loopback or a PipeWire camera.</p>
+    </section>
+
+    <section id="cast" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Casting to a browser</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Run <code class="font-mono text-xs text-ink">ghostdesk cast &lt;device&gt; &lt;file or address&gt;</code> to play a video, song or picture in the browser of another computer. Both sides can play, pause and seek.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> From Linux, by command only. Five receivers at most. Others on the local network can see what is cast. Protected streaming services do not work.</p>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/[0.06] bg-chrome/60">
+    <div class="max-w-3xl mx-auto px-4 sm:px-5 py-8 text-xs text-muted">
+      <span class="text-ink font-medium">GhostDesk</span> · Built by
+      <a href="https://github.com/faycalrafa" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">faycalrafa</a>
+      (Faycal Rafa) · Licensed under AGPL-3.0-only
+    </div>
+  </footer>
+</body>
+</html>
