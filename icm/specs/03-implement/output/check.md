@@ -1,0 +1,2 @@
+pass
+slice 1: pass — full and headless CMake builds, `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17

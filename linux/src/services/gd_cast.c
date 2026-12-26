@@ -329,12 +329,14 @@ static void *worker_main(void *arg) {
 /* After the nearby engine stopped, so no channel calls back any more. */
 static void stop(void *self) {
     gd_cast_t *c = self;
+    atomic_store(&c->quitting, true); /* ends an open file dialog */
     pthread_mutex_lock(&c->mu);
     c->stopping = true;
     atomic_store(&c->abort, true);
     pthread_cond_signal(&c->cond);
     pthread_mutex_unlock(&c->mu);
     pthread_join(c->worker, NULL);
+    if (c->picking) pthread_join(c->picker, NULL);
     for (size_t i = 0; i < GD_CAST_RECEIVERS; ++i) tr_nearby_channel_unref(c->recv[i].ch);
     for (size_t i = 0; i < SHOWN_MAX; ++i) tr_nearby_channel_unref(c->shown[i].ch);
     pthread_cond_destroy(&c->cond);

@@ -1,7 +1,13 @@
 #include "gd_cast_internal.h"
 
+#include "tr_proc.h"
+
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#define PICK_MS 300000
+#define PICKED_MAX 32768
 
 /* The service as the hub page and the command see it. */
 
@@ -63,7 +69,53 @@ void gd_cast_state(void *self, tr_jb_t *jb) {
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
+    static const char *const picks[] = {"idle", "open", "done", "unavailable"};
+    tr_jb_kv_obj_begin(jb, "pick");
+    tr_jb_kv_str(jb, "state", picks[c->pick]);
+    tr_jb_kv_uint(jb, "n", c->pick_n);
+    tr_jb_kv_str(jb, "path", c->picked);
+    tr_jb_obj_end(jb);
     pthread_mutex_unlock(&c->mu);
+}
+
+/* ---- choosing a file ---- */
+
+static void *pick_main(void *arg) {
+    gd_cast_t *c = arg;
+    const bool kde = tr_proc_find_in_path("kdialog");
+    const char *const kfile[] = {"kdialog", "--getopenfilename", NULL};
+    const char *const zfile[] = {"zenity", "--file-selection", NULL};
+    char *out = NULL;
+    size_t len = 0;
+    int code = 1;
+    const bool ran = tr_proc_capture_cancellable(kde ? kfile : zfile, PICK_MS, PICKED_MAX, false, &c->quitting, &out,
+                                                 &len, &code) == 0;
+    while (ran && out && len && out[len - 1] == '\n') out[--len] = '\0';
+    pthread_mutex_lock(&c->mu);
+    const bool chosen = ran && code == 0 && out && len && len < sizeof(c->picked) && strlen(out) == len &&
+                        out[0] == '/' && !strchr(out, '\n');
+    snprintf(c->picked, sizeof(c->picked), "%s", chosen ? out : "");
+    c->pick = chosen ? PICK_DONE : PICK_IDLE;
+    pthread_mutex_unlock(&c->mu);
+    free(out);
+    gd_services_changed(c->services);
+    return NULL;
+}
+
+/* One dialog at a time; an open one stays what it is. With the lock held. */
+static void pick(gd_cast_t *c) {
+    if (c->pick == PICK_OPEN) return;
+    if (c->picking) pthread_join(c->picker, NULL); /* it has said its result already */
+    c->picking = false;
+    c->picked[0] = '\0';
+    c->pick_n++;
+    if (!tr_proc_find_in_path("kdialog") && !tr_proc_find_in_path("zenity")) {
+        c->pick = PICK_UNAVAILABLE;
+        return;
+    }
+    c->pick = PICK_OPEN;
+    c->picking = pthread_create(&c->picker, NULL, pick_main, c) == 0;
+    if (!c->picking) c->pick = PICK_UNAVAILABLE;
 }
 
 static int fail(int status, const char *why, char *err, size_t cap) {
@@ -144,11 +196,19 @@ static int command(gd_cast_t *c, const tr_jv_t *body, char *err, size_t cap) {
 
 int gd_cast_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_cast_t *c = self;
-    (void)out;
     int status = 200;
     const char *id = device_of(tr_jv_get(body, "device"));
     pthread_mutex_lock(&c->mu);
-    if (strcmp(action, "start") == 0) {
+    if (strcmp(action, "pick") == 0) {
+        pick(c);
+        if (c->pick == PICK_UNAVAILABLE) {
+            status = fail(503, "unavailable", err, cap);
+        } else {
+            tr_jb_obj_begin(out);
+            tr_jb_kv_uint(out, "n", c->pick_n);
+            tr_jb_obj_end(out);
+        }
+    } else if (strcmp(action, "start") == 0) {
         status = start(c, body, err, cap);
     } else if (strcmp(action, "cmd") == 0) {
         status = command(c, body, err, cap);

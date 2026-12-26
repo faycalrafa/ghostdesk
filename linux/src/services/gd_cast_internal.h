@@ -19,6 +19,8 @@
 #define GRACE_MS 2000 /* a page is told to stop before its server goes */
 
 typedef enum { IDLE, OPENING, CASTING, ENDED, FAILED } phase_t;
+/* The file dialog. */
+enum { PICK_IDLE, PICK_OPEN, PICK_DONE, PICK_UNAVAILABLE };
 
 /* One device cast to. */
 typedef struct {
@@ -76,6 +78,12 @@ struct gd_cast {
     int64_t free_at, told;
     recv_t recv[GD_CAST_RECEIVERS];
     shown_t shown[SHOWN_MAX];
+    pthread_t picker;
+    bool picking; /* there is a thread to join */
+    int pick;
+    unsigned pick_n;
+    char picked[PATH_MAX];
+    atomic_bool quitting;
 };
 
 int64_t gd_cast_now(void);
