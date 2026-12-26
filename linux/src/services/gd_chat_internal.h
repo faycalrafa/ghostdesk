@@ -37,6 +37,7 @@ struct gd_chat {
     thread_t **threads;
     size_t count;
     ids_t accepted, blocked;
+    uint64_t clock; /* the last number given to a message */
     tr_nearby_channel_t *channels[TR_NEARBY_CHANNELS_MAX];
     char pending[TR_NEARBY_CHANNELS_MAX][GD_CHAT_ID_LEN + 1]; /* asked for, not yet answered */
     char open[GD_CHAT_ID_LEN + 1]; /* the thread the page shows */

@@ -4,3 +4,4 @@ pass
 - Slice 2: pass — icon-render, xmllint, processDebugResources ok; site.test.mjs 2/2 after the re-plan; exit 0.
 - Slice 3: pass — node 159/159; Linux full suite 66/66 (without test_mdns); desktop types and 68 tests; Android unit tests ok; exit 0.
 - Slice 4: pass — second pass (K1 `gen`/`dropped`): cmake build; ctest test_person 1/1; ASan and UBSan run clean; check_caps 0 violations; exit 0.
+- Slice 5: pass — cmake build; ctest test_chat and test_chat_store 2/2; ASan and UBSan run clean; links 0 broken; check_caps 0 violations; exit 0.

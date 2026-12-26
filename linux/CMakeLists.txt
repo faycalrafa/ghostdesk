@@ -200,6 +200,8 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat.c
   src/services/gd_chat_page.c
   src/services/gd_chat_store.c
+  src/services/gd_chat_msg.c
+  src/services/gd_chat_contacts.c
   src/services/gd_remote.c
   src/services/gd_remote_page.c
   src/services/gd_remote_wire.c
@@ -1137,6 +1139,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat.c
     src/services/gd_chat_page.c
     src/services/gd_chat_store.c
+    src/services/gd_chat_msg.c
     src/nearby/tr_nearby_notify.c
     src/nearby/tr_nearby_notify_pair.c
     src/nearby/tr_nearby_notify_access.c
@@ -1154,6 +1157,24 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   )
   target_link_libraries(test_chat PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_chat COMMAND test_chat)
+
+  add_executable(test_chat_store
+    tests/test_chat_store.c
+    src/services/gd_chat_store.c
+    src/services/gd_chat_msg.c
+    src/services/gd_chat_contacts.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_chat_store PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_chat_store PRIVATE _GNU_SOURCE GD_CHAT_TEST_HOOKS)
+  target_compile_options(test_chat_store PRIVATE -Wall -Wextra -Werror -UNDEBUG
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_chat_store PRIVATE OpenSSL::Crypto pthread)
+  add_test(NAME test_chat_store COMMAND test_chat_store)
 
   # The test fakes the input devices and the keyboard layout: nothing reaches this desktop.
   add_executable(test_remote_wire

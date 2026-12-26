@@ -1,8 +1,8 @@
-/* The chat service: its history on disk, and two devices talking. */
+/* The chat service: two devices talking. Its store is tested by test_chat_store. */
 
 #include "test_nearby_util.h"
 
-#include "services/gd_chat_store.h"
+#include "services/gd_chat_store.h" /* GD_CHAT_ID_LEN */
 #include "services/gd_services.h"
 
 #include <signal.h>
@@ -10,51 +10,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define PEER "0123456789abcdef0123456789abcdef"
-
-/* ---- the store ---- */
-
-static void add(const char *dir, gd_chat_log_t *log, unsigned i) {
-    char id[33];
-    snprintf(id, sizeof(id), "%032x", i);
-    assert(gd_chat_log_add(dir, log, id, false, GD_CHAT_NEW, i, "line"));
-}
-
-static void test_store(void) {
-    const char *dir = in_root("store");
-    assert(mkdir(dir, 0700) == 0);
-    gd_chat_log_t log;
-    assert(!gd_chat_log_load(dir, "../x", &log) && !gd_chat_log_load(dir, "../456789abcdef0123456789abcdef", &log));
-    assert(!gd_chat_log_load(dir, "0123456789ABCDEF0123456789ABCDEF", &log));
-    assert(gd_chat_log_load(dir, PEER, &log) && log.count == 0);
-    for (unsigned i = 0; i < GD_CHAT_LINES_MAX; ++i) add(dir, &log, i);
-    assert(log.count == GD_CHAT_LINES_MAX);
-    add(dir, &log, GD_CHAT_LINES_MAX);
-    assert(log.count == GD_CHAT_KEEP && log.lines == GD_CHAT_KEEP && log.msg[0].at == 201);
-    gd_chat_log_free(&log);
-
-    char path[600];
-    snprintf(path, sizeof(path), "%s/%s.jsonl", dir, PEER);
-    struct stat st;
-    assert(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600);
-    FILE *f = fopen(path, "a");
-    assert(f && fputs("{broken\n{\"id\":\"x\"}\n{\"id\":\"cut", f) >= 0 && fclose(f) == 0);
-    assert(gd_chat_log_load(dir, PEER, &log) && log.count == GD_CHAT_KEEP && log.lines == GD_CHAT_KEEP + 3);
-    add(dir, &log, 5000); /* not glued to the cut line */
-    gd_chat_log_free(&log);
-    assert(gd_chat_log_load(dir, PEER, &log) && log.msg[log.count - 1].at == 5000);
-    assert(gd_chat_log_delete(dir, &log) && log.count == 0 && stat(path, &st) != 0);
-    gd_chat_log_free(&log);
-
-    static char in[5 * GD_CHAT_TEXT_MAX], out[sizeof(in)];
-    assert(gd_chat_text_clean("a\x01\tb\n\x7f\xc2\x85", 8, out) == 7 && strcmp(out, "a \tb\n  ") == 0);
-    assert(!gd_chat_text_clean("", 0, out) && !gd_chat_text_clean("\xff", 1, out));
-    assert(!gd_chat_text_clean("\xc0\xaf", 2, out) && !gd_chat_text_clean("\xed\xa0\x80", 3, out));
-    for (size_t i = 0; i <= GD_CHAT_TEXT_MAX; ++i) memcpy(in + 4 * i, "\xf0\x9f\x91\xbb", 4);
-    assert(gd_chat_text_clean(in, 4 * GD_CHAT_TEXT_MAX, out) == GD_CHAT_TEXT_MAX);
-    assert(!gd_chat_text_clean(in, 4 * GD_CHAT_TEXT_MAX + 4, out));
-    assert(gd_chat_text_cut(out, 2) == 8);
-}
+#define PEER "0123456789abcdef0123456789abcdef" /* nobody */
 
 /* ---- two devices ---- */
 
@@ -381,7 +337,6 @@ int main(void) {
     snprintf(path, sizeof(path), "%s:%s", g_root, getenv("PATH"));
     assert(setenv("PATH", path, 1) == 0);
     assert((g_transfer = tr_transfer_create()));
-    test_store();
     test_delivery();
     test_repeat();
     test_stranger();

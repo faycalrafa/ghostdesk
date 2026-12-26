@@ -50,7 +50,7 @@ thread_t *gd_chat_thread_of(gd_chat_t *c, const char *id) {
     thread_t **grown = realloc(c->threads, (c->count + 1) * sizeof(*grown));
     if (grown) c->threads = grown;
     t = grown ? calloc(1, sizeof(*t)) : NULL;
-    if (t && !gd_chat_log_load(c->dir, id, &t->log)) {
+    if (t && !gd_chat_log_load(c->dir, id, &c->clock, &t->log)) {
         free(t);
         t = NULL;
     }
@@ -263,8 +263,9 @@ static void receive(gd_chat_t *c, tr_nearby_channel_t *ch, const tr_jv_t *root, 
             (void)gd_chat_save(c);
         }
         bool seen = viewed(c, device);
-        stored = gd_chat_log_add(c->dir, &t->log, id, false, seen ? GD_CHAT_READ : GD_CHAT_NEW,
-                                 tr_jv_i64(at, 0), clean);
+        gd_chat_msg_t m = {.state = seen ? GD_CHAT_READ : GD_CHAT_NEW, .at = tr_jv_i64(at, 0), .text = clean};
+        memcpy(m.id, id, sizeof(m.id));
+        stored = gd_chat_log_add(c->dir, &t->log, &m);
         int64_t now = gd_chat_clock_ms(CLOCK_MONOTONIC);
         if (stored && !seen && (!t->noticed_ms || now - t->noticed_ms >= NOTICE_GAP_MS)) {
             t->noticed_ms = now;

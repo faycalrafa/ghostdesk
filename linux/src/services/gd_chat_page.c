@@ -79,7 +79,9 @@ static int send_text(gd_chat_t *c, const char *id, const tr_jv_t *text, char *er
             (void)gd_chat_save(c);
         }
         t->listed = listed;
-        if (!gd_chat_log_add(c->dir, &t->log, msg, true, GD_CHAT_WAITING, gd_chat_clock_ms(CLOCK_REALTIME), clean)) {
+        gd_chat_msg_t m = {.out = true, .state = GD_CHAT_WAITING, .at = gd_chat_clock_ms(CLOCK_REALTIME), .text = clean};
+        memcpy(m.id, msg, sizeof(m.id));
+        if (!gd_chat_log_add(c->dir, &t->log, &m)) {
             status = fail(503, "This message could not be saved.", err, cap);
         } else {
             gd_chat_deliver(c, t);

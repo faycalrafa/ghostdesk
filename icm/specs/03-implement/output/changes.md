@@ -68,3 +68,27 @@
     `tr_person_dropped` now reports, and calls `tr_person_allow` on `Pair again`.
   - `tr_card_parse` does not check the peer: the caller must also call `tr_card_names`.
   - `was` is not covered by the card's `sig`, so a sender can leave entries out (the card then proves less).
+
+## Slice 5 — Linux: chat store by person
+
+- Files: `linux/src/services/{gd_chat_store.h,gd_chat_store.c,gd_chat_msg.c}`, `gd_chat_contacts.{h,c}`,
+  `linux/tests/{test_chat_store.c,test_chat.c}`, `linux/CMakeLists.txt`; callers `gd_chat.c`, `gd_chat_page.c`,
+  `gd_chat_internal.h` (the store's clock).
+- Tests added: `test_chat_store` (version 1 lines, message kinds, order, trim, files of 1200 and 1201 lines, merge, join,
+  contacts and cards, the move with `own/`, broken and cut lines, a second run, a kill after each of the 10 disk steps,
+  read-only folders, a write limit standing in for a full disk). `test_store` moved there from `test_chat`.
+  `test_chat` and `test_chat_store` also pass under AddressSanitizer (with leak detection) and
+  UndefinedBehaviorSanitizer, built outside the repository, `LD_PRELOAD` unset.
+- Deviations: `gd_chat_internal.h` is not listed; it got the one clock field the new load signature needs.
+  `test_chat_store.c` carries a `cap-exception` (one suite, over 500 lines).
+- Choices: `gd_chat_log_add` takes a `gd_chat_msg_t`; `gd_chat_msg_json` is the page's form and `gd_chat_msg_line` the
+  stored one. Added `gd_chat_log_take`, `_cut`, `_peek`, `_list`, `_number`, `_move`, `gd_contacts_close`,
+  `gd_contact_json`. A file of up to 1200 lines loses nothing at a load. Lines without a number are rewritten with one
+  only after `chat.before-3/` exists (broken lines stay in that copy). A damaged `contacts.json` is set aside and made
+  again; an unreadable `chat.json` stops the move.
+- Notes for later slices:
+  - Nothing calls `gd_contacts_open` yet, so no real history is moved. Slice 6 must call it before any log is loaded,
+    pass the paired ids only when the trust list was read, and use `gd_contacts_clock` in place of `gd_chat.clock`.
+  - `mark_read` and `acknowledged` still save without a new number; they need `gd_chat_log_set` or the clock.
+  - After `gd_contacts_join`, logs in memory must be loaded again. A raised `cleared` is applied with `gd_chat_log_cut`;
+    `gd_contacts_merge` does not remove messages.
