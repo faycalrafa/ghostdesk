@@ -1,5 +1,8 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.chat.ChatState
+import com.ghostdesk.android.chat.PreparedPhoto
+import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.nearby.NearbyAccess
 import com.ghostdesk.android.nearby.NearbyAccessState
@@ -27,7 +30,9 @@ import com.ghostdesk.android.nearby.sendFiles
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertArrayEquals
@@ -39,7 +44,7 @@ import org.junit.Test
 
 /**
  * Talks to a real Linux host. Skipped unless `.blocks/nearby-e2e.py --android` starts it: that script
- * answers on the Linux side, in the same order as here.
+ * answers on the Linux side, in the same order as here; for the chat it only shows the peers to the host.
  */
 class NearbyInteropTest {
     private val here = InetAddress.getByName("127.0.0.1")
@@ -102,6 +107,115 @@ class NearbyInteropTest {
         assertEquals(listOf<Any>(peer to NearbyHello("Zoé's phone", "phone", 7445)), heard.toList())
         pairing(File(folder), peer, port.toInt(), phone, listener, guard)
         listener.close()
+    }
+
+    /** The way to a test peer: while it is off, nobody gets through. [file] tells the script to announce the peer. */
+    private inner class Door(private val folder: File, private val who: String, private val peer: ChatPeer) {
+        private val open = CopyOnWriteArrayList<Socket>()
+        private var server: ServerSocket? = null
+        private var port = 0
+        val device get() = NearbyDevice(peer.id, peer.name, "phone", here, port)
+
+        fun on() {
+            File(folder, "$who.gone").delete()
+            val next = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(here, port)) }
+            server = next
+            port = next.localPort
+            background {
+                while (true) {
+                    val from = next.accept()
+                    val to = Socket(here, peer.device.port)
+                    open += listOf(from, to)
+                    for ((a, b) in listOf(from to to, to to from)) background {
+                        runCatching { a.getInputStream().copyTo(b.getOutputStream()) }
+                        a.close()
+                        b.close()
+                    }
+                }
+            }
+            File(folder, "$who.tmp").apply { writeText("${peer.id} $port") }.renameTo(File(folder, who))
+        }
+
+        /** As if the device were gone: its announcement ends, its channels too. */
+        fun off() {
+            server?.close()
+            peer.chat.devicesChanged(emptyList())
+            peer.services.closeAll()
+            open.forEach { it.close() }
+            open.clear()
+            check(File(folder, who).renameTo(File(folder, "$who.off")))
+            // The script says when the goodbye is out; a second later the computer has dropped the device.
+            val end = System.nanoTime() + 10_000_000_000
+            while (!File(folder, "$who.gone").exists()) {
+                check(System.nanoTime() < end) { "no goodbye for $who" }
+                Thread.sleep(50)
+            }
+            Thread.sleep(2000)
+        }
+
+        fun again(vararg list: NearbyDevice) {
+            peer.restart()
+            on()
+            peer.chat.devicesChanged(list.toList())
+        }
+    }
+
+    /** The Android code as Alice's phone, a real host as her computer, a second Android peer as Bob. */
+    @Test
+    fun chatThroughTheComputer() {
+        val folder = System.getenv("GHOSTDESK_CHAT_INTEROP")
+        assumeTrue("started by nearby-e2e.py only", folder != null)
+        val (id, port) = File(folder, "host").readText().trim().split(" ")
+        val pc = NearbyDevice(id, "alice-pc", "desktop", here, port.toInt()).copy(user = "alice")
+        val net = ChatNet(File(folder, "net"))
+        val phone = net.peer("phone")
+        val bob = net.peer("bob")
+        val phoneDoor = Door(File(folder!!), "phone", phone).apply { on() }
+        val bobDoor = Door(File(folder), "bob", bob).apply { on() }
+        bob.friendIds.add(id)
+
+        val pairer = NearbyPairer(
+            { phone.identity }, phone.trust, { NearbyWho.EVERYONE }, { phone.name },
+            { device, ticket -> reach(device, { null }, phone.identity, ticket, ::nearbyClock, NearbyWaits()) }
+        ) {}
+        assertTrue(pairer.setAccount(testAccount("alice", "correct horse \u0065\u0301")))
+        assertEquals(null, pairer.start(pc))
+        net.until("paired with the computer") { pairer.trusts(id) }
+        phone.owner.refresh()
+        phone.chat.devicesChanged(listOf(pc, bobDoor.device))
+        bob.chat.devicesChanged(listOf(phoneDoor.device))
+
+        fun toBob() = phone.said(bob).filter { it.out }
+        fun atBob(text: String) = bob.said(phone).filter { !it.out && it.text == text }
+        assertEquals(null, phone.chat.send(bob.id, "hello from the phone"))
+        net.until("Bob hears") { atBob("hello from the phone").size == 1 }
+        net.until("told") { toBob().single().state != ChatState.WAITING }
+
+        bobDoor.off()
+        phone.chat.devicesChanged(listOf(pc))
+        val picture = byteArrayOf(-1, -40, -1) + ByteArray(5000) { it.toByte() }
+        assertEquals(null, phone.chat.sendPhoto(bob.id, PreparedPhoto("photo.jpg", picture, 40, 30, ""), "while you were away"))
+        net.until("the computer has it") { toBob().last().run { held && state == ChatState.WAITING } }
+        phoneDoor.off()
+        bobDoor.again(phoneDoor.device)
+        net.until("Bob gets it from the computer") {
+            atBob("while you were away").singleOrNull()?.file?.let { bob.chat.files.media.has(it.sha) } == true
+        }
+        val photo = atBob("while you were away").single().file!!
+        assertArrayEquals(picture, bob.chat.files.media.file(photo.sha)!!.readBytes())
+        phoneDoor.again(pc, bobDoor.device)
+        net.until("delivered") { toBob().last().state.let { it == ChatState.DELIVERED || it == ChatState.SEEN } }
+        assertEquals(1, atBob("while you were away").size)
+
+        phoneDoor.off()
+        bob.chat.devicesChanged(listOf(pc))
+        assertEquals(null, bob.chat.send(phone.id, "answer from Bob"))
+        net.until("the computer has the answer") { bob.said(phone).last().state != ChatState.WAITING }
+        bobDoor.off()
+        phoneDoor.again(pc)
+        net.until("the answer is there") { phone.said(bob).count { it.text == "answer from Bob" } == 1 }
+        phoneDoor.off()
+        net.close()
     }
 
     /** What /api/status answers at [url] with the permission [token]. */

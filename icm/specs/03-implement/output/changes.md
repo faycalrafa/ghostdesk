@@ -279,3 +279,13 @@
   then gave way to its computer's, the friend is asked about the computer until the phone itself has shown its new card.
   `friendsPerson` could accept the card's `was` as proof.
 - Not tested: a real microphone, speaker and Opus codec, Bluetooth, `NearbyHub` itself, a phone with a computer (slice 13).
+
+## Slice 13 — End-to-end check across both
+
+- Files: new `.blocks/nearby_e2e_chat.py`; edited `.blocks/nearby-e2e.py` (`--chat`), `.blocks/INDEX.md`,
+  `android/app/src/test/java/com/ghostdesk/android/NearbyInteropTest.kt` (`chatThroughTheComputer`).
+- Tests: `--chat` (three real hosts) and `chatThroughTheComputer`, which `--android` now runs after the earlier story. No product fault found.
+- Deviations: `nearby-e2e.py` also got `Host.wrap` (a host name of its own per host), `announce(name, ttl)` and `both()`.
+- Not tested: large files with the Android code, Bluetooth, two real devices.
+- Found, not changed: the plain run of `nearby-e2e.py` (no flag) fails at "announced without a name". Since commit `eaca2d3` the
+  announced name `Lightsout` has 9 letters, so the expected length byte on that line is `\x0e`, not `\x0d`.

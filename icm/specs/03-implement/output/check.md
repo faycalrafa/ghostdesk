@@ -12,3 +12,4 @@ pass
 - Slice 10: pass — `./gradlew :app:testDebugUnitTest --tests '*PersonTest' --tests '*ChatStoreTest' --tests '*ChatTest'` BUILD SUCCESSFUL (22 tests); check_caps 0 violations; links 0 broken; exit 0.
 - Slice 11: pass — `./gradlew :app:testDebugUnitTest :app:assembleDebug` BUILD SUCCESSFUL; check_caps 0 violations; links 0 broken; exit 0.
 - Slice 12: pass — `./gradlew :app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL; chat, sync and walkie tests 14 runs in a row; check_caps 0 violations; links 0 broken; exit 0.
+- Slice 13: pass — cmake build; nearby-e2e `--chat` and `--android` both ok, exit 0 (repeated 5 and 6 times); check_caps 0 violations; links 0 broken. Outside this slice: the plain nearby-e2e run has a stale length byte (changes.md).

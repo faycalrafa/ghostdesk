@@ -11,7 +11,7 @@ BLOCKS. Scripts in this repo are reusable blocks in .blocks/. Rules:
 Index:
 - web-shots: screenshot viewer screens with mock data; report overflow and small touch targets. `python3 .blocks/web-shots.py --out <dir> --sizes 412x915 --states menu,control`
 - live-fps: run a built host on a test port and measure its encoded fps per quality, still and moving screen. `python3 .blocks/live-fps.py --bin linux/build-full/ghostdesk`
-- nearby-e2e: run two built hosts in an isolated network and check nearby sharing end to end; `--android` checks the Android code against one host. `python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli [--android]`
+- nearby-e2e: run two built hosts in an isolated network and check nearby sharing end to end; `--chat` runs the chat story over three hosts; `--android` checks the Android code against one host. `python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli [--chat|--android]`
 - pairing-vectors: recompute the passkey and account test vectors without the C or Kotlin code, check the RFC 5054 group, compare with the fixture; `--write` replaces it. `python3 .blocks/pairing-vectors.py`
 - panel-shots: render the Linux panel's list and sheets to PNGs without a window. `python3 .blocks/panel-shots.py --build linux/build-full --out <dir>`
 - android-shots: run the screen tests on a throwaway emulator and take hub, setup and request pictures; never touches a phone; `--steps` also walks through the app with phone-shots. Build the debug and androidTest apks first. `python3 .blocks/android-shots.py --out <dir>`

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
 name: nearby-e2e
-summary: Run two built hosts in an isolated network and check nearby sharing through the command line: discovery, send, accept, refuse, disguised names, pairing by account, direct files, control, removal, who may ask, the announced name, access rules, and a host whose device key is damaged.
-params: --bin PATH (required), --mb N (size of the sent file, default 8), --android (instead run the Android code of NearbyInteropTest against one host; needs JAVA_HOME)
+summary: Run two built hosts in an isolated network and check nearby sharing through the command line: discovery, send, accept, refuse, disguised names, pairing by account, direct files, control, removal, who may ask, the announced name, access rules, and a host whose device key is damaged. With --chat or --android, the chat (part of it in nearby_e2e_chat.py).
+params: --bin PATH (required), --mb N (size of the sent file, default 8), --chat (instead the chat story over the hub routes of hosts alice-pc, alice-laptop and bob-pc), --android (instead run the Android code of NearbyInteropTest against one host; needs JAVA_HOME)
 effects: read, exec; everything runs in its own network and temporary folders, away from the installed GhostDesk and the desktop session; --android also writes android/app/build
 example: python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli --android
 """
 import argparse, hashlib, http.client, json, os, pty, socket, ssl, struct, subprocess, sys, tempfile, termios, time
 from pathlib import Path
+
+import nearby_e2e_chat
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKEN = "e2e-throwaway-token-0123456789"  # dies with the test hosts
@@ -40,11 +42,11 @@ class Host:
                     "XDG_DOWNLOAD_DIR": str(self.down), "XDG_RUNTIME_DIR": str(home / "run"), "XDG_DATA_HOME": str(home / "data"),
                     "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent",
                     "GHOSTDESK_NO_OTA_REEXEC": "1", "GHOSTDESK_OTA_DIR": str(home / "ota"), "GHOSTDESK_UPDATE_URL": "http://127.0.0.1:9/"}
-        self.proc = None
+        self.proc, self.wrap = None, []
 
     def start(self):
         self.log = open(self.home / "host.log", "a+")
-        self.proc = subprocess.Popen([self.bin, "up", "--foreground", "--port", str(self.port), "--no-serve", "--web-dir", str(ROOT / "web")],
+        self.proc = subprocess.Popen([*self.wrap, self.bin, "up", "--foreground", "--port", str(self.port), "--no-serve", "--web-dir", str(ROOT / "web")],
                                      env=self.env, stdout=self.log, stderr=self.log, stdin=subprocess.DEVNULL)
         wait("host start", lambda: self.http("GET", "/api/status")[0] == 200)
 
@@ -246,7 +248,7 @@ def account(a, b, td):
 
     host = a.state()["name"]
     packet = announced(idb, lambda: need("who", b.run("nearby", "who", "paired")[0] == 0))
-    need("announced without a name", b"\x0dname=Lightsout" in packet and host.encode().lower() not in packet.lower() and b"user=" not in packet, packet)
+    need("announced without a name", b"\x0ename=Lightsout" in packet and host.encode().lower() not in packet.lower() and b"user=" not in packet, packet)
     r = a.run("connect", code_b); need("stranger", r[0] == 1 and not b.asking(), r)
     b.run("nearby", "who", "everyone"); wait("named again", lambda: [d["name"] for d in a.state()["devices"]] == [host])
     b.stop(); b.start(); need("account kept", b.state()["account"] == {"user": "karim"} and b.state()["setupDone"])
@@ -321,15 +323,15 @@ def scenario(binary, td, mb):
             if h.proc: h.proc.kill(); h.proc.wait()
 
 
-def announce(ident, port, user=""):
+def announce(ident, port, user="", name="Zoé's phone", ttl=120):
     """What a phone's discovery service would send."""
-    name = lambda *labels: b"".join(bytes([len(x)]) + x.encode() for x in labels) + b"\0"
+    label = lambda *labels: b"".join(bytes([len(x)]) + x.encode() for x in labels) + b"\0"
     service, me = ("_ghostdesk-share", "_tcp", "local"), f"GhostDesk {ident}"
-    record = lambda owner, kind, data: owner + struct.pack(">HHIH", kind, 1, 120, len(data)) + data
-    texts = b"".join(bytes([len(x)]) + x for x in (b"v=1", f"id={ident}".encode(), "name=Zoé's phone".encode(), b"type=phone", *([f"user={user}".encode()] if user else [])))
-    packet = struct.pack(">6H", 0, 0x8400, 0, 4, 0, 0) + record(name(*service), 12, name(me, *service)) \
-        + record(name(me, *service), 33, struct.pack(">3H", 0, 0, port) + name("phone", "local")) \
-        + record(name(me, *service), 16, texts) + record(name("phone", "local"), 1, socket.inet_aton("127.0.0.1"))
+    record = lambda owner, kind, data: owner + struct.pack(">HHIH", kind, 1, ttl, len(data)) + data
+    texts = b"".join(bytes([len(x)]) + x for x in (b"v=1", f"id={ident}".encode(), f"name={name}".encode(), b"type=phone", *([f"user={user}".encode()] if user else [])))
+    packet = struct.pack(">6H", 0, 0x8400, 0, 4, 0, 0) + record(label(*service), 12, label(me, *service)) \
+        + record(label(me, *service), 33, struct.pack(">3H", 0, 0, port) + label("phone", "local")) \
+        + record(label(me, *service), 16, texts) + record(label("phone", "local"), 1, socket.inet_aton("127.0.0.1"))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         for option in (socket.SO_REUSEADDR, socket.SO_REUSEPORT): s.setsockopt(socket.SOL_SOCKET, option, 1)
         s.bind(("", 5353)); s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton("127.0.0.1"))
@@ -436,7 +438,7 @@ def android(binary, td, mb, classpath):
         answer = hello(host.config / "nearby-key.pem", int(port))
         need("hello", answer == {"type": "hello", "name": "Zoé's phone", "device": "phone"}, answer)
         paired = android_pairing(host, td, step, lambda user="": announce(ident, int(port), user), ident)
-        code = test.wait(90); need("Android test", code == 0 and "OK (1 test)" in (td / "test.log").read_text(), (td / "test.log").read_text())
+        code = test.wait(90); need("Android test", code == 0 and "OK (2 tests)" in (td / "test.log").read_text(), (td / "test.log").read_text())
         host.stop()
         return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "receive", "refuse", "cancel", "answer hello", *paired]}
     finally:
@@ -444,18 +446,28 @@ def android(binary, td, mb, classpath):
         if host.proc: host.proc.kill(); host.proc.wait()
 
 
+def both(binary, td, mb, classpath):
+    """NearbyInteropTest against one host, once for each of its two stories."""
+    (td / "chat").mkdir()
+    out = android(binary, td, mb, classpath)
+    subprocess.run(["ip", "addr", "del", "100.64.0.1/32", "dev", "lo"], check=True)
+    return {**out, "androidChat": nearby_e2e_chat.android(sys.modules[__name__], binary, td / "chat", classpath)}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bin", required=True); p.add_argument("--mb", type=int, default=8)
-    p.add_argument("--android", action="store_true"); p.add_argument("--classpath", help=argparse.SUPPRESS)
+    p.add_argument("--chat", action="store_true"); p.add_argument("--android", action="store_true"); p.add_argument("--classpath", help=argparse.SUPPRESS)
     p.add_argument("--isolated", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(); binary = str(Path(a.bin).resolve())
     if not a.isolated:
-        inner = [sys.executable, str(Path(__file__).resolve()), "--isolated", "--bin", binary, "--mb", str(a.mb), *(["--android", "--classpath", build_android()] if a.android else [])]
-        r = subprocess.run(["unshare", "-rnm", "--kill-child", "sh", "-c", SETUP, "sh", *inner], capture_output=True, text=True, timeout=240)
+        inner = [sys.executable, str(Path(__file__).resolve()), "--isolated", "--bin", binary, "--mb", str(a.mb), *(["--chat"] if a.chat else []), *(["--android", "--classpath", build_android()] if a.android else [])]
+        r = subprocess.run(["unshare", "-rnm", "--kill-child", "sh", "-c", SETUP, "sh", *inner], capture_output=True, text=True, timeout=600)
         print(r.stdout.strip() or json.dumps({"error": r.stderr[-300:]})); return r.returncode
     with tempfile.TemporaryDirectory(prefix="nearby-e2e-", ignore_cleanup_errors=True) as td:
-        print(json.dumps(android(binary, Path(td), a.mb, a.classpath) if a.android else scenario(binary, Path(td), a.mb)))
+        out = nearby_e2e_chat.scenario(sys.modules[__name__], binary, Path(td)) if a.chat else \
+            both(binary, Path(td), a.mb, a.classpath) if a.android else scenario(binary, Path(td), a.mb)
+        print(json.dumps(out))
     return 0
 
 
