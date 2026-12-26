@@ -2,6 +2,7 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags:
       - 'v*'
   workflow_dispatch:
@@ -11,11 +12,84 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
+  check-release:
+    runs-on: ubuntu-24.04
+    outputs:
+      should_release: ${{ steps.ver.outputs.should_release }}
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decide whether to release
+        id: ver
+        run: |
+          if [[ -n "${{ github.event.inputs.version }}" ]]; then
+            V="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            V="${GITHUB_REF#refs/tags/v}"
+          else
+            V="$(tr -d '[:space:]' < VERSION)"
+          fi
+          VER="${V#v}"
+          TAG="v${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists; skipping automatic release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if grep -q 'id="next"' site/index.html; then
+              echo "site/index.html still has id=\"next\"; skipping automatic release."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+      - name: Run release readiness checks
+        if: steps.ver.outputs.should_release == 'true'
+        env:
+          GHOSTDESK_RELEASE_VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          python3 -I icm/_tools/links.py
+          python3 -I icm/_tools/check_caps.py
+          python3 -I icm/_tools/check_icm.py --require-clean-specs
+          node --experimental-default-type=module --test tests/*.test.mjs
+          node --test tests/site.test.mjs
+
+  tailrtc:
+    needs: [check-release]
+    if: needs.check-release.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install TailRTC build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gcc libssl-dev
+      - name: Build and test TailRTC
+        run: |
+          cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl
+          cmake --build tailrtc/build
+          ctest --test-dir tailrtc/build --output-on-failure -j9
+
   linux-deb:
+    needs: [check-release]
+    if: needs.check-release.outputs.should_release == 'true'
     strategy:
       matrix:
         include:
@@ -26,21 +100,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve version
-        id: ver
-        run: |
-          if [[ -n "${{ github.event.inputs.version }}" ]]; then
-            V="${{ github.event.inputs.version }}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            V="${GITHUB_REF#refs/tags/v}"
-          else
-            V="$(tr -d '[:space:]' < VERSION)"
-          fi
-          echo "version=${V#v}" >> "$GITHUB_OUTPUT"
-      - name: Check the version and site are ready for this release
-        env:
-          GHOSTDESK_RELEASE_VERSION: ${{ steps.ver.outputs.version }}
-        run: node --test tests/site.test.mjs
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
@@ -52,7 +111,7 @@ jobs:
             libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev fakeroot
       - name: Build Full & Headless .deb packages
         run: |
-          VER="${{ steps.ver.outputs.version }}"
+          VER="${{ needs.check-release.outputs.version }}"
           ARCH="${{ matrix.arch }}"
           mkdir -p dist
           cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -88,7 +147,7 @@ jobs:
           fi
       - name: Build the desktop app and its package
         run: |
-          VER="${{ steps.ver.outputs.version }}"
+          VER="${{ needs.check-release.outputs.version }}"
           ARCH="${{ matrix.arch }}"
           (cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)
           bun desktop/node_modules/electron/install.js
@@ -140,20 +199,11 @@ jobs:
           path: dist/*
 
   android-apk:
+    needs: [check-release]
+    if: needs.check-release.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve version
-        id: ver
-        run: |
-          if [[ -n "${{ github.event.inputs.version }}" ]]; then
-            V="${{ github.event.inputs.version }}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            V="${GITHUB_REF#refs/tags/v}"
-          else
-            V="$(tr -d '[:space:]' < VERSION)"
-          fi
-          echo "version=${V#v}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -182,10 +232,10 @@ jobs:
           printf '%s' "${ANDROID_KEYSTORE_B64}" | base64 -d > android/app/keystore/release.keystore
       - name: Build & test Android APK
         run: |
-          VER="${{ steps.ver.outputs.version }}"
+          VER="${{ needs.check-release.outputs.version }}"
           mkdir -p dist
           chmod +x android/gradlew
-          (cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon)
+          (cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon)
           cp android/app/build/outputs/apk/release/app-release.apk "dist/GhostDesk-${VER}-android.apk"
       - name: Check the APK is signed with the permanent key
         run: |
@@ -203,21 +253,34 @@ jobs:
           path: dist/*
 
   publish-release:
-    needs: [linux-deb, android-apk]
+    needs: [check-release, tailrtc, linux-deb, android-apk]
+    if: needs.check-release.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
+      - name: Create and push release tag
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: |
+          TAG="${{ needs.check-release.outputs.tag }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" "${{ github.sha }}" -m "Release ${TAG}"
+          git push origin "refs/tags/${TAG}"
       - name: Generate latest.json & SHA256SUMS.txt
         run: |
           cd release-assets
-          VER="${GITHUB_REF#refs/tags/v}"
+          VER="${{ needs.check-release.outputs.version }}"
           # The host updates itself from its OTA archive only, never from ghostdesk-desktop_*.deb.
-          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
-            VER="$(ls ghostdesk_*.deb 2>/dev/null | head -n1 | sed -E 's/^ghostdesk_([^_]+)_.*/\1/')"
-          fi
           AMD64_TGZ="ghostdesk-ota_${VER}_amd64.tar.gz"
           ARM64_TGZ="ghostdesk-ota_${VER}_arm64.tar.gz"
           AMD64_SHA="$(sha256sum "${AMD64_TGZ}" | awk '{print $1}')"
@@ -243,8 +306,9 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           ls -lh
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.check-release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: release-assets/*
           generate_release_notes: true

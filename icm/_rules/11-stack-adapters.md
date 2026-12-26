@@ -110,6 +110,6 @@ Canonical source for every project-specific fact.
 | Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt`, `desktop/package.json` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
-| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, `SHA256SUMS.txt` on `v*` tag; Windows `x64` CI/release jobs paused by owner request 2026-12-26; deploys `site/` to GitHub Pages) |
+| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (pushing a bumped `VERSION` with `site/index.html` ready to `main` automatically verifies, builds, tags `v<ver>`, and publishes `.deb`, `install.sh`, Android `.apk`, `SHA256SUMS.txt`; manual `v*` tags and `workflow_dispatch` also supported; Windows `x64` jobs paused by owner request 2026-12-26; deploys `site/` to GitHub Pages) |
 | Release watch | `gh run list --repo faycalrafa/ghostdesk -L 5` & `gh run watch <id> --repo faycalrafa/ghostdesk --exit-status` (on failure: `gh run view <id> --log-failed`, fix, re-verify, push again) |
 | Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |
