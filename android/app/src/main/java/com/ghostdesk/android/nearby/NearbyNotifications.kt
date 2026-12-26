@@ -16,6 +16,7 @@ import androidx.core.app.RemoteInput
 import com.ghostdesk.android.MainActivity
 import com.ghostdesk.android.chat.ChatThread
 import com.ghostdesk.android.chat.chatCut
+import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.data.AppLog
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -229,7 +230,7 @@ internal class NearbyNotifications(private val context: Context) {
         val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightsout" }).setKey(thread.id).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         for (m in thread.messages.takeLast(CHAT_SHOWN)) {
-            style.addMessage(chatCut(m.text, CHAT_CUT), m.at, if (m.out) null else them)
+            style.addMessage(chatCut(chatPreview(m), CHAT_CUT), m.at, if (m.out) null else them)
         }
         val open = Intent(context, MainActivity::class.java)
             .setAction(NEARBY_CHAT_ACTION).setData(Uri.fromParts("chat", thread.id, null))

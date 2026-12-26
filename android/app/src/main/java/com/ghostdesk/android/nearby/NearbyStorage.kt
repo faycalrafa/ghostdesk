@@ -72,6 +72,8 @@ private class MediaSaver(private val resolver: ContentResolver, name: String) : 
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }) ?: throw NearbyException("storage")
 
+    override val location: String get() = entry.toString()
+
     override val stream: OutputStream = try {
         resolver.openOutputStream(entry, "w") ?: throw NearbyException("storage")
     } catch (e: Exception) {
@@ -99,6 +101,9 @@ private class FolderSaver(private val folder: File, private val name: String) : 
     private val part = File(folder.apply { mkdirs() }, ".${UUID.randomUUID()}.part")
     override val stream: OutputStream = FileOutputStream(part)
 
+    override var location = ""
+        private set
+
     override fun finish() {
         val base = name.substringBeforeLast('.').ifEmpty { name }
         val end = name.removePrefix(base)
@@ -108,6 +113,7 @@ private class FolderSaver(private val folder: File, private val name: String) : 
             target.delete()
             throw NearbyException("storage")
         }
+        location = target.path
     }
 
     override fun abort() {

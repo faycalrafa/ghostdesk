@@ -14,7 +14,7 @@ private const val CHANNELS_MAX = 32
 private const val CHANNELS_PER_DEVICE = 6
 private const val BT_DEVICES_MAX = 4
 private const val PROMPTS_MAX = 3
-private const val PROMPT_ARGS_MAX = 1024
+private const val PROMPT_ARGS_MAX = 8192 // a person card does not fit in less
 private const val SAY_MS = 10_000L
 private const val LINGER_MS = 2_000L
 
@@ -113,6 +113,12 @@ class NearbyServices(
         @Volatile
         var dropped: String? = null
     }
+
+    /**
+     * A second way in while the owner's choice hides this device from [id]: for the service `chat` only, a device on a
+     * friend's card.
+     */
+    var welcomeHook: (service: String, id: String) -> Boolean = { _, _ -> false }
 
     private val handlers = ConcurrentHashMap<String, NearbyServiceHandler>()
 
@@ -213,12 +219,15 @@ class NearbyServices(
      */
     internal fun asked(link: NearbyLink, visit: NearbyGuard.Visit, ticket: NearbyTicket, text: String, refusal: String?) {
         var why = refusal
-        val open = if (why != null) null else try {
+        val open = if (why != null && why != "hidden") null else try {
             NearbyServiceOpen.parse(text)
         } catch (_: NearbyException) {
             why = "invalid"
             null
         }
+        val hooked = open != null && visible() && welcomeHook(open.service, link.peerId)
+        if (hooked && why == "hidden") why = if (visit.blocked(clock())) "limit" else null
+        if (why != null) return refuse(link, why)
         val handler = open?.let { handlers[it.service] }
         if (open == null || handler == null) return refuse(link, why ?: "unavailable")
         val overBt = visit.bluetooth
@@ -233,7 +242,7 @@ class NearbyServices(
         if (verdict == NearbyVerdict.AskOwner) {
             waitForOwner(link, visit, ticket, handler.name, ask)?.let { return refuse(link, it) }
             // The owner may have changed their mind, or the settings, in the meantime.
-            if (!visible() || !admits(ask.id) || !wasRemoved && removed(ask.id)) return refuse(link, "hidden")
+            if (!visible() || !admits(ask.id) && !hooked || !wasRemoved && removed(ask.id)) return refuse(link, "hidden")
             ask = ask.copy(relation = relation(ask.id))
             verdict = handler.judge(ask)
         }
@@ -255,7 +264,7 @@ class NearbyServices(
                 return // the asker is gone
             }
             visit.close() // a channel stays open for long, so it does not count against the connections
-            run(link, slot, handler, ask, null, wasRemoved) {}
+            run(link, slot, handler, ask, null, wasRemoved, hooked) {}
         } finally {
             release(slot)
         }
@@ -315,7 +324,7 @@ class NearbyServices(
 
     private fun run(
         link: NearbyLink, slot: Slot, handler: NearbyServiceHandler, ask: NearbyServiceAsk, tag: Any?,
-        wasRemoved: Boolean, opened: (NearbyChannel) -> Unit
+        wasRemoved: Boolean, hooked: Boolean = false, opened: (NearbyChannel) -> Unit
     ) {
         val own = ask.relation == NearbyRelation.OWN
         val channel = NearbyChannel(
@@ -325,7 +334,7 @@ class NearbyServices(
                 own && paired(ask.id) == null || !wasRemoved && removed(ask.id) -> "unpaired"
                 // A friendship that ended takes back what it gave; pairing instead keeps it.
                 ask.relation == NearbyRelation.FRIEND && paired(ask.id) == null && !friend(ask.id) -> "unpaired"
-                slot.incoming && !admits(ask.id) -> "hidden"
+                slot.incoming && !admits(ask.id) && !(hooked && visible()) -> "hidden"
                 else -> null
             }
         }

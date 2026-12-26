@@ -19,6 +19,8 @@ class NearbyPairer(
     private val onPause: () -> Unit = {},
     /** A device took itself off the list. */
     private val onUnpaired: (String) -> Unit = {},
+    /** The same, with whether it left of itself (K1). */
+    private val onParted: (String, Boolean) -> Unit = { _, _ -> },
     /** Gets every change, in order. Must return at once and not call back. */
     private val onPairing: (NearbyPairing) -> Unit
 ) {
@@ -53,7 +55,11 @@ class NearbyPairer(
     fun mismatched(id: String): Boolean = auto.mismatched(id)
 
     /** A device says that it is no longer paired. True when it was. */
-    fun unpaired(id: String): Boolean = trust.remove(id).also { if (it) onUnpaired(id) }
+    fun unpaired(id: String, left: Boolean = false): Boolean = trust.remove(id).also {
+        if (!it) return@also
+        onUnpaired(id)
+        onParted(id, left)
+    }
 
     /**
      * Replaces the account, or removes it with null, and ends every pairing. False when that cannot be saved. May close a

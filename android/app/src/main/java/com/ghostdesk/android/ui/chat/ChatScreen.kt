@@ -63,6 +63,7 @@ import com.ghostdesk.android.chat.CHAT_TEXT_MAX
 import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.chatClean
+import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.dialogHairline
@@ -100,9 +101,9 @@ private fun linked(text: String): AnnotatedString = buildAnnotatedString {
 fun ChatScreen(id: String, onBack: () -> Unit) {
     val threads by NearbyHub.chat.threads.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
-    val thread = threads.find { it.id == id }
-    val device = devices.find { it.id == id }
-    val title = chatTitle(thread, id, device?.name)
+    val thread = threads.find { it.id == id } ?: threads.find { id in it.ids } // opened from one of their devices
+    val online = thread?.online == true || devices.any { it.id == id }
+    val title = chatTitle(thread, id, devices.find { it.id == id }?.name.takeIf { thread?.name.isNullOrEmpty() })
     val blocked = thread?.blocked == true
     val messages = thread?.messages.orEmpty()
     var draft by rememberSaveable(id) { mutableStateOf("") }
@@ -180,7 +181,7 @@ fun ChatScreen(id: String, onBack: () -> Unit) {
             }
             val note = problem ?: when {
                 blocked -> "You blocked this device."
-                device == null -> "Sent when $title is back."
+                !online -> "Sent when $title is back."
                 else -> null
             }
             if (note != null) {
@@ -237,7 +238,7 @@ private fun Bubble(message: ChatMessage) {
             border = hairlineBorder()
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(remember(message.text) { linked(message.text) }, style = MaterialTheme.typography.bodyMedium.let {
+                Text(remember(message) { linked(chatPreview(message)) }, style = MaterialTheme.typography.bodyMedium.let {
                     if (LocalTv.current) it.copy(fontSize = 18.sp, lineHeight = 26.sp) else it
                 })
                 if (message.out) {

@@ -8,6 +8,8 @@ import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.NearbyVerdict
+import com.ghostdesk.android.nearby.PersonCard
+import com.ghostdesk.android.nearby.personName
 import java.io.File
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,168 +18,251 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonObject
 
 internal const val CHAT_SERVICE = "chat"
-private const val NOTICE_GAP_MS = 3_000L
+private const val ASKED_MAX = 3
+private const val LINKS_MAX = 32
+internal const val NOT_SAVED = "This message could not be saved."
+private const val GONE = "This chat is no longer here."
 
 /** A channel nobody writes over closes. */
 internal const val CHAT_QUIET_MS = 15_000L
 
-data class ChatThread(
-    val id: String, val name: String, val blocked: Boolean, val messages: List<ChatMessage>
-) {
-    val unread: Int get() = messages.count { it.state == ChatState.NEW }
-}
-
-/** The service `chat`, as gd_chat.c. Every function is safe from any thread and may write files. */
+/**
+ * The service `chat`, as gd_chat.c. Every function is safe from any thread and may write files. Nothing is read before the
+ * first use, so making it costs the main thread nothing.
+ */
 class ChatService(
-    folder: File, private val services: NearbyServices,
+    private val folder: File, internal val services: NearbyServices,
     /** What the lists call a device; empty when nobody knows it. */
     private val known: (String) -> String,
+    internal val people: ChatPeople, val files: ChatFiles,
     private val notify: (ChatThread) -> Unit = {},
     /** The thread was seen or is gone. */
     private val unnotify: (String) -> Unit = {},
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    internal val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     override val quietMs: Long = CHAT_QUIET_MS
 ) : NearbyServiceHandler {
     override val name = CHAT_SERVICE
 
-    private val store = ChatStore(folder)
-    private val channels = mutableListOf<NearbyChannel>()
+    /** After each change of the history, before anything is sent: for `sync`. */
+    internal var onChange: () -> Unit = {}
 
-    /** Asked for, not yet answered. */
-    private val pending = mutableSetOf<String>()
-    private var devices = emptyMap<String, NearbyDevice>()
-    private val noticed = mutableMapOf<String, Long>()
+    private var opened: ChatContacts? = null
 
-    /** The thread on screen. */
+    /** Only after [ready]. */
+    internal val book: ChatContacts get() = checkNotNull(opened)
+
+    private val logs = mutableMapOf<String, ChatLog>()
+    internal val links = mutableListOf<ChatLink>()
+
+    /** Devices asked, not yet answered. */
+    internal val pending = mutableSetOf<String>()
+    internal var devices = emptyMap<String, NearbyDevice>()
+    internal val noticed = mutableMapOf<String, Long>()
+
+    /** Contacts to tell the owner about, once the lock is free. */
+    internal val notices = mutableListOf<String>()
+
+    /** What the screen shows: a contact or device id. */
     private var open = ""
 
-    private val now = MutableStateFlow(snapshot())
+    /** The last channel was one of version 1. */
+    private val old = mutableSetOf<String>()
+
+    /** Cards of strangers who wait for the owner, for "Block". */
+    private val asked = LinkedHashMap<String, PersonCard>()
+
+    internal val blobs = ChatBlobs(this)
+    private val fetching = ChatFetches(this)
+
+    private val now = MutableStateFlow(emptyList<ChatThread>())
     val threads: StateFlow<List<ChatThread>> = now.asStateFlow()
+    val fetches: StateFlow<List<ChatFetchState>> get() = fetching.states
 
-    private fun thread(id: String) = ChatThread(id, store.names[id].orEmpty(), id in store.blocked, store.logs[id]?.messages?.toList().orEmpty())
+    /** Opens the history; false when that fails, and then nothing is written. */
+    @Synchronized
+    fun load(): Boolean = ready()
 
-    private fun snapshot() = store.logs.keys.map(::thread).filter { it.messages.isNotEmpty() || it.blocked }
-
-    private fun publish() {
-        now.value = snapshot()
+    private fun ready(): Boolean {
+        if (opened != null) return true
+        val own = try {
+            people.ownId()
+        } catch (_: Exception) {
+            return false
+        }
+        opened = ChatContacts.open(folder, own, people.paired()) ?: return false
+        files.media.sweep()
+        publish()
+        return true
     }
 
-    private fun name(id: String) = devices[id]?.name ?: known(id)
+    /** The history of a contact, read once. */
+    internal fun log(contact: String): ChatLog =
+        logs[contact] ?: book.log(contact).also { if (it.readable) logs[contact] = it }
 
-    private fun rename(id: String, next: String): Boolean {
-        if (next.isEmpty() || store.names[id] == next) return false
-        store.names[id] = next
-        return true
+    internal fun find(id: String, message: String): ChatMessage? {
+        if (!ready() || !chatIdOk(id)) return null
+        return resolve(id)?.let { log(it).messages.find { m -> m.id == message } }
+    }
+
+    /** One history into another; what is in memory of both is read again. */
+    internal fun join(from: String, to: String) {
+        logs.remove(from)
+        logs.remove(to)
+        if (!book.join(from, to)) return
+        links.filter { it.contact == from }.forEach { it.contact = to }
+    }
+
+    private fun thread(k: ChatContact): ChatThread {
+        val all = log(k.id).messages
+        val reactions = mutableMapOf<String, Pair<String, String>>()
+        for (r in all) { // in order: the last one counts
+            if (r.kind != ChatKind.REACT || r.gone) continue
+            val before = reactions[r.reply] ?: ("" to "")
+            reactions[r.reply] = if (r.out) r.text to before.second else before.first to r.text
+        }
+        val ids = setOf(k.id) + k.card?.devices.orEmpty() + book.all.filter { it.to == k.id }.map { it.id }
+        val near = devices.keys.filter { !own(it) && belongs(k, it) }
+        val v2 = (k.card != null || links.any { it.contact == k.id && it.v2 }) && k.id !in old
+        val named = k.name.ifEmpty { near.firstNotNullOfOrNull { devices[it]?.name }.orEmpty() }
+        return ChatThread(
+            k.id, named, k.blocked, all.filter { it.kind != ChatKind.REACT }, near.isNotEmpty(), near, v2, k.talk, ids,
+            reactions
+        )
+    }
+
+    internal fun publish() {
+        if (opened == null) return
+        now.value = book.all
+            .filter { it.to.isEmpty() && (it.card != null || !own(it.id)) }
+            .filter { it.blocked || log(it.id).messages.isNotEmpty() }
+            .map(::thread)
+        onChange()
+    }
+
+    /** Shows the owner what arrived. Without the lock. */
+    internal fun tell() {
+        val due = synchronized(this) {
+            notices.mapNotNull { book.find(it)?.let(::thread) }.also { notices.clear() }
+        }
+        due.forEach(notify)
+    }
+
+    private fun known(id: String, given: String): String =
+        devices[given]?.name ?: book.find(id)?.name?.ifEmpty { null } ?: known(given)
+
+    internal fun viewed(contact: String): Boolean = open.isNotEmpty() && resolve(open) == contact
+
+    internal fun mediaLimit() {
+        val waiting by lazy {
+            logs.values.flatMap { log -> log.messages.filter { it.state == ChatState.WAITING }.mapNotNull { it.file?.sha } }.toSet()
+        }
+        files.media.trim(CHAT_MEDIA_LIMIT) { it in waiting }
     }
 
     /* ---- the service ---- */
 
+    /** A device on the stored card of a friend's person may ask for `chat` while only paired devices may ask. */
     @Synchronized
-    override fun judge(ask: NearbyServiceAsk): NearbyVerdict = when {
-        ask.id in store.blocked -> NearbyVerdict.TurnAway("hidden")
-        ask.relation != NearbyRelation.STRANGER || ask.id in store.accepted -> NearbyVerdict.LetIn()
-        else -> NearbyVerdict.AskOwner
+    fun welcomed(device: String): Boolean = ready() && onFriendsCard(device)
+
+    @Synchronized
+    override fun judge(ask: NearbyServiceAsk): NearbyVerdict {
+        if (!ready()) return NearbyVerdict.TurnAway("unavailable")
+        val card = readCard(ask.args, ask.id)
+        val mine = people.card()
+        return when {
+            blockedAsker(ask.id, card) -> NearbyVerdict.TurnAway("hidden")
+            ask.relation == NearbyRelation.OWN || own(ask.id) || card != null && mine?.id == card.id ->
+                NearbyVerdict.TurnAway("invalid")
+            "fetch" in ask.args -> // never a question to the owner
+                fetching.refusal(ask, card)?.let { NearbyVerdict.TurnAway(it) } ?: NearbyVerdict.LetIn(chatArgs())
+            knownAsker(ask, card, ask.relation == NearbyRelation.FRIEND) -> NearbyVerdict.LetIn(chatArgs())
+            else -> {
+                if (card != null) {
+                    asked.remove(ask.id)
+                    asked[ask.id] = card
+                    if (asked.size > ASKED_MAX) asked.remove(asked.keys.first())
+                }
+                NearbyVerdict.AskOwner
+            }
+        }
     }
 
     @Synchronized
+    override fun answerArgs(ask: NearbyServiceAsk): JsonObject = if (ready()) chatArgs() else JsonObject(emptyMap())
+
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
-        pending.remove(ask.id)
-        if (ask.id in store.blocked) return channel.close("ended")
-        channels.add(channel)
-        var changed = false
+        synchronized(this) { opened(channel, ask) }
+    }
+
+    private fun opened(channel: NearbyChannel, ask: NearbyServiceAsk) {
+        if (!ready()) return channel.close("ended")
+        if (!channel.incoming && channel.tag != null) return fetching.opened(channel) // a large file, asked from here
+        val device = channel.peer
+        if (!channel.incoming) pending.remove(device)
+        val card = readCard(if (channel.incoming) ask.args else ask.accepted, device)
+        if (channel.incoming && "fetch" in ask.args) return fetching.serve(channel, ask, card)
+        val mine = people.card()
+        val met = if (links.size >= LINKS_MAX || own(device) || card != null && mine?.id == card.id) null
+        else meet(device, card)
+        val k = met?.let { book.find(it.first) }
+        if (k == null || k.blocked) return channel.close("ended")
+        val link = ChatLink(channel, k.id, met.second)
+        links.add(link)
         // A stranger comes this far only after the owner said yes, now or before.
-        if (channel.incoming && ask.relation == NearbyRelation.STRANGER && ask.id !in store.accepted) {
-            if (store.accepted.size >= CHAT_PEERS_MAX) store.accepted.removeAt(0) // asked again later
-            store.accepted.add(ask.id)
+        var changed = channel.incoming && ask.relation == NearbyRelation.STRANGER && !k.accepted &&
+            !(card != null && friendsPerson(card))
+        if (changed) k.accepted = true
+        val shown = (if (met.second) cardName(card) else "").ifEmpty { ask.name }
+        if (shown.isNotEmpty() && k.name != shown) {
+            k.name = personName(shown)
             changed = true
         }
-        if (ask.id in store.logs && rename(ask.id, ask.name)) changed = true
-        if (changed) store.save()
-        flush(ask.id, channel)
+        if (changed) book.changed(k)
+        book.save()
+        if (link.v2) old.remove(k.id) else old.add(k.id)
+        flush(link)
         publish()
     }
 
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
-        if (kind != NearbyPacket.JSON) return
-        val root = runCatching { Json.parseToJsonElement(String(data)) as JsonObject }.getOrNull() ?: return
-        fun string(key: String) = (root[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        val id = string("id")?.takeIf(::chatIdOk) ?: return
-        val notice = synchronized(this) {
-            when (string("t")) {
-                "msg" -> {
-                    val at = (root["at"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
-                    val text = string("text")?.let(::chatClean)
-                    if (at == null || text == null) null else receive(channel, id, text, at)
-                }
-                "ack" -> null.also { acknowledged(channel, id) }
-                else -> null
+        if (kind != NearbyPacket.JSON && kind != CHAT_BLOB) return
+        val root = if (kind != NearbyPacket.JSON) null
+        else runCatching { Json.parseToJsonElement(String(data)) as JsonObject }.getOrNull() ?: return
+        synchronized(this) {
+            if (!ready()) return
+            val link = links.find { it.channel === channel }
+            if (link == null) return@synchronized fetching.packet(channel, kind, data, root)
+            if (blobs.packet(link, kind, data, root) || root == null) return@synchronized
+            when ((root["t"] as? JsonPrimitive)?.content) {
+                "msg" -> receive(link, root)
+                "ack" -> acknowledged(link, (root["id"] as? JsonPrimitive)?.content.orEmpty())
+                "seen" -> seen(link, root, answer = true)
+                "seenok" -> seen(link, root, answer = false)
             }
         }
-        notice?.let(notify)
+        tell()
     }
 
-    @Synchronized
     override fun onClose(channel: NearbyChannel, reason: String) {
-        if (!channel.incoming) pending.remove(channel.peer)
-        // A message written while it closed for being quiet goes at once. After any other end it waits until the
-        // device appears or a channel opens, or two devices could reconnect without end.
-        if (channels.remove(channel) && reason == "quiet") deliver(channel.peer)
-    }
-
-    /** A text received; returns the thread when the owner is to be told. */
-    private fun receive(channel: NearbyChannel, id: String, text: String, at: Long): ChatThread? {
-        val device = channel.peer
-        if (device in store.blocked || !chatIdOk(device)) return null
-        val log = store.log(device)
-        var notice = false
-        if (log.messages.none { !it.out && it.id == id }) {
-            if (device !in store.names && rename(device, name(device))) store.save()
-            val seen = open == device
-            if (!log.add(ChatMessage(id, false, text, at, if (seen) ChatState.READ else ChatState.NEW))) return null
-            val last = noticed[device]
-            if (!seen && (last == null || clock() - last >= NOTICE_GAP_MS)) {
-                noticed[device] = clock()
-                notice = true
+        synchronized(this) {
+            if (!ready()) return
+            blobs.closed(channel, reason)
+            if (!channel.incoming) {
+                val fetch = channel.tag as? ChatFetches.Fetch
+                if (fetch != null) fetching.closed(fetch, reason) else pending.remove(channel.peer)
             }
+            val link = links.find { it.channel === channel }
+            links.remove(link)
+            // A message written while it closed for being quiet goes at once. After any other end it waits until the
+            // device appears or a channel opens, or two devices could reconnect without end.
+            if (link != null && reason == "quiet" && waits(link.contact, link.v2)) deliver(link.contact)
             publish()
         }
-        channel.send(buildJsonObject { put("t", "ack"); put("id", id) })
-        return if (notice) thread(device) else null
-    }
-
-    private fun acknowledged(channel: NearbyChannel, id: String) {
-        val log = store.logs[channel.peer] ?: return
-        val at = log.messages.indexOfFirst { it.out && it.state == ChatState.WAITING && it.id == id }
-        if (at < 0) return
-        log.set(at, log.messages[at].copy(state = ChatState.DELIVERED))
-        log.save()
-        flush(channel.peer, channel)
-        publish()
-    }
-
-    /** Sends the oldest message that waits; its acknowledgement brings the next one. */
-    private fun flush(id: String, channel: NearbyChannel) {
-        if (id in store.blocked) return
-        val m = store.logs[id]?.messages?.firstOrNull { it.out && it.state == ChatState.WAITING } ?: return
-        channel.send(buildJsonObject { put("t", "msg"); put("id", m.id); put("text", m.text); put("at", m.at) })
-    }
-
-    /** Over the open channel, or else asks for one, once. */
-    private fun deliver(id: String) {
-        if (id in store.blocked || store.logs[id]?.messages?.none { it.out && it.state == ChatState.WAITING } != false) return
-        val channel = channels.find { it.peer == id && it.open.value }
-        if (channel != null) return flush(id, channel)
-        val device = devices[id] ?: return
-        if (!pending.add(id)) return
-        val problem = services.open(device, CHAT_SERVICE) { opened, _ ->
-            if (opened == null) synchronized(this) { pending.remove(id) }
-        }
-        if (problem != null) pending.remove(id)
+        tell()
     }
 
     /** The device list may have changed: what waits for a device that appeared is sent. */
@@ -185,29 +270,100 @@ class ChatService(
     fun devicesChanged(list: List<NearbyDevice>) {
         val before = devices.keys
         devices = list.associateBy { it.id }
-        store.logs.keys.filter { it in devices && it !in before }.forEach(::deliver)
+        if (!ready()) return
+        fetching.devicesChanged()
+        if (devices.keys.any { it !in before }) book.all.forEach { deliver(it.id) }
+        publish()
     }
 
     /* ---- the owner ---- */
 
+    /** The device's name, or else what the contact or the lists call it, kept for a contact without a card. */
+    private fun reach(given: String, id: String): ChatContact? {
+        val called = known(id, given)
+        var k = book.find(id)
+        if (called.isEmpty()) return k
+        if (k == null) k = contact(id) ?: return null
+        if (k.card == null && k.name != personName(called)) {
+            k.name = personName(called)
+            book.changed(k)
+        }
+        return k
+    }
+
+    /**
+     * A new message of [kind] to [id], a contact or one of its devices; [complete] adds what it carries. Returns what is
+     * wrong, or null.
+     */
+    internal fun write(
+        id: String, kind: ChatKind, text: String, reply: String = "",
+        complete: (ChatMessage) -> Pair<ChatMessage?, String?> = { it to null }
+    ): String? {
+        if (!ready()) return NOT_SAVED
+        if (!chatIdOk(id)) return "That device is not known."
+        val target = resolve(id) ?: return "That is one of your own devices."
+        val k = reach(id, target) ?: return "That device is not known."
+        if (k.blocked) return "You blocked this device."
+        if ((kind != ChatKind.TEXT || reply.isNotEmpty()) && k.id in old) {
+            return "Update the app on ${k.name}'s device."
+        }
+        val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
+        val blank = ChatMessage(
+            bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }, true, text, System.currentTimeMillis(),
+            ChatState.WAITING, kind, reply
+        )
+        val (made, problem) = complete(blank)
+        if (made == null) return problem
+        // The message as a line of the store, so that the rules of a received one hold here too.
+        val message = ChatMessage.parse(Json.encodeToJsonElement(ChatMessage.serializer(), made).jsonObject)
+            ?: return "This cannot be sent."
+        book.save()
+        if (!log(k.id).add(message)) return NOT_SAVED
+        publish() // tells `sync` before the other person is looked for
+        deliver(k.id)
+        mediaLimit()
+        return null
+    }
+
     /** Returns what is wrong, or null. */
     @Synchronized
-    fun send(id: String, text: String): String? {
+    fun send(id: String, text: String, reply: String = ""): String? {
         val clean = chatClean(text) ?: return "A message is 1 to $CHAT_TEXT_MAX characters."
-        if (!chatIdOk(id)) return "That device is not known."
-        if (id in store.blocked) return "You blocked this device."
-        val current = name(id)
-        if (current.isEmpty() && id !in store.logs) return "That device is not known."
-        val log = store.log(id)
-        if (rename(id, current)) store.save()
-        val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
-        val message = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-        if (!log.add(ChatMessage(message, true, clean, System.currentTimeMillis(), ChatState.WAITING))) {
-            return "This message could not be saved."
-        }
-        deliver(id)
+        return write(id, ChatKind.TEXT, clean, reply)
+    }
+
+    /** An empty [emoji] takes the reaction back. */
+    @Synchronized
+    fun react(id: String, message: String, emoji: String): String? {
+        val target = find(id, message)
+        if (target == null || target.gone || target.kind == ChatKind.REACT) return "This message is no longer here."
+        return write(id, ChatKind.REACT, emoji, message)
+    }
+
+    /** Deleted here: the line stays, without what it said. */
+    @Synchronized
+    fun remove(id: String, message: String): String? {
+        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        val log = contact?.let(::log)
+        val at = log?.messages?.indexOfFirst { it.id == message } ?: -1
+        if (log == null || at < 0) return "This message is no longer here."
+        fetching.stop(message)
+        val m = log.messages[at]
+        log.set(at, m.copy(text = "", file = null, gone = true, state = if (m.state == ChatState.NEW) ChatState.READ else m.state))
+        if (!log.save()) return "This message could not be removed."
         publish()
         return null
+    }
+
+    @Synchronized
+    fun fetch(id: String, message: String): String? {
+        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        return if (contact == null) GONE else fetching.ask(contact, message)
+    }
+
+    @Synchronized
+    fun stopFetch(message: String) {
+        if (ready()) fetching.stop(message)
     }
 
     /** The screen shows the thread of [id]: it is read, and brings no notification. */
@@ -224,8 +380,10 @@ class ChatService(
 
     @Synchronized
     fun read(id: String) {
-        unnotify(id)
-        val log = store.logs[id] ?: return
+        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        unnotify(contact ?: id)
+        if (contact == null || book.find(contact) == null) return
+        val log = log(contact)
         var any = false
         log.messages.forEachIndexed { i, m ->
             if (m.state == ChatState.NEW) {
@@ -236,12 +394,20 @@ class ChatService(
         if (!any) return
         log.save()
         publish()
+        deliver(contact) // so that they learn it was seen
     }
 
+    /** Removes what is there, and keeps the older messages of other own devices away too. */
     @Synchronized
     fun clear(id: String): String? {
-        unnotify(id)
-        if (store.logs[id]?.delete() == false) return "The history could not be removed."
+        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        val k = contact?.let(book::find) ?: return null
+        unnotify(contact)
+        val log = log(contact)
+        val last = log.messages.lastOrNull()?.sort ?: return null
+        k.cleared = maxOf(k.cleared, last)
+        book.changed(k)
+        if (!book.save() || !log.cut(k.cleared)) return "The history could not be removed."
         publish()
         return null
     }
@@ -249,39 +415,63 @@ class ChatService(
     /** Wins over every relation. [claimed] names a device that no list knows. */
     @Synchronized
     fun block(id: String, claimed: String = ""): String? {
-        if (!chatIdOk(id) || id in store.blocked) return null
-        if (store.blocked.size >= CHAT_PEERS_MAX) return "Too many devices are blocked."
-        val accepted = store.accepted.toList()
-        store.blocked.add(id)
-        store.accepted.remove(id)
-        store.log(id) // so that it can be unblocked from the list
-        rename(id, name(id).ifEmpty { claimed })
-        if (!store.save()) {
-            store.blocked.remove(id)
-            store.accepted.clear()
-            store.accepted.addAll(accepted)
+        if (!ready() || !chatIdOk(id)) return null
+        var target = resolve(id) ?: return "That is one of your own devices."
+        // The card it asked with names it: block the person, so that their other devices are too.
+        asked[id]?.let { card ->
+            contact(card.id)?.let { k ->
+                if (k.card == null) keepCard(k, card)
+                target = k.id
+            }
+        }
+        val k = contact(target) ?: return "Too many devices are blocked."
+        if (k.blocked) return null
+        val accepted = k.accepted
+        k.blocked = true
+        k.accepted = false
+        if (k.name.isEmpty()) known(target, id).ifEmpty { claimed }.let { if (it.isNotEmpty()) k.name = personName(it) }
+        book.changed(k)
+        if (!book.save()) {
+            k.blocked = false
+            k.accepted = accepted
             return "This setting could not be saved."
         }
-        channels.filter { it.peer == id }.forEach { it.close("ended") }
-        unnotify(id)
+        links.filter { it.contact == k.id }.forEach { it.channel.close("ended") }
+        blobs.jobs.filter { it.contact == k.id }.forEach {
+            it.stop = true
+            it.channel.close("ended")
+        }
+        fetching.recheck()
+        unnotify(k.id)
+        publish()
+        return null
+    }
+
+    private fun change(id: String, edit: (ChatContact) -> Unit): String? {
+        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        val k = contact?.let { reach(id, it) } ?: return GONE
+        val before = k.copy()
+        edit(k)
+        book.changed(k)
+        if (!book.save()) {
+            k.blocked = before.blocked
+            k.talk = before.talk
+            return "This setting could not be saved."
+        }
         publish()
         return null
     }
 
     @Synchronized
-    fun unblock(id: String): String? {
-        val at = store.blocked.indexOf(id)
-        if (at < 0) return null
-        store.blocked.removeAt(at)
-        if (!store.save()) {
-            store.blocked.add(at, id)
-            return "This setting could not be saved."
-        }
-        publish()
-        return null
-    }
+    fun unblock(id: String): String? = change(id) { it.blocked = false }
+
+    @Synchronized
+    fun setTalk(id: String, talk: ChatTalk): String? = change(id) { it.talk = talk }
 
     /** For a notification. */
     @Synchronized
-    fun threadOf(id: String): ChatThread = thread(id)
+    fun threadOf(id: String): ChatThread {
+        val k = if (ready() && chatIdOk(id)) resolve(id)?.let(book::find) else null
+        return if (k != null) thread(k) else ChatThread(id, known(id), false, emptyList())
+    }
 }

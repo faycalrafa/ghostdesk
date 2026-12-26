@@ -25,6 +25,9 @@ interface NearbyStore {
         fun write(buffer: ByteArray, count: Int)
         fun commit()
         fun discard()
+
+        /** Where the committed file is, a link or a path; empty when not told. */
+        val location: String get() = ""
     }
 }
 
@@ -104,7 +107,7 @@ private class Receiving(
             return null
         }
         if (pairing != null && messageType(text) == "unpair") {
-            unpaired(pairing, closed)
+            unpaired(pairing, closed, nearbyUnpairLeft(text))
             return null
         }
         if (NearbyHello.isHello(text)) {
@@ -162,8 +165,8 @@ private class Receiving(
     }
 
     /** A device says that it is no longer paired with this one. */
-    private fun unpaired(pairing: NearbyPairer, closed: String?) {
-        val was = pairing.unpaired(link.peerId)
+    private fun unpaired(pairing: NearbyPairer, closed: String?, left: Boolean) {
+        val was = pairing.unpaired(link.peerId, left)
         close(if (!was && closed != null) NearbyReply.refuse(closed) else NearbyReply.done(0))
     }
 

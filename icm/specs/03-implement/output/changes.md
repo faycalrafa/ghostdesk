@@ -233,3 +233,23 @@
 - For slice 11: remove `ChatStore` when `ChatService` moves to `ChatContacts`; `Person(...)` throws `IOException` when
   `person.json` can be neither used nor replaced; `ChatLog.merge` answers null when it could not save.
 
+
+## Slice 11 — Android: wire, media, large files
+
+- Files: new `chat/{ChatDelivery,ChatMedia,ChatBlobs,ChatFetch,ChatPhotos,ChatHub,ChatWho}.kt`; edited `chat/ChatService.kt`,
+  `chat/ChatStore.kt`, `nearby/{NearbyHub,NearbyServices,NearbyWireAccess,NearbyAccess,NearbyReceive,NearbyPairer,NearbyNotifications,
+  NearbyWire,NearbyStorage}.kt`, `ui/chat/{ChatScreen,ChatListScreen}.kt`.
+- Tests: `ChatTest` rewritten, new `ChatMediaTest`, `ChatPeer` (the peers both use). "Off the main thread" is tested as far
+  as the JVM can: making the service reads and writes nothing.
+- Deviations: `ChatWho.kt` (who is who) and `ChatPeer.kt` are not listed and keep files under 500 lines. `ChatStore` of
+  version 1 is removed from `ChatStore.kt` (slice 10's note). `NearbyStorage.kt` and `NearbyStore.Saver` (in
+  `NearbyReceive.kt`) tell where a file was saved, for `saved.json`. `NearbyNeeds` needed no change: an open fetch
+  channel already keeps the service running. `NearbyService.kt` needed no change.
+- Choices: `ChatThread.messages` holds no reaction (they are in `reactions`), and `ids` lets a screen opened from a device
+  find its person. A picture or voice message without words also brings a notification (Linux notifies only for text).
+- For slice 12: `ChatService.onChange` is called after each change and before delivery, for `sync.changed()`. `sendVoice(id,
+  data, ms)` is ready for `ChatVoice`. The records, merge and `held` of `gd_chat_sync.c` are not written; `book`, `log()`,
+  `deliver()`, `publish()`, `join()`, `blobs` and `files.media` are `internal` for them. `NearbyHub.person` is the person.
+- For slice 17: `ChatPhotos(context).prepare(uri)` then `sendPhoto`; `sendFile(id, uri)`, `react`, `remove`, `save`, `fetch`,
+  `stopFetch`, `fetches`, `here(m)`, `files.savedAt(id)`, `files.media.file(sha)`. The screens only show the new kinds as a line.
+- Not tested: `ChatPhotos`, real content links and persisted grants, Bluetooth, two real devices (slice 13).

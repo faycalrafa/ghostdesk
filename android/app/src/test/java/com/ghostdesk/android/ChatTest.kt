@@ -6,25 +6,29 @@ import com.ghostdesk.android.chat.CHAT_QUIET_MS
 import com.ghostdesk.android.chat.CHAT_TEXT_MAX
 import com.ghostdesk.android.chat.ChatLog
 import com.ghostdesk.android.chat.ChatMessage
-import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.chat.ChatState
-import com.ghostdesk.android.chat.ChatStore
-import com.ghostdesk.android.chat.ChatThread
+import com.ghostdesk.android.chat.ChatTalk
+import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.chatClean
 import com.ghostdesk.android.chat.chatCut
-import com.ghostdesk.android.nearby.NearbyChannel
+import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyGuard
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.NearbyPairer
+import com.ghostdesk.android.nearby.NearbyParted
+import com.ghostdesk.android.nearby.NearbyTrust
+import com.ghostdesk.android.nearby.NearbyWaits
 import com.ghostdesk.android.nearby.NearbyService
 import com.ghostdesk.android.nearby.NearbyService.Role
-import com.ghostdesk.android.nearby.NearbyServiceAsk
-import com.ghostdesk.android.nearby.NearbyServiceHandler
-import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbyTransfer
-import com.ghostdesk.android.nearby.nearbyConnect
+import com.ghostdesk.android.nearby.Person
+import com.ghostdesk.android.nearby.nearbyUnpairLeft
+import com.ghostdesk.android.nearby.nearbyUnpairMessage
 import com.ghostdesk.android.nearby.receiveFiles
+import com.ghostdesk.android.nearby.sendUnpair
+import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.ui.chat.chatLinks
 import java.io.File
 import java.net.InetAddress
@@ -32,8 +36,10 @@ import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -44,16 +50,13 @@ import org.junit.Test
 class ChatTest {
     private val here = InetAddress.getByName("127.0.0.1")
     private val folder = Files.createTempDirectory("chat").toFile()
-    private val listeners = mutableListOf<ServerSocket>()
-    private val all = mutableListOf<NearbyServices>()
+    private val net = ChatNet(folder)
 
     private fun message(i: Int) = ChatMessage("%032x".format(i), false, "line", i.toLong(), ChatState.NEW)
 
     @After
     fun close() {
-        all.forEach { it.closeAll() }
-        listeners.forEach { it.close() }
-        folder.deleteRecursively()
+        net.close()
     }
 
     @Test
@@ -96,119 +99,194 @@ class ChatTest {
         assertEquals(listOf("https://a.example/x", "https://b.example"), chatLinks(text).map { text.substring(it) })
     }
 
-    private inner class Peer(val name: String, val own: Boolean, private val quietMs: Long = CHAT_QUIET_MS) {
-        val opened = LinkedBlockingQueue<NearbyChannel>()
-        val identity = testIdentity()
-        val listener = ServerSocket(0, 50, here).also(listeners::add)
-        val notices = LinkedBlockingQueue<ChatThread>()
-        val device = NearbyDevice(identity.id, name, "phone", here, listener.localPort)
-        val services = NearbyServices(
-            { name }, { "" }, { device, _, _ -> nearbyConnect(here, device.port, device.id, identity) },
-            { id -> if (own) NearbyPaired(id, "Own", "phone", 0) else null }, { false }, { true }, { true }
-        ).also(all::add)
-        var chat = start()
+    private fun peer(name: String, quietMs: Long = CHAT_QUIET_MS, old: Boolean = false) = net.peer(name, quietMs, old)
 
-        fun start() =
-            ChatService(File(folder, name), services, { "" }, notify = { notices.add(it) }, quietMs = quietMs)
-
-        init {
-            background {
-                while (true) {
-                    val socket = listener.accept()
-                    background {
-                        val visit = NearbyGuard().enter(socket.inetAddress, socket.localAddress)!!
-                        receiveFiles(socket, visit, identity, { true }, MemoryStore(), Recorder(), services = services)
-                    }
-                }
-            }
-            services.register(object : NearbyServiceHandler {
-                override val name = "chat"
-                override val quietMs get() = chat.quietMs
-                override fun judge(ask: NearbyServiceAsk) = chat.judge(ask)
-                override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
-                    opened.add(channel)
-                    chat.onOpen(channel, ask)
-                }
-                override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) = chat.onPacket(channel, kind, data)
-                override fun onClose(channel: NearbyChannel, reason: String) = chat.onClose(channel, reason)
-            })
-        }
-
-        fun messages(of: Peer) = chat.threadOf(of.identity.id).messages
+    private fun friends(a: ChatPeer, b: ChatPeer) {
+        a.friendIds.add(b.id)
+        b.friendIds.add(a.id)
     }
 
-    private fun until(what: String, check: () -> Boolean) {
-        val end = System.nanoTime() + 20_000_000_000
-        while (!check()) {
-            check(System.nanoTime() < end) { what }
-            Thread.sleep(10)
-        }
-    }
-
-    private fun Peer.delivered(to: Peer, count: Int) =
-        until("$count delivered") { messages(to).count { it.state == ChatState.DELIVERED } == count }
+    private fun ChatPeer.delivered(to: ChatPeer, count: Int) =
+        net.until("$count delivered to ${to.name}") { said(to).count { it.out && it.state >= ChatState.DELIVERED } == count }
 
     @Test
-    fun waitsThenDeliversInOrderOnceAndBlocks() {
-        val a = Peer("a", true)
-        val b = Peer("b", true)
-        assertEquals("That device is not known.", a.chat.send(b.identity.id, "x"))
+    fun nothingIsReadBeforeTheFirstUse() {
+        val a = peer("lazy")
+        assertFalse(File(folder, "lazy/chat").exists())
+        assertTrue(a.chat.threads.value.isEmpty())
+        assertTrue(a.chat.load())
+        assertTrue(File(folder, "lazy/chat/contacts.json").isFile)
+    }
+
+    @Test
+    fun deliversSeesAnswersAndRemoves() {
+        val a = peer("a")
+        val b = peer("b")
+        friends(a, b)
+        assertEquals("That device is not known.", a.chat.send(b.id, "x"))
         a.chat.devicesChanged(listOf(b.device))
-        assertNull(a.chat.send(b.identity.id, "one"))
-        a.delivered(b, 1)
-        assertNull(a.chat.send(b.identity.id, "two"))
+        assertNull(a.chat.send(b.id, "one"))
         Thread.sleep(2) // one millisecond, one (sort, id) order: the ids are random
-        assertNull(a.chat.send(b.identity.id, "three"))
-        a.delivered(b, 3)
-        assertEquals(listOf("one", "two", "three"), b.messages(a).map { it.text })
-        assertEquals(3, b.chat.threadOf(a.identity.id).unread)
+        assertNull(a.chat.send(b.id, "two"))
+        a.delivered(b, 2)
+        assertEquals(listOf("one", "two"), b.said(a).map { it.text })
+        assertEquals(2, b.thread(a).unread)
         assertEquals("at most one notice in three seconds", 1, b.notices.size)
-        b.chat.show(a.identity.id)
-        assertEquals(0, b.chat.threadOf(a.identity.id).unread)
+        assertEquals("from the device's conversation to the person's", a.person.card.value.id, b.thread(a).id)
+        b.chat.show(a.id)
+        assertEquals(0, b.thread(a).unread)
+        net.until("seen comes back") { a.said(b).all { it.state == ChatState.SEEN } }
 
-        // One that B has, and A believes unsent: acknowledged again, not stored twice.
-        val history = File(folder, "a/${b.identity.id}.jsonl")
-        history.writeText(history.readLines().first().replace("delivered", "waiting") + "\n")
-        a.chat = a.start()
-        a.chat.devicesChanged(listOf(b.device))
-        a.delivered(b, 1)
-        assertEquals(3, b.messages(a).size)
+        val first = b.said(a).first().id
+        assertNull(b.chat.react(a.id, first, "\u2764"))
+        assertNull(b.chat.send(a.id, "answer", reply = first))
+        net.until("the reaction") { a.thread(b).reactions[first] == ("" to "\u2764") }
+        net.until("the reply") { a.said(b).any { it.reply == first && it.text == "answer" } }
+        assertNull(a.chat.remove(b.id, first))
+        assertTrue(a.said(b).first().gone && a.said(b).first().text.isEmpty())
+        assertNull(a.chat.setTalk(b.id, ChatTalk.ON))
+        assertEquals(ChatTalk.ON, a.thread(b).talk)
+        assertNull(a.chat.clear(b.id))
+        assertTrue(a.said(b).isEmpty())
 
-        // Offline, then delivered when the device appears.
+        // Offline, then delivered when the device appears, also after a restart.
         a.services.closeAll()
         a.chat = a.start()
-        assertNull(a.chat.send(b.identity.id, "later"))
-        assertEquals(ChatState.WAITING, a.messages(b).last().state)
+        assertNull(a.chat.send(b.id, "later"))
+        assertEquals(ChatState.WAITING, a.said(b).last().state)
         a.chat.devicesChanged(listOf(b.device))
-        a.delivered(b, 2)
-        assertEquals("later", b.messages(a).last().text)
+        a.delivered(b, 1)
 
-        // Block wins also over an own device.
-        assertNull(b.chat.block(a.identity.id))
-        assertNull(a.chat.send(b.identity.id, "no"))
+        assertNull(b.chat.block(a.id))
+        assertEquals("You blocked this device.", b.chat.send(a.id, "x"))
+        assertNull(a.chat.send(b.id, "no"))
         Thread.sleep(500)
-        assertEquals(ChatState.WAITING, a.messages(b).last().state)
-        assertEquals(4, b.messages(a).size)
-        assertEquals("You blocked this device.", b.chat.send(a.identity.id, "x"))
-        assertTrue(a.identity.id in ChatStore(File(folder, "b")).blocked)
-        assertNull(b.chat.unblock(a.identity.id))
+        assertEquals(ChatState.WAITING, a.said(b).last().state)
+        b.chat = b.start()
+        assertTrue(b.thread(a).blocked)
+        assertNull(b.chat.unblock(a.id))
     }
 
     @Test
     fun aQuietChannelClosesAndAMessageGoesOverANewOne() {
         assertEquals(15_000L, CHAT_QUIET_MS)
-        val a = Peer("qa", true, 200)
-        val b = Peer("qb", true, 200)
+        val a = peer("qa", 200)
+        val b = peer("qb", 200)
+        friends(a, b)
         a.chat.devicesChanged(listOf(b.device))
-        assertNull(a.chat.send(b.identity.id, "one"))
+        assertNull(a.chat.send(b.id, "one"))
         a.delivered(b, 1)
-        until("closed") { !a.services.busy.value && !b.services.busy.value }
+        net.until("closed") { !a.services.busy.value && !b.services.busy.value }
         a.opened.clear()
-        assertNull(a.chat.send(b.identity.id, "two"))
+        assertNull(a.chat.send(b.id, "two"))
         a.delivered(b, 2)
         a.opened.poll(20, TimeUnit.SECONDS)!!.close("quiet")
-        assertNull(a.chat.send(b.identity.id, "as it closes"))
+        assertNull(a.chat.send(b.id, "as it closes"))
         a.delivered(b, 3)
+    }
+
+    @Test
+    fun aPeerOfVersionOneGetsOnlyText() {
+        val a = peer("va")
+        val b = peer("vb", old = true)
+        friends(a, b)
+        a.chat.devicesChanged(listOf(b.device))
+        assertNull(a.chat.send(b.id, "to the old one"))
+        a.delivered(b, 1)
+        assertEquals(b.id, a.thread(b).id)
+        assertEquals("Update the app on vb's device.", a.chat.send(b.id, "x", reply = a.said(b).single().id))
+        assertEquals("Update the app on vb's device.", a.chat.react(b.id, a.said(b).single().id, "+"))
+    }
+
+    @Test
+    fun twoDevicesOfOnePersonAreOneConversation() {
+        val a = peer("phone")
+        val b = peer("other")
+        val c = peer("computer")
+        net.samePerson(a, c)
+        friends(a, b)
+        c.friendIds.add(b.id)
+        assertEquals("That is one of your own devices.", a.chat.send(c.id, "me"))
+        a.chat.devicesChanged(listOf(b.device))
+        assertNull(a.chat.send(b.id, "from the phone"))
+        a.delivered(b, 1)
+        assertTrue("a friend's computer may ask when only paired devices may", b.chat.welcomed(c.id))
+        assertFalse(b.chat.welcomed("f".repeat(32)))
+        c.chat.devicesChanged(listOf(b.device))
+        assertNull(c.chat.send(b.id, "from the computer"))
+        net.until("both") { b.said(a).size == 2 }
+        assertEquals(1, b.chat.threads.value.size)
+        assertTrue(b.services.prompts.value.isEmpty())
+        assertNull(b.chat.block(b.thread(a).id))
+        assertFalse(b.chat.welcomed(c.id))
+        assertNull(c.chat.send(b.id, "let me in"))
+        Thread.sleep(500)
+        assertEquals(ChatState.WAITING, c.said(b).last().state)
+    }
+
+    @Test
+    fun aStrangerIsAskedAboutOnceWhateverCardItShows() {
+        val a = peer("sa")
+        val b = peer("sb")
+        a.chat.devicesChanged(listOf(b.device))
+        assertNull(a.chat.send(b.id, "hello"))
+        net.until("a request") { b.services.prompts.value.size == 1 }
+        assertEquals("chat", b.services.prompts.value.single().service)
+        assertTrue(b.services.answer(b.services.prompts.value.single().id, true))
+        a.delivered(b, 1)
+        a.services.closeAll()
+        a.chat = a.start()
+        b.chat = b.start()
+        a.chat.devicesChanged(listOf(b.device))
+        assertNull(a.chat.send(b.id, "me again"))
+        a.delivered(b, 2)
+        assertTrue(b.services.prompts.value.isEmpty())
+
+        // "Block" on the request of a stranger blocks the person it showed.
+        val e = peer("se")
+        e.chat.devicesChanged(listOf(b.device))
+        assertNull(e.chat.send(b.id, "and me"))
+        net.until("a request") { b.services.prompts.value.size == 1 }
+        val prompt = b.services.prompts.value.single()
+        assertTrue(b.services.answer(prompt.id, false))
+        assertNull(b.chat.block(prompt.peer.id, prompt.peer.name))
+        assertEquals(e.person.card.value.id, b.thread(e).id)
+        assertTrue(b.thread(e).blocked)
+    }
+
+    @Test
+    fun unpairSaysWhetherTheDeviceLeft() {
+        assertFalse(nearbyUnpairLeft(nearbyUnpairMessage()))
+        assertTrue(nearbyUnpairLeft(nearbyUnpairMessage(left = true)))
+        val a = peer("ua")
+        val b = peer("ub")
+        val trust = NearbyTrust(File(folder, "trust"))
+        val parted = CopyOnWriteArrayList<Boolean>()
+        val pairer = NearbyPairer(
+            { b.identity }, trust, { NearbyWho.EVERYONE }, { "ub" }, { _, _ -> throw AssertionError() },
+            waits = NearbyWaits(), onParted = { _, left -> parted.add(left) }
+        ) {}
+        val listener = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).also(net.listeners::add)
+        background {
+            while (true) listener.accept().let {
+                val visit = NearbyGuard().enter(it.inetAddress, it.localAddress)!!
+                receiveFiles(it, visit, b.identity, { true }, MemoryStore(), Recorder(), pairing = pairer)
+            }
+        }
+        val there = NearbyDevice(b.id, "ub", "phone", listener.inetAddress, listener.localPort)
+        for (left in listOf(true, false)) {
+            assertTrue(trust.add(NearbyPaired(a.id, "ua", "phone", 0)))
+            sendUnpair(there, { null }, a.identity, left = left)
+        }
+        net.until("both") { parted.size == 2 }
+        assertEquals(listOf(true, false), parted.toList())
+
+        // A removed phone drops nobody: it becomes another person.
+        val person = Person(File(folder, "removed"), a.id)
+        person.refresh("ua", listOf(b.id))
+        val before = person.card.value.id
+        assertTrue(person.parted(b.id, NearbyParted.THERE))
+        assertTrue(person.card.value.id != before && !person.dropped(b.id))
     }
 
     @Test
@@ -221,27 +299,5 @@ class ChatTest {
         assertEquals(Role.LINK, NearbyService.role(false, listOf(done), true, null))
         assertEquals(Role.NONE, NearbyService.role(false, listOf(done), false, null))
         assertEquals(Role.NONE, NearbyService.role(false, emptyList(), false, null))
-    }
-
-    @Test
-    fun aStrangerIsAskedAboutOnce() {
-        val a = Peer("sa", false)
-        val b = Peer("sb", false)
-        a.chat.devicesChanged(listOf(b.device))
-        assertNull(a.chat.send(b.identity.id, "hello"))
-        until("a request") { b.services.prompts.value.size == 1 }
-        assertEquals("chat", b.services.prompts.value.single().service)
-        assertTrue(b.services.answer(b.services.prompts.value.single().id, true))
-        a.delivered(b, 1)
-        assertTrue(a.identity.id in ChatStore(File(folder, "sb")).accepted)
-        a.services.closeAll()
-        a.chat = a.start()
-        b.chat = b.start()
-        a.chat.devicesChanged(listOf(b.device))
-        assertNull(a.chat.send(b.identity.id, "me again"))
-        a.delivered(b, 2)
-        assertTrue(b.services.prompts.value.isEmpty())
-        assertNull(b.chat.block(a.identity.id))
-        assertTrue(a.identity.id !in ChatStore(File(folder, "sb")).accepted)
     }
 }

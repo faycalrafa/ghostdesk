@@ -18,10 +18,16 @@ internal fun nearbyConnectMessage(name: String, user: String): String = buildJso
     if (user.isNotEmpty()) put("user", user)
 }.toString()
 
-internal fun nearbyUnpairMessage(): String = buildJsonObject {
+/** [left]: the sender's account was set or removed, so this is no removal (K1). */
+internal fun nearbyUnpairMessage(left: Boolean = false): String = buildJsonObject {
     put("v", 1)
     put("type", "unpair")
+    if (left) put("left", true)
 }.toString()
+
+internal fun nearbyUnpairLeft(text: String): Boolean = runCatching {
+    (decode(JsonObject.serializer(), text)["left"] as? JsonPrimitive)?.let { !it.isString && it.content == "true" }
+}.getOrNull() == true
 
 /** What lets a device in: [port] with [token] on the local network, [url] over Tailscale. Each is 0 or empty when absent. */
 internal class NearbyGrant(val port: Int, val token: String, val url: String)

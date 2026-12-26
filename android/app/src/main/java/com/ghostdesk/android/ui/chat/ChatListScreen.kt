@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatThread
+import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
@@ -88,7 +89,7 @@ private fun ChatList(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 items(threads.sortedByDescending { it.messages.lastOrNull()?.at ?: 0L }, key = { it.id }) { thread ->
-                    ChatRow(thread, chatTitle(thread, thread.id, devices.find { it.id == thread.id }?.name)) { onOpen(thread.id) }
+                    ChatRow(thread, chatTitle(thread, thread.id, devices.find { it.id == thread.id }?.name.takeIf { thread.name.isEmpty() })) { onOpen(thread.id) }
                 }
             }
         }
@@ -109,7 +110,7 @@ private fun ChatRow(thread: ChatThread, title: String, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (thread.blocked) "Blocked" else thread.messages.lastOrNull()?.text.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                if (thread.blocked) "Blocked" else thread.messages.lastOrNull()?.let(::chatPreview).orEmpty(), style = MaterialTheme.typography.bodyMedium,
                 color = if (waits) colors.onSurface else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }

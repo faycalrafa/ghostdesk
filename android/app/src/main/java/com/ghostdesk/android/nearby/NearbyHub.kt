@@ -14,7 +14,9 @@ import com.ghostdesk.android.cast.CastService
 import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.cast.createFolderHost
 import com.ghostdesk.android.chat.CHAT_SERVICE
+import com.ghostdesk.android.chat.ChatOwner
 import com.ghostdesk.android.chat.ChatService
+import com.ghostdesk.android.chat.createChat
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
@@ -133,6 +135,8 @@ object NearbyHub {
     private lateinit var pairer: NearbyPairer
     private lateinit var friendStore: NearbyFriends
     private lateinit var avAsks: AvAsks
+    private lateinit var owner: ChatOwner
+    val person: Person? get() = owner.person() // null when none can be made; reads files the first time
 
     // Only on the worker.
     private var needs = NearbyNeeds()
@@ -152,7 +156,8 @@ object NearbyHub {
             if (trust.accountLost) repository.update { it.copy(setupDone = false) }
             pairer = NearbyPairer({ identity }, trust, { repository.settings.value.who }, ::ownName, { d, t -> dial(d, t) },
                 SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
-                onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing)
+                onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing,
+                onParted = { id, left -> owner.parted(id, if (left) NearbyParted.LEFT else NearbyParted.THERE) })
             friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"))
             services = NearbyServices(::ownName, { pairer.user() }, ::dial, trust::find, trust::removed,
                 { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && friendStore.find(it) != null },
@@ -161,12 +166,10 @@ object NearbyHub {
             link = createLinkService(this.context, { services }, { identity }, { listener.port ?: 0 }, ::current, { transfers.value }, { access.value }) { worker.execute { mergeDevices() } }
             services.register(link)
             services.register(NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice))
-            chat = ChatService(
-                File(this.context.noBackupFilesDir, "chat"), services,
-                { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
-                notify = { notifications.showChat(it) }, unnotify = { notifications.removeChat(it) }
-            )
-            services.register(chat)
+            owner = ChatOwner(File(this.context.noBackupFilesDir, "nearby"), { identity.id },
+                { trust.user.value ?: ownName() }, trust, friendStore)
+            chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
+                notifications::showChat, notifications::removeChat) { repository.settings.value.who }.also(services::register)
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find)
             services.register(RemoteLinks)
             walkie = WalkieService(
@@ -193,8 +196,8 @@ object NearbyHub {
             discovery = NearbyDiscovery(this.context, worker, mesh::onNetwork)
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
-            scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { change() } }
-            scope.launch { trust.devices.collect { pruneFriends(); mesh.prune(); mergeDevices() } }
+            scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { owner.refresh(); change() } }
+            scope.launch { trust.devices.collect { owner.refresh(); pruneFriends(); mesh.prune(); mergeDevices() } }
             scope.launch { trust.removedDevices.collect { pruneFriends(); mesh.prune(); mergeDevices() } }
             scope.launch { services.prompts.collect { showPrompts() } }; scope.launch { services.busy.collect { change() } }
             scope.launch { walkie.state.map { (it.channel != null) to (it.channel?.talking == true) }.distinctUntilChanged().collect { change() } }
@@ -326,7 +329,10 @@ object NearbyHub {
 
     private fun onPairing(pairing: NearbyPairing) {
         pairingNow.value = pairing
-        if (pairing.state == NearbyPairState.PAIRED) notifications.showPaired(pairing)
+        if (pairing.state == NearbyPairState.PAIRED) {
+            notifications.showPaired(pairing)
+            worker.execute { owner.allow(pairing.peerId) }
+        }
         // Later: the pairer is locked while it reports.
         if (pairing.finished) worker.execute { mergeDevices() }
     }
@@ -420,16 +426,15 @@ object NearbyHub {
     private fun applyAccount(account: NearbyAccount?): String? {
         val before = trust.devices.value
         val listed = deviceList.value.filter { device -> before.any { it.id == device.id } }
+        val old = trust.account()
         if (!pairer.setAccount(account)) return "The account could not be saved."
+        // Another account, or none: another person.
+        if (old != null && (old.user != account?.user || !old.secret.contentEquals(account.secret))) owner.renew()
         repository.update { it.copy(setupDone = true) }
         accesses.clear()
         before.forEach { notifications.removePaired(it.id) }
-        listed.forEach(::tellUnpaired)
+        listed.forEach { tellUnpaired(it, { ownTailnetAddress(context) }, identity, left = true) }
         return null
-    }
-
-    private fun tellUnpaired(device: NearbyDevice) = thread(name = "nearby-unpair", isDaemon = true) {
-        sendUnpair(device, { ownTailnetAddress(context) }, identity, SystemClock::elapsedRealtime)
     }
 
     /** Pairs with a device that was removed or whose pairing is gone. Returns what is wrong when it cannot start. */
@@ -439,7 +444,8 @@ object NearbyHub {
     fun unpair(id: String) = worker.execute {
         if (trust.find(id) == null || !trust.block(id)) return@execute
         notifications.removePaired(id)
-        deviceList.value.find { it.id == id }?.let(::tellUnpaired)
+        owner.parted(id, NearbyParted.HERE)
+        deviceList.value.find { it.id == id }?.let { tellUnpaired(it, { ownTailnetAddress(context) }, identity, left = false) }
     }
 
     /* ---- friends ---- */
@@ -472,14 +478,9 @@ object NearbyHub {
      * requests are waiting.
      */
     fun connect(device: NearbyDevice): String? {
-        val (entry, ticket) = accesses.add(device) ?: return null
-        thread(name = "nearby-connect", isDaemon = true) {
-            val asked = link.forScreen(entry, ::current) // the screen needs a fast route
-            val result = runCatching { requestAccess(asked, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime) }
-                .getOrElse { entry.copy(state = NearbyAccessState.FAILED) }
-            accesses.end(result)
+        return accesses.start(device, { link.forScreen(it, ::current) }) { asked, ticket -> // the screen needs a fast route
+            requestAccess(asked, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime)
         }
-        return entry.id
     }
 
     /** Closing a socket may block for a moment, and this is called from the screen. */

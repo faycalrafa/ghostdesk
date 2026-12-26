@@ -1,0 +1,148 @@
+package com.ghostdesk.android.chat
+
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.data.isOthersContent
+import com.ghostdesk.android.nearby.NearbyFriends
+import com.ghostdesk.android.nearby.NearbyParted
+import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.NearbyStorage
+import com.ghostdesk.android.nearby.NearbyTrust
+import com.ghostdesk.android.nearby.Person
+import com.ghostdesk.android.nearby.PersonCard
+import java.io.File
+import java.io.IOException
+
+/** One conversation. [messages] holds no reaction: those are in [reactions], by the message they are on. */
+data class ChatThread(
+    val id: String, val name: String, val blocked: Boolean, val messages: List<ChatMessage>,
+    val online: Boolean = false,
+    /** The devices of this contact in reach. */
+    val devices: List<String> = emptyList(),
+    val v2: Boolean = false,
+    val talk: ChatTalk = ChatTalk.ASK,
+    /** The contact's id and every device that is known to be it. */
+    val ids: Set<String> = setOf(id),
+    /** Mine and theirs, empty for none. */
+    val reactions: Map<String, Pair<String, String>> = emptyMap()
+) {
+    val unread: Int get() = messages.count { it.state == ChatState.NEW }
+}
+
+/** A line that stands for a message in a list or a notification. */
+fun chatPreview(m: ChatMessage): String = m.text.ifEmpty {
+    when {
+        m.kind == ChatKind.VOICE -> "Voice message"
+        m.file?.mime?.startsWith("image/") == true -> "Photo"
+        else -> m.file?.name.orEmpty()
+    }
+}
+
+/** The files of other apps, read through their links. */
+internal class AndroidChatSources(private val context: Context) : ChatSources {
+    private val resolver: ContentResolver get() = context.contentResolver
+
+    override fun source(uri: String): ChatSource? = try {
+        val link = Uri.parse(uri)
+        if (!isOthersContent(link.scheme, link.authority, context.packageName)) null else {
+            var name = ""
+            var modified = 0L
+            resolver.query(link, null, null, null, null)?.use {
+                if (it.moveToFirst()) {
+                    val named = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val changed = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (named >= 0) name = it.getString(named).orEmpty()
+                    if (changed >= 0) modified = it.getLong(changed)
+                }
+            }
+            val size = resolver.openAssetFileDescriptor(link, "r")?.use { it.length }?.takeIf { it >= 0 }
+                ?: resolver.openInputStream(link)?.use { input ->
+                    val buffer = ByteArray(1 shl 16)
+                    generateSequence { input.read(buffer).takeIf { it >= 0 } }.sumOf { it.toLong() }
+                }
+            size?.let {
+                ChatSource(name.ifEmpty { link.lastPathSegment.orEmpty() }, resolver.getType(link).orEmpty(), it, modified) {
+                    resolver.openInputStream(link)
+                }
+            }
+        }
+    } catch (e: Exception) {
+        AppLog.w("Chat", "A file could not be read: ${e.javaClass.simpleName}")
+        null
+    }
+
+    override fun persist(uri: String) {
+        // Only some grants may be kept; without that the offer ends with the app.
+        runCatching { resolver.takePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    }
+}
+
+/**
+ * The person of this phone, made on first use since that reads and writes files, and what the chat asks about people.
+ * [ownId] may throw while the device key cannot be read.
+ */
+internal class ChatOwner(
+    private val folder: File, private val ownId: () -> String, private val name: () -> String,
+    private val trust: NearbyTrust, private val friendStore: NearbyFriends
+) : ChatPeople {
+    private var made: Person? = null
+
+    @Synchronized
+    fun person(): Person? = made ?: try {
+        Person(folder, ownId()).also {
+            made = it
+            it.refresh(name(), paired())
+        }
+    } catch (e: Exception) { // without a person the chat keeps to single devices
+        AppLog.e("Nearby", "There is no person key: ${e.javaClass.simpleName}")
+        null
+    }
+
+    /** The card names the devices that are paired now. */
+    fun refresh() {
+        person()?.refresh(name(), paired())
+    }
+
+    /** [id] is no longer paired: the key follows, and the card names who is left. */
+    fun parted(id: String, why: NearbyParted) {
+        person()?.parted(id, why)
+        refresh()
+    }
+
+    /** The account is another one or gone. */
+    fun renew() {
+        person()?.renew()
+        refresh()
+    }
+
+    /** Paired, so also `Pair again`: the device is on the card again. */
+    fun allow(id: String) {
+        person()?.allow(id)
+        refresh()
+    }
+
+    override fun ownId(): String = ownId.invoke()
+    override fun card(): PersonCard? = person()?.card?.value
+    override fun dropped(id: String): Boolean = person()?.dropped(id) == true
+    override fun paired(): List<String> = trust.devices.value.map { it.id }
+    override fun friend(id: String): Boolean = friendStore.find(id) != null
+    override fun friends(): List<String> = friendStore.list.value.map { it.id }
+}
+
+/** The chat of this phone, its history in `noBackupFilesDir/chat`. */
+internal fun createChat(
+    context: Context, services: NearbyServices, owner: ChatOwner, known: (String) -> String,
+    notify: (ChatThread) -> Unit, unnotify: (String) -> Unit, who: () -> NearbyWho
+): ChatService {
+    val folder = File(context.noBackupFilesDir, "chat")
+    val files = ChatFiles(folder, AndroidChatSources(context), NearbyStorage(context))
+    val chat = ChatService(folder, services, known, owner, files, notify, unnotify)
+    services.welcomeHook = { service, id -> service == CHAT_SERVICE && who() == NearbyWho.PAIRED && chat.welcomed(id) }
+    return chat
+}

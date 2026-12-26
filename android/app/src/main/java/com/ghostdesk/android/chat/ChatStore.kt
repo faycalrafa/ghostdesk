@@ -9,7 +9,6 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -17,7 +16,6 @@ import kotlinx.serialization.json.JsonObject
 
 internal const val CHAT_KEEP = 1000
 internal const val CHAT_LINES_MAX = 1200
-internal const val CHAT_PEERS_MAX = 256
 private const val FILE_MAX = 64L shl 20
 
 /** The last number that the store gave to a change. */
@@ -283,50 +281,4 @@ class ChatLog(private val folder: File, val device: String, private val clock: C
             return now.delete().also { chatStoreStep() }
         }
     }
-}
-
-/** `chat.json` of version 1 and the histories of [folder]; [ChatContacts] takes its place. */
-class ChatStore(private val folder: File) {
-    @Serializable
-    private class Meta(
-        val v: Int = 1, val accepted: List<String> = emptyList(), val blocked: List<String> = emptyList(),
-        val names: Map<String, String> = emptyMap()
-    )
-
-    private val file = File(folder, "chat.json")
-    private val clock = ChatClock()
-
-    /** A file is there but could not be read or set aside: never replace it. */
-    private var unread = false
-
-    val accepted = mutableListOf<String>()
-    val blocked = mutableListOf<String>()
-
-    /** As last seen: plain text from the other device. */
-    val names = mutableMapOf<String, String>()
-    val logs = LinkedHashMap<String, ChatLog>()
-
-    init {
-        folder.mkdirs()
-        val meta = try {
-            if (!file.exists()) Meta() else Json { ignoreUnknownKeys = true }.decodeFromString(Meta.serializer(), file.readText())
-        } catch (e: Exception) {
-            // Without the text of the error, which may quote the file.
-            AppLog.e("Chat", "chat.json could not be read (${e.javaClass.simpleName})")
-            unread = !file.renameTo(File(folder, "chat.json.damaged"))
-            Meta()
-        }
-        accepted += meta.accepted.filter(::chatIdOk).distinct().take(CHAT_PEERS_MAX)
-        blocked += meta.blocked.filter(::chatIdOk).distinct().take(CHAT_PEERS_MAX)
-        for (id in (ChatLog.list(folder).orEmpty() + blocked).distinct().sorted()) {
-            log(id)
-            meta.names[id]?.let { names[id] = it }
-        }
-    }
-
-    /** The history of this device, made when there is none. */
-    fun log(id: String): ChatLog = logs.getOrPut(id) { ChatLog(folder, id, clock) }
-
-    fun save(): Boolean =
-        !unread && chatReplace(file, Json { encodeDefaults = true }.encodeToString(Meta.serializer(), Meta(1, accepted, blocked, names)))
 }

@@ -1,9 +1,11 @@
 package com.ghostdesk.android.nearby
 
+import android.os.SystemClock
 import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +99,18 @@ internal class NearbyAccesses {
         return access to ticket
     }
 
+    /** [add]s a request and asks it on a thread of its own. Returns its id, or null when it cannot be added. */
+    fun start(
+        device: NearbyDevice, prepare: (NearbyAccess) -> NearbyAccess, ask: (NearbyAccess, NearbyTicket) -> NearbyAccess
+    ): String? {
+        val (entry, ticket) = add(device) ?: return null
+        thread(name = "nearby-connect", isDaemon = true) {
+            val asked = prepare(entry)
+            end(runCatching { ask(asked, ticket) }.getOrElse { entry.copy(state = NearbyAccessState.FAILED) })
+        }
+        return entry.id
+    }
+
     fun end(access: NearbyAccess) {
         tickets.remove(access.id)
         entries.update { list -> list.map { if (it.id == access.id) access else it } }
@@ -115,18 +129,27 @@ internal class NearbyAccesses {
 /** Tells [device] that it is no longer paired. One try, and nothing is retried. Blocks. */
 internal fun sendUnpair(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
-    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits()
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), left: Boolean = false
 ) {
     try {
         val link = reach(device, ownTailnet, identity, NearbyTicket(), clock, waits)
         try {
             link.allow(SAY_MS)
-            writeFrame(link.output, nearbyUnpairMessage())
+            writeFrame(link.output, nearbyUnpairMessage(left))
             readFrame(link.input)
         } finally {
             link.abort()
         }
     } catch (_: Exception) {
         // It learns at its next try that it is not paired.
+    }
+}
+
+/** [sendUnpair] on a thread of its own. */
+internal fun tellUnpaired(
+    device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity, left: Boolean
+) {
+    thread(name = "nearby-unpair", isDaemon = true) {
+        sendUnpair(device, ownTailnet, identity, SystemClock::elapsedRealtime, left = left)
     }
 }
