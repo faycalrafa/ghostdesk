@@ -162,6 +162,8 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_service.c
   src/nearby/tr_nearby_friends.c
+  src/nearby/tr_person.c
+  src/nearby/tr_card.c
   src/nearby/tr_nearby_direct.c
   src/nearby/tr_nearby_channel.c
   src/nearby/tr_nearby_send.c
@@ -968,6 +970,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
@@ -1020,6 +1024,23 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/tr_settings.c
     src/tr_json.c
   )
+  add_executable(test_person
+    tests/test_person.c
+    tests/test_person_sync.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_person PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_person PRIVATE _GNU_SOURCE
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+  target_compile_options(test_person PRIVATE -Wall -Wextra -Werror -UNDEBUG
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_person PRIVATE OpenSSL::Crypto pthread)
+  add_test(NAME test_person COMMAND test_person)
+
   # The access, automatic pairing and channel tests run what test_nearby runs.
   get_target_property(NEARBY_SOURCES test_nearby SOURCES)
   list(FILTER NEARBY_SOURCES EXCLUDE REGEX "test_nearby(_hostile)?\\.c$")
@@ -1381,6 +1402,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
@@ -1440,6 +1463,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
@@ -1492,6 +1517,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c
@@ -1676,6 +1703,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
     src/nearby/tr_nearby_wire_service.c

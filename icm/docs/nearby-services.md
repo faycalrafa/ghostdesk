@@ -193,10 +193,11 @@ One picture of the other device's screen, at its full pixel size.
 
 ## C11 — `sync`
 
-- Only OWN, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change while none is open.
-- `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since"}}`.
-- Person ids differ → before all else the side with the smaller (`since`, id) sends `{"t":"person","secret","since","was","dropped"}`; the other signs its move, stores, and answers
-  `{"t":"moved","was":[its own earlier entries, then its move]}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped"}` both ways; the lists are
+- Only OWN and not in `dropped`, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change, also of the person, while none is open;
+  a new person key ends an open channel, so that the next one begins with it.
+- `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since","gen"}}`.
+- Person ids differ → before all else the side whose key stays (C12) sends `{"t":"person","secret","since","gen","was","dropped","devices"}`; the other signs its move, stores, and answers
+  `{"t":"moved","was":[its own earlier entries, then its move],"dropped","devices"}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped","devices"}` both ways; the lists are
   united: each `key` once, ordered so that every `to` comes later.
 - Then each side sends `{"t":"have","epoch":the other's epoch as known here,"since":its number up to which we have all}`; an epoch that is not the other's own counts as `since` 0.
 - `{"t":"rec","c":int,"list":[…]}` at most 60 000 bytes, in rising `c`; the receiver merges, saves, notes (`epoch`, `c`) for that device, answers `{"t":"got","c"}`; then the next.
@@ -224,10 +225,12 @@ One picture of the other device's screen, at its full pixel size.
   only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
 - **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made
   when that set or the name differs from the present card.
-- **Merging two person keys of one owner** (C11): the key with the smaller (`since`, person id) stays. The other device signs the move with its old
+- **Merging two person keys of one owner** (C11): the key with the larger `gen` stays, so that a removal is never undone; at the same `gen` the one with the smaller (`since`, person id). The other device signs the move with its old
   secret, then takes the new one.
-- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: its id goes to `dropped`, a new key pair is made with
-  `since` = now, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`.
+- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: it is noted in `dropped`, a new key pair is made with
+  `since` = now and `gen` one higher, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`, `gen` 0.
+- **`dropped`**: `{"id","n"}`, at most 64, each id once. Odd `n`: removed; even: allowed again. Removing takes the next odd number, `Pair again` the next even one
+  (without a new key); of two lists the larger `n` of each id holds. A device learns from another own device that one was removed → it removes it here too. If the side whose key stays learns of a removal it did not know, it makes a new key once more, since the removed device may have that key.
 - Vectors: `tests/fixtures/person-cards.json`.
 
 ## Discovery, pairing, files and limits

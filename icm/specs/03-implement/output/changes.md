@@ -44,3 +44,27 @@
   `~/.config/GhostDesk` in `desktop/src/main/main.ts`, as requirement 20 asks for kept data.
 - UI: Sibling: each present screen · Recipe: unchanged · Components: unchanged. No pictures taken: the look is not verified.
 - Deviations: none. Not run: instrumented Android tests (compiled only), `nearby-e2e`.
+
+## Slice 4 — Linux: person key and card
+
+- Files: `linux/src/nearby/{tr_person.h,tr_person.c,tr_card.c}`, `linux/tests/{test_person.c,test_person.h,test_person_sync.c}`,
+  `linux/CMakeLists.txt`.
+- Second pass, after K1 was amended: `gen` (the larger stays) and `dropped` as `{"id","n"}` in `person.json` (the earlier
+  form counts as damaged); `tr_person_share`, `_stays`, `_adopt`, `_unite`, `_allow`, `_dropped` replace the first sync calls.
+- Tests added: `test_person` (all 4 valid, 2 moved and 9 invalid vectors; hostile card fields; refresh, drop, renew,
+  failed write, damaged file, mode 0600; removal against the old key in both call orders; two devices removing different
+  devices; allow and removal again; hostile shares; full `dropped` list; restart). Passes; also passes under
+  AddressSanitizer (with leak detection) and UndefinedBehaviorSanitizer, run with this desktop's `LD_PRELOAD` shim unset
+  (under `ctest` the shim stops ASan before the test starts).
+- Deviations: `test_person_sync.c` and `test_person.h` are not listed; split off to keep files under 500 lines. The card,
+  name and `was` functions and the share check are in `tr_card.c`, as the slice allows.
+- Choices: as the vectors, a card or `was` entry with a field too many is refused; `tr_card_replaces` also never goes back
+  to a key the stored card left; an own device is always on its own card; `renew` starts with this device only.
+  `tr_person_drop` and `_allow` return true when the device already is in the asked state, without a new key or number
+  (so that blocking a device that `sync` reported as removed cannot go round in circles). `tr_person_stays` is true when
+  ours stays, and when both ids are the same. An `n` or `gen` from another device of 2^31 or more is refused.
+- Notes for later slices:
+  - `tr_person_adopt` and `_unite` do not call `tr_nearby_trust_block`: the caller does that for each id that
+    `tr_person_dropped` now reports, and calls `tr_person_allow` on `Pair again`.
+  - `tr_card_parse` does not check the peer: the caller must also call `tr_card_names`.
+  - `was` is not covered by the card's `sig`, so a sender can leave entries out (the card then proves less).

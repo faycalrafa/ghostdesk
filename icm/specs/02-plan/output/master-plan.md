@@ -39,7 +39,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 1 — Version, protocol document, test vectors
 - [x] Slice 2 — Logo and icons
 - [x] Slice 3 — Visible name Lightout
-- [ ] Slice 4 — Linux: person key and card
+- [x] Slice 4 — Linux: person key and card
 - [ ] Slice 5 — Linux: chat store by person
 - [ ] Slice 6 — Linux: chat wire version 2
 - [ ] Slice 7 — Linux: media and large files
@@ -66,7 +66,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - **Person key**: a random P-256 key pair, one per person, on every own device. **Person id**: first 32 lower-case hex digits
   of SHA-256 over the 65-byte uncompressed public point. **Contact id** in chat: the person id, or the device id of a peer without a card.
 - `person.json` (0600, atomic; Linux in the config folder, Android in `noBackupFilesDir/nearby`):
-  `{"v":1,"secret":64 hex,"since":unix seconds,"was":[{"key":130 hex,"to":130 hex,"sig":hex}],"dropped":[device id],"card":{…}}`.
+  `{"v":1,"secret":64 hex,"since":unix seconds,"gen":int,"was":[{"key":130 hex,"to":130 hex,"sig":hex}],"dropped":[{"id","n":int}],"card":{…}}`.
   Damaged: set aside as `person.json.damaged` and a new key is made. `secret` is never logged, never in the hub state.
 - **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","to","sig"}],"sig":hex}`.
   `sig` is ECDSA-SHA256, DER, lower-case hex, by the person key over the ASCII/UTF-8 bytes
@@ -77,10 +77,13 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
   only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
 - **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made
   when that set or the name differs from the present card.
-- **Merging two person keys of one owner** (K6): the key with the smaller (`since`, person id) stays. The other device signs the move with its old
+- **Merging two person keys of one owner** (K6): the key with the larger `gen` stays, so that a removal is never undone; at the same `gen` the one with the smaller (`since`, person id). The other device signs the move with its old
   secret, then takes the new one.
-- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: its id goes to `dropped`, a new key pair is made with
-  `since` = now, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`.
+- **An own device is removed** (`tr_nearby_trust_block`, `NearbyTrust.block`) or says it left: it is noted in `dropped`, a new key pair is made with
+  `since` = now and `gen` one higher, the old key signs the move, a new card is issued. **Account set to another one or removed**: a new key pair, empty `was` and `dropped`, `gen` 0.
+- **`dropped`**: `{"id","n"}`, at most 64, each id once. Odd `n`: removed; even: allowed again. Removing takes the next odd number, `Pair again` the next even one
+  (without a new key); of two lists the larger `n` of each id holds. A device learns from another own device that one was removed → it removes it here too (`tr_nearby_trust_block`,
+  `NearbyTrust.block`). If the side whose key stays learns of a removal it did not know, it makes a new key once more, since the removed device may have that key.
 
 ## K2 — Message
 
@@ -132,10 +135,11 @@ Folder `chat/` as today. Contact file `<contact id>.jsonl`, one message a line:
 
 ## K6 — Service `sync`
 
-- Only OWN, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change while none is open.
-- `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since"}}`.
-- Person ids differ → before all else the side with the smaller (`since`, id) sends `{"t":"person","secret","since","was","dropped"}`; the other signs its move, stores, and answers
-  `{"t":"moved","was":[its own earlier entries, then its move]}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped"}` both ways; the lists are
+- Only OWN and not in `dropped`, else `unpaired`. `quiet` 15 s. Also over Bluetooth, there without blobs. Opened when an own device appears and at each change, also of the person, while none is open;
+  a new person key ends an open channel, so that the next one begins with it.
+- `args` and `accept` args: `{"v":1,"epoch":16 hex,"person":{"id","since","gen"}}`.
+- Person ids differ → before all else the side whose key stays (K1) sends `{"t":"person","secret","since","gen","was","dropped","devices"}`; the other signs its move, stores, and answers
+  `{"t":"moved","was":[its own earlier entries, then its move],"dropped","devices"}`; the first unites the lists and both issue a card. Equal ids: `{"t":"person","was","dropped","devices"}` both ways; the lists are
   united: each `key` once, ordered so that every `to` comes later.
 - Then each side sends `{"t":"have","epoch":the other's epoch as known here,"since":its number up to which we have all}`; an epoch that is not the other's own counts as `since` 0.
 - `{"t":"rec","c":int,"list":[…]}` at most 60 000 bytes, in rising `c`; the receiver merges, saves, notes (`epoch`, `c`) for that device in `sync.json`, answers `{"t":"got","c"}`; then the next.
@@ -332,10 +336,22 @@ void tr_person_card(tr_person_t *p, tr_card_t *out);
 bool tr_person_refresh(tr_person_t *p, const char *name, const char (*paired)[TR_NEARBY_ID_LEN + 1], size_t count); /* true: a new card */
 bool tr_person_drop(tr_person_t *p, const char *device_id);    /* new key, signed move, new card */
 bool tr_person_renew(tr_person_t *p);                          /* another account */
-/* sync (K6): the caller wipes `secret` */
-void tr_person_share(tr_person_t *p, char secret[65], int64_t *since);
-bool tr_person_adopt(tr_person_t *p, const char *secret, int64_t since, tr_person_was_t out[TR_PERSON_WAS_MAX], size_t *count); /* what to answer in `moved` */
-bool tr_person_moved(tr_person_t *p, const tr_person_was_t *was, size_t count); /* unites the lists */
+bool tr_person_allow(tr_person_t *p, const char *device_id);   /* paired again */
+bool tr_person_dropped(tr_person_t *p, const char *device_id);
+/* sync (K6): the caller wipes the whole struct */
+typedef struct { char id[TR_NEARBY_ID_LEN + 1]; uint32_t n; } tr_person_drop_t;
+typedef struct {
+    char id[TR_NEARBY_ID_LEN + 1], secret[65]; int64_t since; uint32_t gen;
+    tr_person_was_t was[TR_PERSON_WAS_MAX]; size_t was_count;
+    tr_person_drop_t dropped[64]; size_t dropped_count;
+    char devices[64][TR_NEARBY_ID_LEN + 1]; size_t count;
+} tr_person_share_t;
+void tr_person_share(tr_person_t *p, tr_person_share_t *out);
+bool tr_person_stays(const tr_person_share_t *ours, const char *id, int64_t since, uint32_t gen); /* whose key stays */
+/* The other side's key stays. False, with nothing changed, unless `theirs` really wins. */
+bool tr_person_adopt(tr_person_t *p, const tr_person_share_t *theirs);
+/* Ours stays, or both are the same: unites the lists; a new key when a removal was news. `theirs->secret` is ignored. */
+bool tr_person_unite(tr_person_t *p, const tr_person_share_t *theirs);
 ```
 
 2. Use OpenSSL `EVP_PKEY` with group `prime256v1`; check the point with `EVP_PKEY_public_check`. Hex must be lower case. Buffers with the secret end with `OPENSSL_cleanse`.
@@ -395,7 +411,7 @@ Contract: K1, K2, K3 (without media and fetch), K4, K5.
 | `linux/src/services/gd_chat_deliver.c` | create | `gd_chat_deliver`, `flush`, `acknowledged`, `seen`, `gd_chat_devices_changed` |
 | `linux/src/nearby/tr_nearby.h`, `tr_nearby.c` | edit | `tr_nearby_person(n)`, `tr_nearby_set_welcome_hook` |
 | `linux/src/nearby/tr_nearby_service.c` | edit | the check of `who` for the service `chat` |
-| `linux/src/host/tr_host_nearby.c` | edit | open and close `tr_person_t`; refresh on pairing changes, drop on unpair, renew on account change |
+| `linux/src/host/tr_host_nearby.c` | edit | open and close `tr_person_t`; refresh on pairing changes, drop on unpair, allow on `Pair again`, renew on account change |
 | `linux/tests/test_chat.c` | edit | |
 
 **Edit instructions**
@@ -464,12 +480,12 @@ Contract: K1 (merging), K5, K6.
 
 **Edit instructions**
 
-1. `judge`: OWN → let in with the args of K6; else `unpaired`. `on_open` does the person step first, then `have`; records only after the person ids are equal.
+1. `judge`: OWN and not dropped → let in with the args of K6; else `unpaired`. A removal learned here goes through `tr_nearby_unpair`, after the packet was handled and without a lock. `on_open` does the person step first, then `have`; records only after the person ids are equal.
 2. Lock order: chat, then sync; no lock is held while a packet is sent or `gd_services_changed` runs. `gd_sync_changed` is called by the chat after each change and opens at most one channel per own device in reach.
 3. A record that breaks K2 or K5 is skipped and counted, never fatal; `since` still moves. A `secret` is accepted only in the first packets of a channel whose relation is OWN and is wiped after use.
 4. After a merge: `gd_chat_deliver` for each contact with waiting messages; one notification per contact for new messages, only if their `sort` is within the last hour.
 5. Tests: two own devices with different keys end with one, and a contact's stored card follows; histories merge both ways and a second run sends nothing; three own devices in a chain; A writes and leaves, A2 delivers to B, A returns and sees `delivered`; a message to A comes
-   to A2 while A is away and is on A after return; clear and block travel; a new epoch sends all again; media follow; a friend asking for `sync` gets `unpaired`.
+   to A2 while A is away and is on A after return; clear and block travel; a new epoch sends all again; media follow; a friend asking for `sync` gets `unpaired`; **after A removes X, A2 (which still has the old key and is still paired with X) meets A: the new key stays, A2 has it, X is removed on A2 too and gets neither key nor records; the same when A2 meets X first and A afterwards; `Pair again` lets X back in.**
 
 **Do not touch** — wire of `chat`.
 
@@ -520,7 +536,7 @@ Contract: K1, K5. The Kotlin twins of slices 4 and 5; behaviour and tests are th
 | Path | Action | Symbols |
 |---|---|---|
 | `A/nearby/PersonCard.kt` | create | `PersonCard` (`@Serializable`), `PersonCard.parse(JsonObject): PersonCard?`, `names(id)`, `replaces(stored)` |
-| `A/nearby/Person.kt` | create | `Person(folder, ownId)`: `card: StateFlow<PersonCard>`, `refresh`, `drop`, `renew`, `share`, `adopt`, `moved` |
+| `A/nearby/Person.kt` | create | `Person(folder, ownId)`: `card: StateFlow<PersonCard>`, `refresh`, `drop`, `renew`, `allow`, `share`, `adopt`, `united` |
 | `A/chat/ChatStore.kt`, `A/chat/ChatMessage.kt`, `A/chat/ChatContacts.kt` | edit, create, create | `ChatMessage` with the fields of K5, `ChatKind`, `ChatFile`; `ChatLog.merge`; `ChatContacts` |
 | `android/app/src/test/java/com/ghostdesk/android/PersonTest.kt`, `ChatStoreTest.kt`, `ChatTest.kt` | create, create, edit | |
 
@@ -661,6 +677,7 @@ Contract: K9, and K8 for the names.
 | `desktop/src/ui/parts/Avatar.tsx`, `parts/Popover.tsx`, `parts/Icon.tsx`, `theme/parts.css` | create, create, edit, edit | `Avatar`; `Popover`; paths `attach`, `smile`, `clock`, `tick`, `ticks`, `reply`, `photo` |
 | `desktop/src/ui/chat/ChatList.tsx`, `Thread.tsx`, `chat.css` | edit | |
 | `desktop/src/ui/chat/Bubble.tsx`, `Media.tsx`, `Composer.tsx`, `EmojiPicker.tsx`, `photo.ts` | create | |
+| `desktop/src/ui/devices/{DevicePage,Activity,DeviceList}.tsx`, `deviceModel.ts`, `desktop/test/devices.test.tsx` | edit | where a device leads to a chat |
 | `web/emoji.json` | create | 8 groups, 30–40 emoji each: `[{"id":"faces","list":["😀",…]}]` |
 | `desktop/src/ui/words/*.json`, `web/i18n.js`, `web/i18n/hub/*.json` | edit with `i18n-add` | strings below |
 | `desktop/test/chat.test.tsx`, `icm/docs/ui-kit.md` | edit | rows `Avatar`, `Popover`, `EmojiPicker` |
@@ -683,7 +700,8 @@ Contract: K9, and K8 for the names.
 2. `photo.ts`: `createImageBitmap`, canvas, longest side 1600, JPEG 0.82 then lower until ≤ 1 MB, `thumb` as slice 11. Paste and drop of one or more files: pictures as photos, others by `bridge().pathOf`. More than 10 at once: the first 10 and a `say()` about it.
 3. Enter sends, Shift+Enter breaks the line, Escape leaves a quote; the draft and the quote survive a change of chat. A failed send puts the text back.
 4. The list scrolls to the end only when it was there; else a round `IconButton down` with the count of new messages. "Show older messages" asks for 100 more and keeps the place.
-5. `react` messages are never bubbles. Tests: every kind renders; hostile file name and text stay text; ticks have names; no `href`; own devices absent.
+5. A device leads to its person's chat: the contact whose `devices` hold its id, else the id itself. An own device has no Chat tile, no unread badge and no chat line under "Now".
+6. `react` messages are never bubbles. Tests: every kind renders; hostile file name and text stay text; ticks have names; no `href`; own devices absent.
 
 **Do not touch** — `parts/Dialog.tsx` behaviour, other pages, content policy.
 
@@ -746,6 +764,7 @@ Contract: K9.
 | `A/AppRoutes.kt`, `AppNav.kt`, `A/ui/shell/MainShell.kt`, `SidePages.kt` | edit, edit, edit, delete | `MainTab` = `CHATS, DEVICES, FOLDERS, SETTINGS`; `FeatureRoutes.PHOTO` |
 | `A/ui/walkie/*.kt`, `A/theme/RadioTokens.kt` | edit, delete | plain colour scheme; opened from Chats as `FeatureRoutes.WALKIE` titled "Channels" |
 | `A/ui/share/ShareTargetDialog.kt` | edit | people first, then devices |
+| `A/ui/hub/DeviceSheet.kt`, `A/ui/tv/TvHome.kt`, `android/app/src/test/java/com/ghostdesk/android/DeviceSheetTest.kt` | edit | where a device leads to a chat |
 | `android/app/src/androidTest/java/com/ghostdesk/android/{MainScreensTest,WalkieScreensTest}.kt`, `icm/docs/ui-kit.md` | edit | |
 
 **UI**
@@ -764,7 +783,8 @@ Contract: K9.
 2. The chat list has `PageBar("Chats")` with one action `Icons.Outlined.SettingsInputAntenna` "Channels". Below the conversations: people one could write to, under the label "New chat".
 3. Pictures load off the main thread with `inSampleSize` for their place, in an `LruCache` of 1/8 of the memory; no picture library is added.
 4. Photo page: `ZoomPicture` from `ui/screen/`, Save, and Share through the present `FileProvider` with its `pictures/` cache path.
-5. The walkie screens use `MaterialTheme.colorScheme`; `StencilText` becomes plain `Text` with the typography of rule 13.
+5. `onChat` in `AppNav.itemActions` opens the contact of the device (as slice 15, instruction 5) and is null for an own device.
+6. The walkie screens use `MaterialTheme.colorScheme`; `StencilText` becomes plain `Text` with the typography of rule 13.
 
 **Do not touch** — `chat/`, `walkie/` and `nearby/` packages.
 
