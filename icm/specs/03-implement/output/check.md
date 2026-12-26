@@ -49,3 +49,4 @@ slice 47: pass — gradlew :app:testDebugUnitTest (MachineRouteTest, HubConnectT
 slice 48: pass — gradlew :app:testDebugUnitTest (AvTest) :app:assembleDebug exit 0
 slice 49: pass — full and headless builds exit 0; ctest test_nearby_channel, test_chat 2/2 passed; gradlew :app:testDebugUnitTest (NearbyChannelTest 7, ChatTest 6) :app:assembleDebug exit 0
 slice 50: pass — full and headless builds exit 0; ctest 5/5, 0 failed; gradlew WalkieTest, NearbyChannelTest, assembleDebug BUILD SUCCESSFUL
+slice 51: pass — full and headless builds exit 0; ctest test_voice, test_walkie, test_walkie_room 3/3 passed; headless ldd has no opus; links.py, check_caps.py ok

@@ -86,6 +86,14 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   `{"t":"denied","why":"busy"|"wait"}`, `{"t":"kicked"}`. From members: `{"t":"talk","on":bool}`,
   `{"t":"invite","device":id}`. The end of the channel is `bye` with `ended`.
 - Kind `0x30`: 16-bit sequence number, 640 bytes sound (S16LE, 16 kHz, mono, 20 ms). Droppable.
+- Kind `0x31`: the same sequence count, then 1 to 400 bytes Opus of the same 20 ms (about 24 kbit/s). Droppable. A packet
+  of another length or one that cannot be decoded is dropped. Everybody with Opus takes both kinds at any time.
+- `"codecs":["opus"]` is in the `args` of `join` and `invite` and in the answers to them; absent means PCM only. The
+  owner sends `{"t":"codec","name":"opus"|"pcm"}` to each new member right after `members` and to all on every change:
+  `opus` only while every member and the owner have it. A member whose ability changes sends
+  `{"t":"codecs","list":["opus"]}` or an empty list. A speaker sends what was said last, `pcm` before that, and `0x30`
+  for a block that does not encode. The owner passes packets on as they are, never `0x31` to a member without Opus.
+- Linux loads `libopus.so.0` when needed (the `.deb` recommends `libopus0`); without it the device has PCM only.
 - Channel name 1 to 24 code points, callsign 1 to 16. 16 members with the owner. 60 s a talk, 1 s pause after.
 
 ## C7 — `folder`

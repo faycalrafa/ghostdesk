@@ -204,6 +204,7 @@ set(TR_LINUX_SOURCES
   src/services/gd_walkie_page.c
   src/services/gd_walkie_room.c
   src/services/gd_walkie_sound.c
+  src/services/gd_voice.c
   src/services/gd_av.c
   src/services/gd_av_page.c
   src/services/gd_av_sink.c
@@ -1075,6 +1076,12 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_compile_options(test_walkie_room PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_walkie_room COMMAND test_walkie_room)
 
+  add_executable(test_voice tests/test_voice.c src/services/gd_voice.c)
+  target_include_directories(test_voice PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_voice PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_voice PRIVATE ${CMAKE_DL_LIBS} pthread m)
+  add_test(NAME test_voice COMMAND test_voice)
+
   # The test fakes the sound streams: no microphone is opened and nothing is played.
   add_executable(test_walkie
     tests/test_walkie.c
@@ -1084,6 +1091,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_walkie_page.c
     src/services/gd_walkie_room.c
     src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
     src/services/gd_jitter.c
     src/nearby/tr_nearby_notify.c
     src/nearby/tr_nearby_notify_pair.c
@@ -1100,7 +1108,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
-  target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread m)
+  target_link_libraries(test_walkie PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_walkie COMMAND test_walkie)
 
   # The test fakes the sound streams, the webcam's outputs and pw-metadata: no device is opened,

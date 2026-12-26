@@ -5,14 +5,16 @@
 
 #include "services/gd_audio_io.h"
 #include "services/gd_services.h"
+#include "services/gd_voice.h"
 
+#include <math.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-#define VOICE 1234
+#define LOUD 20000 /* of the spoken tone; the signal tones stay under a third of it */
 
 /* ---- the fake sound ---- */
 
@@ -36,10 +38,10 @@ gd_audio_t *gd_audio_open(const gd_audio_config_t *cfg) {
 }
 
 void gd_audio_write(gd_audio_t *a, const int16_t *samples, size_t frames) {
-    size_t voice = 0;
-    for (size_t i = 0; i < frames; ++i) voice += samples[i] == VOICE;
+    int peak = 0; /* Opus does not give back the same samples */
+    for (size_t i = 0; i < frames; ++i) peak = samples[i] > peak ? samples[i] : peak;
     pthread_mutex_lock(&g_audio_mu);
-    if (voice == frames) a->heard = true;
+    if (peak > LOUD / 2) a->heard = true;
     pthread_mutex_unlock(&g_audio_mu);
 }
 
@@ -71,7 +73,7 @@ static void forget_heard(void) {
 /* Every open microphone hears the same voice for this long. */
 static void speak(int ms) {
     int16_t block[320];
-    for (size_t i = 0; i < 320; ++i) block[i] = VOICE;
+    for (size_t i = 0; i < 320; ++i) block[i] = (int16_t)(LOUD * sin(2 * 3.14159265358979 * 440 * (double)i / 16000));
     for (int t = 0; t < ms; t += 20) {
         pthread_mutex_lock(&g_audio_mu);
         for (size_t i = 0; i < 32; ++i) {
@@ -199,6 +201,182 @@ static void join(side_t *s, const char *channel) {
     WAIT(num(s, "members") >= 2);
 }
 
+/* ---- members under full control of the test: they see what the owner sends ---- */
+
+typedef struct {
+    side_t side;
+    pthread_mutex_t mu;
+    tr_nearby_channel_t *ch;
+    char codec[8];
+    int codecs, members, floor, pcm, opus;
+    size_t first_opus; /* the length of the first Opus packet */
+} fake_member_t;
+static fake_member_t g_d = {.side = {.name = "wd"}, .mu = PTHREAD_MUTEX_INITIALIZER};
+static fake_member_t g_e = {.side = {.name = "we"}, .mu = PTHREAD_MUTEX_INITIALIZER};
+
+static tr_nearby_verdict_t fake_judge(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
+                                      char **answer_args) {
+    (void)user, (void)ask, (void)answer_args;
+    *reason = "off";
+    return TR_NEARBY_TURN_AWAY;
+}
+
+static void fake_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
+                     const tr_jv_t *answer_args) {
+    (void)ask;
+    fake_member_t *m = user;
+    assert(tr_jv_len(tr_jv_get(answer_args, "codecs")) == (gd_voice_available() ? 1 : 0));
+    pthread_mutex_lock(&m->mu);
+    m->ch = tr_nearby_channel_ref(ch);
+    pthread_mutex_unlock(&m->mu);
+}
+
+static void fake_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
+    (void)ch;
+    fake_member_t *m = user;
+    tr_jv_t *root = kind == TR_NEARBY_PACKET_JSON ? tr_json_parse((const char *)data, len) : NULL;
+    const char *t = tr_jv_str(tr_jv_get(root, "t"), "");
+    pthread_mutex_lock(&m->mu);
+    if (strcmp(t, "codec") == 0) {
+        assert(m->members); /* never before "members" */
+        snprintf(m->codec, sizeof(m->codec), "%s", tr_jv_str(tr_jv_get(root, "name"), ""));
+        m->codecs++;
+    }
+    if (strcmp(t, "members") == 0) m->members = (int)tr_jv_len(tr_jv_get(root, "list"));
+    if (strcmp(t, "floor") == 0) m->floor = (int)tr_jv_i64(tr_jv_get(root, "n"), 0);
+    if (kind == 0x30) m->pcm++;
+    if (kind == 0x31 && !m->opus++) m->first_opus = len;
+    pthread_mutex_unlock(&m->mu);
+    tr_json_free(root);
+}
+
+static void fake_close(void *user, tr_nearby_channel_t *ch, const char *reason) { (void)user, (void)ch, (void)reason; }
+
+#define SEES(m, cond) \
+    do { \
+        bool ok_ = false; \
+        for (int i_ = 0; !ok_; ++i_, usleep(1000)) { \
+            assert(i_ < 20000); \
+            pthread_mutex_lock(&(m)->mu); \
+            ok_ = (cond); \
+            pthread_mutex_unlock(&(m)->mu); \
+        } \
+    } while (0)
+
+static void fake_start(fake_member_t *m) {
+    side_t *s = &m->side;
+    snprintf(s->config, sizeof(s->config), "%s", in_root(s->name));
+    (void)mkdir(s->config, 0700);
+    assert((s->trust = tr_nearby_trust_open(s->config)));
+    char key[300];
+    snprintf(key, sizeof(key), "%s/key", s->config);
+    tr_nearby_config_t cfg = {.identity_path = key, .display_name = s->name, .transfer = g_transfer, .trust = s->trust};
+    assert((s->n = tr_nearby_start(&cfg)));
+    const tr_nearby_service_t service = {.name = "walkie", .judge = fake_judge, .on_open = fake_open,
+                                         .on_packet = fake_packet, .on_close = fake_close, .user = m};
+    assert(tr_nearby_service_add(s->n, &service));
+    pair(&g_a, s), pair(s, &g_a);
+    introduce(g_a.n, s->n), introduce(s->n, g_a.n);
+}
+
+static void fake_join(fake_member_t *m, const char *room, const char *codecs) {
+    pthread_mutex_lock(&m->mu);
+    m->codecs = m->members = m->floor = m->pcm = m->opus = 0;
+    pthread_mutex_unlock(&m->mu);
+    char args[160], out[17], err[128];
+    snprintf(args, sizeof(args), "{\"op\":\"join\",\"channel\":\"%s\",\"callsign\":\"raw\"%s}", room, codecs);
+    assert(tr_nearby_channel_open(m->side.n, tr_nearby_id(g_a.n), "walkie", args, NULL, out, err, sizeof(err)));
+    SEES(m, m->ch && m->codecs == 1);
+}
+
+static void fake_leave(fake_member_t *m) {
+    pthread_mutex_lock(&m->mu);
+    tr_nearby_channel_t *ch = m->ch;
+    m->ch = NULL;
+    pthread_mutex_unlock(&m->mu);
+    tr_nearby_channel_close(ch, "ended");
+    tr_nearby_channel_unref(ch);
+}
+
+static void fake_say(fake_member_t *m, const char *json) {
+    assert(tr_nearby_channel_send(m->ch, TR_NEARBY_PACKET_JSON, json, strlen(json), false));
+}
+
+#define HAS_OPUS ",\"codecs\":[\"opus\"]"
+static void forget_sound(fake_member_t *m) {
+    pthread_mutex_lock(&m->mu), (m->pcm = m->opus = 0), pthread_mutex_unlock(&m->mu);
+}
+
+/* `b` and `c` are already in. */
+static void test_codecs(const char *room) {
+    if (!gd_voice_available()) {
+        puts("test_walkie: the Opus cases are skipped, libopus.so.0 is missing");
+        return;
+    }
+    fake_start(&g_d), fake_start(&g_e);
+    fake_join(&g_d, room, HAS_OPUS);
+    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
+
+    /* Everybody has Opus: a member and the owner speak with 0x31. */
+    side_t *speakers[] = {&g_b, &g_a};
+    for (int i = 0; i < 2; ++i) {
+        forget_heard();
+        forget_sound(&g_d);
+        assert(TALK(speakers[i]) == 200);
+        WAIT(num(&g_c, "floor") > 0);
+        speak(400);
+        WAIT(streams(GD_AUDIO_PLAY, true) == 2);
+        SEES(&g_d, g_d.opus > 0 && g_d.pcm == 0);
+        HUSH(speakers[i]);
+        WAIT(num(&g_a, "floor") == 0 && num(&g_c, "floor") == 0);
+        usleep(200 * 1000); /* what was heard plays out */
+    }
+
+    /* One without Opus joins: PCM for all. It leaves: Opus again. */
+    fake_join(&g_e, room, "");
+    assert(strcmp(g_e.codec, "pcm") == 0);
+    SEES(&g_d, strcmp(g_d.codec, "pcm") == 0);
+    forget_heard();
+    forget_sound(&g_d);
+    assert(TALK(&g_c) == 200); /* not the one who just spoke: no pause to wait for */
+    WAIT(num(&g_b, "floor") > 0);
+    speak(400);
+    WAIT(streams(GD_AUDIO_PLAY, true) == 2);
+    SEES(&g_d, g_d.pcm > 0 && g_d.opus == 0);
+    SEES(&g_e, g_e.pcm > 0 && g_e.opus == 0);
+    HUSH(&g_c);
+    WAIT(num(&g_a, "floor") == 0);
+    fake_leave(&g_e);
+    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
+
+    /* An ability that changes. */
+    fake_say(&g_d, "{\"t\":\"codecs\",\"list\":[]}");
+    SEES(&g_d, strcmp(g_d.codec, "pcm") == 0);
+    fake_say(&g_d, "{\"t\":\"codecs\",\"list\":[\"opus\"]}");
+    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
+
+    /* Packets of 0 and 401 bytes of Opus are ignored; a member without Opus never gets 0x31. */
+    fake_join(&g_e, room, HAS_OPUS);
+    fake_say(&g_d, "{\"t\":\"talk\",\"on\":true}");
+    SEES(&g_d, g_d.floor > 0);
+    uint8_t data[2 + 401] = {0};
+    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2, false));
+    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 401, false));
+    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 1, false));
+    SEES(&g_e, g_e.opus == 1 && g_e.first_opus == 3);
+    fake_say(&g_e, "{\"t\":\"codecs\",\"list\":[]}");
+    SEES(&g_e, strcmp(g_e.codec, "pcm") == 0);
+    forget_sound(&g_e);
+    static const uint8_t pcm[2 + 640];
+    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 1, false));
+    assert(tr_nearby_channel_send(g_d.ch, 0x30, pcm, sizeof(pcm), false));
+    SEES(&g_e, g_e.pcm == 1);
+    assert(g_e.opus == 0);
+    fake_say(&g_d, "{\"t\":\"talk\",\"on\":false}");
+    fake_leave(&g_e), fake_leave(&g_d);
+    WAIT(num(&g_a, "members") == 3 && num(&g_a, "floor") == 0);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     alarm(120);
@@ -239,6 +417,9 @@ int main(void) {
     join(&g_c, id);
     WAIT(num(&g_a, "members") == 3 && num(&g_b, "members") == 3);
     assert(mics() == 0 && streams(GD_AUDIO_PLAY, false) == 3);
+
+    test_codecs(id);
+    usleep(1100 * 1000);
 
     /* The button: the microphone is open only while it is held, and the others hear. */
     forget_heard();
@@ -306,6 +487,10 @@ int main(void) {
     stop_side(&g_a);
     stop_side(&g_b);
     stop_side(&g_c);
+    for (fake_member_t *const *m = (fake_member_t *[]){&g_d, &g_e, NULL}; *m && (*m)->side.n; ++m) {
+        tr_nearby_stop((*m)->side.n);
+        tr_nearby_trust_close((*m)->side.trust);
+    }
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "/bin/rm -rf '%s'", g_root);

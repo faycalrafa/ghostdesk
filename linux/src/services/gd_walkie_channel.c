@@ -80,6 +80,57 @@ void gd_walkie_tell_members(gd_walkie_t *w) {
     }
 }
 
+/* ---- the codec; all with the lock held ---- */
+
+/* What this device can, in `args` and in "codecs" messages. */
+void gd_walkie_add_codecs(tr_jb_t *jb, const char *key) {
+    tr_jb_kv_arr_begin(jb, key);
+    if (gd_voice_available()) tr_jb_str(jb, "opus");
+    tr_jb_arr_end(jb);
+}
+
+/* Absent means PCM only. */
+bool gd_walkie_has_opus(const tr_jv_t *list) {
+    for (size_t i = 0; i < tr_jv_len(list); ++i) {
+        if (strcmp(tr_jv_str(tr_jv_at(list, i), ""), "opus") == 0) return true;
+    }
+    return false;
+}
+
+static void send_codec(tr_nearby_channel_t *ch, bool opus) {
+    tr_jb_t jb;
+    gd_walkie_begin(&jb, "codec");
+    tr_jb_kv_str(&jb, "name", opus ? "opus" : "pcm");
+    (void)gd_walkie_finish(ch, &jb);
+}
+
+/* The owner: Opus only while everybody has it. Tells all when that changed. */
+static bool decide_codec(gd_walkie_t *w) {
+    bool opus = gd_voice_available();
+    for (int i = 1; i < MEMBERS; ++i) opus = opus && (!w->peers[i].ch || w->peers[i].opus);
+    if (opus == w->opus) return false;
+    w->opus = opus;
+    for (int i = 1; i < MEMBERS; ++i) {
+        if (w->peers[i].ch) send_codec(w->peers[i].ch, opus);
+    }
+    return true;
+}
+
+void gd_walkie_sync_codec(gd_walkie_t *w) {
+    if (w->role == OWNER) (void)decide_codec(w);
+}
+
+/* A change of this device's own ability: the owner decides anew, a member says so. */
+void gd_walkie_codec_tick(gd_walkie_t *w) {
+    gd_walkie_sync_codec(w);
+    if (w->role != MEMBER || !w->link || w->told == gd_voice_available()) return;
+    w->told = !w->told;
+    tr_jb_t jb;
+    gd_walkie_begin(&jb, "codecs");
+    gd_walkie_add_codecs(&jb, "list");
+    (void)gd_walkie_finish(w->link, &jb);
+}
+
 /* ---- the floor and the button; all with the lock held ---- */
 
 void gd_walkie_close_mic(gd_walkie_t *w) {
@@ -93,7 +144,11 @@ void gd_walkie_set_floor(gd_walkie_t *w, int n) {
     w->floor = n;
     if (old && old == w->me) gd_walkie_close_mic(w); /* ended by the owner, or by us */
     if (old && !n) gd_walkie_sound_tone(w->sound, GD_WALKIE_TONE_OVER);
-    if (n && n != w->me) gd_walkie_sound_fresh(w->sound);
+    if (n && n != w->me) {
+        gd_walkie_sound_fresh(w->sound);
+        gd_voice_decoder_free(w->dec);
+        w->dec = gd_voice_decoder_new();
+    }
     if (n && n == w->me && w->button) gd_walkie_sound_tone(w->sound, GD_WALKIE_TONE_GO);
 }
 
@@ -145,25 +200,35 @@ void gd_walkie_leave(gd_walkie_t *w, const char *note) {
     w->link_id[0] = w->id[0] = w->name[0] = '\0';
     w->role = IDLE;
     w->me = w->floor = 0;
+    w->opus = false;
+    gd_voice_encoder_free(w->enc);
+    gd_voice_decoder_free(w->dec);
+    w->enc = NULL;
+    w->dec = NULL;
     snprintf(w->note, sizeof(w->note), "%s", note);
     gd_walkie_sound_listen(w->sound, false);
 }
 
 void gd_walkie_enter(gd_walkie_t *w, role_t role) {
     w->role = role;
+    w->told = gd_voice_available();
+    w->opus = role == OWNER && w->told;
     gd_walkie_sound_listen(w->sound, true);
     pthread_cond_signal(&w->cond);
 }
 
 /* The owner takes a member in. Returns why not, or NULL. */
-const char *gd_walkie_take(gd_walkie_t *w, tr_nearby_channel_t *ch, const char *callsign, const char *fallback) {
+const char *gd_walkie_take(gd_walkie_t *w, tr_nearby_channel_t *ch, const char *callsign, const char *fallback,
+                           bool opus) {
     const int n = gd_walkie_room_join(&w->room);
     if (!n) return "full";
     peer_t *p = &w->peers[n - 1];
     p->ch = tr_nearby_channel_ref(ch);
+    p->opus = opus;
     if (callsign[0]) memcpy(p->callsign, callsign, strlen(callsign) + 1);
     else if (!gd_walkie_text(fallback, strlen(fallback), GD_WALKIE_CALLSIGN_MAX, p->callsign)) strcpy(p->callsign, "?");
     gd_walkie_tell_members(w);
+    if (!decide_codec(w)) send_codec(ch, w->opus); /* the new one hears it in any case */
     if (w->floor) send_floor(ch, w->floor);
     return NULL;
 }
@@ -173,6 +238,7 @@ void gd_walkie_drop(gd_walkie_t *w, int n) {
     memset(&w->peers[n - 1], 0, sizeof(w->peers[0]));
     gd_walkie_room_leave(&w->room, n);
     gd_walkie_tell_members(w);
+    gd_walkie_sync_codec(w);
     (void)gd_walkie_sync_floor(w);
 }
 
@@ -216,6 +282,7 @@ int gd_walkie_invite(gd_walkie_t *w, const char *device, char *err, size_t cap) 
     tr_jb_kv_str(&jb, "channel", w->id);
     tr_jb_kv_str(&jb, "name", w->name);
     tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
+    gd_walkie_add_codecs(&jb, "codecs");
     tr_jb_obj_end(&jb);
     char *args = tr_jb_take(&jb, NULL);
     const bool ok = args && tr_nearby_channel_open(w->n, device, SERVICE, args, NULL, p->channel, err, cap);

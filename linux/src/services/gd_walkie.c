@@ -30,6 +30,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     else if (join && gd_walkie_room_count(&w->room) >= MEMBERS) *reason = "full";
     tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
     if (join) tr_jb_kv_str(&jb, "name", w->name);
+    if (!status) gd_walkie_add_codecs(&jb, "codecs");
     if (status) {
         tr_jb_kv_arr_begin(&jb, "channels");
         if (w->role == OWNER) {
@@ -60,7 +61,7 @@ static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearb
     if (!w->on) return "off";
     if (strcmp(op, "join") == 0) {
         if (w->role != OWNER || strcmp(room, w->id) != 0) return "ended";
-        return gd_walkie_take(w, ch, callsign, ask->name);
+        return gd_walkie_take(w, ch, callsign, ask->name, gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")));
     }
     char name[GD_WALKIE_NAME_CAP];
     gd_walkie_text_of(tr_jv_get(ask->args, "name"), GD_WALKIE_NAME_MAX, name);
@@ -95,7 +96,7 @@ static const char *accepted(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_ne
     memset(p, 0, sizeof(*p)); /* a member now, no longer an invitation that waits */
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_text_of(tr_jv_get(args, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
-    return gd_walkie_take(w, ch, callsign, ask->name);
+    return gd_walkie_take(w, ch, callsign, ask->name, gd_walkie_has_opus(tr_jv_get(args, "codecs")));
 }
 
 static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
@@ -108,27 +109,36 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
     gd_services_changed(w->services);
 }
 
-static void sound_to_all(gd_walkie_t *w, int from, const uint8_t *data) {
+static void sound_to_all(gd_walkie_t *w, int from, uint8_t kind, const uint8_t *data, size_t len) {
     for (int i = 1; i < MEMBERS; ++i) {
-        if (w->peers[i].ch && i + 1 != from) {
-            (void)tr_nearby_channel_send(w->peers[i].ch, SOUND, data, PACKET, true);
+        if (w->peers[i].ch && i + 1 != from && (kind != VOICE || w->peers[i].opus)) {
+            (void)tr_nearby_channel_send(w->peers[i].ch, kind, data, len, true);
         }
     }
 }
 
-static void play(gd_walkie_t *w, const uint8_t *data) {
+static bool is_sound(uint8_t kind, size_t len) {
+    return kind == SOUND ? len == PACKET : kind == VOICE && len > 2 && len <= 2 + GD_VOICE_MAX;
+}
+
+/* What cannot be decoded is dropped: the jitter buffer fills the gap. */
+static void play(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t len) {
     int16_t block[GD_WALKIE_FRAMES];
-    for (size_t i = 0; i < GD_WALKIE_FRAMES; ++i) block[i] = (int16_t)(data[2 + 2 * i] | data[3 + 2 * i] << 8);
+    if (kind == VOICE) {
+        if (!gd_voice_decode(w->dec, data + 2, len - 2, block)) return;
+    } else {
+        for (size_t i = 0; i < GD_WALKIE_FRAMES; ++i) block[i] = (int16_t)(data[2 + 2 * i] | data[3 + 2 * i] << 8);
+    }
     gd_walkie_sound_hear(w->sound, (uint16_t)(data[0] << 8 | data[1]), block, gd_walkie_now_ms());
 }
 
 /* The owner, from member `n`. Returns whether the state changed. */
 static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data, size_t len, const tr_jv_t *root) {
     tr_nearby_channel_t *ch = w->peers[n - 1].ch;
-    if (kind == SOUND) {
-        if (len == PACKET && gd_walkie_room_sound(&w->room, n, gd_walkie_now_ms())) {
-            sound_to_all(w, n, data);
-            play(w, data);
+    if (kind == SOUND || kind == VOICE) {
+        if (is_sound(kind, len) && gd_walkie_room_sound(&w->room, n, gd_walkie_now_ms())) {
+            sound_to_all(w, n, kind, data, len);
+            play(w, kind, data, len);
         }
         return gd_walkie_sync_floor(w);
     }
@@ -141,6 +151,11 @@ static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data
         const gd_walkie_floor_t res = gd_walkie_room_ask_floor(&w->room, n, gd_walkie_now_ms());
         if (res == GD_WALKIE_BUSY || res == GD_WALKIE_WAIT) gd_walkie_send_denied(ch, res == GD_WALKIE_BUSY ? "busy" : "wait");
         return gd_walkie_sync_floor(w);
+    }
+    if (strcmp(t, "codecs") == 0 && tr_jv_get(root, "list")) {
+        w->peers[n - 1].opus = gd_walkie_has_opus(tr_jv_get(root, "list"));
+        gd_walkie_sync_codec(w);
+        return false;
     }
     if (strcmp(t, "invite") == 0) {
         const tr_jv_t *v = tr_jv_get(root, "device");
@@ -157,8 +172,8 @@ static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data
 
 /* A member, from the owner. */
 static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t len, const tr_jv_t *root) {
-    if (kind == SOUND) {
-        if (len == PACKET && w->floor && w->floor != w->me) play(w, data);
+    if (kind == SOUND || kind == VOICE) {
+        if (is_sound(kind, len) && w->floor && w->floor != w->me) play(w, kind, data, len);
         return false;
     }
     const char *t = tr_jv_str(tr_jv_get(root, "t"), "");
@@ -173,6 +188,9 @@ static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t
             gd_walkie_text_of(tr_jv_get(m, "callsign"), GD_WALKIE_CALLSIGN_MAX, w->peers[n - 1].callsign);
             if (tr_jv_bool(tr_jv_get(m, "you"), false)) w->me = (int)n;
         }
+    } else if (strcmp(t, "codec") == 0) {
+        w->opus = strcmp(tr_jv_str(tr_jv_get(root, "name"), ""), "opus") == 0;
+        return false;
     } else if (strcmp(t, "floor") == 0) {
         const int64_t n = tr_jv_i64(tr_jv_get(root, "n"), -1);
         if (n < 0 || n > MEMBERS) return false;
@@ -192,7 +210,7 @@ static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t
 
 static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
     gd_walkie_t *w = user;
-    if (kind != SOUND && kind != TR_NEARBY_PACKET_JSON) return;
+    if (kind != SOUND && kind != VOICE && kind != TR_NEARBY_PACKET_JSON) return;
     tr_jv_t *root = kind == TR_NEARBY_PACKET_JSON ? tr_json_parse((const char *)data, len) : NULL;
     bool changed = false;
     pthread_mutex_lock(&w->mu);
@@ -233,12 +251,25 @@ static void send_recorded(gd_walkie_t *w) {
         if (!w->button || !w->me || w->floor != w->me) continue;
         data[0] = (uint8_t)(w->seq >> 8);
         data[1] = (uint8_t)w->seq++;
-        for (size_t i = 0; i < GD_WALKIE_FRAMES; ++i) {
+        uint8_t kind = SOUND;
+        size_t len = PACKET;
+        if (w->opus) { /* a block that does not encode goes out as PCM */
+            if (!w->enc) w->enc = gd_voice_encoder_new();
+            const int n = gd_voice_encode(w->enc, block, data + 2, GD_VOICE_MAX);
+            if (n) {
+                kind = VOICE;
+                len = 2 + (size_t)n;
+            }
+        }
+        for (size_t i = 0; kind == SOUND && i < GD_WALKIE_FRAMES; ++i) {
             data[2 + 2 * i] = (uint8_t)block[i];
             data[3 + 2 * i] = (uint8_t)((uint16_t)block[i] >> 8);
         }
-        if (w->role == OWNER && gd_walkie_room_sound(&w->room, 1, gd_walkie_now_ms())) sound_to_all(w, 1, data);
-        else if (w->link) (void)tr_nearby_channel_send(w->link, SOUND, data, PACKET, true);
+        if (w->role == OWNER && gd_walkie_room_sound(&w->room, 1, gd_walkie_now_ms())) {
+            sound_to_all(w, 1, kind, data, len);
+        } else if (w->link) {
+            (void)tr_nearby_channel_send(w->link, kind, data, len, true);
+        }
     }
 }
 
@@ -261,9 +292,10 @@ static void *tick_main(void *arg) {
             continue;
         }
         bool changed = now < w->look_until && gd_walkie_look(w, now);
+        gd_walkie_codec_tick(w);
         send_recorded(w);
         if (w->role == OWNER) {
-            (void)gd_walkie_room_tick(&w->room, now);
+            (void)gd_walkie_room_tick(&w->room, gd_walkie_now_ms()); /* not before what was just heard */
             changed = gd_walkie_sync_floor(w) || changed;
         }
         /* Whatever the owner says, the microphone does not stay open longer than a talk. */

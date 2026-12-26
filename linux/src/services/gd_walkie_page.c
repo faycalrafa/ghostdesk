@@ -133,6 +133,7 @@ static int join(gd_walkie_t *w, const tr_jv_t *body, char *err, size_t cap) {
     tr_jb_kv_str(&jb, "op", "join");
     tr_jb_kv_str(&jb, "channel", room);
     tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
+    gd_walkie_add_codecs(&jb, "codecs");
     tr_jb_obj_end(&jb);
     char *args = tr_jb_take(&jb, NULL);
     gd_walkie_leave(w, "");

@@ -640,3 +640,10 @@ Deviations:
 - Files: linux/src/services/gd_tick.h (new), gd_walkie.c, linux/src/nearby/tr_nearby_channel.{h,c}, linux/tests/{test_walkie_room,test_nearby_channel}.c, android walkie/{WalkieService,WalkieWords}.kt, nearby/NearbyChannel.kt, WalkieTest.kt, NearbyChannelTest.kt, icm/docs/nearby-services.md.
 - Tests added: 3000-step clock and 1 s stop on a test clock (both systems); 12 newest droppable packets wait for a peer that does not read (both).
 - Deviations: none.
+
+## Slice 51 — Voice: Opus on Linux
+
+- Files: linux/src/services/gd_voice.{h,c} (new), gd_walkie_internal.h, gd_walkie{,_channel,_page}.c, linux/tests/test_voice.c (new), test_walkie.c, linux/CMakeLists.txt, linux/packaging/deb/build-deb.sh, icm/docs/nearby-services.md, linux/CONTEXT.md.
+- Tests added: test_voice (tone, packet size, bad lengths, library off); test_walkie codec cases with two scripted members (0x31, pcm/opus switching, empty codecs, ignored packets).
+- Fixed on the way: the owner's clock ticked the room with a time taken before encoding, which ended its own talk; it now reads the clock at the tick.
+- Deviations: none. The test's fake sound judges loudness instead of exact samples.

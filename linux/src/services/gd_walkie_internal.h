@@ -3,6 +3,7 @@
 /* Shared by gd_walkie.c (the service and its clock), gd_walkie_channel.c (what a channel does)
  * and gd_walkie_page.c (what the hub page sees and does). */
 
+#include "gd_voice.h"
 #include "gd_walkie.h"
 #include "gd_walkie_room.h"
 
@@ -20,7 +21,8 @@
 #define LEVEL_MS 250
 #define SCAN_MS 10000
 #define LOOK_MS 30000 /* looking goes on this long after the page last asked for it */
-#define SOUND 0x30
+#define SOUND 0x30 /* [2 bytes number][PCM] */
+#define VOICE 0x31 /* [2 bytes number][Opus], the same count */
 #define PACKET (2 + 2 * GD_WALKIE_FRAMES)
 
 typedef enum { IDLE, OWNER, JOINING, MEMBER } role_t;
@@ -29,6 +31,7 @@ typedef enum { IDLE, OWNER, JOINING, MEMBER } role_t;
 typedef struct {
     tr_nearby_channel_t *ch;
     char callsign[GD_WALKIE_CALLSIGN_CAP]; /* empty in a member's list: nobody has this number */
+    bool opus;                             /* the owner's: this member can */
 } peer_t;
 
 /* A channel asked for here that is only a question or an invitation */
@@ -69,6 +72,10 @@ struct gd_walkie {
     bool button;
     uint64_t held_since;
     uint16_t seq;
+    bool opus;           /* the channel's codec: decided by the owner, told to a member */
+    bool told;           /* a member's: the ability the owner last heard */
+    gd_voice_enc_t *enc; /* ours, when we speak */
+    gd_voice_dec_t *dec; /* of who speaks now */
     char note[16]; /* why the last thing did not work */
 
     pending_t pending[PENDING_MAX];
@@ -97,7 +104,11 @@ void gd_walkie_talk_off(gd_walkie_t *w);
 void gd_walkie_leave(gd_walkie_t *w, const char *note);
 void gd_walkie_enter(gd_walkie_t *w, role_t role);
 const char *gd_walkie_take(gd_walkie_t *w, tr_nearby_channel_t *ch, const char *callsign,
-    const char *fallback);
+    const char *fallback, bool opus);
+void gd_walkie_add_codecs(tr_jb_t *jb, const char *key);
+bool gd_walkie_has_opus(const tr_jv_t *list);
+void gd_walkie_sync_codec(gd_walkie_t *w);
+void gd_walkie_codec_tick(gd_walkie_t *w);
 void gd_walkie_drop(gd_walkie_t *w, int n);
 int gd_walkie_number_of(const gd_walkie_t *w, const tr_nearby_channel_t *ch);
 pending_t *gd_walkie_pending_of(gd_walkie_t *w, const char *channel);
