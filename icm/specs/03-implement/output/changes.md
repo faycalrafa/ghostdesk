@@ -599,3 +599,11 @@ Deviations:
 - Tests: eight rows of `gd_service_wants` in `test_service.c`; `test_ota.c` checks that an updated program is one that starts through the service.
 - decided: the old-unit check is inside `gd_service_hand_over`, which also needs `gd_service_usable` and blocks SIGTERM before asking; `gd_cmd_update` falls back to the old way when the service does not start.
 - Notes: `main.c` is 989 lines (slice said about 965; it has a cap exception). A host started another way (`--port`, a source build) still asks the service to restart after an update, as the slice says. The hand-over was not run against a real systemd.
+
+## Slice 45 — KDE asks once
+
+- Files: `linux/src/capture/tr_portal_internal.h`, `tr_portal_session.c`, `host/tr_host_portal.c` (new), `tr_host_http.c`, `tr_host_internal.h`, `cli_authorize.c` (new), `cli_commands.{c,h}`, `linux/CMakeLists.txt`, `install.sh`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- Tests: six rows of `tr_portal_after_failure` in `test_portal_pipewire.c`; the route in `test_host_hub.c` (no local key, not given, given, second while one is open), with a stubbed portal.
+- decided: `test_host_hub.c` passed 500 lines and got a cap exception, as it keeps one host fixture for all routes.
+- decided: `test_peers_auth` links `tr_host_portal.c` with a portal stub that `linux/CMakeLists.txt` writes into the build folder, as it links the routes; a missing answer from `flatpak permissions` counts as no line.
+- Notes: `ghostdesk authorize`, `flatpak` and the permission window were not run.

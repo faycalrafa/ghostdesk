@@ -24,6 +24,7 @@ One job: native C11 Wayland/PipeWire remote desktop host, power/session/unlock c
 - `shares.json` (0600) holds the shared folders, their level and the ticked devices; a damaged file shares nothing. Every path from another device goes through `gd_share_fs` (`openat2` beneath the share, no links, ordinary files and folders only) and level and tick are checked at each request: never open a share's file any other way. `/`, the home folder, the settings, `~/.ssh`, `~/.gnupg` (and anything inside or above those), `/proc`, `/sys` and `/dev` are never shared.
 - `src/session/` manages KDE/Wayland DPMS, lid-switch inhibit, PAM lock detection/unlock, and isolated headless Wayland sessions.
 - `src/session/tr_session_env.c`: a host without a working `WAYLAND_DISPLAY` takes it from the systemd user session and re-executes itself when idle. Never `setenv` while threads run.
+- KDE asks once: `ghostdesk authorize` has the service ask (`POST /api/portal/authorize`, this computer only, `host/tr_host_portal.c`), so the desktop files the permission under `ghostdesk`; `--preapprove` or a yes at the terminal adds it to KDE's `kde-authorized` store. A saved portal token is deleted only when `Start` answers 2 (`tr_portal_after_failure`).
 - `src/encoder/` caches preferred GPU backend (VA-API/NVENC/SW) at startup.
 
 ## Invariants and gotchas

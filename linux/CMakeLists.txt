@@ -168,6 +168,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_menu_files.c
   src/host/tr_host.c
   src/host/tr_host_http.c
+  src/host/tr_host_portal.c
   src/host/tr_tailscale_proxy_peer.c
   src/host/tr_host_status.c
   src/host/tr_host_peers.c
@@ -223,6 +224,7 @@ set(TR_LINUX_SOURCES
   src/session/tr_isolated_session.c
   src/session/tr_session_env.c
   src/cli_commands.c
+  src/cli_authorize.c
   src/cli_link.c
   src/cli_cast.c
   src/cli_nearby.c
@@ -783,6 +785,16 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   target_link_libraries(test_peers_auth PRIVATE tailhttp OpenSSL::Crypto dl pthread)
+  # The permission route comes with a portal that gives nothing: no window can open here.
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/no_portal.c" CONTENT [=[
+#include "capture/tr_portal_session.h"
+tr_portal_session_t *tr_portal_phys_acquire(bool c) { (void)c; return NULL; }
+tr_portal_session_t *tr_portal_session_open_virtual(bool c) { (void)c; return NULL; }
+bool tr_portal_session_has_virtual_stream(const tr_portal_session_t *s) { (void)s; return false; }
+void tr_portal_session_unref(tr_portal_session_t *s) { (void)s; }
+bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return false; }
+]=] @ONLY)
+  target_sources(test_peers_auth PRIVATE src/host/tr_host_portal.c "${CMAKE_CURRENT_BINARY_DIR}/no_portal.c")
   add_test(NAME test_peers_auth COMMAND test_peers_auth)
 
   add_executable(test_host_grants tests/test_host_grants.c src/host/tr_host_grants.c)
@@ -1362,6 +1374,7 @@ if(BUILD_TESTING)
     src/host/tr_host_hub.c
     src/services/gd_services.c
     src/host/tr_host_http.c
+    src/host/tr_host_portal.c
     src/host/tr_host_grants.c
     src/host/tr_host_access.c
     src/host/tr_host_peers.c

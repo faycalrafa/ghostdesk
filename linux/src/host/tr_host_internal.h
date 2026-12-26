@@ -207,6 +207,11 @@ void tr_host_handle_device(tr_host_t *host, tailhttp_conn_t *conn,
 void tr_host_handle_wake(tr_host_t *host, tailhttp_conn_t *conn,
                          const tailhttp_req_t *req, bool is_direct_req, bool local);
 
+/* tr_host_portal.c */
+/* Asks for the desktop permission in this process; `local`: the caller is this computer. */
+void tr_host_handle_portal(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
+                           bool local);
+
 /* tr_host_peers.c */
 void tr_host_handle_peers(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req);
 

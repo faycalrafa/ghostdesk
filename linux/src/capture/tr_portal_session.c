@@ -565,17 +565,17 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         }
         (void)sd_bus_call_method(bus, TR_PORTAL_DEST, session_handle,
                                  TR_PORTAL_IFACE_SESS, "Close", NULL, NULL, "");
-        if (!tok) {
-            break;
+        tr_portal_next_t next = tr_portal_after_failure(tok != NULL, start_attempted,
+                                                        start_resp.done, start_resp.response);
+        if (next.clear) {
+            if (virtual_display) {
+                tr_portal_virtual_token_clear();
+            } else {
+                tr_portal_token_clear();
+            }
         }
-        /* Do not wipe a saved restore token or spawn a second prompt on Start timeout. */
-        if (start_attempted && !start_resp.done) {
+        if (!next.retry) {
             break;
-        }
-        if (virtual_display) {
-            tr_portal_virtual_token_clear();
-        } else {
-            tr_portal_token_clear();
         }
         has_token = false;
     }

@@ -47,6 +47,10 @@ int gd_cmd_cast(int argc, char **argv);
 /* Shared helper to send a local authenticated HTTP request to GhostDesk. */
 char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body);
 
+/* The same, waiting `seconds` for the answer. */
+char *gd_local_http_req_wait(uint16_t port, const char *method, const char *path,
+                             const char *json_body, int seconds);
+
 /* Return ~/.config/ghostdesk/host.pid path. */
 bool gd_pid_file_path(char *out, size_t cap);
 

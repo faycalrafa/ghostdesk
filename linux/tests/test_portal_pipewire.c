@@ -293,7 +293,29 @@ static void test_virtual_restore_token_isolation(void) {
     unsetenv("XDG_CONFIG_HOME");
 }
 
+static void test_after_failure(void) {
+    static const struct {
+        bool had_token, started, done;
+        uint32_t response;
+        bool retry, clear;
+    } rows[] = {
+        {false, true, true, 2, false, false},  /* no token */
+        {false, false, false, 0, false, false}, /* no token, before Start */
+        {true, true, true, 2, true, true},     /* Start answered 2 */
+        {true, true, true, 1, false, false},   /* the person said no */
+        {true, true, false, 0, false, false},  /* no answer */
+        {true, false, false, 0, true, false},  /* before Start */
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+        tr_portal_next_t next = tr_portal_after_failure(rows[i].had_token, rows[i].started,
+                                                        rows[i].done, rows[i].response);
+        TR_CHECK(next.retry == rows[i].retry);
+        TR_CHECK(next.clear == rows[i].clear);
+    }
+}
+
 int main(void) {
+    test_after_failure();
     test_restore_token_persistence();
     test_virtual_restore_token_isolation();
     test_pipewire_format_and_layout();

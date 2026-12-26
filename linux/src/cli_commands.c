@@ -1,6 +1,5 @@
 #include "cli_commands.h"
 #include "cli_link.h"
-#include "capture/tr_portal_session.h"
 #include "host/tr_ota.h"
 #include "session/tr_isolated_session.h"
 #include "session/tr_kde_power.h"
@@ -44,10 +43,11 @@ bool gd_log_file_path(char *out, size_t cap) {
     return n > 0 && (size_t)n < cap;
 }
 
-char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body) {
+char *gd_local_http_req_wait(uint16_t port, const char *method, const char *path,
+                             const char *json_body, int seconds) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return NULL;
-    struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
+    struct timeval tv = { .tv_sec = seconds, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
@@ -120,6 +120,10 @@ char *gd_local_http_req(uint16_t port, const char *method, const char *path, con
     }
     memmove(buf, sep + 4, strlen(sep + 4) + 1);
     return buf;
+}
+
+char *gd_local_http_req(uint16_t port, const char *method, const char *path, const char *json_body) {
+    return gd_local_http_req_wait(port, method, path, json_body, 2);
 }
 
 static uint16_t parse_port_opt(int argc, char **argv, uint16_t def) {
@@ -289,49 +293,6 @@ int gd_cmd_stop(int argc, char **argv) {
         return 0;
     }
     printf("No active GhostDesk daemon or systemd user service found.\n");
-    return 0;
-}
-
-int gd_cmd_authorize(int argc, char **argv) {
-    bool physical_only = false, force = false;
-    for (int i = 0; i < argc; ++i) {
-        if (strcmp(argv[i], "--physical-only") == 0) physical_only = true;
-        else if (strcmp(argv[i], "--force") == 0) force = true;
-    }
-    printf("Requesting one-time Wayland Remote Control permission for GhostDesk...\n"
-           "In the popup, check 'Allow the application to do this without asking next time' and click Allow.\n");
-    fflush(stdout);
-    tr_portal_session_t *ps = tr_portal_phys_acquire(true);
-    if (!ps) {
-        fprintf(stderr, "Authorization cancelled or portal unavailable.\n");
-        return 1;
-    }
-    bool has_combined_virtual = tr_portal_session_has_virtual_stream(ps);
-    tr_portal_session_unref(ps);
-    char tok[256] = {0};
-    if (tr_portal_token_load(tok, sizeof(tok)) && tok[0]) {
-        printf("Authorized desktop capture! Restore token saved.\n");
-    } else {
-        printf("Desktop session authorized (compositor did not return a persistent restore token).\n");
-    }
-    if (!physical_only && !has_combined_virtual) {
-        char vtok[256] = {0};
-        if (force || !tr_portal_virtual_token_load(vtok, sizeof(vtok)) || !vtok[0]) {
-            printf("Requesting optional virtual/headless display permission...\n");
-            fflush(stdout);
-            tr_portal_session_t *vps = tr_portal_session_open_virtual(true);
-            if (vps) {
-                tr_portal_session_unref(vps);
-                if (tr_portal_virtual_token_load(vtok, sizeof(vtok)) && vtok[0]) {
-                    printf("Authorized virtual/headless capture! Restore token saved.\n");
-                }
-            } else {
-                printf("Note: virtual display portal authorization skipped or unsupported by this compositor.\n");
-            }
-        }
-    }
-    tr_portal_phys_close();
-    printf("Future SSH 'ghostdesk up' and '--headless' starts will reuse saved tokens without prompting.\n");
     return 0;
 }
 

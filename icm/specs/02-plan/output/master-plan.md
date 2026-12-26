@@ -128,7 +128,7 @@ verification passes.
 
 - [x] Slice 43 — One service name
 - [x] Slice 44 — Every start goes through the service
-- [ ] Slice 45 — KDE asks once
+- [x] Slice 45 — KDE asks once
 
 **Android: computers and safety**
 

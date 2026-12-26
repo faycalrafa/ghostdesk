@@ -8,6 +8,7 @@ set -euo pipefail
 REPO="faycalrafa/ghostdesk"
 VARIANT="full"
 DO_AUTHORIZE=1
+PREAPPROVE=0
 REQUESTED_VERSION=""
 TMPDIR_WORK=""
 
@@ -29,6 +30,8 @@ GhostDesk installer
 Options:
   --headless        Install ghostdesk-headless (CLI daemon only, zero GUI deps)
   --no-authorize    Skip running 'ghostdesk authorize' after install
+  --preapprove-portal
+                    On KDE, let 'ghostdesk authorize' allow GhostDesk without asking
   --version <ver>   Install a specific release version (e.g. 1.4.0 or v1.4.0)
   -h, --help        Show this help message
 EOF
@@ -42,6 +45,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-authorize)
       DO_AUTHORIZE=0
+      shift
+      ;;
+    --preapprove-portal)
+      PREAPPROVE=1
       shift
       ;;
     --version)
@@ -210,12 +217,16 @@ maybe_authorize() {
     log "Run 'ghostdesk authorize' inside your desktop session when ready."
     return
   fi
+  local args=()
+  if [[ "${PREAPPROVE}" -eq 1 ]]; then
+    args+=(--preapprove)
+  fi
   if [[ -t 0 || -r /dev/tty ]]; then
     log "Running one-time desktop portal authorization ('ghostdesk authorize')..."
     if [[ -t 0 ]]; then
-      ghostdesk authorize || warn "Authorization skipped or cancelled; run 'ghostdesk authorize' later."
+      ghostdesk authorize ${args[@]+"${args[@]}"} || warn "Authorization skipped or cancelled; run 'ghostdesk authorize' later."
     else
-      ghostdesk authorize </dev/tty || warn "Authorization skipped or cancelled; run 'ghostdesk authorize' later."
+      ghostdesk authorize ${args[@]+"${args[@]}"} </dev/tty || warn "Authorization skipped or cancelled; run 'ghostdesk authorize' later."
     fi
   else
     log "Non-interactive shell; run 'ghostdesk authorize' inside your desktop session."

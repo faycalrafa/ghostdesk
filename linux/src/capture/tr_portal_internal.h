@@ -105,6 +105,26 @@ int tr_portal_match_output(const tr_portal_output_info_t *outputs,
                            int32_t pos_x,
                            int32_t pos_y);
 
+typedef struct {
+    bool retry; /* once more, without the saved token */
+    bool clear; /* the saved token is dead */
+} tr_portal_next_t;
+
+/* What a failed attempt means. `started`: Start was sent; `done`: it was answered, with
+ * `response` 1 (the person said no) or 2 (ended some other way). */
+static inline tr_portal_next_t tr_portal_after_failure(bool had_token, bool started, bool done,
+                                                       uint32_t response) {
+    tr_portal_next_t next = { false, false };
+    if (!had_token) return next;
+    if (!started) {
+        next.retry = true;
+    } else if (done && response == 2u) {
+        next.retry = true;
+        next.clear = true;
+    }
+    return next;
+}
+
 bool tr_portal_token_load_at(const char *path, char *out, size_t cap);
 bool tr_portal_token_save_at(const char *path, const char *token);
 void tr_portal_token_clear_at(const char *path);

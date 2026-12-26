@@ -1,3 +1,5 @@
+/* cap-exception: one host fixture shared by every route test */
+#include "capture/tr_portal_session.h"
 #include "host/tr_host_hub.h"
 #include "host/tr_host_internal.h"
 #include "host/tr_host_nearby_internal.h"
@@ -76,6 +78,25 @@ void tr_host_nearby_send_built(tailhttp_conn_t *conn, tr_jb_t *jb) {
     tailhttp_send_json(conn, 200, json, len, NULL);
     free(json);
 }
+
+/* ---- the desktop permission: no window is ever opened ---- */
+
+static atomic_int g_portal_asked;
+static atomic_bool g_portal_allow, g_portal_hold;
+static char g_session;
+
+tr_portal_session_t *tr_portal_phys_acquire(bool cursor) {
+    (void)cursor;
+    g_portal_asked++;
+    while (g_portal_hold) usleep(1000);
+    return g_portal_allow ? (tr_portal_session_t *)(void *)&g_session : NULL;
+}
+tr_portal_session_t *tr_portal_session_open_virtual(bool cursor) {
+    return (void)cursor, (tr_portal_session_t *)(void *)&g_session;
+}
+bool tr_portal_session_has_virtual_stream(const tr_portal_session_t *ps) { return (void)ps, false; }
+void tr_portal_session_unref(tr_portal_session_t *ps) { (void)ps; }
+bool tr_portal_token_load(char *out, size_t cap) { return snprintf(out, cap, "t") == 1; }
 
 /* ---- the nearby engine ---- */
 
@@ -388,6 +409,43 @@ static void test_routes(tr_host_t *host) {
     host->nearby = h;
 }
 
+/* ---- the permission route ---- */
+
+#define ASK "/api/portal/authorize"
+
+static void *ask_main(void *arg) {
+    *(reply_t *)arg = post(ASK, KEYED, "{\"virtual\":false}");
+    return NULL;
+}
+
+static void test_portal_route(void) {
+    /* without the local key */
+    assert(post(ASK, NULL, "{}").status == 403);
+    assert(post(ASK, g_cookie, "{}").status == 403);
+    reply_t r = ask_at(g_direct, "127.0.0.1", "POST", ASK, "127.0.0.1:%u", "http://127.0.0.1:%u",
+                       "Cookie: tr_auth=A3K9M7\r\n", "{}");
+    assert(r.status == 403 && strstr(r.text, "Local access required."));
+    assert(g_portal_asked == 0);
+
+    r = post(ASK, KEYED, "{\"virtual\":true}");
+    assert(r.status == 409 && strstr(r.text, "The permission was not given."));
+    g_portal_allow = true;
+    r = post(ASK, KEYED, "{\"virtual\":true}");
+    assert(r.status == 200 && strstr(r.text, "{\"ok\":true,\"saved\":true,\"virtual\":true}"));
+
+    static reply_t first;
+    pthread_t thread;
+    g_portal_hold = true;
+    int before = g_portal_asked;
+    assert(pthread_create(&thread, NULL, ask_main, &first) == 0);
+    while (g_portal_asked == before) usleep(1000);
+    r = post(ASK, KEYED, "{}");
+    assert(r.status == 409 && strstr(r.text, "A permission window is already open."));
+    g_portal_hold = false;
+    assert(pthread_join(thread, NULL) == 0 && first.status == 200);
+    assert(strstr(first.text, "\"virtual\":false"));
+}
+
 /* ---- waiting ---- */
 
 typedef struct {
@@ -483,6 +541,7 @@ int main(void) {
     test_refusals(host);
     test_way_in();
     test_routes(host);
+    test_portal_route();
     test_waiting(host);
 
     tailhttp_stop(host->http);

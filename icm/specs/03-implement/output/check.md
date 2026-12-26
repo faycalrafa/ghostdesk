@@ -43,3 +43,4 @@ slice 41: pass — tailrtc openssl build, ctest 9/9 (30 more runs ok); linux bui
 slice 42: pass — full and headless builds exit 0; ctest 5/5 (host_route, host_media_wire, tailscale, peers_auth, host_nearby)
 slice 43: pass — full and headless builds exit 0; ctest test_service, test_update_check 2/2 passed; bash -n exit 0; links.py, check_caps.py, check_icm.py exit 0; update command keeps the enabled state (systemctl --root, 4 cases)
 slice 44: pass — full and headless builds exit 0; ctest test_service, test_ota, test_session_env, test_panel_nearby 4/4 passed; ghostdesk-host grep clean; test_update_check, check_caps.py, links.py, check_icm.py ok; no real systemctl used, hand-over not run live
+slice 45: pass — full and headless builds exit 0; ctest test_portal_pipewire, test_host_hub, test_local_auth, test_service 4/4 passed; bash -n install.sh exit 0; no permission window opened, authorize not run live

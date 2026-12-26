@@ -586,6 +586,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/portal/authorize") == 0) {
+        tr_host_handle_portal(host, conn, req, local && !is_direct_req);
+        return;
+    }
+
     if (strncmp(req->path, "/api/nearby", 11) == 0) {
         tr_host_handle_nearby(host, conn, req, local && !is_direct_req);
         return;
