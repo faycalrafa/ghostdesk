@@ -34,3 +34,18 @@ For the orchestrator: merge into `icm/specs/03-implement/output/{changes,check}.
   - Besides the list of the plan: a drop place for files, `Now` (transfers, control, last message), sleeping computers with `Wake`, the bar of the
     direct Wi-Fi connection (`web/hub/link.js`), and removing or pairing again.
 - Verified: `types`, 16 tests, `build`, `tests/i18n.test.mjs`; `desktop-shots` at 1180x760, 1280x800 and 420x640: no error, no overflow, no small target.
+
+## Slice 18 — Control, remote and `View screen`
+
+- Files: `desktop/src/ui/{remote,screen}/`, `desktop/test/{keys,picture}.test.tsx`, `ui/{App,main,web}`, 22 words. `shared/api.ts` and `main/host.ts` had the
+  calls since slice 16 (`connect`, `remote*`, `screen*`, `picture`).
+- `remote.js` → desktop: `remote/open` and `remote/close` on entering, leaving and hiding; `remote/events` from trackpad, mouse buttons, ring, keys, typing and
+  gamepad; `remote/stop` in `Now` of the device.
+- Deviations:
+  - More files: `remote/{useRemote.ts,HoldButton.tsx}`, `screen/zoom.ts`.
+  - Losing the focus lets everything go but keeps the channel; hiding the window ends it. The browser page ends it on both.
+  - The arrow keys of this computer do not move the ring by themselves: "Use this keyboard" sends them, and Escape with them.
+  - The pad of `web/pad/pad.js` has no end, so it is made once and moves with its page.
+  - At 420x640 the viewer's upright layout of the controller lets a stick and X overlap a little: it is made for taller screens. It can be moved in `Edit layout`.
+- `screen` is coded against C10 and the page text of slice 13 and was only seen with a fake host.
+- Verified: `types`, 29 tests, `build`, `desktop-shots` for each view at both sizes: no error, no small target (the picture itself is wider than the window when zoomed).

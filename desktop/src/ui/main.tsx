@@ -7,6 +7,10 @@ import './theme/parts.css';
 import './theme/dialogs.css';
 import './shell/shell.css';
 import './devices/devices.css';
+import '../../../web/gamepad.css';
+import '../../../web/pad/pad.css';
+import './remote/remote.css';
+import './screen/screen.css';
 import { App } from './App.tsx';
 import { initWords } from './i18n.ts';
 

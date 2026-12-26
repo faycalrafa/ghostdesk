@@ -48,5 +48,5 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 72%, transpar
 }
 @media (min-width: 720px) {
   .request { left: calc(50% + (var(--rail-w) + var(--list-w)) / 2); width: min(680px, calc(100vw - var(--rail-w) - var(--list-w) - 32px)); }
-  .toasts { left: calc(var(--rail-w) + var(--list-w) + 20px); }
+  .toasts { justify-content: flex-end; }
 }

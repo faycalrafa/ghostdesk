@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useReducer } from 'react';
 
+import type { AppState } from '../shared/api.ts';
 import { useAppState } from './bridge.ts';
 import { DeviceList } from './devices/DeviceList.tsx';
 import { DevicePage } from './devices/DevicePage.tsx';
 import { knownDevices } from './devices/deviceModel.ts';
+import type { Known } from './devices/deviceModel.ts';
 import { t, useLanguage } from './i18n.ts';
 import { NavContext, START, TABS, moved, useWide } from './nav.ts';
-import type { Place } from './nav.ts';
+import type { DeviceView, Place } from './nav.ts';
 import { Empty } from './parts/Empty.tsx';
 import { Toast } from './parts/Toast.tsx';
+import { RemotePage } from './remote/RemotePage.tsx';
 import { Requests } from './requests/Requests.tsx';
+import { PicturePage } from './screen/Picture.tsx';
 import { Layout } from './shell/Layout.tsx';
 import { LinkBar } from './shell/LinkBar.tsx';
 import { Offline } from './shell/Offline.tsx';
 import { Rail } from './shell/Rail.tsx';
 import { unreadTotal } from './web.ts';
+
+function DeviceContent({ app, device, view }: { app: AppState; device: Known; view: DeviceView }) {
+  if (view === 'remote') return <RemotePage app={app} device={device} />;
+  if (view === 'screen') return <PicturePage app={app} device={device} />;
+  return <DevicePage app={app} device={device} />;
+}
 
 export function App() {
   useLanguage();
@@ -30,7 +40,7 @@ export function App() {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const tab = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey ? TABS[Number(event.key) - 1] : undefined;
-      if (!tab || document.querySelector('dialog[open]')) return;
+      if (!tab || document.querySelector('dialog[open], .capturing')) return;
       event.preventDefault();
       go({ tab });
     };
@@ -56,7 +66,7 @@ export function App() {
         list={<DeviceList app={app} devices={devices} chosen={device?.id ?? ''} />}
       >
         <LinkBar hub={hub} />
-        {device ? <DevicePage key={device.id} app={app} device={device} />
+        {device ? <DeviceContent key={device.id} app={app} device={device} view={place.view} />
           : <div className="whole"><Empty mood="calm" title={t(place.device ? 'hub.gone' : 'hub.choose')} /></div>}
       </Layout>
       <Requests app={app} />

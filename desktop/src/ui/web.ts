@@ -20,3 +20,10 @@ export const linkBanner = banner as (link: HubState['services']['link']) => { ke
 export const unreadTotal = unread as (threads: Thread[] | undefined) => number;
 export const linkParts = parts as (text: string) => { text: string; href?: string }[];
 export const groupByDay = days as (messages: ChatMessage[]) => { day: string; at: number; messages: ChatMessage[] }[];
+
+export { ACTION, KIND, action, button, createRemoteSender, key, pad } from '../../../web/hub/remote-wire.js';
+export { createTrackpad, createTyping } from '../../../web/hub/remote-pad.js';
+export { createGamepadSender } from '../../../web/gamepad-wire.js';
+export { createPhysicalPad } from '../../../web/gamepad-physical.js';
+export { padState } from '../../../web/gamepad-logic.js';
+export { mountPad } from '../../../web/pad/pad.js';

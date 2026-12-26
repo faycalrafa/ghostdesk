@@ -1,4 +1,4 @@
-export const I18N_VERSION = '978a801a0b80';
+export const I18N_VERSION = '1bc68eb6e164';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -328,6 +328,28 @@ const EN_DICT = {
   "desk.mismatch": "Your username, but another passkey",
   "desk.lookalike": "Uses your username, but is not one of your devices",
   "desk.viewScreen": "View screen",
+  "desk.refresh": "Refresh",
+  "desk.allowThere": "Allow it on {name}.",
+  "desk.keyboardUse": "Use this keyboard",
+  "desk.keyboardUseText": "Everything you type goes to the other device.",
+  "desk.keyboardOn": "Your keyboard is connected",
+  "desk.keyboardOnText": "Ctrl+Alt+Q gives it back to this computer.",
+  "desk.stickyHint": "Click once for the next key, twice to hold it",
+  "desk.shot.alt": "The screen of {name}",
+  "desk.shot.loading": "Loading {done} of {total}",
+  "desk.shot.saved": "Picture saved",
+  "desk.shot.copy": "Copy picture",
+  "desk.shot.fit": "Fit to the window",
+  "desk.shot.permissionPhone": "Turn on GhostDesk's accessibility service on {name}.",
+  "desk.shot.permissionComputer": "Start screen sharing on {name} once, then try again.",
+  "desk.shot.unavailable": "{name} is locked, or its screen is off.",
+  "desk.shot.slow": "This needs a faster connection than Bluetooth.",
+  "desk.shot.declined": "{name} did not allow it.",
+  "desk.shot.timeout": "{name} did not answer in time.",
+  "desk.shot.full": "{name} is sending another picture. Try again shortly.",
+  "desk.shot.unpaired": "{name} does not let this computer in.",
+  "desk.shot.invalid": "Update GhostDesk on {name}.",
+  "desk.shot.other": "The picture could not be fetched.",
   "desk.serviceScreen": "a picture of this screen",
   "desk.control": "Control",
   "desk.sendFiles": "Send files",
