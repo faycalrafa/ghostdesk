@@ -49,3 +49,33 @@ For the orchestrator: merge into `icm/specs/03-implement/output/{changes,check}.
   - At 420x640 the viewer's upright layout of the controller lets a stick and X overlap a little: it is made for taller screens. It can be moved in `Edit layout`.
 - `screen` is coded against C10 and the page text of slice 13 and was only seen with a fake host.
 - Verified: `types`, 29 tests, `build`, `desktop-shots` for each view at both sizes: no error, no small target (the picture itself is wider than the window when zoomed).
+
+## Slice 19 — Chat, folders, sound and cast
+
+- Files: `desktop/src/ui/{chat,folders,av,cast}/`, `ui/shell/Shell.tsx`, `ui/parts/Menu.tsx`, `desktop/test/{chat,folders,cast}.test.tsx`, 18 words.
+- Every `post(…)` of the hub page and its place in the window:
+
+| Hub page | Call | Place |
+|---|---|---|
+| `chat.js` | `chat/open` (thread, and none) | opening and leaving a conversation, hiding the window |
+| | `chat/send` | field of the conversation, Enter |
+| | `chat/clear`, `chat/block`, `chat/unblock` | three dots of the conversation |
+| `shares.js` | `folder/pick` (folder) | `Share a folder`, with the app's own dialog |
+| | `folder/add` | after choosing; its sheet opens at once |
+| | `folder/edit` (level, devices), `folder/remove` | sheet of the share |
+| `folders.js` | `folder/browse` | Folders › a device, `Try again` |
+| | `folder/list` (open, path, more) | names, path, `Show more` |
+| | `folder/pick` (files), `folder/put` | `Upload` with the app's own dialog, or dropping files |
+| | `folder/get`, `folder/rename`, `folder/delete`, `folder/mkdir` | signs of a line, `Delete selected`, plus in the head |
+| | `folder/cancel` | bar of the transfer |
+| `av.js` | `av/start`, `av/stop`, `av/mute`, `av/volume`, `av/all`, `av/camera` | Sound & camera of a device, one card each |
+| `cast.js` | `cast/pick` | `Choose a file`, with the app's own dialog |
+| | `cast/start` | `Cast` |
+| | `cast/cmd` (play, pause, seek) | player, and the bar below every other page |
+| | `cast/add`, `cast/drop`, `cast/stop` (all, one channel) | player, `Playing on this computer`, bar |
+
+- Deviations: the host's file dialogs (`folder/pick`, `cast/pick`) are not used, so zenity or kdialog is not needed. More files: `chat/chat.css`,
+  `folders/{FolderList,FileDialogs}.tsx`, `folders/useVisit.ts`, `cast/useClock.ts`, `av/media.css`.
+- A web address in a message is a button that names message and number (slice 16).
+- Verified: `types`, 43 tests (one searches `src/ui` for ways to put HTML into the page), `build`, `desktop-shots` for each view at both sizes: no error,
+  no overflow, no small target.

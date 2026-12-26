@@ -1,4 +1,4 @@
-export const I18N_VERSION = '1bc68eb6e164';
+export const I18N_VERSION = 'f5d2f4cfff20';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -299,6 +299,24 @@ const EN_DICT = {
   "pad.guide": "Guide",
   "pad.controller": "Using your connected controller",
   "desk.chats": "Chats",
+  "desk.newChat": "New chat",
+  "desk.chooseChat": "Choose a conversation.",
+  "desk.you": "You:",
+  "desk.showDevice": "Show this device",
+  "desk.fromDevices": "From my devices",
+  "desk.sharesText": "Folders of this computer that others can open",
+  "desk.noSharesText": "Choose a folder, then tick who may open it.",
+  "desk.noneShared": "On {name}, share a folder with this computer.",
+  "desk.stopShareAsk": "Stop sharing “{name}”?",
+  "desk.stopShareText": "The folder and its files stay on this computer.",
+  "desk.size": "Size",
+  "desk.date": "Changed",
+  "desk.dropUpload": "Drop files here to upload them.",
+  "desk.dropUploadNow": "Let go to upload here",
+  "desk.castKinds": "A video, a song or a picture",
+  "desk.castOther": "Choose another file",
+  "desk.castAlso": "Also play on",
+  "desk.add": "Add",
   "desk.radio": "Radio",
   "desk.settings": "Settings",
   "desk.close": "Close",

@@ -27,3 +27,29 @@ export { createGamepadSender } from '../../../web/gamepad-wire.js';
 export { createPhysicalPad } from '../../../web/gamepad-physical.js';
 export { padState } from '../../../web/gamepad-logic.js';
 export { mountPad } from '../../../web/pad/pad.js';
+
+import { castChoices as choices, castState as castOf, castWhyKey as castWhy, timeText as clock } from '../../../web/hub/cast-model.js';
+import {
+  allowedActions as allowed, crumbs as steps, joinPath as join, needsSecondTick as secondTick, shareName as nameOf, sortEntries as sorted, validName as valid,
+} from '../../../web/hub/folders-model.js';
+import type { Cast, Entry, Level } from '../shared/api.ts';
+export { COUNT_FROM, TEXT_MAX } from '../../../web/hub/chat-model.js';
+export { LEVELS } from '../../../web/hub/folders-model.js';
+
+export const castState = castOf as (cast: Cast | undefined) => Pick<Cast, 'phase' | 'title' | 'playing' | 'pos' | 'dur' | 'live' | 'receivers'> & { here: Cast['playing_here'] };
+export const castChoices = choices as <T extends Pick<Device, 'id' | 'online' | 'relation'>>(devices: T[] | undefined) => T[];
+export const castWhyKey = castWhy as (why: string) => string;
+export const timeText = clock as (ms: number) => string;
+
+export const allowedActions = allowed as (level: Level | undefined) => Record<'download' | 'upload' | 'mkdir' | 'rename' | 'delete', boolean>;
+export const crumbs = steps as (path: string) => { name: string; path: string }[];
+export const joinPath = join as (dir: string, name: string) => string;
+export const needsSecondTick = secondTick as (entries: Entry[]) => boolean;
+export const shareName = nameOf as (path: string) => string;
+export const sortEntries = sorted as (entries: Entry[], language?: string) => Entry[];
+export const validName = valid as (name: string) => boolean;
+
+import { avChoices as avWhich, avSession as avOf } from '../../../web/hub/av.js';
+import type { AvMode, AvSession } from '../shared/api.ts';
+export const avChoices = avWhich as (device: Device, sessions: AvSession[]) => { modes: AvMode[]; reason: string };
+export const avSession = avOf as (sessions: AvSession[], id: string, mode: AvMode, seen: Set<string>) => AvSession | null;

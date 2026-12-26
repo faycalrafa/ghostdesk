@@ -24,6 +24,8 @@ const PATHS = {
   forward: 'M9.500 5.500L16 12l-6.500 6.500',
   up: 'M5.500 14.500L12 8l6.500 6.500',
   down: 'M5.500 9.500L12 16l6.500-6.500',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6',
+  block: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.500 8.500 0 0 0 0 17zM6 6l12 12',
   arrowBack: 'M19 12H5M11 6l-6 6 6 6',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.500l4.500 4.500L19 7.500',
@@ -67,7 +69,7 @@ export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
-    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg className={name === 'more' ? 'icon dots' : 'icon'} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={PATHS[name]} />
     </svg>
   );

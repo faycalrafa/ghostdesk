@@ -1,0 +1,79 @@
+import type { ReactNode } from 'react';
+
+import type { AppState } from '../../shared/api.ts';
+import { SoundPage } from '../av/SoundPage.tsx';
+import { CastBar } from '../cast/CastBar.tsx';
+import { CastPage } from '../cast/CastPage.tsx';
+import { ChatList, chatEntries } from '../chat/ChatList.tsx';
+import { ThreadPage } from '../chat/Thread.tsx';
+import { DeviceList } from '../devices/DeviceList.tsx';
+import { DevicePage } from '../devices/DevicePage.tsx';
+import type { Known } from '../devices/deviceModel.ts';
+import { Browse } from '../folders/Browse.tsx';
+import { FolderList, MINE } from '../folders/FolderList.tsx';
+import { Shares } from '../folders/Shares.tsx';
+import { t } from '../i18n.ts';
+import { useNav } from '../nav.ts';
+import { Empty } from '../parts/Empty.tsx';
+import { RemotePage } from '../remote/RemotePage.tsx';
+import { PicturePage } from '../screen/Picture.tsx';
+import { Layout } from './Layout.tsx';
+import { LinkBar } from './LinkBar.tsx';
+
+interface ShellProps { app: AppState; devices: Known[]; rail: ReactNode }
+interface Part { list: ReactNode; page: ReactNode }
+
+const nothing = (text: string) => <div className="whole"><Empty mood="calm" title={text} /></div>;
+
+// A wide window never shows an empty half: the first entry stands there until one is chosen.
+
+function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
+  const { place, wide } = useNav();
+  const device = devices.find((entry) => entry.id === place.device) ?? (wide && !place.device ? devices[0] : undefined);
+  const list = <DeviceList app={app} devices={devices} chosen={device?.id ?? ''} />;
+  if (!device) return { list, page: nothing(t(place.device ? 'hub.gone' : 'hub.choose')) };
+  const props = { app, device, key: device.id };
+  const { key, ...rest } = props;
+  const pages = {
+    home: <DevicePage key={key} {...rest} />, remote: <RemotePage key={key} {...rest} />, screen: <PicturePage key={key} {...rest} />,
+    av: <SoundPage key={key} {...rest} />, cast: <CastPage key={key} {...rest} devices={devices} />,
+  };
+  return { list, page: pages[place.view] };
+}
+
+function ChatsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
+  const { place, wide } = useNav();
+  const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
+  const all = [...open, ...others];
+  const entry = all.find((item) => item.id === place.chat) ?? (wide && !place.chat ? open[0] : undefined);
+  return {
+    list: <ChatList app={app} devices={devices} chosen={entry?.id ?? ''} />,
+    page: entry ? <ThreadPage key={entry.id} app={app} entry={entry} /> : nothing(t(place.chat ? 'hub.gone' : 'desk.chooseChat')),
+  };
+}
+
+function FoldersPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
+  const { place } = useNav();
+  const chosen = place.folder || MINE;
+  const device = devices.find((entry) => entry.id === chosen);
+  let page = nothing(t('hub.gone'));
+  if (chosen === MINE) page = <Shares app={app} devices={devices} />;
+  else if (device) page = <Browse key={device.id} app={app} device={device} />;
+  return { list: <FolderList app={app} devices={devices} chosen={chosen} />, page };
+}
+
+/** The part of the window that was chosen: its list and its page. */
+export function Shell({ app, devices, rail }: ShellProps) {
+  const { place } = useNav();
+  const parts = {
+    devices: DevicesPart({ app, devices }), chats: ChatsPart({ app, devices }), folders: FoldersPart({ app, devices }),
+    walkie: DevicesPart({ app, devices }), settings: DevicesPart({ app, devices }),
+  };
+  const { list, page } = parts[place.tab];
+  return (
+    <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
+      <LinkBar hub={app.hub} />
+      {page}
+    </Layout>
+  );
+}

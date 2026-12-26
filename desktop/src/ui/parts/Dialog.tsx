@@ -59,6 +59,11 @@ export function Dialog({ title, confirm, danger = false, ready = true, onClose, 
 }
 
 /** More about one thing, from the right side of the window. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return <Frame title={title} onClose={onClose} className="sheet" close>{<div className="sheetBody">{children}</div>}</Frame>;
+export function Sheet({ title, onClose, foot, children }: { title: string; onClose: () => void; foot?: ReactNode; children: ReactNode }) {
+  return (
+    <Frame title={title} onClose={onClose} className="sheet" close>
+      <div className="sheetBody">{children}</div>
+      {foot && <footer className="sheetFoot">{foot}</footer>}
+    </Frame>
+  );
 }

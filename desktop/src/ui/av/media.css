@@ -1,0 +1,47 @@
+.avCard { border: 1px solid var(--border-hairline); border-radius: 14px; background: var(--bg-surface); transition: border-color var(--fast); }
+.avCard.on { border-color: var(--border-strong); background: var(--bg-elevated); }
+.avHead { display: flex; align-items: center; gap: var(--space-4); min-height: 84px; padding: 16px 20px 16px 16px; }
+.avHead .rowText { white-space: normal; }
+.avHead .rowTitle { font-size: 15px; }
+.avCard .tileLarge { background: var(--bg-active); }
+.avCard.on .tileLarge { border-color: transparent; background: var(--cta-bg); color: var(--cta-fg); }
+.avNote { display: flex; align-items: center; gap: var(--space-4); padding: 0 20px 16px 80px; color: var(--text-muted); }
+.avNote.warn { color: var(--status-warn); }
+.avControls { display: flex; flex-direction: column; margin: 0 20px 0 16px; padding: 10px 0; border-top: 1px solid var(--border-divider); }
+.soundLine { display: flex; align-items: center; gap: var(--space-3); max-width: 480px; }
+.soundLevel { flex: none; width: 48px; color: var(--text-muted); font: 500 12px var(--font-mono); text-align: right; }
+.avLine { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; }
+div.avLine { justify-content: flex-start; }
+.avReason { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; }
+
+.castForm { display: flex; flex-direction: column; gap: 22px; }
+.castSource { display: flex; align-items: center; gap: var(--space-4); min-height: 88px; padding: 16px 22px; border: 1px dashed var(--border-strong); border-radius: 14px; background: var(--bg-surface); text-align: left; transition: background-color var(--fast), border-color var(--fast); }
+.castSource:hover { border-color: var(--text-dim); background: var(--bg-active); }
+.castSource .icon { color: var(--text-muted); }
+.castSource .rowTitle { font-size: 15px; }
+.castSource.chosen { border-style: solid; }
+.castSource.chosen .icon { color: var(--text-primary); }
+.inputBox { position: relative; }
+.inputBox .input { padding-right: 48px; }
+.inputBox .iconButton { position: absolute; top: 4px; right: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; border: 0; }
+.chips legend { margin-bottom: 8px; padding: 0; }
+.chip { display: inline-flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 16px 0 13px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-muted); font-size: 13px; font-weight: 550; transition: background-color var(--fast), border-color var(--fast), color var(--fast); }
+.chip:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
+.chip.on { border-color: var(--cta-bg); background: color-mix(in srgb, var(--text-primary) 12%, transparent); color: var(--text-primary); }
+.chip:disabled { opacity: 0.4; }
+.castProblem { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-card); background: var(--red-soft); color: var(--status-err); }
+
+.player { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 24px 24px; border: 1px solid var(--border-hairline); border-radius: 16px; background: var(--bg-surface); text-align: center; }
+.player h2 { max-width: 100%; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.seekLine { display: flex; align-items: center; gap: var(--space-3); width: 100%; max-width: 560px; color: var(--text-muted); font: 500 12px var(--font-mono); }
+.playerButtons { display: flex; align-items: center; gap: var(--space-4); }
+.playButton { display: grid; width: 60px; height: 60px; padding: 0; place-content: center; border: 0; border-radius: 50%; background: var(--cta-bg); color: var(--cta-fg); transition: background-color var(--fast), transform 80ms ease-out; }
+.playButton:hover { background: var(--cta-hover); }
+.playButton:active { transform: scale(0.95); }
+
+.castBar { display: flex; flex: none; align-items: center; gap: var(--space-3); min-height: 60px; padding: 6px var(--gap-page) 6px calc(var(--gap-page) - 10px); border-top: 1px solid var(--border-divider); background: var(--bg-surface); animation: rise 180ms ease-out; }
+.castBarWords { display: flex; flex: 1; align-items: center; gap: var(--space-3); min-width: 0; min-height: 48px; padding: 0 10px; border: 0; border-radius: var(--radius-btn); background: transparent; text-align: left; transition: background-color var(--fast); }
+.castBarWords:hover { background: var(--bg-active); }
+.castBarWords > .icon { color: var(--status-ok); }
+@media (max-width: 719px) { .avNote { padding-left: 16px; } }

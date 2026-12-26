@@ -11,6 +11,9 @@ import '../../../web/gamepad.css';
 import '../../../web/pad/pad.css';
 import './remote/remote.css';
 import './screen/screen.css';
+import './chat/chat.css';
+import './folders/folders.css';
+import './av/media.css';
 import { App } from './App.tsx';
 import { initWords } from './i18n.ts';
 

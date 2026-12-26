@@ -49,6 +49,7 @@
   .listPane, .content { grid-area: 1 / 1; }
   .listPane { border-right: 0; }
   .layout:not(.opened) .content, .layout.opened .listPane { display: none; }
+  .listPane .row.current { background: transparent; }
   .pageHead { gap: var(--space-3); }
   .pageBody { padding-block: 16px; gap: 20px; }
 }

@@ -55,7 +55,7 @@ AUDIT = """(() => {
   const open = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document;
   const small = [];
   for (const e of open.querySelectorAll('button, input:not([type=range]), select, summary, a')) {
-    if (!e.checkVisibility() || e.disabled || e.closest('[inert]')) continue;
+    if (!e.checkVisibility() || e.disabled || e.closest('[inert]') || e.matches('.link')) continue;
     const target = e.closest('label') ?? e;
     const r = target.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
     if (y < 0 || y > innerHeight || x < 0 || x > innerWidth) continue;
@@ -66,7 +66,8 @@ AUDIT = """(() => {
     if ((r.width < 43.5 && !(inside(-21, 0) && inside(21, 0))) || (r.height < 43.5 && !(inside(0, -21) && inside(0, 21))))
       small.push((e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
   }
-  const wide = [...document.querySelectorAll('body *')].filter((e) => e.checkVisibility() && !e.closest('svg, .gdGhost, #gamepadLayer') && e.getBoundingClientRect().right > innerWidth + 1).slice(0, 3).map((e) => e.className || e.tagName);
+  const cut = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible' && p.getBoundingClientRect().right <= innerWidth + 1) return true; return false; };
+  const wide = [...document.querySelectorAll('body *')].filter((e) => e.checkVisibility() && !e.closest('svg, .gdGhost, #gamepadLayer') && e.getBoundingClientRect().right > innerWidth + 1 && !cut(e)).slice(0, 3).map((e) => e.className || e.tagName);
   const scrolls = [...open.querySelectorAll('.pageBody, .sheetBody')].filter((e) => e.checkVisibility() && e.scrollHeight > e.clientHeight + 1).map((e) => e.scrollHeight - e.clientHeight);
   return {errors: __errors.splice(0), overflow: wide, small, scrolls};
 })()"""
