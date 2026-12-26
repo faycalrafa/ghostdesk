@@ -41,6 +41,9 @@ internal fun nearbyAccessFailure(reason: String): String = when (reason) {
     else -> "The request failed."
 }
 
+/** The reasons after which the saved address of a computer is still worth a try. */
+private val NOT_REACHED = setOf("unreachable", "connection", "timeout", "unavailable")
+
 /** Whose permission is awaited: the username, or else the device's name. */
 internal fun hubOwner(item: HubItem): String = nearbyPlain(item.user.ifEmpty { item.name })
 
@@ -50,7 +53,9 @@ class HubConnect(
     access: StateFlow<List<NearbyAccess>>,
     private val request: (NearbyDevice) -> String?,
     private val abort: (String) -> Unit,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    /** Opens a saved computer without a request, at an address that is already known. */
+    private val fallback: (SavedMachine, (SavedMachine) -> Unit) -> Unit
 ) {
     private val waiting = MutableStateFlow(emptyList<HubPending>())
     val pending: StateFlow<List<HubPending>> = waiting.asStateFlow()
@@ -89,6 +94,10 @@ class HubConnect(
         val item = names.remove(access.id) ?: return
         waiting.update { it - asked }
         if (access.state != NearbyAccessState.GRANTED) {
+            val saved = item.machine
+            if (saved != null && asked.purpose == HubPurpose.View && access.reason in NOT_REACHED) {
+                return fallback(saved) { granted.value = HubGrant(it, true, HubPurpose.View) }
+            }
             return onMessage("${nearbyPlain(item.name)}: ${nearbyAccessFailure(access.reason)}")
         }
         val machine = SavedMachine(item.machine?.id.orEmpty(), item.name, access.url, access.token)

@@ -614,3 +614,10 @@ Deviations:
 - Tests: `MachineMergeTest.kt` (new, five cases).
 - decided: `MachineMerge.kt` also has `SavedMachine.has(url)`; the other-computer check is in `HubViewModel`, so the hub's own linking by nearby discovery is unchanged; `link` returns the card that now stands for the entry; statuses of merged-away ids are dropped.
 - Notes: not run on a device.
+
+## Slice 47 — Android: fastest address opens
+
+- Files: `android/app/src/main/java/com/ghostdesk/android/{data/MachineRoute.kt (new),ui/hub/HubViewModel.kt,ui/hub/HubConnect.kt,AppNav.kt,MainActivity.kt}`, `android/CONTEXT.md`.
+- Tests: `MachineRouteTest.kt` (new, six cases, virtual time), one fallback case in `HubConnectTest.kt`.
+- decided: `fallback` also takes what to do when the address is known, so the view model passes `open` as it is and `end` gives the result as a grant; a probe that is still blocked is left behind, not waited for.
+- Notes: not run on a device.

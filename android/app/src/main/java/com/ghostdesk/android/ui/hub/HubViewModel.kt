@@ -14,6 +14,7 @@ import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.UrlParser
 import com.ghostdesk.android.data.has
+import com.ghostdesk.android.data.pickAddress
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyIdentity
@@ -72,7 +73,7 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     private val _ownCode = MutableStateFlow("")
     val ownCode: StateFlow<String> = _ownCode.asStateFlow()
 
-    val connect = HubConnect(viewModelScope, NearbyHub.access, NearbyHub::connect, NearbyHub::cancelConnect, ::postMessage)
+    val connect = HubConnect(viewModelScope, NearbyHub.access, NearbyHub::connect, NearbyHub::cancelConnect, ::postMessage, ::open)
 
     /** The screen to change the username and passkey is open. Kept here, to close also after a rotation. */
     val changingAccount = MutableStateFlow(false)
@@ -82,6 +83,10 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _accountError = MutableStateFlow<String?>(null)
     val accountError: StateFlow<String?> = _accountError.asStateFlow()
+
+    private val _opening = MutableStateFlow<String?>(null)
+    /** The id of the saved computer whose addresses are being asked. */
+    val opening: StateFlow<String?> = _opening.asStateFlow()
 
     /** What another app shared, until it is sent or dismissed. */
     val share = MutableStateFlow<PendingShare?>(null)
@@ -103,6 +108,18 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             // The hub logs why it failed.
             _ownCode.value = runCatching { nearbyCode(NearbyIdentity.load().id) }.getOrNull().orEmpty()
+        }
+    }
+
+    /** Gives [onReady] the computer at its fastest address. Nothing is saved; a second call meanwhile does nothing. */
+    fun open(machine: SavedMachine, onReady: (SavedMachine) -> Unit) {
+        if (_opening.value != null) return
+        _opening.value = machine.id
+        viewModelScope.launch {
+            val best = pickAddress(machine, { apiClient.probeStatus(it.url, it.token) })
+            _opening.value = null
+            // Nobody answered: the viewer shows its own error.
+            onReady(if (best == null) machine else machine.copy(baseUrl = best.url, token = best.token))
         }
     }
 

@@ -45,3 +45,4 @@ slice 43: pass — full and headless builds exit 0; ctest test_service, test_upd
 slice 44: pass — full and headless builds exit 0; ctest test_service, test_ota, test_session_env, test_panel_nearby 4/4 passed; ghostdesk-host grep clean; test_update_check, check_caps.py, links.py, check_icm.py ok; no real systemctl used, hand-over not run live
 slice 45: pass — full and headless builds exit 0; ctest test_portal_pipewire, test_host_hub, test_local_auth, test_service 4/4 passed; bash -n install.sh exit 0; no permission window opened, authorize not run live
 slice 46: pass — gradlew :app:testDebugUnitTest (MachineMergeTest, HubDevicesTest, HubConnectTest) :app:assembleDebug exit 0
+slice 47: pass — gradlew :app:testDebugUnitTest (MachineRouteTest, HubConnectTest) :app:assembleDebug exit 0

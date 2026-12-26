@@ -133,7 +133,7 @@ verification passes.
 **Android: computers and safety**
 
 - [x] Slice 46 — Android: one card for one computer
-- [ ] Slice 47 — Android: fastest address opens
+- [x] Slice 47 — Android: fastest address opens
 - [ ] Slice 48 — Android: tokens, camera, service types
 
 **Connections and voice**

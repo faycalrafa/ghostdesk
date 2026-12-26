@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyAccess
 import com.ghostdesk.android.nearby.NearbyAccessState
 import com.ghostdesk.android.nearby.NearbyDevice
@@ -23,8 +24,12 @@ class HubConnectTest {
     private val aborted = mutableListOf<String>()
     private val messages = mutableListOf<String>()
     private var asked = 0
+    private val fallbacks = mutableListOf<String>()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
-    private val connect = HubConnect(scope, access, { "a${++asked}" }, { aborted += it }, { messages += it })
+    private val connect = HubConnect(scope, access, { "a${++asked}" }, { aborted += it }, { messages += it }) { machine, ready ->
+        fallbacks += machine.id
+        ready(machine)
+    }
 
     private fun end(id: String, state: NearbyAccessState, reason: String = "") {
         access.value = listOf(NearbyAccess(id, device, state, reason, "http://192.168.1.2:7442", "t0"))
@@ -59,6 +64,28 @@ class HubConnectTest {
         connect.start(stranger.copy(own = true), HubPurpose.Paste)
         end("a2", NearbyAccessState.REFUSED, "declined")
         assertEquals(listOf("PC: The other computer refused."), messages)
+        assertNull(connect.grant.value)
+        scope.cancel()
+    }
+
+    @Test
+    fun savedAddressAfterAComputerWasNotReached() {
+        val machine = SavedMachine("m1", "PC", "http://192.168.1.2:7442", "saved")
+        val own = stranger.copy(own = true, machine = machine)
+        listOf("unreachable", "connection", "timeout", "unavailable").forEachIndexed { i, reason ->
+            connect.start(own, HubPurpose.View)
+            end("a${i + 1}", NearbyAccessState.REFUSED, reason)
+            assertEquals("saved", connect.grant.value!!.machine.token)
+            connect.taken()
+        }
+        assertEquals(List(4) { "m1" }, fallbacks)
+        assertEquals(emptyList<String>(), messages)
+        connect.start(own, HubPurpose.View)
+        end("a5", NearbyAccessState.REFUSED, "declined")
+        connect.start(own, HubPurpose.Paste)
+        end("a6", NearbyAccessState.REFUSED, "timeout")
+        assertEquals("no other fallback", 4, fallbacks.size)
+        assertEquals(2, messages.size)
         assertNull(connect.grant.value)
         scope.cancel()
     }

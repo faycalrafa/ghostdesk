@@ -50,6 +50,7 @@ fun AppNav(
     val groups by viewModel.groups.collectAsState()
     val pending by viewModel.connect.pending.collectAsState()
     val grant by viewModel.connect.grant.collectAsState()
+    val opening by viewModel.opening.collectAsState()
     val account by NearbyHub.account.collectAsState()
     val accountBusy by viewModel.accountBusy.collectAsState()
     val accountError by viewModel.accountError.collectAsState()
@@ -105,9 +106,10 @@ fun AppNav(
         return HubActions(
             onOpen = {
                 when {
+                    opening != null && machine?.id == opening -> Unit
                     !item.computer -> sendFiles?.invoke() ?: absent()
                     item.own && device != null -> viewModel.connect.start(item, HubPurpose.View)
-                    machine != null -> onLaunchViewer(machine)
+                    machine != null -> viewModel.open(machine, onLaunchViewer)
                     device != null -> strangerKey = item.key
                     else -> absent()
                 }
@@ -180,7 +182,8 @@ fun AppNav(
                 isRefreshing = isRefreshing,
                 message = message,
                 onClearMessage = viewModel::clearMessage,
-                waiting = pending.map { it.key }.toSet(),
+                waiting = (pending.map { it.key } + groups.flatMap { it.items }
+                    .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
                 actionsFor = ::itemActions,
                 onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
                 onAddByLink = {
@@ -229,7 +232,7 @@ fun AppNav(
                     existingId = currentEdit?.id
                 ) { saved ->
                     if (currentEdit == null) {
-                        onLaunchViewer(saved)
+                        viewModel.open(saved, onLaunchViewer)
                     }
                 }
             }

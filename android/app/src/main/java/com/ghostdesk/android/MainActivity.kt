@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                     val last = machines.firstOrNull { it.lastConnectedMs > 0L }
                     if (last != null) {
                         autoConnectDone = true
-                        launchViewerActivity(this@MainActivity, viewModel, last)
+                        viewModel.open(last) { launchViewerActivity(this@MainActivity, viewModel, it) }
                     }
                 }
                 autoConnectDone = true
