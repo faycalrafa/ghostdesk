@@ -6,3 +6,4 @@ slice 4: pass — `assembleDebug compileDebugUnitTestKotlin` (player assets in t
 slice 5: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 6: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 7: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
+slice 8: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17

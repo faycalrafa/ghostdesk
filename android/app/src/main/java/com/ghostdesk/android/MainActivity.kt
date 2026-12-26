@@ -132,6 +132,10 @@ class MainActivity : ComponentActivity() {
         val share = when (intent?.action) {
             Intent.ACTION_SEND -> PendingShare(listOfNotNull(getParcelableStream(intent)), intent.getStringExtra(Intent.EXTRA_TEXT))
             Intent.ACTION_SEND_MULTIPLE -> PendingShare(getParcelableStreamList(intent).filterNotNull())
+            Intent.ACTION_VIEW -> {
+                val url = intent.data?.takeIf { it.scheme == "http" || it.scheme == "https" } ?: return
+                PendingShare(text = url.toString(), castOnly = true)
+            }
             else -> return
         }
         when {

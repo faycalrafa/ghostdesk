@@ -31,7 +31,7 @@ Cast from the Linux hub and from Android, make Android a receiver, and run Ghost
 - [x] Slice 5 — Android cast service and clock
 - [x] Slice 6 — Android player and receiving
 - [x] Slice 7 — Android cast screen and control
-- [ ] Slice 8 — Android share and link intents
+- [x] Slice 8 — Android share and link intents
 - [ ] Slice 9 — Android TV manifest and mode
 - [ ] Slice 10 — TV form from phone to hub
 - [ ] Slice 11 — TV start screen

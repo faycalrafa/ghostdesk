@@ -67,3 +67,10 @@
   `ui/hub/{DeviceCard,HubScreen}.kt`, `AndroidManifest.xml`.
 - Tests: none listed.
 - Deviations: `cast/CastHub.kt` (not listed) starts the foreground service when a cast from here begins.
+
+## Slice 8 — Android share and link intents
+
+- Files: `ui/share/ShareTargetDialog.kt`, `MainActivity.kt`, `AndroidManifest.xml`.
+- Tests: none listed.
+- Deviations: none in files. `AppNav.kt` needed no edit (`ShareFlow` keeps its signature). "Send" and "Cast" are two
+  chips in the dialog; the cast is started by the dialog, which shows the problem or "Casting to <name>".
