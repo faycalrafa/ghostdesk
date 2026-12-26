@@ -1,7 +1,8 @@
 package com.ghostdesk.android.ui.hub
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,32 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cast
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FolderShared
-import androidx.compose.material.icons.outlined.Headphones
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
-import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +42,6 @@ import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
 import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
-import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.ltr
 
@@ -78,7 +62,9 @@ data class HubActions(
     val onRemote: (() -> Unit)? = null,
     val onFolders: (() -> Unit)? = null,
     val onSound: (() -> Unit)? = null,
-    val onCast: (() -> Unit)? = null
+    val onCast: (() -> Unit)? = null,
+    /** A picture of its screen. */
+    val onScreen: (() -> Unit)? = null
 )
 
 /** For a device of which only its [type] is known. */
@@ -133,12 +119,14 @@ fun DeviceCard(
 ) {
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val detail = hubDetail(item)
+    var options by remember { mutableStateOf(false) }
+    if (options) DeviceSheet(item, status, waiting, actions) { options = false }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = actions.onOpen),
+            .cardClicks(actions.onOpen) { options = true },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = hairlineBorder()
@@ -173,7 +161,7 @@ fun DeviceCard(
                 StatusLine(item, status, waiting)
             }
             if (radio) RadioMark()
-            CardMenu(item.name, actions)
+            CardMenu(item.name) { options = true }
         }
     }
 }
@@ -218,61 +206,12 @@ internal fun RadioMark() = Icon(
     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(18.dp)
 )
 
+/** Opens the sheet of the device, as a long press on its card does. */
 @Composable
-internal fun CardMenu(name: String, actions: HubActions) {
-    val tokens = LocalAppTokens.current
-    var expanded by remember { mutableStateOf(false) }
-    var ending by remember { mutableStateOf(false) }
-    val entries = listOf(
-        Triple("Remote control", Icons.Outlined.SettingsRemote, actions.onRemote),
-        Triple("Chat", Icons.Outlined.ChatBubbleOutline, actions.onChat),
-        Triple("Send files", Icons.Outlined.UploadFile, actions.onSendFiles),
-        Triple("Shared folders", Icons.Outlined.FolderShared, actions.onFolders),
-        Triple("Sound & camera", Icons.Outlined.Headphones, actions.onSound),
-        Triple("Cast", Icons.Outlined.Cast, actions.onCast),
-        Triple("Paste to clipboard", Icons.Outlined.ContentPaste, actions.onPaste),
-        Triple("Pair again", Icons.Outlined.Link, actions.onPairAgain),
-        Triple("Add friend", Icons.Outlined.PersonAdd, actions.onAddFriend),
-        Triple("End friendship", Icons.Outlined.PersonRemove, actions.onEndFriend?.let { { ending = true } }),
-        Triple("Edit", Icons.Outlined.Edit, actions.onEdit),
-        Triple("Remove", Icons.Outlined.DeleteOutline, actions.onRemove)
-    )
-    if (ending) {
-        AlertDialog(
-            onDismissRequest = { ending = false },
-            modifier = Modifier.dialogHairline(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 0.dp,
-            shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("End friendship with $name?") },
-            text = { Text("It will have to ask again to be your friend.") },
-            dismissButton = { TextButton(onClick = { ending = false }) { Text("Cancel") } },
-            confirmButton = {
-                TextButton(onClick = { ending = false; actions.onEndFriend?.invoke() }) {
-                    Text("End friendship", color = tokens.danger)
-                }
-            }
-        )
-    }
-    if (entries.all { it.third == null }) return
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "Options for $name", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            for ((text, icon, action) in entries) {
-                if (action == null) continue
-                val color = if (text == "Remove" || text == "End friendship") tokens.danger else MaterialTheme.colorScheme.onSurface
-                DropdownMenuItem(
-                    text = { Text(text, color = color) },
-                    leadingIcon = { Icon(icon, contentDescription = null, tint = color) },
-                    onClick = { expanded = false; action() }
-                )
-            }
-        }
-    }
+internal fun CardMenu(name: String, onOpen: () -> Unit) = IconButton(onClick = onOpen) {
+    Icon(Icons.Outlined.MoreVert, contentDescription = "Options for $name", tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+internal fun Modifier.cardClicks(onOpen: () -> Unit, onOptions: () -> Unit): Modifier =
+    combinedClickable(onLongClickLabel = "Options", onLongClick = onOptions, onClick = onOpen)

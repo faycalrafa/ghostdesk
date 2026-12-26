@@ -123,3 +123,13 @@
 - Deviation: on a television the list has Back in its bar, as there is no bar with tabs.
 - What belongs together stands in one card (`SettingsCard`); the pages are at most 640 dp wide. `Copy` is only an icon in large type, or the code would break.
 - The remote page already names `View screen`, which comes with slices 14 and 15.
+
+## Slice 11 — Device sheet, sound and cast
+
+- Files: `ui/hub/{DeviceSheet,DeviceCard,LargeDeviceCard}.kt`, `ui/av/AvScreen.kt`, `ui/cast/CastScreen.kt`, `AppNav.kt`, `AndroidManifest.xml`, `DeviceSheetTest.kt`,
+  `androidTest/MainScreensTest.kt`.
+- Tests: `DeviceSheetTest` (5). `MainScreensTest.deviceSheet` and `soundAndCast` at 360x640 dp and font scale 1.0 and 1.5.
+- Deviation: `Edit` stands before `End friendship`, so that what takes something away comes last.
+- Deviation: the running cast looks like a player (large play key, times under the bar); its commands are the same.
+- Deviation: `windowSoftInputMode="adjustResize"` for `MainActivity`. In large type Android pushed the bar under the clock while a field was typed in.
+- Open: on a phone only 640 dp wide on its side, a key of the keyboard page is 44 dp wide (`RemoteScreensTest.keyboard` with `--height 1280`; it passes with 1600).

@@ -151,6 +151,7 @@ fun AppNav(
             onCast = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CAST, it.key.removePrefix("d:"))) }
             },
+            onScreen = null, // comes with the picture of a screen
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
             }

@@ -1,6 +1,5 @@
 package com.ghostdesk.android.ui.hub
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,8 +48,10 @@ internal const val LARGE_CARDS_MAX = 2
 /** A device with the things done most as buttons, while there are only a few. The rest is in its menu. */
 @Composable
 internal fun LargeDeviceCard(item: HubItem, status: MachineStatus?, waiting: Boolean, actions: HubActions, radio: Boolean = false) {
+    var options by remember { mutableStateOf(false) }
+    if (options) DeviceSheet(item, status, waiting, actions) { options = false }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClick = actions.onOpen),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).cardClicks(actions.onOpen) { options = true },
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = hairlineBorder()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -68,7 +73,7 @@ internal fun LargeDeviceCard(item: HubItem, status: MachineStatus?, waiting: Boo
                     StatusLine(item, status, waiting)
                 }
                 if (radio) RadioMark()
-                CardMenu(item.name, actions)
+                CardMenu(item.name) { options = true }
             }
             val buttons = listOfNotNull(
                 if (item.computer) CardButton("Control", Icons.Outlined.DesktopWindows, true, actions.onOpen)

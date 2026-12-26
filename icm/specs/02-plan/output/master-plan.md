@@ -49,7 +49,7 @@ Phone
 - [x] Slice 8 — Walkie-talkie screen and invitations
 - [x] Slice 9 — Folders page
 - [x] Slice 10 — Settings pages
-- [ ] Slice 11 — Device sheet, sound and cast
+- [x] Slice 11 — Device sheet, sound and cast
 
 `View screen`
 - [ ] Slice 12 — Contract C10 and Linux picture

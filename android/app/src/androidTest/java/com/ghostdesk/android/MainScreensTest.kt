@@ -1,9 +1,16 @@
 package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityService
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ghostdesk.android.cast.CastPhase
+import com.ghostdesk.android.cast.CastReceiver
+import com.ghostdesk.android.cast.CastState
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.data.TransferUiState
@@ -24,11 +34,16 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.ui.av.AvScreen
+import com.ghostdesk.android.ui.av.Speaker
+import com.ghostdesk.android.ui.cast.CastChoice
+import com.ghostdesk.android.ui.cast.Casting
 import com.ghostdesk.android.ui.folders.DeviceFolders
 import com.ghostdesk.android.ui.folders.FolderDevice
 import com.ghostdesk.android.ui.folders.FoldersFrame
 import com.ghostdesk.android.ui.folders.ShareSheet
 import com.ghostdesk.android.ui.folders.SharesView
+import com.ghostdesk.android.ui.hub.DeviceSheet
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
@@ -40,11 +55,13 @@ import com.ghostdesk.android.ui.settings.AppearancePage
 import com.ghostdesk.android.ui.settings.ConnectionPage
 import com.ghostdesk.android.ui.settings.PrivacyPage
 import com.ghostdesk.android.ui.settings.RemotePage
+import com.ghostdesk.android.ui.settings.SettingsCard
 import com.ghostdesk.android.ui.settings.SettingsFrame
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.settings.UpdatePage
 import com.ghostdesk.android.ui.shell.MainShell
+import com.ghostdesk.android.ui.shell.PageBar
 import com.ghostdesk.android.ui.shell.SidePages
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
@@ -267,5 +284,78 @@ class MainScreensTest {
         screens.picture("app-walkie")
         back()
         screens.await("GhostDesk")
+    }
+
+    @Test
+    fun deviceSheet() {
+        hub(five)
+        screens.tap(screens.control("Options for Living room PC"))
+        val tiles = listOf("Control", "Remote", "Chat", "Send files", "Folders", "Sound & camera", "Cast")
+        screens.assertUsable(*tiles.toTypedArray())
+        screens.picture("sheet-own")
+        screens.tap(screens.control("Cast"))
+        assertEquals(listOf("cast Living room PC"), log.toList())
+        screens.tap(screens.control("Options for Karim's laptop"))
+        screens.await("End friendship")
+        screens.picture("sheet-friend")
+        screens.close()
+        screens.show { DeviceSheet(five[1].items.first(), null, false, actions(five[1].items.first())) {} }
+        screens.await("Karim's laptop")
+        log.clear()
+        // Below the edge in large type.
+        if (screens.control("End friendship").height() < 40) return
+        screens.tap(screens.control("End friendship"))
+        screens.await("End friendship with Karim's laptop?")
+        assertEquals("asked first", emptyList<String>(), log.toList())
+        screens.tap(screens.control("End friendship"))
+        assertEquals(listOf("end Karim's laptop"), log.toList())
+    }
+
+    @Test
+    fun soundAndCast() {
+        fun page(title: String, name: String, content: @Composable () -> Unit) {
+            screens.close()
+            screens.show {
+                Scaffold(topBar = { PageBar(title, {}) }) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) { content() } }
+            }
+            screens.await(title)
+            screens.picture(name)
+        }
+        val sound = "Play this phone's sound on Living room PC"
+        page("Sound & camera", "sound") { SettingsCard(Modifier.padding(16.dp)) { Speaker("Living room PC", false, false, false) { log += "$it" } } }
+        screens.assertUsable(sound)
+        screens.tap(screens.control(sound))
+        assertEquals(listOf("true"), log.toList())
+        page("Sound & camera", "sound-on") { SettingsCard(Modifier.padding(16.dp)) { Speaker("Living room PC", true, false, false) {} } }
+        val targets = listOf(Triple("1", "Living room PC", "desktop"), Triple("2", "Pixel 8", "phone"), Triple("3", "Karim's laptop", "laptop"))
+        page("Cast", "cast") {
+            CastChoice("holiday.mp4", "", targets, listOf("1"), emptyList(), {}, {}, { log += it }, { log += "cast" }, Modifier.fillMaxSize())
+        }
+        screens.assertUsable("Choose a file", "Paste a link", "Living room PC", "Pixel 8")
+        page("Cast", "cast-link") {
+            var link by remember { mutableStateOf("") }
+            CastChoice("", link, targets, listOf("1"), listOf("Five devices at most."), {}, { link = it }, { log += it }, { log += "cast" }, Modifier.fillMaxSize())
+        }
+        screens.tap(screens.control("Paste a link"))
+        Thread.sleep(1_000)
+        InstrumentationRegistry.getInstrumentation().sendStringSync("https")
+        screens.await("https")
+        screens.picture("cast-typing")
+        screens.close()
+        page("Cast", "casting") {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Casting(
+                    CastState(
+                        CastPhase.CASTING, "A long summer holiday by the sea, part 2.mp4", "video", playing = true, pos = 754_000, dur = 3_723_000,
+                        receivers = listOf(CastReceiver("1", "Living room PC", "playing", "", ""), CastReceiver("2", "Pixel 8", "opening", "", ""))
+                    )
+                )
+            }
+        }
+        screens.assertUsable("Back 10 seconds", "Pause", "Forward 10 seconds", "Stop")
+        screens.close()
+        screens.show { AvScreen("9".repeat(32)) {} }
+        screens.await("This device is offline")
+        screens.picture("sound-offline")
     }
 }
