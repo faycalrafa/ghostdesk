@@ -108,6 +108,11 @@
             android:exported="false"
             android:foregroundServiceType="camera|microphone|mediaProjection|mediaPlayback" />
 
+        <service
+            android:name=".cast.CastForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <activity
             android:name=".av.ConsentActivity"
             android:exported="false"

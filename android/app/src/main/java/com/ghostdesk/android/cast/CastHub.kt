@@ -16,11 +16,15 @@ internal fun createCastService(
     /** Whether the app is in front. */
     onScreen: () -> Boolean, changed: () -> Unit
 ): CastService {
-    val cast = CastService(
+    lateinit var cast: CastService
+    cast = CastService(
         context,
         { device, args, tag, failed -> services.open(device, CAST_SERVICE, args, tag, onResult = failed) },
-        { paired(it) != null }, { friend(it) != null }, changed
-    )
+        { paired(it) != null }, { friend(it) != null }
+    ) {
+        if (cast.state.value.active) CastForegroundService.start(context)
+        changed()
+    }
     services.register(cast)
     val arrival = CastArrival(context, onScreen)
     CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { cast.shown.collect(arrival::update) }

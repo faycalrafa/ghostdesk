@@ -5,3 +5,4 @@ slice 3: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links:
 slice 4: pass — `assembleDebug compileDebugUnitTestKotlin` (player assets in the apk), check_caps, links: exit 0; tests deferred to slice 17
 slice 5: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 6: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
+slice 7: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17

@@ -97,7 +97,9 @@ fun HubScreen(
     onOpenWalkie: () -> Unit = {},
     onScanWalkie: () -> Unit = {},
     /** What helps to find devices without a network; shown while none is nearby. */
-    findNearby: @Composable () -> Unit = {}
+    findNearby: @Composable () -> Unit = {},
+    /** What this phone casts; empty while it casts nothing. */
+    castBar: @Composable () -> Unit = {}
 ) {
     var menu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -216,6 +218,7 @@ fun HubScreen(
             // One item, or a new card would appear above the visible part of the list.
             item(key = "top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    castBar()
                     if (transferState.active) {
                         TransferProgressCard(
                             state = transferState,

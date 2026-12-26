@@ -22,6 +22,7 @@ import com.ghostdesk.android.ui.hub.AddEditMachineDialog
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.account.AccountScreen
+import com.ghostdesk.android.ui.cast.CastBar
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubPurpose
@@ -146,6 +147,9 @@ fun AppNav(
             onSound = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.AV, it.key.removePrefix("d:"))) }
             },
+            onCast = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.CAST, it.key.removePrefix("d:"))) }
+            },
             onChat = item.takeIf { it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CHAT, it.key.removePrefix("d:"))) }
             }
@@ -208,7 +212,8 @@ fun AppNav(
                 walkie = walkie,
                 onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
                 onScanWalkie = NearbyHub.walkie::scan,
-                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) }
+                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
+                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
             )
         }
         AppRoute.Logs -> {

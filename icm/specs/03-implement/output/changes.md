@@ -60,3 +60,10 @@
 - Deviations: `nearby/NearbyHub.kt` (not listed) passes `{ needs.app }` to `createCastService`, one line. The controls
   are in `PlayerControls.kt` from the start; `PlayerActivity.kt` is 324 lines. The player binds a direct network as the
   viewer does, and a cast that another replaces on the screen is ended.
+
+## Slice 7 — Android cast screen and control
+
+- Files: `ui/cast/{CastScreen,CastBar}.kt`, `cast/{CastForegroundService,CastHub}.kt`, `AppRoutes.kt`, `AppNav.kt`,
+  `ui/hub/{DeviceCard,HubScreen}.kt`, `AndroidManifest.xml`.
+- Tests: none listed.
+- Deviations: `cast/CastHub.kt` (not listed) starts the foreground service when a cast from here begins.
