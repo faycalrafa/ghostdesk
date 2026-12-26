@@ -4,7 +4,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 
 ## Start here
 
-- **New request:** route by task below; a stage reads only its own `CONTEXT.md` and declared inputs.
+- **New request:** route by task below; a stage reads only its own `CONTEXT.md` and declared inputs. **Plan request** (*"plan"*, *"start by planning"*, etc.): write spec + fine-grained master plan, stop, and remind the user to switch to an execute model (`icm/_rules/02-auto-plan.md` §6).
 - **`continue`:** find the active run in `icm/specs/` — the first stage whose output is missing, unapproved, or not `pass`, or the first `- [ ]` slice in `icm/specs/02-plan/output/master-plan.md` — then load ONLY that stage's `CONTEXT.md` and declared inputs, and execute it. No active run → say so and stop.
 - **`auto-proceed`:** run full `01-spec → 02-plan → 03-implement (fresh subagent/slice) → 04-verify` without routine pauses; stop on ambiguities, rule conflicts, or failures (`icm/_rules/01-change-pipeline.md` §6). Ask the owner to test only after the push to `main`, with the list of new features (`icm/_rules/01-change-pipeline.md` §7).
 
@@ -46,7 +46,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 |---|---|---|
 | Small fix | `icm/_rules/02-auto-plan.md` §5 | edit directly, run checks |
 | New feature or larger bugfix | `icm/specs/01-spec/CONTEXT.md` | follow 01 → 02 → 03 → 04 |
-| Design a change | `icm/specs/02-plan/CONTEXT.md` | master plan; stop for approval |
+| Plan / design a change | `icm/_rules/02-auto-plan.md` §6 | spec + fine-grained master plan; stop & remind to use execute model |
 | Execute one slice | `icm/specs/03-implement/CONTEXT.md` | that slice's files only |
 | Verify or finish | `icm/specs/04-verify/CONTEXT.md` | checks, Context Sync, archive |
 | Commands, versions, ports | `icm/_rules/11-stack-adapters.md` | — |

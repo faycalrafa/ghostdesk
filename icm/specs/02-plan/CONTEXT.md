@@ -19,12 +19,13 @@ Do NOT load: all module contexts, all rules, the rest of `icm/_archive/`, or oth
 
 ## Process
 
-1. If the spec is missing or unapproved, stop.
+1. If the spec is missing, stop. If the spec is unapproved, stop unless running under an explicit plan request (`icm/_rules/02-auto-plan.md` §6).
 2. Read every source file the change will touch, so the plan can name exact symbols. This is the
    only stage that explores source; the executor will not.
 3. Write `output/master-plan.md` from `icm/_templates/plan.md`: run slug, goal, inputs read, the
-   slice checklist, one section per slice meeting `icm/_rules/02-auto-plan.md` §3, the final gated
-   step, and risks. A change below the auto-plan threshold is still one slice.
+   slice checklist, one granular, fine-grained section per slice meeting `icm/_rules/02-auto-plan.md`
+   §3, the final gated step, and risks. Split the user prompt into proper, self-contained slices;
+   a change below the auto-plan threshold is still one slice.
 4. Take verification commands verbatim from `icm/_rules/11-stack-adapters.md`; always include
    `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, and
    `python3 -I icm/_tools/check_icm.py` in the last slice.
@@ -38,7 +39,7 @@ Do NOT load: all module contexts, all rules, the rest of `icm/_archive/`, or oth
 
 ## Check
 
-The user approves `master-plan.md`; set its status line to `approved YYYY-MM-DD`. Under
+The user approves `master-plan.md`; set its status line to `approved YYYY-MM-DD`. When stopping for approval (especially after an explicit plan request, `icm/_rules/02-auto-plan.md` §6), present the slice checklist and remind the user that the plan is done and they can switch to a cheaper execute model to save tokens during slice execution. Under
 `auto-proceed` (`icm/_rules/01-change-pipeline.md` §6), record
 `Status: auto-approved YYYY-MM-DD (auto-proceed)` and start `icm/_rules/01-change-pipeline.md` §4
 slice execution immediately unless a meaningful ambiguity or rule conflict requires user input.

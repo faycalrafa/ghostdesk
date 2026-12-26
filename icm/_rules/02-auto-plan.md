@@ -7,6 +7,8 @@ master plan and each of its slices must contain.
 
 Trigger auto-planning when **any** of these is true:
 
+- The user explicitly asks to plan (e.g. `"plan"`, `"start by planning"`, `"plan first"`,
+  `"make a plan"`, `"let's plan"`, or similar wording) — see §6.
 - The request touches more than one module, service, package, or repository.
 - It contains **3+ distinct tasks**.
 - It changes a schema, API contract, wire protocol, auth model, route contract, or public type.
@@ -23,8 +25,9 @@ If triggered: **do not edit source code.** Write the master plan and stop for ap
 2. Write `icm/specs/02-plan/output/master-plan.md` from `icm/_templates/plan.md`, meeting §3 for
    every slice, plus a **final gated step** for irreversible actions (version bump, publish, push,
    destructive migration, deploy) that always requires fresh explicit confirmation.
-3. Stop and present the slice checklist for approval. Do not offer to "run all slices" in one
-   session; execution follows `icm/_rules/01-change-pipeline.md` §4.
+3. Stop, present the slice checklist for approval, and remind the user that the plan is done and
+   they can switch to a cheaper execute model to save tokens during slice execution. Do not offer
+   to "run all slices" in one session; execution follows `icm/_rules/01-change-pipeline.md` §4.
 4. At the final gated step, ask again before any irreversible action.
 
 ## 3. Slice standard — executable by a smaller model
@@ -105,6 +108,37 @@ small fixes, it still runs the full `01-spec` → `02-plan` (`master-plan.md`) �
 `04-verify` → commit/push pipeline without routine approval pauses (`icm/_rules/01-change-pipeline.md`
 §6). A tool's built-in plan/execute mode (`exit_plan_mode`) never replaces `master-plan.md` or
 `icm/_rules/01-change-pipeline.md` §4.
+
+An explicit plan request (`"plan"`, `"start by planning"`, or similar) is never skipped by the
+small-fix rule — always follow §6.
+
+## 6. Plan-first mode (explicit plan request)
+
+Trigger whenever the user asks to plan using phrasing such as `"plan"`, `"start by planning"`,
+`"plan first"`, `"make a plan"`, `"let's plan"`, or anything similar.
+
+1. **No source edits and no slice execution.** Never edit application source code or enter
+   `03-implement` during a plan-first request, even if the task would otherwise qualify as a
+   small fix (§5).
+2. **Write precise specs first (`01-spec`).** Save the user prompt to
+   `icm/specs/01-spec/input/request.md` and write a complete, testable
+   `icm/specs/01-spec/output/spec.md` (goal, observable requirements, non-goals, edge cases,
+   affected layers, acceptance) with `Status: draft`. If a meaningful ambiguity or rule conflict
+   blocks planning, stop and ask before continuing (`icm/_rules/01-change-pipeline.md` §5).
+3. **Explore source and write a granular, fine-grained master plan (`02-plan`).** Advance
+   directly to `icm/specs/02-plan/output/master-plan.md` (from `icm/_templates/plan.md`,
+   `Status: draft`). Read every source file the change will touch, split the user prompt into
+   proper, coherent, self-contained slices ordered so each leaves the tree passing, and make
+   every slice strictly conform to §3 (exact files and symbols, fine-grained numbered edit
+   instructions with concrete logic/data shapes/edge cases, explicit do-not-touch bounds,
+   copy-pasteable verification commands and pass conditions, line caps/boundaries, Context Sync
+   targets, and rollback — zero vague verbs, zero pointers-instead-of-content, zero TBDs).
+4. **Stop and remind the user to switch to an execute model.** Stop immediately after writing
+   `spec.md` and `master-plan.md`. Present the slice checklist and artifact paths for review,
+   and explicitly remind the user that the plan is done and they can switch to a cheaper,
+   faster **execute model** to save tokens during slice execution (then approve or reply
+   `continue` to mark `spec.md` and `master-plan.md` approved and run slices via
+   `icm/_rules/01-change-pipeline.md` §4).
 
 ## Applies to
 

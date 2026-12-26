@@ -35,4 +35,7 @@ Do NOT load: later stages, the rest of `icm/_archive/`, unrelated modules, or ev
 The user reads `spec.md` and approves scope, edge cases, and acceptance. Record the approval as
 the spec's status line. Under `auto-proceed` (`icm/_rules/01-change-pipeline.md` §6), record
 `Status: auto-approved YYYY-MM-DD (auto-proceed)` and advance to `02-plan` unless a meaningful
-ambiguity or rule conflict requires user input. No code or plan is produced in this stage.
+ambiguity or rule conflict requires user input. Under an explicit plan request (`icm/_rules/02-auto-plan.md` §6), keep `Status: draft` and
+advance directly to `02-plan` so both `spec.md` and `master-plan.md` are presented together for
+review (still stop if a meaningful ambiguity or rule conflict requires user input). Otherwise, no
+code or plan is produced in this stage.

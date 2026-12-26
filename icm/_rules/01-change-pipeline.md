@@ -19,7 +19,10 @@ each stage's exact inputs and steps are in its own `CONTEXT.md`.
 ## 2. Stop rules
 
 - One stage, one job. Do not write the plan while writing the spec; do not implement while
-  planning.
+  planning. Exception: when the user explicitly requests a plan (`"plan"`, `"start by planning"`,
+  or similar), complete `01-spec` and `02-plan` in one planning pass, then stop at the plan gate
+  and remind the user to switch to a cheaper execute model to save tokens during slice execution
+  (`icm/_rules/02-auto-plan.md` §6).
 - Stop at the earliest wrong turn. A failed check returns to the stage that can fix it.
 - A slice that needs a file, symbol, or change its plan does not name stops with
   `fail: deviation — <what>`; the executor never improvises. The fix is a re-plan, unless the
