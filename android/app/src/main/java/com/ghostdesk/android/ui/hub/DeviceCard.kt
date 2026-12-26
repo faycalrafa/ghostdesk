@@ -81,6 +81,9 @@ data class HubActions(
     val onCast: (() -> Unit)? = null
 )
 
+/** For a device of which only its [type] is known. */
+internal fun deviceIcon(type: String): ImageVector = if (type == "phone") Icons.Outlined.Smartphone else Icons.Outlined.Computer
+
 fun hubIcon(item: HubItem): ImageVector = when {
     item.device?.form == "tv" -> Icons.Outlined.Tv
     item.computer -> Icons.Outlined.Computer

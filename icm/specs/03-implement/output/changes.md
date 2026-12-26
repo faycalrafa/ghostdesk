@@ -89,3 +89,16 @@
   widens by 8 dp while pressed.
 - A pull of 30 % of the width turns the page, instead of the half that Compose asks for.
 - For slice 23, by hand with gesture navigation: the edge above and below the handle is Back, and a finger that moves on the held talk key turns no page.
+
+## Slice 8 — Walkie-talkie screen and invitations
+
+- Files: `ui/walkie/{WalkieScreen,WalkieChannelView,WalkieLobby,InviteSheet,WalkieOptions,WalkieParts}.kt`, `ui/shell/AppSheet.kt` (new),
+  `ui/hub/{StrangerSheet,DeviceCard}.kt`, `InviteRowsTest.kt`, `androidTest/{WalkieScreensTest,Screens,RemoteScreensTest}.kt`.
+- Tests: `InviteRowsTest` (6). `WalkieScreensTest` (3) at 360x640 dp and font scale 1.0 and 1.5: `Invite`, `Leave` and the talk key are whole
+  and above each other; the lobby, the dialog with the phone's keyboard up, the sheets, and the screen on its side.
+- Deviation: the state, the line below it and the voice stand in one display, whose height does not change, so the talk key never moves.
+- Deviation: on a wide screen (television, phone on its side) the talk key stands beside the rest. In large type the left half scrolls there,
+  the buttons do not.
+- Deviation: without a microphone the key says "Listen only". The empty lobby and the switched-off radio have a ghost and one button.
+- `AppSheet` is the look of every bottom sheet from now on; the sheet of a stranger's computer uses it too.
+- `Invited` is kept while the channel lasts, also when the sheet is closed in between.

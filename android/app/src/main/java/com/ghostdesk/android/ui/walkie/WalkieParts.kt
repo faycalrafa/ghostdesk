@@ -3,21 +3,33 @@ package com.ghostdesk.android.ui.walkie
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,12 +40,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -45,9 +61,11 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.ghostdesk.android.theme.radioTokens
+import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.walkie.WalkieState
 
 /** What the key shows. */
@@ -123,46 +141,29 @@ fun StencilText(
     modifier: Modifier = Modifier,
     color: Color = radioTokens.ink,
     style: TextStyle = MaterialTheme.typography.titleMedium,
-    align: TextAlign = TextAlign.Center
+    align: TextAlign = TextAlign.Center,
+    lines: Int = Int.MAX_VALUE
 ) {
     Text(
-        text.uppercase(), modifier, color = color, textAlign = align,
+        text.uppercase(), modifier, color = color, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis,
         style = style.copy(fontFamily = Condensed, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em)
     )
 }
 
-/** The amber display: channel name, callsign, member count. */
+/** Bars over the whole width, lit up to [level] of 100. Only a picture: the state is said in words. */
 @Composable
-fun Readout(name: String, callsign: String, count: String, modifier: Modifier = Modifier) {
+fun LevelBars(level: Int, modifier: Modifier = Modifier) {
     val radio = radioTokens
-    Surface(
-        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        shape = MaterialTheme.shapes.small,
-        color = radio.well,
-        border = androidx.compose.foundation.BorderStroke(1.dp, radio.edge)
-    ) {
-        androidx.compose.foundation.layout.Column(
-            Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            StencilText(name, color = radio.amber, style = MaterialTheme.typography.titleLarge)
-            StencilText(callsign, color = radio.amber, style = MaterialTheme.typography.bodyMedium)
-            if (count.isNotEmpty()) StencilText(count, color = radio.amber, style = MaterialTheme.typography.bodyMedium)
+    val shown by animateFloatAsState(level.coerceIn(0, 100) / 100f, tween(120), label = "level")
+    Canvas(modifier.height(10.dp)) {
+        val step = size.width / BARS
+        for (i in 0 until BARS) {
+            drawRect(if (i < shown * BARS) radio.amber else radio.edge, Offset(i * step + step * 0.15f, 0f), Size(step * 0.7f, size.height))
         }
     }
 }
 
-/** Ten bars, lit up to [level] of 100. Only a picture: the state is said in words. */
-@Composable
-fun LevelBars(level: Int, modifier: Modifier = Modifier) {
-    val radio = radioTokens
-    val lit = (level.coerceIn(0, 100) + 9) / 10
-    Row(modifier.height(24.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-        repeat(10) { i ->
-            Box(Modifier.width(8.dp).height(if (i < lit) 24.dp else 6.dp).background(if (i < lit) radio.amber else radio.edge))
-        }
-    }
-}
+private const val BARS = 24
 
 /**
  * The round push-to-talk key: down while the finger is. A screen reader cannot hold, so its click starts the talk
@@ -170,7 +171,7 @@ fun LevelBars(level: Int, modifier: Modifier = Modifier) {
  */
 @Composable
 fun TalkKey(
-    state: TalkKeyState, pressed: Boolean, words: String,
+    state: TalkKeyState, pressed: Boolean, mute: Boolean, words: String,
     onDown: () -> Unit, onUp: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier
 ) {
     val radio = radioTokens
@@ -185,7 +186,7 @@ fun TalkKey(
     val dashed = state == TalkKeyState.BUSY || state == TalkKeyState.WAIT
     Box(
         modifier
-            .size(200.dp)
+            .sizeIn(minWidth = 96.dp, minHeight = 96.dp)
             .clip(CircleShape)
             .background(if (pressed) radio.well else radio.edge)
             .pointerInput(Unit) {
@@ -216,30 +217,54 @@ fun TalkKey(
                 drawCircle(ring, size.minDimension / 2 - inset, style = Stroke(width, pathEffect = dash))
             }
         }
-        StencilText("Hold to talk", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-/** The corner screws and the hatched strip of the case. */
-@Composable
-fun RadioHatch(modifier: Modifier = Modifier) {
-    val radio = radioTokens
-    Canvas(modifier.fillMaxWidth().height(8.dp).clip(androidx.compose.ui.graphics.RectangleShape)) {
-        val step = 16.dp.toPx()
-        var x = 4.dp.toPx()
-        while (x < size.width) {
-            drawLine(radio.edge, Offset(x, size.height), Offset(x + size.height * 0.7f, 0f), 7.dp.toPx())
-            x += step
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+                if (mute) Icons.Outlined.MicOff else Icons.Outlined.Mic, contentDescription = null,
+                tint = if (state == TalkKeyState.READY) radio.ink else ring, modifier = Modifier.size(40.dp)
+            )
+            StencilText(
+                if (state == TalkKeyState.AIR) "On air" else if (mute) "Listen only" else "Hold to talk",
+                Modifier.padding(horizontal = 28.dp), lines = 2
+            )
         }
     }
 }
 
+/** The narrow column of the radio on a wide screen. */
+internal val WIDEST = 480.dp
+
 @Composable
-fun RadioScrew(modifier: Modifier = Modifier) {
+internal fun Said(text: String, color: Color = radioTokens.ink, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) =
+    Text(
+        text, color = color, style = style, textAlign = TextAlign.Center,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    )
+
+@Composable
+internal fun radioSwitchColors(): SwitchColors {
     val radio = radioTokens
-    Canvas(modifier.size(10.dp)) {
-        drawCircle(radio.edge)
-        drawCircle(radio.muted, style = Stroke(1.dp.toPx()))
-        drawLine(radio.well, Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), 2.dp.toPx())
+    return SwitchDefaults.colors(
+        checkedThumbColor = radio.well, checkedTrackColor = radio.amber, checkedBorderColor = radio.amber,
+        uncheckedThumbColor = radio.muted, uncheckedTrackColor = radio.well, uncheckedBorderColor = radio.muted
+    )
+}
+
+/** Amber, for the one thing to do next. */
+@Composable
+internal fun radioButtonColors(): ButtonColors {
+    val radio = radioTokens
+    return ButtonDefaults.buttonColors(
+        containerColor = radio.amber, contentColor = radio.well, disabledContainerColor = radio.edge, disabledContentColor = radio.muted
+    )
+}
+
+@Composable
+internal fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) = Button(
+    onClick, modifier.tvFocus(MaterialTheme.shapes.medium).heightIn(min = 56.dp), shape = MaterialTheme.shapes.medium, colors = radioButtonColors()
+) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
     }
+    Text(text, style = MaterialTheme.typography.titleMedium)
 }

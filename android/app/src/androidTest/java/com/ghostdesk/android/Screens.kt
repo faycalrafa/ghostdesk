@@ -2,6 +2,7 @@ package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation
+import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -49,8 +50,7 @@ class Screens(private val instrumentation: Instrumentation) {
 
     /** What a finger can hit for [text]: the button or chosen tab around a label. */
     fun control(text: String): Rect {
-        await(text, exact = true)
-        val label = node(text, exact = true)!!
+        val label = awaitNode(text, exact = true)
         return (generateSequence(label) { it.parent }.firstOrNull { it.isClickable || it.isSelected } ?: label).bounds()
     }
 
@@ -85,12 +85,26 @@ class Screens(private val instrumentation: Instrumentation) {
 
     fun dp(px: Int) = px / instrumentation.targetContext.resources.displayMetrics.density
 
+    /** What [look] does while the screen lies on its side. */
+    fun sideways(look: () -> Unit) {
+        val device = instrumentation.uiAutomation
+        try {
+            device.setRotation(UiAutomation.ROTATION_FREEZE_90)
+            Thread.sleep(2_000)
+            look()
+        } finally {
+            device.setRotation(UiAutomation.ROTATION_FREEZE_0)
+            device.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            Thread.sleep(2_000)
+        }
+    }
+
     /** Whole, on the screen, and large enough for a finger. */
     fun assertUsable(vararg names: String) {
         Thread.sleep(500) // until the keyboard and the bars stand still
-        val screen = root()!!.bounds()
         for (name in names) {
             val at = control(name)
+            val screen = root()!!.bounds()
             assertTrue(
                 "$name is $at of $screen",
                 at.left >= 0 && at.right <= screen.right && at.bottom <= screen.bottom && dp(at.width()) >= 47.5f && dp(at.height()) >= 47.5f
@@ -98,10 +112,12 @@ class Screens(private val instrumentation: Instrumentation) {
         }
     }
 
-    fun await(text: String, exact: Boolean = false): Rect {
+    fun await(text: String, exact: Boolean = false): Rect = awaitNode(text, exact).bounds()
+
+    private fun awaitNode(text: String, exact: Boolean): AccessibilityNodeInfo {
         val end = SystemClock.elapsedRealtime() + 15_000
         while (SystemClock.elapsedRealtime() < end) {
-            find(text, exact)?.let { return it }
+            node(text, exact)?.let { return it }
             Thread.sleep(100)
         }
         throw AssertionError("Not on the screen: $text")

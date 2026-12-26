@@ -1,50 +1,37 @@
 package com.ghostdesk.android.ui.walkie
 
 import android.Manifest
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,19 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,23 +53,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.RadioTokens
-import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.radioTokens
-import com.ghostdesk.android.theme.tvFieldExit
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
-import com.ghostdesk.android.tv.LocalTv
-import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.walkie.SCAN_MS
-import com.ghostdesk.android.walkie.WALKIE_TALK_MS
-import com.ghostdesk.android.walkie.WalkieChannel
 import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkieState
 import kotlinx.coroutines.delay
-
-private const val SHORT_DP = 560
 
 private fun noteWords(note: String): String = when (note) {
     "", "busy", "wait" -> ""
@@ -104,7 +74,6 @@ private fun noteWords(note: String): String = when (note) {
 }
 
 /** [onHold] hears whether the talk key is down. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
@@ -184,288 +153,75 @@ fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
         refused = ""
     }
 
-    Scaffold(
-        modifier = Modifier.tvPadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.panelEdge(atTop = false),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("Walkie-talkie", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                }
-            )
-        }
-    ) { padding ->
-        val key: (@Composable () -> Unit)? = channel?.let { joined ->
-            {
-                Deck(
-                    state, joined, hold, mic, asked, refused,
-                    onDown = { press("pointer") }, onUp = { hold.release("pointer") },
-                    onToggle = { if (hold.has("click")) hold.release("click") else press("click") }
+    var inviting by rememberSaveable(channel?.id) { mutableStateOf(false) } // ends with the channel
+    var options by rememberSaveable { mutableStateOf(false) }
+    val invited = remember(channel?.id) { mutableStateMapOf<String, Long>() }
+    val note = problem.ifEmpty { if (state.note == "permission" && mic != WalkieMic.READY) "" else noteWords(state.note) }
+    Column(Modifier.fillMaxSize().background(radioTokens.panel).tvPadding().safeDrawingPadding()) {
+        RadioBar(state, onBack, onOptions = { options = true }, onSwitch = walkie::setOn)
+        CompositionLocalProvider(LocalContentColor provides radioTokens.ink) {
+            when {
+                channel != null -> ChannelView(
+                    state, channel, note,
+                    TalkControls(
+                        hold.held, mic, asked, refused, onDown = { press("pointer") }, onUp = { hold.release("pointer") },
+                        onToggle = { if (hold.has("click")) hold.release("click") else press("click") }
+                    ),
+                    onInvite = { inviting = true }, onLeave = walkie::leave
                 )
-            }
-        }
-        Case(Modifier.fillMaxSize().padding(padding).imePadding(), key) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StencilText(
-                    "Walkie-talkie", Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge, align = TextAlign.Start
-                )
-                RadioSwitch("Walkie-talkie", state.on, walkie::setOn)
-            }
-            RadioHatch()
-            GhostCanvas(mood(state, hold.held), Modifier.padding(top = 12.dp).size(72.dp))
-            val note = if (state.channel != null && state.note == "permission" && mic != WalkieMic.READY) ""
-            else noteWords(state.note)
-            if (state.on && note.isNotEmpty()) Said(note, radioTokens.amber)
-            if (!state.on) {
-                Said("Turn it on to talk with your own devices and friends nearby.")
-            } else if (state.channel == null) {
-                Lobby(state, problem) { problem = it.orEmpty() }
-            } else {
-                Inside(
-                    state, state.channel!!, volume = settings.walkieVolumeKey, problem = problem,
-                    onVolume = { on -> repository.update { it.copy(walkieVolumeKey = on) } },
-                    onProblem = { problem = it.orEmpty() }
+                state.channel != null -> JoiningView(state.channel!!.name, walkie::leave)
+                else -> LobbyView(
+                    state, note, onJoin = { problem = walkie.join(it.device, it.channel).orEmpty() },
+                    onOpen = { problem = walkie.create(it).orEmpty() }, onTurnOn = { walkie.setOn(true) }
                 )
             }
         }
     }
-}
-
-private fun mood(state: WalkieState, holding: Boolean): GhostMood {
-    if (!state.on) return GhostMood.SLEEP
-    if (state.channel == null) return if (state.found.isEmpty()) GhostMood.SEARCHING else GhostMood.CALM
-    return when (talkKeyState(state, holding)) {
-        TalkKeyState.AIR -> GhostMood.TALKING
-        TalkKeyState.RECEIVING, TalkKeyState.BUSY -> GhostMood.LISTENING
-        else -> GhostMood.CALM
+    if (options) WalkieOptions(state.callsign, settings.walkieVolumeKey, { on -> repository.update { it.copy(walkieVolumeKey = on) } }) { options = false }
+    if (inviting && channel != null) {
+        val devices by NearbyHub.devices.collectAsState()
+        val paired by NearbyHub.pairedDevices.collectAsState()
+        val friends by NearbyHub.friends.collectAsState()
+        LaunchedEffect(invited.size) {
+            while (invited.isNotEmpty()) {
+                delay(1000)
+                invited.entries.removeAll { SystemClock.elapsedRealtime() > it.value }
+            }
+        }
+        InviteSheet(
+            channel.name, inviteRows(devices, paired, friends, channel.members, invited.keys.toSet()),
+            onInvite = { id -> walkie.invite(id).also { if (it == null) invited[id] = SystemClock.elapsedRealtime() + INVITED_MS } }
+        ) { inviting = false }
     }
 }
 
-/** The olive case. [deck] stays in the thumb's reach, under what scrolls, unless the screen is too low for that. */
+private const val INVITED_MS = 60_000L
+
+/** Back, where the radio is, its options and its switch. */
 @Composable
-private fun Case(modifier: Modifier, deck: (@Composable () -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+internal fun RadioBar(state: WalkieState, onBack: () -> Unit, onOptions: () -> Unit, onSwitch: (Boolean) -> Unit) {
     val radio = radioTokens
-    Box(modifier.padding(12.dp), contentAlignment = Alignment.TopCenter) {
-        Surface(
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxSize(),
-            shape = MaterialTheme.shapes.medium,
-            color = radio.panel,
-            contentColor = radio.ink,
-            border = BorderStroke(2.dp, radio.edge)
-        ) {
-            Box {
-                BoxWithConstraints(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    val pinned = deck != null && maxHeight >= SHORT_DP.dp
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Column(
-                            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            content()
-                            if (!pinned) deck?.invoke()
-                        }
-                        if (pinned) deck?.invoke()
-                    }
-                }
-                RadioScrew(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp))
-                RadioScrew(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp))
-                RadioScrew(Modifier.align(Alignment.BottomStart).padding(6.dp).size(10.dp))
-                RadioScrew(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Deck(
-    state: WalkieState, channel: WalkieChannel, hold: TalkHold, mic: WalkieMic, asked: Boolean, refused: String,
-    onDown: () -> Unit, onUp: () -> Unit, onToggle: () -> Unit
-) {
-    val key = talkKeyState(state, hold.held)
-    val speaker = channel.members.find { it.n == channel.floor && !it.you }?.callsign.orEmpty()
-    val words = when (key) {
-        TalkKeyState.READY -> "Ready. Hold the key to talk."
-        TalkKeyState.ASKING -> "Asking to speak…"
-        TalkKeyState.AIR -> "On air"
-        TalkKeyState.RECEIVING -> "${nearbyPlain(speaker)} is speaking."
-        TalkKeyState.BUSY -> "The channel is busy."
-        TalkKeyState.WAIT -> "Wait a moment before you speak again."
-    }
-    var seconds by remember { mutableIntStateOf((WALKIE_TALK_MS / 1000).toInt()) }
-    LaunchedEffect(channel.talking) {
-        seconds = (WALKIE_TALK_MS / 1000).toInt()
-        while (channel.talking && seconds > 0) {
-            delay(1000)
-            seconds--
-        }
-    }
-    val listens = when {
-        mic == WalkieMic.NONE -> "No microphone. You can only listen."
-        mic == WalkieMic.ASK && asked -> "The microphone is not allowed. You can only listen."
-        else -> ""
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // A TV without a microphone has no key to talk.
-        if (LocalTv.current && mic == WalkieMic.NONE) {
-            LevelBars(if (key == TalkKeyState.RECEIVING || key == TalkKeyState.BUSY) channel.level else 0)
-            Said("This TV can only listen.")
-            return@Column
-        }
-        StencilText(words, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (channel.talking) Said("$seconds s left", radioTokens.muted)
-        val why = listens.ifEmpty { if (channel.talking) "" else refused }
-        if (why.isNotEmpty()) Said(why, radioTokens.amber)
-        LevelBars(if (key == TalkKeyState.AIR || key == TalkKeyState.RECEIVING || key == TalkKeyState.BUSY) channel.level else 0)
-        TalkKey(key, hold.held, words, onDown, onUp, onToggle, Modifier.okTalks(onDown, onUp))
-    }
-}
-
-/** Holding OK on the remote is holding the key. */
-@Composable
-private fun Modifier.okTalks(onDown: () -> Unit, onUp: () -> Unit): Modifier {
-    if (!LocalTv.current) return this
-    return tvFocus(CircleShape)
-        .onFocusChanged { if (!it.isFocused) onUp() }
-        .onKeyEvent {
-            if (it.key != Key.DirectionCenter && it.key != Key.Enter && it.key != Key.NumPadEnter) return@onKeyEvent false
-            if (it.type == KeyEventType.KeyUp) onUp() else if (it.nativeKeyEvent.repeatCount == 0) onDown()
-            true
-        }
-        .focusable()
-}
-
-@Composable
-private fun Said(text: String, color: androidx.compose.ui.graphics.Color = radioTokens.ink) {
-    Text(
-        text, color = color, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    )
-}
-
-@Composable
-private fun Section(text: String) {
-    StencilText(
-        text, Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() }, radioTokens.muted,
-        MaterialTheme.typography.labelLarge, TextAlign.Start
-    )
-}
-
-@Composable
-private fun RadioSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    val radio: RadioTokens = radioTokens
-    Switch(
-        checked, onChange, Modifier.tvFocus().semantics { contentDescription = label },
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = radio.well, checkedTrackColor = radio.amber, checkedBorderColor = radio.amber,
-            uncheckedThumbColor = radio.muted, uncheckedTrackColor = radio.well, uncheckedBorderColor = radio.muted
+        IconButton(onBack, Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = radio.ink) }
+        StencilText(
+            state.channel?.let { nearbyPlain(it.name) } ?: "Walkie-talkie",
+            Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() },
+            align = TextAlign.Start, lines = 1
         )
-    )
-}
-
-@Composable
-private fun RadioButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val radio = radioTokens
-    OutlinedButton(
-        onClick, modifier.tvFocus().heightIn(min = 48.dp), enabled, shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, radio.muted), colors = ButtonDefaults.outlinedButtonColors(contentColor = radio.ink)
-    ) { Text(text) }
-}
-
-/** A name with what is under it, and one button. */
-@Composable
-private fun Line(name: String, under: String, action: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
-            if (under.isNotEmpty()) Text(under, style = MaterialTheme.typography.bodySmall, color = radioTokens.muted)
-        }
-        RadioButton(action, onClick = onClick)
+        IconButton(onOptions, Modifier.tvFocus()) { Icon(Icons.Outlined.Tune, contentDescription = "Walkie-talkie options", tint = radio.muted) }
+        Spacer(Modifier.width(4.dp))
+        Switch(state.on, onSwitch, Modifier.tvFocus().semantics { contentDescription = "Walkie-talkie" }, colors = radioSwitchColors())
     }
+    HorizontalDivider(color = radio.edge)
 }
 
 @Composable
-private fun Lobby(state: WalkieState, problem: String, onProblem: (String?) -> Unit) {
-    val walkie = NearbyHub.walkie
-    val radio = radioTokens
-    var name by rememberSaveable { mutableStateOf("") }
-    if (problem.isNotEmpty()) Said(problem, radio.amber)
-    Section("Channels in reach")
-    if (state.found.isEmpty()) Said("No channel in reach.", radio.muted)
-    for (found in state.found) {
-        Line(nearbyPlain(found.name), "Opened by ${nearbyPlain(found.owner)} · ${found.count} in the channel", "Join") {
-            onProblem(walkie.join(found.device, found.channel))
-        }
-    }
-    Section("Open a channel")
-    OutlinedTextField(
-        name, { name = it.take(24) }, Modifier.fillMaxWidth().tvFieldExit().tvFocus(), label = { Text("Channel name") }, singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = radio.ink, unfocusedTextColor = radio.ink, focusedContainerColor = radio.well,
-            unfocusedContainerColor = radio.well, focusedBorderColor = radio.amber, unfocusedBorderColor = radio.muted,
-            focusedLabelColor = radio.amber, unfocusedLabelColor = radio.muted, cursorColor = radio.amber
-        )
-    )
-    RadioButton("Open a channel", enabled = name.isNotBlank()) { onProblem(walkie.create(name.trim())) }
-}
-
-@Composable
-private fun Inside(
-    state: WalkieState, channel: WalkieChannel, volume: Boolean, problem: String,
-    onVolume: (Boolean) -> Unit, onProblem: (String?) -> Unit
+private fun JoiningView(name: String, onLeave: () -> Unit) = Column(
+    Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally
 ) {
-    val walkie = NearbyHub.walkie
-    val radio = radioTokens
-    val me = channel.members.find { it.you }?.callsign ?: state.callsign
-    Readout(
-        nearbyPlain(channel.name), "Callsign: ${nearbyPlain(me)}",
-        if (channel.joining) "" else "${channel.members.size} in the channel"
-    )
-    if (channel.joining) {
-        Said("Joining…")
-    } else {
-        if (problem.isNotEmpty()) Said(problem, radio.amber)
-        Section("Members")
-        for (member in channel.members) {
-            Text(
-                nearbyPlain(member.callsign) + if (member.you) " (you)" else "",
-                Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall
-            )
-        }
-        var inviting by rememberSaveable { mutableStateOf(false) }
-        RadioButton(if (inviting) "Close the invitations" else "Invite") { inviting = !inviting }
-        if (inviting) Invitees(onProblem)
-        Row(
-            Modifier.fillMaxWidth().tvFocus().heightIn(min = 48.dp).toggleable(volume, role = Role.Switch, onValueChange = onVolume),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Volume key talks", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Switch(
-                volume, null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = radio.well, checkedTrackColor = radio.amber, checkedBorderColor = radio.amber,
-                    uncheckedThumbColor = radio.muted, uncheckedTrackColor = radio.well, uncheckedBorderColor = radio.muted
-                )
-            )
-        }
-    }
-    RadioButton("Leave") { walkie.leave() }
-}
-
-/** Own devices and friends that are here. */
-@Composable
-private fun Invitees(onProblem: (String?) -> Unit) {
-    val devices by NearbyHub.devices.collectAsState()
-    val paired by NearbyHub.pairedDevices.collectAsState()
-    val friends by NearbyHub.friends.collectAsState()
-    val known = devices.filter { device -> paired.any { it.id == device.id } || friends.any { it.id == device.id } }
-    if (known.isEmpty()) Said("No device or friend is online.", radioTokens.muted)
-    for (device in known) Line(nearbyPlain(device.name), "", "Invite") { onProblem(NearbyHub.walkie.invite(device.id)) }
+    Quiet(GhostMood.SEARCHING, "Joining…", "Waiting to be let into ${nearbyPlain(name)}.", Modifier.weight(1f))
+    BigButton("Cancel", Modifier.widthIn(max = WIDEST).fillMaxWidth(), onClick = onLeave)
 }

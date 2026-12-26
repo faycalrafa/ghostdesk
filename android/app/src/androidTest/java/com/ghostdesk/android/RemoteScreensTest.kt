@@ -1,7 +1,6 @@
 package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityService
-import android.app.UiAutomation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,18 +127,7 @@ class RemoteScreensTest {
         }
     }
 
-    private fun sideways(look: () -> Unit) {
-        val device = instrumentation.uiAutomation
-        try {
-            device.setRotation(UiAutomation.ROTATION_FREEZE_90)
-            Thread.sleep(2_000)
-            look()
-        } finally {
-            device.setRotation(UiAutomation.ROTATION_FREEZE_0)
-            device.setRotation(UiAutomation.ROTATION_UNFREEZE)
-            Thread.sleep(2_000)
-        }
-    }
+    private fun sideways(look: () -> Unit) = screens.sideways(look)
 
     private fun assertUsable(vararg names: String) = screens.assertUsable(*names)
 

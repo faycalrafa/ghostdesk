@@ -46,7 +46,7 @@ Phone
 - [x] Slice 5 — Keyboard with trackpad and keys
 - [x] Slice 6 — Bottom bar and Devices page
 - [x] Slice 7 — Walkie-talkie behind the left handle
-- [ ] Slice 8 — Walkie-talkie screen and invitations
+- [x] Slice 8 — Walkie-talkie screen and invitations
 - [ ] Slice 9 — Folders page
 - [ ] Slice 10 — Settings pages
 - [ ] Slice 11 — Device sheet, sound and cast
