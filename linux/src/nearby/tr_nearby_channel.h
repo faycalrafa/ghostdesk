@@ -83,7 +83,7 @@ typedef struct {
     char form[8];
     tr_nearby_relation_t relation;
     bool via_tailnet;
-    char args[1024]; /* JSON object; a request with longer ones is refused */
+    char args[8192]; /* JSON object, a person card at most; a request with longer ones is refused */
 } tr_nearby_prompt_t;
 
 /* Before any channel of it may exist, which is right after tr_nearby_start(). False for a bad or

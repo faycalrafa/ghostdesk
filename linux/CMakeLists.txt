@@ -198,6 +198,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_still.c
   src/services/gd_services.c
   src/services/gd_chat.c
+  src/services/gd_chat_deliver.c
   src/services/gd_chat_page.c
   src/services/gd_chat_store.c
   src/services/gd_chat_msg.c
@@ -1137,9 +1138,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     tests/test_chat.c
     src/services/gd_services.c
     src/services/gd_chat.c
+    src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
     src/services/gd_chat_store.c
     src/services/gd_chat_msg.c
+    src/services/gd_chat_contacts.c
     src/nearby/tr_nearby_notify.c
     src/nearby/tr_nearby_notify_pair.c
     src/nearby/tr_nearby_notify_access.c
@@ -1687,6 +1690,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/host/tr_host_nearby.c
     src/host/tr_host_nearby_pair.c
     src/host/tr_host_nearby_access.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
     src/nearby/tr_nearby_trust.c
     src/nearby/tr_nearby_account.c
     src/nearby/tr_nearby_srp.c

@@ -214,7 +214,16 @@ tr_nearby_channel_t *tr_nearby_service_asked(tr_nearby_t *n, tr_nearby_tls_t *t,
     tr_nearby_channel_t *c = NULL;
     char *answer = NULL, *reply = NULL;
     *out = (tr_nearby_accepted_t){0};
-    if (!refusal && !tr_nearby_service_parse(json, len, &open)) refusal = "invalid";
+    tr_nearby_chat_forget();
+    /* Only `chat` has a second way in while only paired devices may ask. */
+    bool hidden = refusal && strcmp(refusal, "hidden") == 0;
+    bool parsed = (!refusal || hidden) && tr_nearby_service_parse(json, len, &open);
+    if (!refusal && !parsed) refusal = "invalid";
+    if (hidden && parsed && strcmp(open.service, "chat") == 0 && tr_nearby_chat_admit(n, peer_id)) {
+        pthread_mutex_lock(&n->mu);
+        refusal = tr_nearby_guard_blocked(&n->guard, addr, tr_nearby_now_ms()) ? "limit" : NULL;
+        pthread_mutex_unlock(&n->mu);
+    }
     if (!refusal && !(s = find(n, open.service))) refusal = "unavailable";
     bool via_bt = tr_nearby_key_is_bluetooth(addr);
     if (!refusal && s->fast_only && via_bt) refusal = "slow";

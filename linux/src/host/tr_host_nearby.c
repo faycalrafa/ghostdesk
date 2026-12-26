@@ -6,16 +6,84 @@
 #include "nearby/tr_nearby_identity.h"
 #include "nearby/tr_nearby_text.h"
 #include "nearby/tr_nearby_wire.h"
+#include "nearby/tr_person.h"
 #include "transfer/tr_transfer_internal.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 
 #include <arpa/inet.h>
+#include <openssl/crypto.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+
+/* ---- the person ---- */
+
+/* Weak: tests that fake the nearby engine have no person. */
+#pragma weak tr_nearby_set_person
+#pragma weak tr_nearby_person_of
+
+static pthread_mutex_t g_person_mu = PTHREAD_MUTEX_INITIALIZER;
+static tr_nearby_account_t g_account; /* the one the person key belongs to */
+static bool g_has_account;
+
+static tr_person_t *person_of(struct tr_host_nearby *h) {
+    pthread_mutex_lock(&h->mu);
+    tr_nearby_t *n = h->n;
+    pthread_mutex_unlock(&h->mu);
+    return n && tr_nearby_person_of ? tr_nearby_person_of(n) : NULL;
+}
+
+static void forget_account(void) {
+    pthread_mutex_lock(&g_person_mu);
+    OPENSSL_cleanse(&g_account, sizeof(g_account));
+    g_has_account = false;
+    pthread_mutex_unlock(&g_person_mu);
+}
+
+/* A new key when the account is another one or gone, and a card that names the paired devices. */
+static void sync_person(struct tr_host_nearby *h) {
+    tr_person_t *p = person_of(h);
+    if (!p) return;
+    pthread_mutex_lock(&g_person_mu);
+    tr_nearby_account_t now = {0};
+    bool has = tr_nearby_trust_account(h->trust, &now);
+    if (g_has_account && (!has || strcmp(now.user, g_account.user) != 0 || strcmp(now.secret, g_account.secret) != 0)) {
+        (void)tr_person_renew(p);
+    }
+    g_has_account = has;
+    g_account = now;
+    tr_nearby_paired_t paired[TR_NEARBY_PAIRED_MAX];
+    char ids[TR_NEARBY_PAIRED_MAX][TR_NEARBY_ID_LEN + 1];
+    size_t count = tr_nearby_trust_list(h->trust, paired);
+    for (size_t i = 0; i < count; ++i) memcpy(ids[i], paired[i].id, sizeof(ids[i]));
+    (void)tr_person_refresh(p, has ? now.user : tr_nearby_name(h->n), (const char (*)[TR_NEARBY_ID_LEN + 1])ids, count);
+    OPENSSL_cleanse(&now, sizeof(now));
+    pthread_mutex_unlock(&g_person_mu);
+}
+
+/* Removed here, or it says it left: the key it holds is given up. After another account was set the
+ * card no longer names the devices of the old one, so nothing happens twice. */
+static void on_unpaired(void *user, const char *device_id) {
+    struct tr_host_nearby *h = user;
+    sync_person(h);
+    tr_person_t *p = person_of(h);
+    if (p) {
+        tr_card_t card;
+        tr_person_card(p, &card);
+        if (tr_card_names(&card, device_id)) (void)tr_person_drop(p, device_id);
+    }
+    tr_host_nearby_on_unpaired(user, device_id);
+}
+
+/* Paired, so also `Pair again`: the device is on the card again. */
+static void on_pairing(void *user, const tr_nearby_pairing_t *pairing) {
+    tr_person_t *p = pairing->state == TR_NEARBY_PAIR_PAIRED ? person_of(user) : NULL;
+    if (p) (void)tr_person_allow(p, pairing->peer_id);
+    tr_host_nearby_on_pairing(user, pairing);
+}
 
 /* ---- life cycle ---- */
 
@@ -29,6 +97,7 @@ static void on_change(void *user, const tr_nearby_transfer_t *t) {
 /* Reading the list under the lock keeps an older one from replacing a newer one. */
 void tr_host_nearby_refresh(struct tr_host_nearby *h) {
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
+    sync_person(h);
     pthread_mutex_lock(&h->mu);
     if (h->n && h->menu) {
         tr_nearby_menu_update(h->menu, devices, tr_nearby_devices(h->n, devices, TR_NEARBY_DEVICES_MAX));
@@ -114,8 +183,11 @@ static void destroy(struct tr_host_nearby *h) {
      * transfers reports after that goes nowhere. */
     tr_nearby_notify_stop(notify);
     tr_nearby_menu_stop(menu);
+    tr_person_t *person = person_of(h);
     tr_nearby_stop(h->n);
     gd_services_free(h->services); /* after the engine: no callback of theirs is left */
+    tr_person_close(person);
+    forget_account();
     tr_nearby_trust_close(h->trust);
     pthread_mutex_destroy(&h->mu);
     free(h);
@@ -176,9 +248,9 @@ void tr_host_nearby_start(tr_host_t *host) {
         .on_devices = on_devices,
         .tailnet = on_tailnet,
         .trust = h->trust,
-        .on_pairing = tr_host_nearby_on_pairing,
+        .on_pairing = on_pairing,
         .on_passkey_pause = tr_host_nearby_on_passkey_pause,
-        .on_unpaired = tr_host_nearby_on_unpaired,
+        .on_unpaired = on_unpaired,
         .grant = tr_host_nearby_grant,
         .on_access = tr_host_nearby_on_access,
         .on_prompts = tr_host_nearby_on_prompts,
@@ -194,6 +266,12 @@ void tr_host_nearby_start(tr_host_t *host) {
         fprintf(stderr, "[nearby] unavailable: %s\n", err[0] ? err : "out of memory");
         destroy(h);
         return;
+    }
+    if (tr_nearby_set_person) {
+        tr_person_t *person = tr_person_open(dir, tr_nearby_id(n));
+        if (person) tr_nearby_set_person(n, person);
+        else fprintf(stderr, "[nearby] no person key: chat keeps to single devices\n");
+        sync_person(h);
     }
     /* Right away: services must be registered before their first channel. */
     gd_services_t *services = gd_services_new(n, h->trust);

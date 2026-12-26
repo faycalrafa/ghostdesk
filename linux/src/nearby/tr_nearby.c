@@ -267,11 +267,56 @@ bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id) {
     return n->trust && tr_nearby_trust_find(n->trust, peer_id, NULL);
 }
 
+/* The device whose chat channel this thread serves by the welcome hook alone. */
+static _Thread_local struct { const tr_nearby_t *n; char id[TR_NEARBY_ID_LEN + 1]; } t_chat;
+
+static bool hooked(tr_nearby_t *n, const char *peer_id) {
+    pthread_mutex_lock(&n->mu);
+    bool (*fn)(void *, const char *) = n->welcome_hook;
+    void *user = n->welcome_user;
+    pthread_mutex_unlock(&n->mu);
+    return fn && fn(user, peer_id);
+}
+
 bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id) {
     if (!tr_nearby_visible(n)) return false;
     tr_nearby_who_t who = n->trust ? tr_nearby_trust_who(n->trust) : TR_NEARBY_WHO_EVERYONE;
-    return who == TR_NEARBY_WHO_EVERYONE ||
-           (who == TR_NEARBY_WHO_PAIRED && (tr_nearby_trusts(n, peer_id) || tr_nearby_is_friend(n, peer_id)));
+    if (who == TR_NEARBY_WHO_EVERYONE) return true;
+    if (who != TR_NEARBY_WHO_PAIRED) return false;
+    if (tr_nearby_trusts(n, peer_id) || tr_nearby_is_friend(n, peer_id)) return true;
+    return t_chat.n == n && strcmp(t_chat.id, peer_id) == 0 && hooked(n, peer_id);
+}
+
+void tr_nearby_chat_forget(void) { t_chat.n = NULL; }
+
+bool tr_nearby_chat_admit(tr_nearby_t *n, const char *peer_id) {
+    if (!tr_nearby_visible(n) || !n->trust || tr_nearby_trust_who(n->trust) != TR_NEARBY_WHO_PAIRED ||
+        !hooked(n, peer_id)) {
+        return false;
+    }
+    t_chat.n = n;
+    snprintf(t_chat.id, sizeof(t_chat.id), "%s", peer_id);
+    return true;
+}
+
+void tr_nearby_set_person(tr_nearby_t *n, struct tr_person *p) {
+    pthread_mutex_lock(&n->mu);
+    n->person = p;
+    pthread_mutex_unlock(&n->mu);
+}
+
+struct tr_person *tr_nearby_person_of(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    struct tr_person *p = n->person;
+    pthread_mutex_unlock(&n->mu);
+    return p;
+}
+
+void tr_nearby_set_welcome_hook(tr_nearby_t *n, bool (*fn)(void *user, const char *device_id), void *user) {
+    pthread_mutex_lock(&n->mu);
+    n->welcome_hook = fn;
+    n->welcome_user = user;
+    pthread_mutex_unlock(&n->mu);
 }
 
 const char *tr_nearby_id(const tr_nearby_t *n) { return n->identity.id; }

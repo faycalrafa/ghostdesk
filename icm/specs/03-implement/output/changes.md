@@ -92,3 +92,39 @@
   - `mark_read` and `acknowledged` still save without a new number; they need `gd_chat_log_set` or the clock.
   - After `gd_contacts_join`, logs in memory must be loaded again. A raised `cleared` is applied with `gd_chat_log_cut`;
     `gd_contacts_merge` does not remove messages.
+
+## Slice 6 — Linux: chat wire version 2
+
+- Files: `linux/src/services/gd_chat.c`, `gd_chat_deliver.c` (new), `gd_chat_internal.h`, `gd_chat_page.c`;
+  `linux/src/nearby/tr_nearby.{h,c}`, `tr_nearby_service.c`, `tr_nearby_channel.h`; `linux/src/host/tr_host_nearby.c`;
+  `linux/tests/test_chat.c`, `test_chat_sides.h` (new); `linux/CMakeLists.txt`.
+- Tests: `test_chat` rewritten (paired devices no longer chat, so its peers are friends): delivery and seen, a stranger
+  asked and blocked by person, quiet channels, a version 1 peer, two devices of one person (no answer to an own
+  device, one message from both, `paired` admits the second device to `chat` but not `walkie`, block holds), somebody
+  else's valid card, and a card that claims another person's device.
+- Sanitizers (built outside the repository, `LD_PRELOAD` unset), over `test_chat`, `test_host_nearby`, `test_host_hub`,
+  `test_nearby_channel`, `test_nearby_friends`. AddressSanitizer and UndefinedBehaviorSanitizer: no findings.
+  ThreadSanitizer (run with `setarch -R`): no findings from this slice; 2 data races in `test_host_hub.c`
+  (`test_refusals`, `test_routes`), a test this slice neither changes nor links changed source into.
+- Deviations:
+  - `tr_nearby_person` already names a function in `tr_nearby_text.h`: the getter is `tr_nearby_person_of`, with a
+    setter `tr_nearby_set_person` for the host, which owns the person.
+  - `tr_nearby_channel.h`: the arguments of a waiting request grew from 1024 to 8192 bytes; a stranger's card did not
+    fit and the request was refused.
+  - A channel admitted by the welcome hook would be closed at once, because `tr_nearby_channel.c` asks
+    `tr_nearby_welcomes`. That file is untouched: `welcomes` says yes on the one thread that serves such a channel.
+  - `test_chat_sides.h` is not listed: it keeps `test_chat.c` under the cap.
+- Choices, narrower than K4 and K5, so that a card cannot claim somebody else's device:
+  - A channel belongs to the card's person only when that card verifies and names the TLS peer id; otherwise to the
+    device. A history is joined when the device itself shows the card (or by a signed `was`), not when a card only
+    lists it. A device that two cards claim belongs to neither until it shows one.
+  - "A friend device is on the card" (K4, welcome hook) counts only after that friend device showed that card; this is
+    kept as a contact of the device with `to` set.
+  - A card of a key already moved on is honoured only if the successor's card names the device.
+- Notes for later slices:
+  - `file` and `voice` messages are not sent yet, and a small one that arrives is not acknowledged (slice 7).
+  - `seen` for a message that two devices sent reaches only the one that hears first; sync carries it (slice 8).
+  - A received message with `sort` <= `cleared` is acknowledged and not stored (K5), so a slow clock of the sender can
+    lose one right after a clear.
+  - `tr_person_adopt`/`_unite` callers (slice 8) must still block what `tr_person_dropped` reports.
+  - The `walkie` side of an own device is unchanged.

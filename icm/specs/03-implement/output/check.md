@@ -5,3 +5,4 @@ pass
 - Slice 3: pass — node 159/159; Linux full suite 66/66 (without test_mdns); desktop types and 68 tests; Android unit tests ok; exit 0.
 - Slice 4: pass — second pass (K1 `gen`/`dropped`): cmake build; ctest test_person 1/1; ASan and UBSan run clean; check_caps 0 violations; exit 0.
 - Slice 5: pass — cmake build; ctest test_chat and test_chat_store 2/2; ASan and UBSan run clean; links 0 broken; check_caps 0 violations; exit 0.
+- Slice 6: pass — cmake build; ctest chat, chat_store, nearby*, host_nearby, host_hub 21/21; ASan and UBSan run clean; TSan: 2 races in unchanged test_host_hub.c only; check_caps 0 violations; exit 0.

@@ -24,6 +24,7 @@
 #define TR_NEARBY_DEVICES_MAX 64
 
 typedef struct tr_nearby tr_nearby_t;
+struct tr_person; /* tr_person.h */
 
 typedef struct {
     char id[33];
@@ -164,6 +165,13 @@ bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17]
 /* Ends the friendship here, with its channels, and tells the other device if it is listed.
  * False unless a friend, and saved. */
 bool tr_nearby_friend_end(tr_nearby_t *n, const char *device_id);
+/* The person of this device (tr_person.h), which whoever opened it closes after tr_nearby_stop().
+ * Set right after starting, before the services. NULL: none, and chat speaks version 1. */
+void tr_nearby_set_person(tr_nearby_t *n, struct tr_person *p);
+struct tr_person *tr_nearby_person_of(tr_nearby_t *n);
+/* True for a device that may open `chat`, and nothing else, while only paired devices may ask.
+ * Called without a lock of the engine. */
+void tr_nearby_set_welcome_hook(tr_nearby_t *n, bool (*fn)(void *user, const char *device_id), void *user);
 /* The friends of this instance, for as long as it runs. */
 tr_nearby_friends_t *tr_nearby_friends_of(tr_nearby_t *n);
 /* Asks a listed computer to let this one control it. */
@@ -357,6 +365,8 @@ struct tr_nearby {
     struct tr_ble_bridge *ble;
     int64_t ble_scan_until_ms;
     bool (*fast_hook)(void *, const char *); void *fast_user;
+    struct tr_person *person;
+    bool (*welcome_hook)(void *, const char *); void *welcome_user;
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
@@ -372,6 +382,11 @@ const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char
 bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id);
 /* May this device ask us anything, and learn who we are? */
 bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id);
+/* For the thread of one connection: forgets what it let in before. */
+void tr_nearby_chat_forget(void);
+/* The welcome hook admits this device for `chat`: from now on tr_nearby_welcomes() says yes to it on
+ * this thread, which serves that one channel, for as long as the hook does. */
+bool tr_nearby_chat_admit(tr_nearby_t *n, const char *peer_id);
 
 /* Connects in B6 priority order (LAN -> DIRECT -> TAILNET -> BLUETOOTH). NULL when `t` is
  * connected to the device itself; else why not, which is "" when stopped. */

@@ -41,7 +41,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 3 — Visible name Lightout
 - [x] Slice 4 — Linux: person key and card
 - [x] Slice 5 — Linux: chat store by person
-- [ ] Slice 6 — Linux: chat wire version 2
+- [x] Slice 6 — Linux: chat wire version 2
 - [ ] Slice 7 — Linux: media and large files
 - [ ] Slice 8 — Linux: history sync service
 - [ ] Slice 9 — Linux: voice messages, live talk, hub API
