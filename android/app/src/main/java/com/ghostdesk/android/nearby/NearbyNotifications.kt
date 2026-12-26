@@ -31,6 +31,8 @@ private const val PAIRED_ID = 4205
 private const val PAUSE_ID = 4206
 private const val MESSAGES = "ghostdesk_nearby_messages"
 private const val CHAT_ID = 4207
+private const val LOOKS = "ghostdesk_nearby_looks"
+private const val LOOKED_ID = 4212
 private const val CHAT_SHOWN = 6
 private const val CHAT_CUT = 120
 internal const val NEARBY_REPLY_TEXT = "reply"
@@ -93,6 +95,7 @@ internal fun nearbyPromptSentence(prompt: NearbyPrompt): String {
         NEARBY_FRIEND -> "wants to be friends"
         "chat" -> "wants to chat"
         "remote" -> "wants to control this device"
+        "screen" -> "wants a picture of this screen"
         "walkie" -> "wants to talk with you"
         "cast" -> "wants to cast to this device"
         "av" -> when (mode) {
@@ -104,6 +107,10 @@ internal fun nearbyPromptSentence(prompt: NearbyPrompt): String {
         else -> "wants to connect"
     }
 }
+
+/** What the owner should know before they allow it, if anything. */
+internal fun nearbyPromptHint(service: String): String? =
+    if (service == "screen") "After Allow you have 10 seconds to open what they may see. GhostDesk itself is never shown to friends." else null
 
 /** The two answers, the one that lets in first. */
 internal fun nearbyPromptButtons(service: String): Pair<String, String> =
@@ -121,6 +128,8 @@ internal class NearbyNotifications(private val context: Context) {
         channel(REQUESTS, "Nearby requests", NotificationManager.IMPORTANCE_HIGH)
         channel(TRANSFERS, "Nearby transfers", NotificationManager.IMPORTANCE_LOW)
         channel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH)
+        // It does not pop up: it would be in the next picture.
+        channel(LOOKS, "Pictures of this screen", NotificationManager.IMPORTANCE_DEFAULT)
     }
 
     private fun attempt(block: () -> Unit) {
@@ -191,6 +200,7 @@ internal class NearbyNotifications(private val context: Context) {
         val peer = prompt.peer
         val title = "${nearbyPerson(peer.user, peer.name)} ${nearbyPromptSentence(prompt)}"
         val body = listOfNotNull(
+            nearbyPromptHint(prompt.service),
             "Device code ${nearbyCode(peer.id).orEmpty()}${nearbyVia(peer.overTailnet)}",
             NEARBY_OWN_USER_WARNING.takeIf { peer.relation != NearbyRelation.OWN && nearbySameUser(peer.user, ownUser) }
         )
@@ -287,6 +297,16 @@ internal class NearbyNotifications(private val context: Context) {
     }
 
     fun removePaired(id: String) = attempt { manager?.cancel(id, PAIRED_ID) }
+
+    /** After each picture of this screen that went to another device, also to an own one. [name] comes from there. */
+    fun showLooked(id: String, name: String) = attempt {
+        val notification = builder(LOOKS, android.R.drawable.ic_menu_view)
+            .setContentTitle("${nearbyPlain(name)} looked at this screen")
+            .setContentText("It received one picture.")
+            .setAutoCancel(true)
+            .build()
+        manager?.notify(id, LOOKED_ID, notification)
+    }
 
     fun showPause() = attempt { note(null, PAUSE_ID, "Nearby sharing", NEARBY_PAUSE_TEXT) }
 

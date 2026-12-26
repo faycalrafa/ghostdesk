@@ -201,3 +201,19 @@
 - The package diverts the `ghostdesk.desktop` of `ghostdesk`, because the desktop portal knows the host by that name. `ghostdesk panel` keeps the Cairo panel for root.
 - `install.sh` installs `ghostdesk-desktop` again when it was there. `build-local-deb.sh` skips the package without Bun.
 - For the security review: Electron's fuses are as delivered, so `ELECTRON_RUN_AS_NODE` and `--inspect` work for programs of the same user.
+
+## Slice 14 — Android service `screen`
+
+- Files: `screen/{ScreenService,ScreenWire,ScreenSource,ScreenHub}.kt`, `remote/RemoteAccessibilityService.kt`, `nearby/{NearbyHub,NearbyLook,LinkHub,NearbyNotifications}.kt`,
+  `ui/nearby/PromptDialog.kt`, `ui/settings/RemoteSettings.kt`, `ui/remote/PadPage.kt`, `res/xml/remote_accessibility.xml`, `res/values/strings.xml`,
+  `ScreenServiceTest.kt`, `androidTest/ScreenPictureTest.kt`.
+- Tests: `ScreenServiceTest` (10) with two devices over real connections. `ScreenPictureTest` on an emulator: a real picture, a second one at once, GhostDesk in
+  front, a dark screen, and the question.
+- Trust is checked at `judge`, at open, and again before each try; the channel itself ends within 250 ms when it is gone. The picture is wiped after sending.
+- Deviation: a friend's picture waits up to 10 s for the owner to leave GhostDesk. "Allow" is pressed in GhostDesk or its notification, so without this a friend
+  would always get `unavailable`. The question says so. The guard is looked at before and after the picture; one taken while GhostDesk came up is thrown away.
+- Deviation: the notice has a channel of its own without a pop-up, or it would be in the next picture. One stays for each device; it sounds each time.
+- Deviation: parts and the end as on Linux: at most 262 143 bytes, the last at most 16 KiB, `bye` only when nothing waits any more.
+- Deviation: `clear()` also does what `cancel()` was planned for. `offline` is a reason of the phone itself, `limit` too.
+- `link` stays while a picture is on its way. `lintDebug` ran for the first time: a false alarm about `PadBridge` is silenced in `PadPage.kt`.
+- For the security review: Android leaves protected windows (`FLAG_SECURE`) black. A phone that forbids GhostDesk notifications tells its owner nothing.

@@ -165,7 +165,7 @@ private class PadClient(private val context: Context, private val gone: () -> Un
  * The page. [first] is the preset for a page that remembers none. [onFailed] is called when it did not get ready in
  * time or died; the caller then takes it off the screen.
  */
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface") // [PadBridge] has them; lint sees only the type parameter of remember
 @Composable
 internal fun PadPage(
     first: Int, physical: Boolean, link: PadPageLink, events: PadEvents, onFailed: () -> Unit, modifier: Modifier = Modifier

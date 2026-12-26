@@ -6,6 +6,7 @@ import android.provider.Settings
 import com.ghostdesk.android.av.AV_SERVICE
 import com.ghostdesk.android.cast.CAST_SERVICE
 import com.ghostdesk.android.folders.FOLDER_SERVICE
+import com.ghostdesk.android.screen.SCREEN_SERVICE
 import java.net.Socket
 
 /* What [NearbyHub] needs of the service `link`. */
@@ -34,7 +35,7 @@ internal fun createLinkService(
     busy = { id ->
         DirectNetwork.holds.get() > 0 || transfers().any { it.running && it.peerId == id } ||
             accesses().any { !it.finished && it.device.id == id } ||
-            services().usesFast(id, setOf(FOLDER_SERVICE, AV_SERVICE, CAST_SERVICE))
+            services().usesFast(id, setOf(FOLDER_SERVICE, AV_SERVICE, CAST_SERVICE, SCREEN_SERVICE))
     },
     changed = changed
 )

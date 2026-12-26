@@ -16,12 +16,13 @@ import com.ghostdesk.android.cast.createFolderHost
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.data.AppLog
-import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
 import com.ghostdesk.android.folders.FolderHost
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
+import com.ghostdesk.android.screen.ScreenService
+import com.ghostdesk.android.screen.createScreenService
 import com.ghostdesk.android.walkie.AndroidWalkieCodec
 import com.ghostdesk.android.walkie.AndroidWalkieSound
 import com.ghostdesk.android.walkie.WalkieService
@@ -100,6 +101,10 @@ object NearbyHub {
 
     /** Casting, both directions. Only after [settings]. */
     lateinit var cast: CastService
+        private set
+
+    /** Pictures of screens, both directions. Only after [settings]. */
+    lateinit var screen: ScreenService
         private set
 
     /** The temporary direct network. Only after [settings]. */
@@ -181,12 +186,10 @@ object NearbyHub {
                 { AvForegroundService.start(this.context) })
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
+            screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
-            val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
-            tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, { host, port, own ->
-                askWho(host, port, own, listener.port?.takeIf { visibleNow.value }, ::ownName, pairer::user, identity,
-                    repository.settings.value.who == NearbyWho.EVERYONE, pairer::trusts)
-            }) { onTailnet = it; mergeDevices() }
+            tailnet = createTailnet(this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName, pairer::user,
+                { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts) { onTailnet = it; mergeDevices() }
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }

@@ -54,7 +54,7 @@ Phone
 `View screen`
 - [x] Slice 12 — Contract C10 and Linux picture
 - [x] Slice 13 — Linux service `screen`
-- [ ] Slice 14 — Android service `screen`
+- [x] Slice 14 — Android service `screen`
 - [ ] Slice 15 — Android picture screen
 
 Computer

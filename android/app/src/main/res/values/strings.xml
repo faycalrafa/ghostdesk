@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">GhostDesk</string>
     <string name="remote_accessibility_label">GhostDesk remote control</string>
-    <string name="remote_accessibility_description">Lets your own devices and the friends you allow press, tap and type on this device while they control it. It acts only during such a connection, reads only the field being typed into and, for a friend, which apps are on screen, and keeps nothing. Friends cannot tap or type in GhostDesk itself.</string>
+    <string name="remote_accessibility_description">Lets your own devices and the friends you allow press, tap and type on this device while they control it, and take a picture of its screen. A picture shows everything that is on the screen at that moment. Your own devices can take one whenever the screen is on and unlocked, without asking. A friend can take one only after you allow it, each time. You get a notification after each picture. The service acts only when one of these devices asks, reads only the field being typed into and, for a friend, which apps are on screen, and keeps nothing on this device. Friends cannot tap or type in GhostDesk itself, and never get a picture of it.</string>
 </resources>

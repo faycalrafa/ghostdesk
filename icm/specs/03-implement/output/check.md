@@ -18,3 +18,4 @@ slice 18: pass — `types`, 29 tests, `build`, `desktop-shots`; pictures only fr
 slice 19: pass — `types`, 43 tests, `build`, `desktop-shots`
 slice 20: pass — `types`, 61 tests, `build`, `desktop-shots` also in German, French and Japanese; nothing against a real host, systemd, controller or screen reader
 slice 21: pass — both Linux builds, CTest without `test_mdns`, `desktop-deb` with install, upgrade, removal and failures under `fakeroot`; not tried: a real installation, the packaged `chrome-sandbox`, X11, arm64, the workflows
+slice 14: pass — `testDebugUnitTest assembleDebug` (with `ScreenServiceTest`), `lintDebug`, check_caps, links: exit 0; `ScreenPictureTest` (2) and `MainScreensTest.settings` on an emulator, pictures looked at; no picture between two real devices, nor from or to a computer

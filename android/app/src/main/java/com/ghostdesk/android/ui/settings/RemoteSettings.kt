@@ -83,7 +83,7 @@ internal fun RemotePage(on: Boolean) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    if (on) "Your own devices and the friends you allow can press, tap and type here."
+                    if (on) "Your own devices and the friends you allow can press, tap and type here" + if (Build.VERSION.SDK_INT >= 30) ", and take a picture of the screen." else "."
                     else "Without it nobody can press, tap or type on this phone, nor use View screen on it. Only volume and media keys work.",
                     style = MaterialTheme.typography.bodyMedium, color = quiet
                 )
@@ -108,8 +108,13 @@ internal fun RemotePage(on: Boolean) {
         if (!on && Build.VERSION.SDK_INT >= 33) Text(
             "If Android blocks the switch: App info › ⋮ › Allow restricted settings.", style = MaterialTheme.typography.bodySmall, color = quiet
         )
+        if (Build.VERSION.SDK_INT >= 30) Text(
+            "A picture shows everything on the screen. Your own devices take one without asking while the phone is unlocked; friends are asked " +
+                "about each time, and never see GhostDesk itself. You get a notification after each picture.",
+            style = MaterialTheme.typography.bodySmall, color = quiet
+        )
         Text(
-            "GhostDesk's accessibility service acts only while another device controls this one, and keeps nothing.",
+            "GhostDesk's accessibility service acts only when one of these devices asks, and keeps nothing on this phone.",
             style = MaterialTheme.typography.bodySmall, color = quiet
         )
     }

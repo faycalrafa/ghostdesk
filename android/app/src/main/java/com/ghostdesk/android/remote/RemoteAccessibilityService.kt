@@ -3,6 +3,7 @@ package com.ghostdesk.android.remote
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
@@ -10,26 +11,33 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.annotation.RequiresApi
 import com.ghostdesk.android.av.ConsentActivity
 import com.ghostdesk.android.av.avNeedsConsent
+import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.NearbyHub
+import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.math.hypot
 
 private const val MAIN_WAIT_MS = 2000L
 private const val LONG_PRESS_MS = 700L
 private const val SWIPE_MS = 150L
+/** Android takes one picture a second. */
+private const val PICTURE_AGAIN_MS = 1_000L
 private const val NOTCH_DP = 96f
 
 /**
- * Presses, taps and types for a device that controls this phone. It does nothing by itself: only [RemoteSession], for
- * an open channel, calls it. It reads no events (window changes are asked for only so that [guarded] sees the screen as
+ * Presses, taps and types for a device that controls this phone, and takes the pictures of its screen. It does nothing by
+ * itself: only [RemoteSession] and [com.ghostdesk.android.screen.ScreenService], for an open channel, call it. It reads no events (window changes are asked for only so that [guarded] sees the screen as
  * it is), keeps nothing and logs nothing.
  */
 class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
@@ -292,6 +300,36 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         return dispatchGesture(gesture, result, main)
     }
 
+    /** One picture of the screen, or null. [done] gets it once, away from the main thread, and must recycle it. */
+    @RequiresApi(30)
+    fun picture(done: (Bitmap?) -> Unit): Unit = picture(again = true, done)
+
+    @RequiresApi(30)
+    private fun picture(again: Boolean, done: (Bitmap?) -> Unit) {
+        val away = Executor { thread(name = "screen-picture", isDaemon = true) { it.run() } }
+        takeScreenshot(Display.DEFAULT_DISPLAY, away, object : TakeScreenshotCallback {
+            override fun onSuccess(shot: ScreenshotResult) = done(
+                try {
+                    shot.hardwareBuffer.use { buffer ->
+                        val hard = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
+                        hard?.copy(Bitmap.Config.ARGB_8888, true).also { hard?.recycle() }
+                    }
+                } catch (e: Throwable) { // no memory, too
+                    AppLog.w("Remote", "The picture of the screen cannot be read: ${e.javaClass.simpleName}")
+                    null
+                }
+            )
+
+            override fun onFailure(code: Int) {
+                if (again && code == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) main.postDelayed({ picture(false, done) }, PICTURE_AGAIN_MS)
+                else {
+                    AppLog.w("Remote", "Android gives no picture of the screen: $code")
+                    done(null)
+                }
+            }
+        })
+    }
+
     override fun cancel() = onMain(Unit) {
         down = false
         scrollX = 0
@@ -305,5 +343,8 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
 
         /** Null while the owner has not switched the service on. */
         fun hands(): RemoteHands? = current
+
+        /** For pictures of the screen; null as [hands]. */
+        fun screen(): RemoteAccessibilityService? = current
     }
 }

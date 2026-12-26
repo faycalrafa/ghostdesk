@@ -29,6 +29,7 @@ import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbyPromptButtons
+import com.ghostdesk.android.nearby.nearbyPromptHint
 import com.ghostdesk.android.nearby.nearbyPromptSentence
 import com.ghostdesk.android.nearby.nearbySameUser
 import com.ghostdesk.android.nearby.nearbyVia
@@ -94,6 +95,9 @@ fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Bool
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                nearbyPromptHint(prompt.service)?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
                 cover.Notice()
                 if (peer.relation != NearbyRelation.OWN && nearbySameUser(peer.user, ownUser)) {
