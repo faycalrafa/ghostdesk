@@ -4,12 +4,17 @@ import android.content.Context
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyServices
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /* What [com.ghostdesk.android.nearby.NearbyHub] needs of the service `cast`. */
 
 internal fun createCastService(
     context: Context, services: NearbyServices, paired: (String) -> NearbyPaired?, friend: (String) -> NearbyFriend?,
-    changed: () -> Unit
+    /** Whether the app is in front. */
+    onScreen: () -> Boolean, changed: () -> Unit
 ): CastService {
     val cast = CastService(
         context,
@@ -17,5 +22,7 @@ internal fun createCastService(
         { paired(it) != null }, { friend(it) != null }, changed
     )
     services.register(cast)
+    val arrival = CastArrival(context, onScreen)
+    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { cast.shown.collect(arrival::update) }
     return cast
 }

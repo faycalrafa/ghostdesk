@@ -29,7 +29,7 @@ Cast from the Linux hub and from Android, make Android a receiver, and run Ghost
 - [x] Slice 3 — Android cast cache and source
 - [x] Slice 4 — Android playlists, server, player assets
 - [x] Slice 5 — Android cast service and clock
-- [ ] Slice 6 — Android player and receiving
+- [x] Slice 6 — Android player and receiving
 - [ ] Slice 7 — Android cast screen and control
 - [ ] Slice 8 — Android share and link intents
 - [ ] Slice 9 — Android TV manifest and mode

@@ -185,7 +185,7 @@ object NearbyHub {
                 { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
                 { AvForegroundService.start(this.context) })
             services.register(av)
-            cast = createCastService(this.context, services, trust::find, friendStore::find) { change() }
+            cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }) { change() }
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, { host, port, own ->

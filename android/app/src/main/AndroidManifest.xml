@@ -86,6 +86,13 @@
             android:hardwareAccelerated="true"
             android:theme="@style/Theme.GhostDesk" />
 
+        <activity
+            android:name=".ui.cast.PlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.GhostDesk" />
+
         <service
             android:name=".data.FileTransferService"
             android:exported="false"

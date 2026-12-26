@@ -51,3 +51,12 @@
   at 500 lines. The source side runs on one thread per cast. `CastShown` also has `at` and `wanted()` for the player.
   The reason `declined` (the Android owner's refusal) reads as `refused`. `CastSending.kt` is 427 lines. The cache
   folder is emptied when the service is created.
+
+## Slice 6 — Android player and receiving
+
+- Files: `ui/cast/{PlayerActivity,PlayerControls}.kt`, `cast/{CastArrival,CastHub}.kt`, `nearby/NearbyHub.kt`,
+  `AndroidManifest.xml`, `libs.versions.toml`, `app/build.gradle.kts` (Media3 1.8.0).
+- Tests: none listed.
+- Deviations: `nearby/NearbyHub.kt` (not listed) passes `{ needs.app }` to `createCastService`, one line. The controls
+  are in `PlayerControls.kt` from the start; `PlayerActivity.kt` is 324 lines. The player binds a direct network as the
+  viewer does, and a cast that another replaces on the screen is ended.
