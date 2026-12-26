@@ -26,8 +26,8 @@ def openssl(*args, data=None, check=True):
 
 
 def person_id(key): return hashlib.sha256(bytes.fromhex(key)).hexdigest()[:32]
-def card_text(c): return f"lightout-card-v1\n{c['key']}\n{c['name']}\n{c['at']}\n{','.join(c['devices'])}".encode()
-def move_text(old, new): return f"lightout-move-v1\n{old}\n{new}".encode()
+def card_text(c): return f"lightsout-card-v1\n{c['key']}\n{c['name']}\n{c['at']}\n{','.join(c['devices'])}".encode()
+def move_text(old, new): return f"lightsout-move-v1\n{old}\n{new}".encode()
 
 
 class Key:

@@ -1,9 +1,9 @@
 {
   "name": "ghostdesk-desktop",
-  "productName": "Lightout",
+  "productName": "Lightsout",
   "desktopName": "ghostdesk-desktop.desktop",
   "version": "3.0.0",
-  "description": "The Lightout desktop app",
+  "description": "The Lightsout desktop app",
   "author": "Faycal Rafa",
   "license": "AGPL-3.0-only",
   "private": true,

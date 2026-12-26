@@ -64,7 +64,7 @@ private fun inUse(context: Context, shown: List<AvShown>): Notification {
     val lines = shown.map(::avSentence)
     return NotificationCompat.Builder(context, IN_USE)
         .setSmallIcon(android.R.drawable.stat_sys_warning)
-        .setContentTitle(lines.firstOrNull() ?: "Lightout")
+        .setContentTitle(lines.firstOrNull() ?: "Lightsout")
         .apply { if (lines.size > 1) setContentText(lines.drop(1).joinToString(" · ")) }
         .setOngoing(true)
         .setOnlyAlertOnce(true)

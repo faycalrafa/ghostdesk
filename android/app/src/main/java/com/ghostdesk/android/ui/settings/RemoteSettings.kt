@@ -104,17 +104,17 @@ internal fun RemotePage(on: Boolean) {
     ) { Text("Accessibility settings") }
     else Button(open, button, shape = MaterialTheme.shapes.small) { Text("Accessibility settings") }
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!on) Text("Choose Lightout there and switch it on.", style = MaterialTheme.typography.bodySmall, color = quiet)
+        if (!on) Text("Choose Lightsout there and switch it on.", style = MaterialTheme.typography.bodySmall, color = quiet)
         if (!on && Build.VERSION.SDK_INT >= 33) Text(
             "If Android blocks the switch: App info › ⋮ › Allow restricted settings.", style = MaterialTheme.typography.bodySmall, color = quiet
         )
         if (Build.VERSION.SDK_INT >= 30) Text(
             "A picture shows everything on the screen. Your own devices take one without asking while the phone is unlocked; friends are asked " +
-                "about each time, and never see Lightout itself. You get a notification after each picture.",
+                "about each time, and never see Lightsout itself. You get a notification after each picture.",
             style = MaterialTheme.typography.bodySmall, color = quiet
         )
         Text(
-            "Lightout's accessibility service acts only when one of these devices asks, and keeps nothing on this phone.",
+            "Lightsout's accessibility service acts only when one of these devices asks, and keeps nothing on this phone.",
             style = MaterialTheme.typography.bodySmall, color = quiet
         )
     }

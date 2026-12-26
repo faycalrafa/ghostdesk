@@ -20,7 +20,7 @@ void gd_walkie_text_of(const tr_jv_t *v, size_t max, char *out) {
 
 const char *gd_walkie_callsign_of(const gd_walkie_t *w, char out[GD_WALKIE_CALLSIGN_CAP]) {
     const char *name = w->callsign[0] ? w->callsign : tr_nearby_name(w->n);
-    if (!gd_walkie_text(name, strlen(name), GD_WALKIE_CALLSIGN_MAX, out)) strcpy(out, "Lightout");
+    if (!gd_walkie_text(name, strlen(name), GD_WALKIE_CALLSIGN_MAX, out)) strcpy(out, "Lightsout");
     return out;
 }
 

@@ -25,7 +25,7 @@ class PictureWordsTest {
             assertEquals("all different", reasons.size, (said + other).toSet().size - 1)
             assertTrue(said.all { it.endsWith(".") })
         }
-        assertEquals("Turn on Lightout's accessibility service on Pixel 8.", pictureWords("permission", "Pixel 8", false))
+        assertEquals("Turn on Lightsout's accessibility service on Pixel 8.", pictureWords("permission", "Pixel 8", false))
         assertEquals("Start screen sharing on Desk once, then try again.", pictureWords("permission", "Desk", true))
         // A 2.2 device does not know the service.
         for (computer in listOf(true, false)) assertTrue("update" in pictureWords("unavailable", "Desk", computer))

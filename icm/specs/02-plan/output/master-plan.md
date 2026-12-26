@@ -1,6 +1,6 @@
-# Master plan — Lightout 3.0.0
+# Master plan — Lightsout 3.0.0
 
-- Run slug: `lightout-people-chat`
+- Run slug: `lightsout-people-chat`
 - Spec: `icm/specs/01-spec/output/spec.md`
 - Status: approved 2026-12-26 by Faycal Rafa (`continue`)
 - Branch: `lightout`, worktree `.claude/worktrees/lightout`. Never commit on `main` in this run.
@@ -8,7 +8,7 @@
 ## Goal
 
 People instead of devices in chat, one history on all of a person's devices, delivery by the person's computers, a full
-messenger look with media, live talk as an option inside a chat, and the name Lightout.
+messenger look with media, live talk as an option inside a chat, and the name Lightsout.
 
 ## Inputs read
 
@@ -38,7 +38,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 
 - [x] Slice 1 — Version, protocol document, test vectors
 - [x] Slice 2 — Logo and icons
-- [x] Slice 3 — Visible name Lightout
+- [x] Slice 3 — Visible name Lightsout
 - [x] Slice 4 — Linux: person key and card
 - [x] Slice 5 — Linux: chat store by person
 - [x] Slice 6 — Linux: chat wire version 2
@@ -70,9 +70,9 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
   Damaged: set aside as `person.json.damaged` and a new key is made. `secret` is never logged, never in the hub state.
 - **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","to","sig"}],"sig":hex}`.
   `sig` is ECDSA-SHA256, DER, lower-case hex, by the person key over the ASCII/UTF-8 bytes
-  `lightout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
+  `lightsout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
 - `was`: earlier keys, oldest first, each with the key it moved `to`: the `key` of a **later** entry or the card's own. `sig` is by the **earlier** key over
-  `lightout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
+  `lightsout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
 - A card is **valid from a peer** when: every field has its form, `sig` and every entry of `was` verify, and the TLS peer id is in `devices`. A stored card is replaced
   only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
 - **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made
@@ -94,7 +94,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
   target; for `ask` one of `control`, `screen`, `folders`.
 - `file`: `{"name":1–255 bytes,"mime":3–100 of [a-z0-9.+/-],"size":1–2^53−1,"sha":64 hex?,"w":int?,"h":int?,"ms":int?,"thumb":base64 JPEG ≤ 12288 bytes decoded?,"holder":device id?}`.
   `size` ≤ `MEDIA_SMALL` (1 048 576): `sha` is required and there is no `holder`. Larger: an offer; `holder` is required, `sha` absent.
-- Voice: `mime` `audio/x-lightout-voice`; content: repeated `[16-bit big-endian length 1–400][Opus packet]`, 20 ms each, 16 kHz mono, at most 15 000 packets; `ms` = packets × 20.
+- Voice: `mime` `audio/x-lightsout-voice`; content: repeated `[16-bit big-endian length 1–400][Opus packet]`, 20 ms each, 16 kHz mono, at most 15 000 packets; `ms` = packets × 20.
 - Names are shown and saved only after the present cleaning (`nearbySavedName`, `tr_transfer_sanitize`).
 
 ## K3 — Chat channel, version 2
@@ -237,7 +237,7 @@ Pass when: exit 0, `"ok": true`, `0 broken`.
 
 ## Slice 2 — Logo and icons
 
-The owner's choice stands in the line `Logo:` of `icm/specs/02-plan/output/logo/CHOICE.md`; without that file use `lightout-b-lights-out.svg`.
+The owner's choice stands in the line `Logo:` of `icm/specs/02-plan/output/logo/CHOICE.md`; without that file use `lightsout-b-lights-out.svg`.
 
 **Files and symbols**
 
@@ -255,7 +255,7 @@ The owner's choice stands in the line `Logo:` of `icm/specs/02-plan/output/logo/
    scales the ghost by 1.15 round the centre. Prints `{"files":[…]}`.
 2. `web/icon.svg`: the drawing on its dark tile, ids prefixed `lo-`, no `<text>`. PNGs from the block. `assets/ghostdesk-icon.png` = the 512 picture.
 3. `ic_launcher.xml`: background and foreground of an adaptive icon in `mipmap-anydpi-v26` is **not** introduced; keep one vector as today: first path `M0,0H96V96H0Z` in `#111113`, then the drawing in a group scaled 0.72 round
-   (48, 48), so that a round mask cuts nothing. Gradients as `aapt:attr`. `tv_banner.xml`: the same drawing left, the word `Lightout` as paths right.
+   (48, 48), so that a round mask cuts nothing. Gradients as `aapt:attr`. `tv_banner.xml`: the same drawing left, the word `Lightsout` as paths right.
 4. Look at all sizes on `#111113`, `#fafafa` and a photo.
 
 **UI** — Sibling: the present icon · Recipe: none · Components: none. Colours of the logo are the exception of `icm/_rules/14-mascot.md` §Colours.
@@ -270,24 +270,24 @@ python3 .blocks/icon-render.py --svg web/icon.svg --out dist/icons --sizes 512,1
 
 Pass when: exit 0. **Rollback**: `git checkout -- web assets linux/packaging android/app/src/main/res site`.
 
-## Slice 3 — Visible name Lightout
+## Slice 3 — Visible name Lightsout
 
 **Files and symbols**: every file that `git grep -lE '\bGhostDesk\b' -- android/app/src/main desktop/src linux/src linux/packaging web scripts install.sh README.md SECURITY.md` lists, in string literals, resources and prose only; plus:
 
 | Path | Action | Symbols |
 |---|---|---|
 | `tests/name.test.mjs` | create | test `the old name is only in technical words` |
-| `linux/packaging/deb/build-deb.sh` | edit | link `/usr/bin/lightout` → `ghostdesk`; package `Description` |
-| `linux/packaging/deb/build-desktop-deb.sh`, `linux/packaging/*.desktop` | edit | `Name=Lightout`, `GenericName=Chat and remote desktop`; `Keywords` keeps `ghostdesk` and gets `lightout;chat;` |
-| `desktop/package.json` | edit | `productName`: `Lightout`, `description` |
+| `linux/packaging/deb/build-deb.sh` | edit | link `/usr/bin/lightsout` → `ghostdesk`; package `Description` |
+| `linux/packaging/deb/build-desktop-deb.sh`, `linux/packaging/*.desktop` | edit | `Name=Lightsout`, `GenericName=Chat and remote desktop`; `Keywords` keeps `ghostdesk` and gets `lightsout;chat;` |
+| `desktop/package.json` | edit | `productName`: `Lightsout`, `description` |
 
 **Edit instructions**
 
-1. Replace the word `GhostDesk` by `Lightout` where a person can read it: labels, titles, notifications, tray, CLI output, `strings.xml`, `web/i18n.js`, `web/i18n/**`, `desktop/src/ui/words/*.json`, manifest, page titles, README.
-   In every language the name is `Lightout`, untranslated; look at each changed French, German, Korean and Japanese sentence for its article or particle.
+1. Replace the word `GhostDesk` by `Lightsout` where a person can read it: labels, titles, notifications, tray, CLI output, `strings.xml`, `web/i18n.js`, `web/i18n/**`, `desktop/src/ui/words/*.json`, manifest, page titles, README.
+   In every language the name is `Lightsout`, untranslated; look at each changed French, German, Korean and Japanese sentence for its article or particle.
 2. Leave as they are: identifiers, class and file names, packages, CSS names, `window.GhostDeskAndroid`, `window.ghostdesk`, `X-GhostDesk-Local`, environment variables, `GhostDesk Remote` (Bluetooth name: paired hosts
    know it), Wi-Fi names `GhostDesk-…`, NetworkManager connections, PipeWire `node.name`, the DNS-SD instance `GhostDesk <id>`, `User-Agent`, KDF and HKDF words, release file names, unit names, tests about those words.
-3. `NearbyWire`/`tr_nearby_wire.c`: the fallback display name of a nameless device becomes `Lightout`; a peer's own name is never changed.
+3. `NearbyWire`/`tr_nearby_wire.c`: the fallback display name of a nameless device becomes `Lightsout`; a peer's own name is never changed.
 4. The refusal sentence "Update GhostDesk on <name>." becomes "Update the app on <name>."
 5. `tests/name.test.mjs`: runs the `git grep` above, skips lines that match the list in 2 (an array `TECHNICAL` of regular expressions with a comment each), and expects none left.
 
@@ -657,7 +657,7 @@ Contract: K8.
 
 1. Call names: `chatFile(id, path, text, info)`, `chatReact`, `chatRemove`, `chatFetch`, `chatFetchStop`, `chatSave`, `chatRecord(id, on, send)`, `chatPlay`, `chatTalk`, `walkieDirect`; `chatOpen(id, limit?)`, `chatSend(id, text, reply?)`. Each value is checked as in the present builders.
 2. `fetchMedia` refuses more than 1 048 576 bytes and anything whose first bytes are not JPEG, PNG, WebP or GIF; the page makes a `blob:` address of it. The content policy stays as it is.
-3. `sendPhoto`: at most 1 048 576 bytes starting `FF D8 FF`; written as `photo.jpg` into a new folder `mkdtemp(app.getPath('temp')/lightout-)`, mode 0600, sent by `chat/file`, then deleted in `finally`.
+3. `sendPhoto`: at most 1 048 576 bytes starting `FF D8 FF`; written as `photo.jpg` into a new folder `mkdtemp(app.getPath('temp')/lightsout-)`, mode 0600, sent by `chat/file`, then deleted in `finally`.
 4. `onlyEmoji`: 1–3 graphemes by `Intl.Segmenter`, each `\p{Extended_Pictographic}` or a flag. `sample-state.json`: one contact with every kind of message and every tick, one version 1 contact, one blocked.
 
 **Do not touch** — `window.ts` policy, `keyPath`, the calls of other features.
@@ -867,7 +867,7 @@ Each story: `pass` or what was seen, in `icm/specs/04-verify/output/verify.md`, 
 ## Final gated step (irreversible — fresh explicit approval required)
 
 - [ ] The owner has tested phone and desktop and says so.
-- [ ] `git merge main` into `lightout`, all checks again; then merge into `main` and push. The other tool on this computer also pushes to `main`: fetch first.
+- [ ] `git merge main` into `lightsout`, all checks again; then merge into `main` and push. The other tool on this computer also pushes to `main`: fetch first.
 - [ ] Release 3.0.0: remove the banner `id="next"`, push, watch CI, update this computer (`icm/_rules/09-deployment.md`).
 - [ ] Owner only, optional: rename the GitHub repository.
 

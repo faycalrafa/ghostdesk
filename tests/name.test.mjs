@@ -7,7 +7,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PLACES = ['android/app/src/main', 'desktop/src', 'linux/src', 'linux/packaging', 'web', 'scripts',
   'install.sh', 'README.md', 'SECURITY.md'];
 
-// The old name where a program reads it, or where no user does. Anything else must say Lightout.
+// The old name where a program reads it, or where no user does. Anything else must say Lightsout.
 const TECHNICAL = [
   /^[^:]+:\d+:\s*(\/\/|\/\*|\*|<!--)/, // a line that is only a comment
   /(\/\/|\/\*) .*\bGhostDesk\b/, // a comment behind code

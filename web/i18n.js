@@ -1,4 +1,4 @@
-export const I18N_VERSION = '46ed13cb7eb8';
+export const I18N_VERSION = '2f7cb9f344e9';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -65,7 +65,7 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the Lightout menu.",
+  "conn.sameDevice": "This is your own desktop. Choose another desktop from the Lightsout menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
@@ -116,7 +116,7 @@ const EN_DICT = {
   "panel.statsHud": "Stats HUD",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows Lightout app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "Enable Remote Unlock in the Windows Lightsout app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
@@ -143,7 +143,7 @@ const EN_DICT = {
   "time.dayAgo": "{n}d ago",
   "wol.sentVia": "Wake packet sent via {host}",
   "wol.failed": "Could not wake device",
-  "panel.relayFixPrompt": "Read https://github.com/faycalrafa/ghostdesk and diagnose why Lightout on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
+  "panel.relayFixPrompt": "Read https://github.com/faycalrafa/ghostdesk and diagnose why Lightsout on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -319,8 +319,8 @@ const EN_DICT = {
   "hub.letControl": "Let this friend control this computer without asking",
   "hub.asked": "Request sent.",
   "hub.failed": "This did not work.",
-  "hub.lost": "Lightout is not answering. Trying again…",
-  "hub.reopen": "Open this page again from the Lightout panel.",
+  "hub.lost": "Lightsout is not answering. Trying again…",
+  "hub.reopen": "Open this page again from the Lightsout panel.",
   "hub.allow": "Allow",
   "hub.refuse": "Refuse",
   "hub.promptFriend": "{name} wants to be friends",
@@ -373,9 +373,9 @@ const EN_DICT = {
   "hub.remote.full": "{name} is already controlled by too many devices.",
   "hub.remote.update": "Update the app on {name}.",
   "hub.remote.ended": "The connection to {name} ended.",
-  "hub.remote.needAccessibility": "Turn on the Lightout accessibility service on {name}.",
-  "hub.remote.needBluetooth": "Allow Bluetooth for Lightout on {name}.",
-  "hub.remote.needUinput": "{name} does not allow Lightout to create input devices (/dev/uinput).",
+  "hub.remote.needAccessibility": "Turn on the Lightsout accessibility service on {name}.",
+  "hub.remote.needBluetooth": "Allow Bluetooth for Lightsout on {name}.",
+  "hub.remote.needUinput": "{name} does not allow Lightsout to create input devices (/dev/uinput).",
   "hub.remote.untyped": "Characters that could not be typed on {name}: {count}",
   "hub.remote.noPointer": "{name} has no pointer.",
   "hub.av.title": "Sound & camera",
@@ -806,7 +806,7 @@ export function initLanguage() {
 
 export function localizeError(raw, code, status) {
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in Lightout on Windows.";
+    return "Virtual display isn't installed yet. Add it in Lightsout on Windows.";
   }
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';

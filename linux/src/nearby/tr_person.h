@@ -23,7 +23,7 @@ extern "C" {
 #define TR_PERSON_GEN_MAX 0x7FFFFFFFu /* of `gen`, and of an `n` from another device */
 #define TR_PERSON_SINCE_MAX ((int64_t)1 << 53)
 
-#define TR_CARD_NO_NAME "Lightout" /* of a card before anybody named it */
+#define TR_CARD_NO_NAME "Lightsout" /* of a card before anybody named it */
 
 /* An earlier key: `sig` is by `key` and says that it moved `to`. All lower-case hex. */
 typedef struct { char key[131], to[131], sig[145]; } tr_person_was_t;

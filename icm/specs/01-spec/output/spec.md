@@ -1,10 +1,10 @@
-# Specification — Lightout 3.0.0: people, chats that travel, and a new name
+# Specification — Lightsout 3.0.0: people, chats that travel, and a new name
 
 Status: approved 2026-12-26 by Faycal Rafa (`continue`); requirement 19 still an assumption
 
 ## Goal
 
-GhostDesk becomes **Lightout**. Chat is between people, not devices, and is the first thing one sees. It
+GhostDesk becomes **Lightsout**. Chat is between people, not devices, and is the first thing one sees. It
 carries text, emoji, photos, files and voice messages. The devices of one person share one history, and the
 person's computers deliver what a phone left behind. The walkie-talkie becomes "Talk live", an option inside
 a chat.
@@ -59,14 +59,14 @@ a chat.
 
 ### Name
 
-20. The visible name is Lightout everywhere: app, windows, tray, notifications, viewer, command output, site,
-    README. The new logo and icon replace the old ones. An installed GhostDesk updates to Lightout and keeps its data.
+20. The visible name is Lightsout everywhere: app, windows, tray, notifications, viewer, command output, site,
+    README. The new logo and icon replace the old ones. An installed GhostDesk updates to Lightsout and keeps its data.
 
 ## Decisions (change them here before approval)
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | Technical names stay: `com.ghostdesk.android`, package, binary, service and file names, `~/.config/ghostdesk`, protocol words, release file names, repository URL | A new Android id is a new app: no update, data lost. Installed versions look for the old file names. A command `lightout` is added beside `ghostdesk` |
+| D1 | Technical names stay: `com.ghostdesk.android`, package, binary, service and file names, `~/.config/ghostdesk`, protocol words, release file names, repository URL | A new Android id is a new app: no update, data lost. Installed versions look for the old file names. A command `lightsout` is added beside `ghostdesk` |
 | D2 | Only a person's **own** computers hold and deliver their messages, not computers of others | Needs no trust in a third party. It is the case described |
 | D3 | "In reach" means what it means today: same network, Tailscale, Bluetooth, direct Wi-Fi | There is no server on the Internet. Two people on different networks without Tailscale do not meet; that is roadmap TODO 1 |
 | D4 | The person key is random and shared between own devices, never made from the passkey | A public key made from the passkey would let anybody test passkeys offline |

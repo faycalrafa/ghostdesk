@@ -6,7 +6,7 @@ VERSION="$(tr -d '[:space:]' < "${ROOT}/VERSION")"
 OUT_DIR="${ROOT}/dist"
 mkdir -p "$OUT_DIR"
 
-echo "==> Building Lightout ${VERSION} (Full Desktop)"
+echo "==> Building Lightsout ${VERSION} (Full Desktop)"
 cmake -S "${ROOT}/linux" -B "${ROOT}/linux/build-full" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DGHOSTDESK_VERSION="${VERSION}" \
@@ -14,7 +14,7 @@ cmake -S "${ROOT}/linux" -B "${ROOT}/linux/build-full" -G Ninja \
 cmake --build "${ROOT}/linux/build-full"
 ctest --test-dir "${ROOT}/linux/build-full" --output-on-failure
 
-echo "==> Building Lightout ${VERSION} (Headless CLI-only)"
+echo "==> Building Lightsout ${VERSION} (Headless CLI-only)"
 cmake -S "${ROOT}/linux" -B "${ROOT}/linux/build-headless" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DGHOSTDESK_VERSION="${VERSION}" \

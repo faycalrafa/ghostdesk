@@ -164,7 +164,17 @@
             android:strokeLineJoin="round" />
     </group>
     <group
-        android:translateX="224"
+        android:translateX="222"
+        android:translateY="74">
+        <path
+            android:pathData="M11.5 13.5C10 11.8 8.5 11 6 11C2.5 11 0.5 13 0.5 15.8C0.5 22 12 19 12 25.2C12 28 9.5 30 6 30C3.5 30 1.5 29 0 27.2"
+            android:strokeColor="#FFF4F4F5"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+    <group
+        android:translateX="241"
         android:translateY="74">
         <path
             android:pathData="M7.5 11C3 11 0 15 0 20.5C0 26 3 30 7.5 30C12 30 15 26 15 20.5C15 15 12 11 7.5 11Z"
@@ -174,7 +184,7 @@
             android:strokeLineJoin="round" />
     </group>
     <group
-        android:translateX="247"
+        android:translateX="264"
         android:translateY="74">
         <path
             android:pathData="M0 11V23C0 27 2.5 30 6.5 30C9 30 11.5 28 13 24M13 11V30"
@@ -184,7 +194,7 @@
             android:strokeLineJoin="round" />
     </group>
     <group
-        android:translateX="268"
+        android:translateX="285"
         android:translateY="74">
         <path
             android:pathData="M4 3V25C4 28 6 30 9 30H11M0 11H10"

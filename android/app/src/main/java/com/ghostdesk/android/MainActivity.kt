@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
             // One check for all, before anything is asked or sent.
             !share.uris.all { isOthersContent(it.scheme, it.authority, packageName) } -> {
                 AppLog.w("Share", "Refused a share that does not come from another app's files")
-                viewModel.postMessage("These files cannot be shared with Lightout")
+                viewModel.postMessage("These files cannot be shared with Lightsout")
             }
             share.uris.isNotEmpty() -> viewModel.share.value = share.copy(text = null)
             !share.text.isNullOrBlank() -> viewModel.share.value = share

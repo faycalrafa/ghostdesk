@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Lightout
+Name=Lightsout
 GenericName=Chat and remote desktop
 Comment=Your devices, remote control, files, chat and calls
 Exec=/usr/bin/ghostdesk-desktop
 Icon=ghostdesk-desktop
 Terminal=false
 Categories=Network;RemoteAccess;
-Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;chat;files;lightout;
+Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;chat;files;lightsout;
 StartupWMClass=ghostdesk-desktop

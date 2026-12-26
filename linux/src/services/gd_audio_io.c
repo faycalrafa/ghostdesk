@@ -120,7 +120,7 @@ static struct pw_properties *properties(const gd_audio_config_t *cfg) {
         if ((unsigned char)*p < 0x20) *p = ' ';
     struct pw_properties *props = pw_properties_new(
         PW_KEY_MEDIA_TYPE, "Audio",
-        PW_KEY_APP_NAME, "Lightout",
+        PW_KEY_APP_NAME, "Lightsout",
         PW_KEY_NODE_DESCRIPTION, name,
         PW_KEY_MEDIA_NAME, name,
         NULL);

@@ -118,7 +118,7 @@ fun HubScreen(
                 ),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "Lightout", style = MaterialTheme.typography.titleLarge)
+                        Text(text = "Lightsout", style = MaterialTheme.typography.titleLarge)
                         val count = groups.sumOf { it.items.size }
                         if (count > 0) {
                             Spacer(Modifier.width(8.dp))

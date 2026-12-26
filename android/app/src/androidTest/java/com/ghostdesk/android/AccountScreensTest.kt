@@ -69,11 +69,11 @@ class AccountScreensTest {
         screens.open()
         screens.await("Set up your devices")
         screens.tap(screens.await("Later"))
-        screens.await("Lightout")
+        screens.await("Lightsout")
         assertNull(screens.find("Set up your devices"))
         screens.close()
         screens.open()
-        screens.await("Lightout")
+        screens.await("Lightsout")
         Thread.sleep(500)
         assertNull("only once", screens.find("Set up your devices"))
     }
@@ -99,7 +99,7 @@ class AccountScreensTest {
     @Test
     fun aStrangersViewerGetsNoClipboard() {
         screens.open()
-        screens.await("Lightout")
+        screens.await("Lightsout")
         var bridges: Pair<ViewerClipboardBridge, ViewerClipboardBridge>? = null
         instrumentation.runOnMainSync {
             (context.getSystemService(ClipboardManager::class.java)).setPrimaryClip(ClipData.newPlainText("t", "secret"))

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Lightout",
-  "short_name": "Lightout",
+  "name": "Lightsout",
+  "short_name": "Lightsout",
   "description": "Lightweight P2P remote desktop host — A Faycal Rafa project",
   "start_url": "/",
   "scope": "/",

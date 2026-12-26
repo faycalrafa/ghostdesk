@@ -2,9 +2,9 @@
 
 ## Security Model
 
-Lightout is designed around peer-to-peer, end-to-end encrypted remote access:
+Lightsout is designed around peer-to-peer, end-to-end encrypted remote access:
 
-- **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no Lightout account.
+- **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no Lightsout account.
 - **Direct Mode (LAN / VPN)**: Serves the web UI, authentication, and signaling over plain HTTP (no built-in TLS) using a host-generated access token, per-IP rate limiting, and `HttpOnly`/`SameSite` session cookies, with WebRTC DTLS/SRTP for media and data. Because HTTP authentication and WebRTC signaling are unencrypted, an active or passive attacker on an untrusted LAN can intercept the access token or session cookie, or perform a man-in-the-middle attack on signaling SDP (including DTLS fingerprints). Use Direct Mode only on a trusted private LAN or inside an encrypted VPN/mesh tunnel, and never expose the Direct Mode port to the public internet or untrusted networks.
 - **Privileged input (Remote Unlock)**: On macOS, uses a minimal local-only `SMAppService` LaunchDaemon that accepts input only from the authenticated local host process for the active console user. On Windows, runs via a `LocalSystem` Windows Service that launches the host in the active console session for Session 0, lock-screen capture, and SAS (`Ctrl+Alt+Del`) access, and requires a protected admin-only installation directory (such as the standard installer).
 
@@ -12,7 +12,7 @@ Lightout is designed around peer-to-peer, end-to-end encrypted remote access:
 
 The following are intentional design boundaries and are not treated as security vulnerabilities:
 
-- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. Lightout is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
+- **Tailnet peer trust**: In Tailscale mode, access control is delegated to Tailscale ACLs and node sharing. Lightsout is designed for unattended access and intentionally does not add per-session approval prompts or secondary account matching on top of Tailscale.
 - **Direct Mode transport and short codes**: Direct Mode is for trusted LAN/VPN networks only (plain HTTP signaling with a 6-character code and per-source exponential backoff).
 - **Authorized viewer actions**: Once a viewer is authorized to control the remote desktop, normal desktop actions (such as file uploads, clipboard sync, or triggering an official signed host update) are expected behavior, not privilege escalation.
 - **Personal file transfers**: Files transferred between your own devices intentionally omit forced Mark-of-the-Web or quarantine attributes.
@@ -22,11 +22,11 @@ The following are intentional design boundaries and are not treated as security 
 ## Release Integrity & Privacy
 
 - Official published releases on `github.com/faycalrafa/ghostdesk/releases` are built directly from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`), GitHub build provenance attestations, and OS code signatures (Apple Developer ID signing and notarization on macOS; Authenticode EV on Windows when signing is configured; unsigned CI or fork builds are for testing only).
-- Lightout collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to `https://github.com/faycalrafa/ghostdesk/releases/latest/download/latest.json` when checking for updates). All video, audio, and input stays peer-to-peer on your own network.
+- Lightsout collects zero telemetry, analytics, or user data (aside from standard HTTPS requests to `https://github.com/faycalrafa/ghostdesk/releases/latest/download/latest.json` when checking for updates). All video, audio, and input stays peer-to-peer on your own network.
 
 ## Supported Versions
 
-Security fixes are released for the latest version of Lightout.
+Security fixes are released for the latest version of Lightsout.
 
 | Version | Supported |
 | :--- | :--- |
@@ -43,12 +43,12 @@ Security fixes are released for the latest version of Lightout.
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/faycalrafa/ghostdesk/security/advisories/new)** to send a private report directly to the Lightout maintainers.
+Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/faycalrafa/ghostdesk/security/advisories/new)** to send a private report directly to the Lightsout maintainers.
 
 Please include:
 - A clear description of the vulnerability and potential impact
 - Steps to reproduce or a minimal proof of concept
-- Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and Lightout version
+- Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and Lightsout version
 
 I aim to acknowledge reports within 48 hours and coordinate a fix before public disclosure.
 

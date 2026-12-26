@@ -93,7 +93,7 @@ class NearbyPairer(
     private fun open(peerId: String, name: String, type: String, user: String, incoming: Boolean, ticket: NearbyTicket): Run {
         val known = trust.find(peerId) // keeps its name when it pairs again
         val pairing = NearbyPairing(
-            UUID.randomUUID().toString(), peerId, known?.name ?: name.ifEmpty { "Lightout" }, type, incoming,
+            UUID.randomUUID().toString(), peerId, known?.name ?: name.ifEmpty { "Lightsout" }, type, incoming,
             NearbyPairState.CONNECTING, user = user.ifEmpty { known?.user.orEmpty() }
         )
         return Run(pairing, ticket)

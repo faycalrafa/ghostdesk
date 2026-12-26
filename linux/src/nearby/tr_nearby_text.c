@@ -358,7 +358,7 @@ const char *tr_nearby_pair_failure_text(const char *reason) {
         {"hidden", "The other device does not accept requests from this one."},
         {"nopasskey", "The other device has no username and passkey yet."},
         {"passkey", "The other device has another passkey."},
-        {"version", "The other device needs Lightout 1.9 or newer to pair."},
+        {"version", "The other device needs Lightsout 1.9 or newer to pair."},
         {"invalid", "The devices did not understand each other. Update the app on both."},
         {"storage", "The pairing could not be saved. One of the devices may have too many paired devices."},
         {"unreachable", "The other device could not be reached."},

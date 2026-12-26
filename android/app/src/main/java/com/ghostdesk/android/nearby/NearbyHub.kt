@@ -262,7 +262,7 @@ object NearbyHub {
         pairer.cancelUnwelcome()
         // The announcement reaches everybody, so with paired devices only it tells no name; those know it.
         val everyone = needs.settings.who == NearbyWho.EVERYONE
-        discovery.announce(id, if (everyone) ownName() else "Lightout", port, if (everyone) pairer.user() else "")
+        discovery.announce(id, if (everyone) ownName() else "Lightsout", port, if (everyone) pairer.user() else "")
         discovery.browse(needs.browse, id)
         mesh.browse(needs.browse, id)
         ble.update(needs)

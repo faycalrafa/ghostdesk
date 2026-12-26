@@ -281,7 +281,7 @@ class FileTransferService : Service() {
                 "File transfers",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows progress for background file uploads to Lightout hosts"
+                description = "Shows progress for background file uploads to Lightsout hosts"
             }
             notifMgr?.createNotificationChannel(ch)
         }

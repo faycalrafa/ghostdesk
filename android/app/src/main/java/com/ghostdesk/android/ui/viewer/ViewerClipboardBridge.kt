@@ -67,7 +67,7 @@ class ViewerClipboardBridge(
         return try {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 ?: return false
-            val clip = ClipData.newPlainText("Lightout", text)
+            val clip = ClipData.newPlainText("Lightsout", text)
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 cm.setPrimaryClip(clip)
             } else {

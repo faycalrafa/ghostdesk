@@ -82,7 +82,7 @@ fun LogsScreen(onBack: () -> Unit) {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         val text = AppLog.exportText()
                         if (text.isNotEmpty() && cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("Lightout Logs", text))
+                            cm.setPrimaryClip(ClipData.newPlainText("Lightsout Logs", text))
                             Toast.makeText(context, "Logs copied", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, "No logs to copy", Toast.LENGTH_SHORT).show()

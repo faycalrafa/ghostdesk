@@ -228,8 +228,8 @@ internal fun Controls(
         if (!crowded(tab, LOW_SCREEN)) ModeRow(tab) { presser.releaseAll(); onTab(it) }
         // Only the first that applies: more lines would push the controls down.
         val (note, warning) = when {
-            state.need == "accessibility" -> "Turn on the Lightout accessibility service on $name." to true
-            state.need == "bluetooth" -> "Allow Bluetooth for Lightout on $name." to true
+            state.need == "accessibility" -> "Turn on the Lightsout accessibility service on $name." to true
+            state.need == "bluetooth" -> "Allow Bluetooth for Lightsout on $name." to true
             tab == RemoteTab.KEYBOARD && !state.text -> "$name does not take typed text." to true
             state.untyped > 0 && bluetooth -> "This character needs the Wi-Fi remote." to true
             state.untyped > 0 -> "Characters that could not be typed on $name: ${state.untyped}" to true
@@ -244,7 +244,7 @@ internal fun Controls(
                 RemoteTab.KEYBOARD -> TypingPane(output, state.pointer)
                 // The pad itself takes the whole screen, see above.
                 RemoteTab.GAMEPAD -> if (state.need == "uinput") {
-                    Unable("Not allowed", "$name does not allow Lightout to create a controller. Run this there once:") { UinputCommand() }
+                    Unable("Not allowed", "$name does not allow Lightsout to create a controller. Run this there once:") { UinputCommand() }
                 } else {
                     Unable("No gamepad", "$name does not take a game controller.")
                 }

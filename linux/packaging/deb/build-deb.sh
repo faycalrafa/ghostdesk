@@ -79,13 +79,13 @@ if [[ "$VARIANT" == "full" ]]; then
     BIN_NAME="ghostdesk"
     SVC_NAME="app-ghostdesk.service"
     DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0, libpng16-16t64 | libpng16-16"
-    PKG_DESC="Lightout — native Wayland remote desktop host (Full Desktop)"
+    PKG_DESC="Lightsout — native Wayland remote desktop host (Full Desktop)"
 else
     PKG_NAME="ghostdesk-headless"
     BIN_NAME="ghostdesk-cli"
     SVC_NAME="ghostdesk-headless.service"
     DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libxkbcommon0, libpng16-16t64 | libpng16-16"
-    PKG_DESC="Lightout — ultra-light headless CLI-only remote desktop host"
+    PKG_DESC="Lightsout — ultra-light headless CLI-only remote desktop host"
 fi
 
 # A build folder keeps the GHOSTDESK_VERSION it was first configured with. A binary for another processor says nothing here.
@@ -112,7 +112,7 @@ install -Dm644 "${SOURCE_DIR}/linux/packaging/${SVC_NAME}" \
 if [[ "$VARIANT" == "full" ]]; then
     # An enabled old name still starts the new unit.
     ln -s "$SVC_NAME" "${STAGE_DIR}/usr/lib/systemd/user/ghostdesk-host.service"
-    ln -s "$BIN_NAME" "${STAGE_DIR}/usr/bin/lightout"
+    ln -s "$BIN_NAME" "${STAGE_DIR}/usr/bin/lightsout"
 fi
 
 install -Dm644 "${SOURCE_DIR}/linux/packaging/60-ghostdesk-uinput.rules" \

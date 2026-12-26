@@ -1,5 +1,5 @@
 [Unit]
-Description=Lightout headless CLI-only host (Faycal Rafa)
+Description=Lightsout headless CLI-only host (Faycal Rafa)
 After=network-online.target
 
 [Service]

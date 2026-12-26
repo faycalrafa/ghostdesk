@@ -36,7 +36,7 @@ export function Updates({ app }: { app: AppState }) {
     <>
       <Card note={update.state === 'error' ? undefined : t('desk.update.note')}>
         <Row
-          icon="update" title={`Lightout ${update.current}`} text={update.error || (update.available || working || update.state !== 'idle' ? updateLine(app) : t('desk.update.latest'))}
+          icon="update" title={`Lightsout ${update.current}`} text={update.error || (update.available || working || update.state !== 'idle' ? updateLine(app) : t('desk.update.latest'))}
           end={install
             ? <Button kind="primary" onClick={() => void act('updateInstall')}>{t(update.state === 'ready' ? 'desk.update.restart' : 'desk.update.install')}</Button>
             : <Button icon="refresh" className={working ? 'turning' : ''} disabled={working} onClick={() => void check()}>{t('desk.update.check')}</Button>}

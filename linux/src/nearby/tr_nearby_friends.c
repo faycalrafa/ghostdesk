@@ -230,7 +230,7 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
     if (strcmp(op_of(ask), "ask") == 0) {
         tr_nearby_friend_t d = {.since = (int64_t)time(NULL)};
         memcpy(d.id, ask->id, sizeof(d.id));
-        snprintf(d.name, sizeof(d.name), "%s", ask->name[0] ? ask->name : "Lightout");
+        snprintf(d.name, sizeof(d.name), "%s", ask->name[0] ? ask->name : "Lightsout");
         (void)tr_nearby_user_clean(ask->user, d.user);
         snprintf(d.type, sizeof(d.type), "%s", strcmp(ask->type, "phone") == 0 ? "phone" : "desktop");
         bool saved = tr_nearby_friends_add(n->friends, &d);

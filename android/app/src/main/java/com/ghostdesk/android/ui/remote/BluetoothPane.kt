@@ -128,7 +128,7 @@ private fun BluetoothSteps(setup: BluetoothSetup) {
         !setup.possible || link.unsupported ->
             GhostState(GhostMood.CALM, "Not available", UNSUPPORTED, Modifier.padding(24.dp))
         !setup.permitted -> GhostState(
-            GhostMood.READ, "Permission needed", "Allow Lightout to use devices nearby over Bluetooth.",
+            GhostMood.READ, "Permission needed", "Allow Lightsout to use devices nearby over Bluetooth.",
             Modifier.padding(24.dp)
         ) { Button(onClick = setup.askPermission) { Text("Allow") } }
         !setup.enabled -> GhostState(

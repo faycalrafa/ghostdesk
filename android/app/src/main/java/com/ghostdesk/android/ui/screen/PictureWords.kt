@@ -2,10 +2,10 @@ package com.ghostdesk.android.ui.screen
 
 /** Why there is no picture of [name], for a reason of the service `screen`. */
 internal fun pictureWords(why: String, name: String, computer: Boolean): String = when (why) {
-    "permission" -> if (computer) "Start screen sharing on $name once, then try again." else "Turn on Lightout's accessibility service on $name."
+    "permission" -> if (computer) "Start screen sharing on $name once, then try again." else "Turn on Lightsout's accessibility service on $name."
     // A 2.2 device says this too, as it does not know the service.
-    "unavailable" -> if (computer) "$name is locked, its screen is off, or Lightout needs an update there."
-    else "$name is locked, its screen is off, Lightout is open on it, or Lightout needs an update there."
+    "unavailable" -> if (computer) "$name is locked, its screen is off, or Lightsout needs an update there."
+    else "$name is locked, its screen is off, Lightsout is open on it, or Lightsout needs an update there."
     "slow" -> "This needs a faster connection than Bluetooth."
     "declined" -> "$name did not allow it."
     "timeout" -> "$name did not answer in time."

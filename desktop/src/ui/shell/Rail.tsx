@@ -19,7 +19,7 @@ interface RailProps { unread: number; onAir: boolean; update: boolean }
 export function Rail({ unread, onAir, update }: RailProps) {
   const { place, go } = useNav();
   return (
-    <nav className="rail" aria-label="Lightout">
+    <nav className="rail" aria-label="Lightsout">
       {TABS.map((tab, i) => (
         <button
           key={tab} type="button" className="railItem" data-tab={tab} aria-current={place.tab === tab ? 'page' : undefined}

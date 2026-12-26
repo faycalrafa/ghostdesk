@@ -44,8 +44,8 @@ internal fun bluetoothSentence(status: BleStatus, on: Boolean): String = when {
     status == BleStatus.UNSUPPORTED_API -> "This needs Android 10 or newer."
     status == BleStatus.NO_HARDWARE -> "This phone has no Bluetooth that can do this."
     !on && Build.VERSION.SDK_INT < 31 -> "Android asks for the location before it lets an app search with Bluetooth."
-    !on -> "Finds Lightout devices that share no Wi-Fi with this phone."
-    status == BleStatus.NO_PERMISSION -> "Allow Lightout to use nearby devices in Android's settings."
+    !on -> "Finds Lightsout devices that share no Wi-Fi with this phone."
+    status == BleStatus.NO_PERMISSION -> "Allow Lightsout to use nearby devices in Android's settings."
     status == BleStatus.OFF -> "Bluetooth is off."
     else -> "Searching with Bluetooth too."
 }

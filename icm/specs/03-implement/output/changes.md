@@ -11,7 +11,7 @@
 
 ## Slice 2 — Logo and icons
 
-- Drawing: `lightout-b-lights-out.svg` (CHOICE.md; still "proposed, not yet confirmed by the owner").
+- Drawing: `lightsout-b-lights-out.svg` (CHOICE.md; still "proposed, not yet confirmed by the owner").
 - Sibling: the present icon · Recipe: none · Components: none.
 - Files: `web/icon.svg`, `web/icon-512.png`, `web/icon-180.png`, `web/favicon-32.png`, `assets/ghostdesk-icon.png`,
   `linux/packaging/ghostdesk-tray.svg`, `android/app/src/main/res/drawable/{ic_launcher,tv_banner}.xml`,
@@ -28,11 +28,11 @@
 - First verification failed: the version was raised in slice 1, but the site's `id="next"` section was planned for slice 19. Re-planned by the
   orchestrator: a short section is added here, slice 19 fills it. The verification then passed.
 
-## Slice 3 — Visible name Lightout
+## Slice 3 — Visible name Lightsout
 
 - Changed: the name in the files the slice's `git grep` lists (app, desktop, host, CLI, web and packs, packaging, scripts,
   `install.sh`, README, SECURITY, `web/CONTEXT.md`); refusals now say "Update the app on ..."; `.desktop` names and keywords;
-  `/usr/bin/lightout` link (full package only); `desktop/package.json`; new `I18N_VERSION`; nameless fallback name `Lightout`.
+  `/usr/bin/lightsout` link (full package only); `desktop/package.json`; new `I18N_VERSION`; nameless fallback name `Lightsout`.
 - Tests added: `tests/name.test.mjs`. Updated for the visible words: `linux/tests/test_nearby*.c` (3 files),
   `desktop/test/{keys,picture}.test.tsx`, Android `test/`, `sharedTest/`, `androidTest/`; `.blocks/nearby-e2e.py` (anonymous name).
 - Left as GhostDesk, by kind: code comments; identifiers and the Android style name; Bluetooth/uinput device `GhostDesk Remote`
@@ -40,7 +40,7 @@
   (`hub.av.choose`); `User-Agent`, `X-GhostDesk-Local`, certificate `CN`, status field `brand`; saved pictures
   (`Pictures/GhostDesk`, file names); Nautilus/Nemo script folder "Send to GhostDesk" and the menu file mark (on disk);
   `app-ghostdesk.service` `Description` (compared byte for byte by `gd_service.c`); release file names.
-- `productName` would have moved Electron's profile to `~/.config/Lightout`; the orchestrator pinned it to the present folder
+- `productName` would have moved Electron's profile to `~/.config/Lightsout`; the orchestrator pinned it to the present folder
   `~/.config/GhostDesk` in `desktop/src/main/main.ts`, as requirement 20 asks for kept data.
 - UI: Sibling: each present screen · Recipe: unchanged · Components: unchanged. No pictures taken: the look is not verified.
 - Deviations: none. Not run: instrumented Android tests (compiled only), `nearby-e2e`.

@@ -122,7 +122,7 @@ static bool verify(const char *public_hex, const char *sig_hex, const char *text
 
 /* The bytes the card's signature covers; 0 when they do not fit. */
 static size_t card_text(const tr_card_t *c, char out[SIGNED_CAP]) {
-    int n = snprintf(out, SIGNED_CAP, "lightout-card-v1\n%s\n%s\n%lld\n", c->key, c->name, (long long)c->at);
+    int n = snprintf(out, SIGNED_CAP, "lightsout-card-v1\n%s\n%s\n%lld\n", c->key, c->name, (long long)c->at);
     if (n < 0 || n >= SIGNED_CAP || c->count > TR_PERSON_DEVICES_MAX) return 0;
     size_t len = (size_t)n;
     for (size_t i = 0; i < c->count; ++i) {
@@ -134,7 +134,7 @@ static size_t card_text(const tr_card_t *c, char out[SIGNED_CAP]) {
 }
 
 static size_t move_text(const char *key, const char *to, char out[SIGNED_CAP]) {
-    int n = snprintf(out, SIGNED_CAP, "lightout-move-v1\n%s\n%s", key, to);
+    int n = snprintf(out, SIGNED_CAP, "lightsout-move-v1\n%s\n%s", key, to);
     return n > 0 && n < SIGNED_CAP ? (size_t)n : 0;
 }
 

@@ -349,7 +349,7 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
     pthread_mutex_unlock(&c->mu);
     tr_json_free(root);
     if (!quiet) gd_services_changed(c->services);
-    if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightout", notice);
+    if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightsout", notice);
     free(notice);
 }
 
@@ -376,7 +376,7 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     if (t && strcmp(reason, "quiet") == 0 && gd_chat_waits(t, v2)) gd_chat_deliver(c, t);
     pthread_mutex_unlock(&c->mu);
     gd_services_changed(c->services);
-    if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightout", notice);
+    if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightsout", notice);
     free(notice);
 }
 

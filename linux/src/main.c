@@ -56,7 +56,7 @@ static void restart_in_place(void) {
         execv(self, g_argv);
     }
     execvp(g_argv[0], g_argv);
-    perror("Could not start Lightout again");
+    perror("Could not start Lightsout again");
 }
 
 static bool dir_has_index(const char *dir) {
@@ -92,13 +92,13 @@ static void resolve_default_web_dir(char *out, size_t cap) {
 
 static void print_help(void) {
     printf(
-        "Lightout %s — A Faycal Rafa project\n"
+        "Lightsout %s — A Faycal Rafa project\n"
         "https://github.com/faycalrafa/ghostdesk\n\n"
         "Usage:\n"
         "  ghostdesk                  Open Hub UI (or 'up' when headless)\n"
         "  ghostdesk up [options]     Start host server in background and show the link\n"
         "  ghostdesk start [options]  Alias for 'up'\n"
-        "  ghostdesk stop             Stop running Lightout daemon/service\n"
+        "  ghostdesk stop             Stop running Lightsout daemon/service\n"
         "  ghostdesk status           Show status, URL, token, diagnostics, and link\n"
         "  ghostdesk code [--raw]     Print current session code and URLs (SSH-friendly)\n"
         "  ghostdesk link [--port N]  Print the browser link and session code\n"
@@ -115,7 +115,7 @@ static void print_help(void) {
         "  ghostdesk cast <name or code> <file or address> | stop\n"
         "                             Play it on a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
-        "  ghostdesk panel            Open the Lightout desktop app (ghostdesk-desktop)\n"
+        "  ghostdesk panel            Open the Lightsout desktop app (ghostdesk-desktop)\n"
 #endif
         "  ghostdesk --version, -v    Print version\n"
         "  ghostdesk --help, -h       Show this help\n\n"
@@ -377,7 +377,7 @@ static int cmd_status(int argc, char **argv) {
     status_query_err_t qerr = STATUS_Q_OK;
     tr_jv_t *root = query_local_status(port, &qerr);
 
-    printf("Lightout %s (%s)\n", GHOSTDESK_VERSION, detect_platform_tag(root));
+    printf("Lightsout %s (%s)\n", GHOSTDESK_VERSION, detect_platform_tag(root));
 
     if (!root) {
         if (qerr == STATUS_Q_NOT_RUNNING) {
@@ -604,7 +604,7 @@ static void print_started_links(tr_jv_t *st, const tr_host_config_t *cfg) {
 static bool start_in_service(const tr_host_config_t *cfg) {
     char err[256] = "";
     if (!gd_service_start(false, err, sizeof(err))) {
-        fprintf(stderr, "The Lightout service did not start: %s\n", err);
+        fprintf(stderr, "The Lightsout service did not start: %s\n", err);
         return false;
     }
     tr_jv_t *st = NULL;
@@ -613,7 +613,7 @@ static bool start_in_service(const tr_host_config_t *cfg) {
         status_query_err_t qerr = STATUS_Q_OK;
         st = query_local_status(cfg->port, &qerr);
     }
-    printf("Lightout %s started\n", GHOSTDESK_VERSION);
+    printf("Lightsout %s started\n", GHOSTDESK_VERSION);
     print_started_links(st, cfg);
     printf("  Logs:       journalctl --user -u " GD_SERVICE_UNIT "\n");
     printf("  Stop:       ghostdesk stop\n");
@@ -684,19 +684,19 @@ static int cmd_up(int argc, char **argv) {
         if (existing) {
             const char *existing_ver = tr_jv_str(tr_jv_get(existing, "version"), "");
             if (existing_ver[0] && tr_update_semver_is_newer(GHOSTDESK_VERSION, existing_ver)) {
-                printf("Stopping older Lightout v%s to launch v%s...\n", existing_ver, GHOSTDESK_VERSION);
+                printf("Stopping older Lightsout v%s to launch v%s...\n", existing_ver, GHOSTDESK_VERSION);
                 tr_json_free(existing);
                 (void)gd_cmd_stop(0, NULL);
                 usleep(300000);
             } else if (service && !gd_service_active()) {
-                printf("Moving the running Lightout into its service...\n");
+                printf("Moving the running Lightsout into its service...\n");
                 tr_json_free(existing);
                 (void)gd_cmd_stop(0, NULL);
                 usleep(300000);
             } else {
                 const char *url = tr_jv_str(tr_jv_get(existing, "url"), "");
                 const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(existing, "direct"), "token"), "");
-                printf("Lightout is already running on port %u\n", (unsigned)cfg.port);
+                printf("Lightsout is already running on port %u\n", (unsigned)cfg.port);
                 if (url[0]) printf("  Viewer URL: %s\n", url);
                 if (tok[0]) printf("  Token:      %s\n", tok);
                 (void)gd_cli_print_link(existing);
@@ -731,7 +731,7 @@ static int cmd_up(int argc, char **argv) {
                 st = query_local_status(cfg.port, &qerr);
                 if (st) break;
             }
-            printf("Lightout %s started (PID %ld)\n", GHOSTDESK_VERSION, (long)pid);
+            printf("Lightsout %s started (PID %ld)\n", GHOSTDESK_VERSION, (long)pid);
             print_started_links(st, &cfg);
             printf("  Logs:       %s\n", log_path);
             printf("  Stop:       ghostdesk stop\n");
@@ -758,7 +758,7 @@ static int cmd_up(int argc, char **argv) {
 
     tr_host_t *host = tr_host_create(&cfg);
     if (!host) {
-        fprintf(stderr, "Failed to initialize Lightout host\n");
+        fprintf(stderr, "Failed to initialize Lightsout host\n");
         return 1;
     }
     if (tr_host_start(host) != 0) {
@@ -780,7 +780,7 @@ static int cmd_up(int argc, char **argv) {
     gd_tray_t *tray = gd_tray_start(&tcfg);
 #endif
 
-    printf("Lightout %s running\n", GHOSTDESK_VERSION);
+    printf("Lightsout %s running\n", GHOSTDESK_VERSION);
     printf("  Local HTTP: http://%s:%u\n",
            cfg.direct_mode ? "0.0.0.0" : "127.0.0.1",
            (unsigned)tr_host_http_port(host));
@@ -808,8 +808,8 @@ static int cmd_up(int argc, char **argv) {
         }
     }
 
-    printf(found_desktop ? "\nThe desktop is up. Starting Lightout again to use it...\n"
-                         : "\nShutting down Lightout...\n");
+    printf(found_desktop ? "\nThe desktop is up. Starting Lightsout again to use it...\n"
+                         : "\nShutting down Lightsout...\n");
     fflush(stdout);
 #ifndef GHOSTDESK_HEADLESS_ONLY
     gd_tray_stop(tray);
@@ -831,7 +831,7 @@ static int cmd_panel(int argc, char **argv) {
     (void)argc;
     (void)argv;
     gd_desktop_open(GD_DESKTOP_PROGRAM);
-    fprintf(stderr, "Lightout desktop app (ghostdesk-desktop) is not installed. Install ghostdesk-desktop or run 'ghostdesk up'.\n");
+    fprintf(stderr, "Lightsout desktop app (ghostdesk-desktop) is not installed. Install ghostdesk-desktop or run 'ghostdesk up'.\n");
     return 1;
 }
 #endif

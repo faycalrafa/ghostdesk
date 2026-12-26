@@ -285,7 +285,7 @@ class WalkieTest {
         assertNull(a.walkie.talk(true))
         a.walkie.screen(false)
         assertFalse(a.sound.recording)
-        assertEquals("Open Lightout to talk.", a.walkie.talk(true))
+        assertEquals("Open Lightsout to talk.", a.walkie.talk(true))
         a.walkie.screen(true)
         a.sound.call = true
         assertEquals("Not during a call.", a.walkie.talk(true))
@@ -313,7 +313,7 @@ class WalkieTest {
         until("joined") { a.channel?.members?.size == 2 }
 
         a.walkie.screen(false)
-        assertEquals("Open Lightout to talk.", a.walkie.talk(true))
+        assertEquals("Open Lightsout to talk.", a.walkie.talk(true))
         assertNull(a.walkie.toggleNotificationReply())
         assertTrue(a.sound.recording)
         assertTrue(a.channel?.talking == true)

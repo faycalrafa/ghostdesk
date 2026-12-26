@@ -13,7 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TITLE "Send to Lightout"
+#define TITLE "Send to Lightsout"
 /* The folder keeps the old name: one under a new name would leave the old one behind, with its entries. */
 #define SCRIPT_FOLDER "Send to GhostDesk"
 #define NOBODY "No devices found"

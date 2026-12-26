@@ -16,5 +16,5 @@ void gd_desktop_open(const char *program) {
     unsetenv("ELECTRON_RUN_AS_NODE"); /* a terminal inside an Electron editor may have it */
     char *const argv[] = {(char *)program, NULL};
     execv(program, argv);
-    perror("Could not open the Lightout app");
+    perror("Could not open the Lightsout app");
 }

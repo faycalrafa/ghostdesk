@@ -36,7 +36,7 @@ const outputPath = args.output || 'latest.json';
 const notes = (typeof args.notes === 'string' && args.notes.trim()) ||
   (typeof args['notes-file'] === 'string' && existsSync(args['notes-file'])
     ? readFileSync(args['notes-file'], 'utf8').trim() : '') ||
-  `Lightout ${version}`;
+  `Lightsout ${version}`;
 
 if (!version) {
   console.error('Usage: generate-latest-json.mjs --version <x.y.z> --artifacts-dir <dir> [--repo <owner/repo>] [--output <path>]');

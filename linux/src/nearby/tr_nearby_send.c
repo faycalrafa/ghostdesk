@@ -61,7 +61,7 @@ void tr_nearby_set_name(tr_nearby_t *n, const char *name) {
     tr_nearby_offer_t offer = {.files = &file, .count = 1};
     memcpy(offer.name, n->name, sizeof(offer.name));
     char *json = tr_nearby_offer_build(&offer);
-    if (!json) snprintf(n->name, sizeof(n->name), "Lightout");
+    if (!json) snprintf(n->name, sizeof(n->name), "Lightsout");
     free(json);
 }
 

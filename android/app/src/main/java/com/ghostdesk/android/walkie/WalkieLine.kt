@@ -86,7 +86,7 @@ abstract class WalkieLine(
     val state: StateFlow<WalkieState> = now.asStateFlow()
 
     protected fun callsign(): String =
-        walkieText(settings().callsign.ifEmpty { deviceName() }, WALKIE_CALLSIGN_MAX).second.ifEmpty { "Lightout" }
+        walkieText(settings().callsign.ifEmpty { deviceName() }, WALKIE_CALLSIGN_MAX).second.ifEmpty { "Lightsout" }
 
     protected fun members() = peers.mapIndexedNotNull { i, p ->
         p?.takeIf { it.callsign.isNotEmpty() }?.let { WalkieMember(i + 1, it.callsign, i + 1 == me) }
@@ -273,7 +273,7 @@ abstract class WalkieLine(
         if (role != Role.OWNER && !(role == Role.MEMBER && me != 0)) return "Not in a channel."
         if (button) return null
         note = ""
-        if (!onScreen && !fromNotification) return "Open Lightout to talk."
+        if (!onScreen && !fromNotification) return "Open Lightsout to talk."
         if (audio.inCall()) return "Not during a call.".also { refused("call") }
         when (audio.mic()) {
             WalkieMic.ASK -> return "The microphone is not allowed. You can only listen.".also { refused("permission") }

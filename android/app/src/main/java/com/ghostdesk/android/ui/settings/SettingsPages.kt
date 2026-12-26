@@ -64,7 +64,7 @@ internal fun PrivacyPage(settings: AppSettings, onUpdate: SettingsUpdate) {
     if (!LocalTv.current) SettingsCard {
         SettingSwitchRow(
             title = "Receive in the background",
-            subtitle = if (refused) "Allow notifications for Lightout in Android's settings first" else "Shows a small permanent notification",
+            subtitle = if (refused) "Allow notifications for Lightsout in Android's settings first" else "Shows a small permanent notification",
             checked = settings.receiveInBackground,
             onCheckedChange = { checked ->
                 if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

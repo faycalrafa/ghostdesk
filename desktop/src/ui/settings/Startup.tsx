@@ -24,7 +24,7 @@ export function Startup({ app: { hub, system } }: { app: AppState }) {
           {ble.on && ble.state === 'off' && <Row icon="bluetooth" title={t('hub.bt.off')} end={<Button onClick={() => void act('bluetoothPower')}>{t('hub.bt.turnOn')}</Button>} />}
         </Card>
       )}
-      <Card title="Lightout">
+      <Card title="Lightsout">
         <Row title={t('desk.running')} text={t('desk.stopText')} end={<Button kind="danger" onClick={() => setStopping(true)}>{t('desk.stopHost')}</Button>} />
       </Card>
       {stopping && (

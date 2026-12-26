@@ -266,7 +266,7 @@ void *gd_chat_watch(void *arg) {
         if (!changed) continue;
         pthread_mutex_unlock(&c->mu);
         gd_services_changed(c->services);
-        if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightout", notice);
+        if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightsout", notice);
         free(notice);
         pthread_mutex_lock(&c->mu);
     }

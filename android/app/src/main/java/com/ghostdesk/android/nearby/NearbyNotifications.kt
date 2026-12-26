@@ -110,7 +110,7 @@ internal fun nearbyPromptSentence(prompt: NearbyPrompt): String {
 
 /** What the owner should know before they allow it, if anything. */
 internal fun nearbyPromptHint(service: String): String? =
-    if (service == "screen") "After Allow you have 10 seconds to open what they may see. Lightout itself is never shown to friends." else null
+    if (service == "screen") "After Allow you have 10 seconds to open what they may see. Lightsout itself is never shown to friends." else null
 
 /** The two answers, the one that lets in first. */
 internal fun nearbyPromptButtons(service: String): Pair<String, String> =
@@ -226,7 +226,7 @@ internal class NearbyNotifications(private val context: Context) {
 
     /** The last messages of a chat, with a direct reply. The lock screen shows only that there is one. */
     fun showChat(thread: ChatThread) = attempt {
-        val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightout" }).setKey(thread.id).build()
+        val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightsout" }).setKey(thread.id).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         for (m in thread.messages.takeLast(CHAT_SHOWN)) {
             style.addMessage(chatCut(m.text, CHAT_CUT), m.at, if (m.out) null else them)

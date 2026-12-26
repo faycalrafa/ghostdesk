@@ -335,7 +335,7 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
                 if (!was_ready) {
                     char note[384];
                     snprintf(note, sizeof(note), "Listening at %s", fresh.url);
-                    tr_omarchy_notify("Lightout ready", note);
+                    tr_omarchy_notify("Lightsout ready", note);
                 }
                 return false;
             }
@@ -444,9 +444,9 @@ static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
     } else if (notify_ver[0]) {
         char body[192];
         snprintf(body, sizeof(body),
-                 "Lightout v%s is available. Update from Settings, Hub UI, or 'ghostdesk update'.",
+                 "Lightsout v%s is available. Update from Settings, Hub UI, or 'ghostdesk update'.",
                  notify_ver);
-        (void)tr_omarchy_notify("Lightout update available", body);
+        (void)tr_omarchy_notify("Lightsout update available", body);
     }
     return now + 6ULL * 3600ULL * 1000ULL;
 }
@@ -688,7 +688,7 @@ int tr_host_start(tr_host_t *host) {
 
     char note[384];
     snprintf(note, sizeof(note), "Listening at %s", host->url);
-    tr_omarchy_notify("Lightout ready", note);
+    tr_omarchy_notify("Lightsout ready", note);
     return 0;
 }
 

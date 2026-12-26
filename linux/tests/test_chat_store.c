@@ -118,7 +118,7 @@ static void test_kinds(void) {
     free(line);
     gd_chat_msg_free(&m);
     assert(parses(HEAD "\"text\":\"\",\"kind\":\"voice\",\"file\":{\"name\":\"v\",\"mime\":"
-                       "\"audio/x-lightout-voice\",\"size\":2000000,\"ms\":40,\"holder\":\"" OWN "\"}}",
+                       "\"audio/x-lightsout-voice\",\"size\":2000000,\"ms\":40,\"holder\":\"" OWN "\"}}",
                   &m));
     gd_chat_msg_free(&m);
     assert(parses(HEAD "\"kind\":\"react\",\"text\":\"\",\"reply\":\"" OWN "\"}", &m));

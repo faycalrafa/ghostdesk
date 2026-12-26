@@ -56,7 +56,7 @@ export function createWindow(preload: string): BrowserWindow {
     minWidth: 420,
     minHeight: 640,
     backgroundColor: '#111113',
-    title: 'Lightout',
+    title: 'Lightsout',
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

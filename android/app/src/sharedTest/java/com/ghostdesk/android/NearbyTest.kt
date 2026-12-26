@@ -117,7 +117,7 @@ class NearbyTest {
     fun namesAndCodes() {
         assertEquals("é".repeat(31), nearbyName("é".repeat(40)))
         assertEquals("😀".repeat(15), nearbyName("😀".repeat(16)))
-        assertEquals("Lightout", nearbyName(""))
+        assertEquals("Lightsout", nearbyName(""))
         assertEquals("passwd", nearbyFileName("../../etc/passwd"))
         assertEquals("b.txt", nearbyFileName("a\\\u202Eb.txt "))
         for (empty in listOf("..", ".", " ", "a/", "\u200F")) assertEquals("file", nearbyFileName(empty))

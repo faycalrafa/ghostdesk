@@ -509,7 +509,7 @@ export function initOverlay({
     const session = getCurrent();
     const { ice, conn } = getConnStates();
     const lines = [
-      `Lightout: v${version}`,
+      `Lightsout: v${version}`,
       `Platform: ${host?.platform || 'unknown'} (browser viewer)`,
       `Context: ${ctx}`,
       `Error: ${err}`,

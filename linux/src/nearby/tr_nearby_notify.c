@@ -37,7 +37,7 @@ tr_notify_result_t tr_notify_send(const atomic_bool *stop, int timeout_ms, const
         safe[o++] = *body;
     }
     safe[o] = '\0';
-    const char *argv[20] = {"notify-send", "-a", "Lightout"};
+    const char *argv[20] = {"notify-send", "-a", "Lightsout"};
     size_t argc = 3;
     while (extra && *extra) argv[argc++] = *extra++;
     argv[argc++] = "--"; /* a name may start with a dash */

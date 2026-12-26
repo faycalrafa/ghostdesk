@@ -36,8 +36,8 @@ static void ask_preapproval(bool preapprove) {
     }
     if (!preapprove) {
         if (!isatty(STDIN_FILENO)) return;
-        printf("Let Lightout see and control this desktop without KDE asking again? "
-               "Any program that runs as Lightout gets this right. [Y/n] ");
+        printf("Let Lightsout see and control this desktop without KDE asking again? "
+               "Any program that runs as Lightsout gets this right. [Y/n] ");
         fflush(stdout);
         char answer[16];
         if (!fgets(answer, sizeof(answer), stdin)) return;
@@ -62,7 +62,7 @@ static int authorize_in_service(bool want_virtual) {
     char err[192] = {0};
     if (!gd_service_active()) {
         if (!gd_service_start(false, err, sizeof(err))) {
-            fprintf(stderr, "The Lightout service did not start: %s\n", err);
+            fprintf(stderr, "The Lightsout service did not start: %s\n", err);
             return 1;
         }
         for (int i = 0; i < 100; ++i) { /* until it listens */
@@ -78,7 +78,7 @@ static int authorize_in_service(bool want_virtual) {
                                         want_virtual ? "{\"virtual\":true}" : "{\"virtual\":false}",
                                         GD_AUTHORIZE_WAIT_S);
     if (!body) {
-        fprintf(stderr, "Lightout did not answer.\n");
+        fprintf(stderr, "Lightsout did not answer.\n");
         return 1;
     }
     tr_jv_t *root = tr_json_parse(body, strlen(body));
@@ -143,7 +143,7 @@ int gd_cmd_authorize(int argc, char **argv) {
     char vtok[256] = {0};
     bool want_virtual = !physical_only &&
                         (force || !tr_portal_virtual_token_load(vtok, sizeof(vtok)) || !vtok[0]);
-    printf("Requesting one-time Wayland Remote Control permission for Lightout...\n"
+    printf("Requesting one-time Wayland Remote Control permission for Lightsout...\n"
            "In the popup, check 'Allow the application to do this without asking next time' and click Allow.\n");
     fflush(stdout);
     int rc = gd_service_usable() ? authorize_in_service(want_virtual) : authorize_here(want_virtual);

@@ -39,7 +39,7 @@ static int sni_get_str(sd_bus *bus, const char *path, const char *iface,
     (void)bus; (void)path; (void)iface; (void)ud; (void)err;
     if (strcmp(prop, "Category") == 0) return sd_bus_message_append(reply, "s", "ApplicationStatus");
     if (strcmp(prop, "Id") == 0) return sd_bus_message_append(reply, "s", "ghostdesk");
-    if (strcmp(prop, "Title") == 0) return sd_bus_message_append(reply, "s", "Lightout");
+    if (strcmp(prop, "Title") == 0) return sd_bus_message_append(reply, "s", "Lightsout");
     if (strcmp(prop, "Status") == 0) return sd_bus_message_append(reply, "s", "Active");
     if (strcmp(prop, "IconName") == 0) return sd_bus_message_append(reply, "s", "ghostdesk-tray");
     if (strcmp(prop, "OverlayIconName") == 0) return sd_bus_message_append(reply, "s", "");
@@ -82,7 +82,7 @@ static int sni_get_tooltip(sd_bus *bus, const char *path, const char *iface,
                            const char *prop, sd_bus_message *reply, void *ud, sd_bus_error *err) {
     (void)bus; (void)path; (void)iface; (void)prop; (void)ud; (void)err;
     return sd_bus_message_append(reply, "(sa(iiay)ss)", "ghostdesk-tray", 0,
-                                 "Lightout", "Remote desktop host running");
+                                 "Lightsout", "Remote desktop host running");
 }
 
 static int sni_activate(sd_bus_message *m, void *ud, sd_bus_error *err) {
@@ -158,11 +158,11 @@ static int menu_get_layout(sd_bus_message *m, void *ud, sd_bus_error *err) {
     if (r < 0) goto done;
     r = sd_bus_message_open_container(reply, 'a', "v");
     if (r < 0) goto done;
-    (void)menu_append_item(reply, 1, "Open Lightout", NULL);
+    (void)menu_append_item(reply, 1, "Open Lightsout", NULL);
     (void)menu_append_item(reply, 2, "Copy Session Code", NULL);
     (void)menu_append_item(reply, 3, "Check for Updates", NULL);
     (void)menu_append_item(reply, 4, "", "separator");
-    (void)menu_append_item(reply, 5, "Stop Lightout", NULL);
+    (void)menu_append_item(reply, 5, "Stop Lightsout", NULL);
     (void)sd_bus_message_close_container(reply);
     (void)sd_bus_message_close_container(reply);
     r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);

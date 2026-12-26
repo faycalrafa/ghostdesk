@@ -196,7 +196,7 @@ static int follow(uint16_t port, const char *id) {
         tr_json_free(root);
         if (result >= 0) return result;
     }
-    fprintf(stderr, "Lightout stopped answering, so the result is unknown.\n");
+    fprintf(stderr, "Lightsout stopped answering, so the result is unknown.\n");
     return 1;
 }
 

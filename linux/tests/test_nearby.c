@@ -204,7 +204,7 @@ static void test_start(void) {
     cfg.port = tr_nearby_port(a);
     cfg.display_name = "\xFF";
     tr_nearby_t *b = tr_nearby_start(&cfg);
-    assert(b && tr_nearby_port(b) != cfg.port && strcmp(tr_nearby_name(b), "Lightout") == 0);
+    assert(b && tr_nearby_port(b) != cfg.port && strcmp(tr_nearby_name(b), "Lightsout") == 0);
     tr_nearby_stop(b);
     tr_nearby_stop(a);
 }

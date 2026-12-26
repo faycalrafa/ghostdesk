@@ -206,7 +206,7 @@ object ApkUpdater {
         ) {
             Toast.makeText(
                 context,
-                "Allow Lightout to install unknown apps, then tap Install again.",
+                "Allow Lightsout to install unknown apps, then tap Install again.",
                 Toast.LENGTH_LONG
             ).show()
             val permIntent = Intent(

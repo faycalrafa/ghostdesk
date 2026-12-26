@@ -33,7 +33,7 @@ def extract(text: str, version: str) -> str:
     if "\u2014" in body:
         raise ValueError(f"Section '## v{ver}' contains a forbidden em-dash")
 
-    return f"## Lightout v{ver}\n\n{body}\n"
+    return f"## Lightsout v{ver}\n\n{body}\n"
 
 
 def main() -> int:

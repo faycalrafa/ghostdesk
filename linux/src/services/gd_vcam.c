@@ -151,7 +151,7 @@ static bool camera_open(gd_vcam_t *v) {
     v->core = v->context ? pw_context_connect(v->context, NULL, 0) : NULL;
     struct pw_properties *props = v->core && v->latest
         ? pw_properties_new(PW_KEY_MEDIA_CLASS, "Video/Source", PW_KEY_MEDIA_TYPE, "Video",
-                            PW_KEY_MEDIA_ROLE, "Camera", PW_KEY_APP_NAME, "Lightout", PW_KEY_NODE_NAME, v->name,
+                            PW_KEY_MEDIA_ROLE, "Camera", PW_KEY_APP_NAME, "Lightsout", PW_KEY_NODE_NAME, v->name,
                             PW_KEY_NODE_DESCRIPTION, v->name, PW_KEY_MEDIA_NAME, v->name, NULL)
         : NULL;
     v->stream = props ? pw_stream_new(v->core, "ghostdesk-camera", props) : NULL; /* takes props */

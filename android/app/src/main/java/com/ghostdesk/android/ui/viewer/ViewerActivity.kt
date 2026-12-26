@@ -374,7 +374,7 @@ class ViewerActivity : ComponentActivity() {
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
             val req = DownloadManager.Request(Uri.parse(url)).apply {
                 setTitle(fileName)
-                setDescription("Lightout download")
+                setDescription("Lightsout download")
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                 if (!userAgent.isNullOrBlank()) {

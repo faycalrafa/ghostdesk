@@ -49,7 +49,7 @@ export function linkOf(hub: HubState | null, message: unknown, index: unknown): 
 export function runHost(action: 'up' | 'stop'): Promise<void> {
   return new Promise((done, failed) => {
     const child = spawn('ghostdesk', [action], { detached: true, stdio: 'ignore' });
-    child.once('error', () => failed(new Error('Lightout is not installed on this computer.')));
+    child.once('error', () => failed(new Error('Lightsout is not installed on this computer.')));
     child.once('spawn', () => {
       child.unref();
       done();

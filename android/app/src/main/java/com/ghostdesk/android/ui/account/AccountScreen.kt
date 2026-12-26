@@ -126,7 +126,7 @@ fun AccountScreen(
             )
             if (tv) {
                 Text(
-                    "Typing with a remote is slow. A phone with the Lightout remote can type it.",
+                    "Typing with a remote is slow. A phone with the Lightsout remote can type it.",
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface
                 )
                 laterButton(Modifier.focusRequester(later))

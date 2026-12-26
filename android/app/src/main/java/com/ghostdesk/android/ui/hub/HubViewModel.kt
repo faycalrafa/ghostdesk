@@ -165,7 +165,7 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
     fun copyRemoteUrl(machine: SavedMachine) {
         val fullUrl = formatRemoteDesktopUrl(machine.baseUrl, machine.token)
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("Lightout URL", fullUrl)
+        val clip = ClipData.newPlainText("Lightsout URL", fullUrl)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             clip.description.extras = PersistableBundle().apply {
                 putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)

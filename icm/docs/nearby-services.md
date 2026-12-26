@@ -60,7 +60,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   target; for `ask` one of `control`, `screen`, `folders`.
 - `file`: `{"name":1–255 bytes,"mime":3–100 of [a-z0-9.+/-],"size":1–2^53−1,"sha":64 hex?,"w":int?,"h":int?,"ms":int?,"thumb":base64 JPEG ≤ 12288 bytes decoded?,"holder":device id?}`.
   `size` ≤ `MEDIA_SMALL` (1 048 576): `sha` is required and there is no `holder`. Larger: an offer; `holder` is required, `sha` absent.
-- Voice: `mime` `audio/x-lightout-voice`; content: repeated `[16-bit big-endian length 1–400][Opus packet]`, 20 ms each, 16 kHz mono, at most 15 000 packets; `ms` = packets × 20.
+- Voice: `mime` `audio/x-lightsout-voice`; content: repeated `[16-bit big-endian length 1–400][Opus packet]`, 20 ms each, 16 kHz mono, at most 15 000 packets; `ms` = packets × 20.
 - Names are shown and saved only after the present cleaning (`nearbySavedName`, `tr_transfer_sanitize`).
 
 ### Channel, version 2
@@ -218,9 +218,9 @@ One picture of the other device's screen, at its full pixel size.
   of SHA-256 over the 65-byte uncompressed public point. **Contact id** in chat: the person id, or the device id of a peer without a card.
 - **Card**, public: `{"key":130 hex,"name":1–63 bytes,"at":unix seconds,"devices":[1–64 ids, sorted],"was":[at most 4 {"key","to","sig"}],"sig":hex}`.
   `sig` is ECDSA-SHA256, DER, lower-case hex, by the person key over the ASCII/UTF-8 bytes
-  `lightout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
+  `lightsout-card-v1\n<key>\n<name>\n<at>\n<devices joined with ",">`. `name` is the username, else the device name, cleaned like a device name.
 - `was`: earlier keys, oldest first, each with the key it moved `to`: the `key` of a **later** entry or the card's own. `sig` is by the **earlier** key over
-  `lightout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
+  `lightsout-move-v1\n<key>\n<to>`. An entry therefore stays valid when the present key changes again. A fifth entry pushes out the first.
 - A card is **valid from a peer** when: every field has its form, `sig` and every entry of `was` verify, and the TLS peer id is in `devices`. A stored card is replaced
   only by one of the same key with a larger `at`, or by one whose `was` proves the stored key; a second different successor of one key is refused.
 - **Issuing**: `devices` = this device ∪ devices of the present card ∪ paired devices − `dropped`. A new card (with `at` = max(now, old `at` + 1)) is made

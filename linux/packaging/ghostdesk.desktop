@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Lightout
+Name=Lightsout
 GenericName=Chat and remote desktop
 Comment=Lightweight P2P remote desktop host by Faycal Rafa
 Exec=/usr/bin/ghostdesk
 Icon=ghostdesk
 Terminal=false
 Categories=Network;RemoteAccess;
-Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;lightout;chat;
+Keywords=remote;desktop;wayland;tailscale;gaming;ghostdesk;lightsout;chat;
 StartupWMClass=ghostdesk

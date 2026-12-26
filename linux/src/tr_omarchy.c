@@ -308,13 +308,13 @@ int tr_omarchy_notify(const char *title, const char *body) {
 
     if (body && body[0] != '\0') {
         const char *argv[] = {
-            "notify-send", "-a", "Lightout", "--", title, body, NULL
+            "notify-send", "-a", "Lightsout", "--", title, body, NULL
         };
         return tr_proc_spawn_detached(argv, NULL);
     }
 
     const char *argv[] = {
-        "notify-send", "-a", "Lightout", "--", title, NULL
+        "notify-send", "-a", "Lightsout", "--", title, NULL
     };
     return tr_proc_spawn_detached(argv, NULL);
 }
@@ -585,8 +585,8 @@ void tr_sleep_inhibit_set(tr_sleep_inhibit_t *inh, bool active) {
         char *argv[] = {
             "systemd-inhibit",
             "--what=idle:sleep:handle-lid-switch",
-            "--who=Lightout",
-            "--why=Active Lightout remote desktop session",
+            "--who=Lightsout",
+            "--why=Active Lightsout remote desktop session",
             "--mode=block",
             "cat",
             NULL
