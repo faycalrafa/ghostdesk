@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tr_nearby_identity.h"
+#include "tr_nearby_route.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -39,6 +40,14 @@ SSL_CTX *tr_nearby_tls_context(const tr_nearby_identity_t *identity);
 /* Connects over TCP. On success `out->fd` is open; `out->stop_fd` must be set before. */
 tr_nearby_io_t tr_nearby_tcp_connect(tr_nearby_tls_t *out, const char *ip, uint16_t port,
                                      int64_t deadline);
+
+/* Weak hook implemented by Bluetooth transport (Slice N3). */
+tr_nearby_io_t tr_ble_connect(tr_nearby_tls_t *out, const tr_nearby_bt_addr_t *bt,
+                              int64_t deadline);
+
+/* Connects over any route kind. Bluetooth routes dispatch to tr_ble_connect(). */
+tr_nearby_io_t tr_nearby_dial(tr_nearby_tls_t *out, int kind, const tr_nearby_route_t *route,
+                              int64_t deadline);
 
 /* `t->fd` must be a connected non-blocking socket. */
 tr_nearby_io_t tr_nearby_tls_handshake(tr_nearby_tls_t *t, SSL_CTX *ctx, bool server,

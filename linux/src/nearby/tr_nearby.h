@@ -4,6 +4,7 @@
 #include "tr_nearby_channel.h"
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
+#include "tr_nearby_route.h"
 #include "tr_nearby_trust.h"
 #include "tr_nearby_wire.h"
 
@@ -37,7 +38,7 @@ typedef struct {
     char peer_id[33];   /* from its key, or the announced one when sending */
     char peer_type[8];  /* "desktop" or "phone" */
     char user[64];      /* its username, or empty; stored when paired, else claimed */
-    bool via_tailnet;   /* over Tailscale; when sending, known once connected */
+    bool via_direct, via_tailnet, via_bluetooth; /* when sending, known once connected */
     char file[256];     /* first file */
     size_t count;
     uint64_t total;
@@ -52,7 +53,7 @@ typedef struct {
     char id[33];
     char name[64];
     char type[8];
-    bool via_tailnet; /* found over Tailscale only */
+    bool via_direct, via_tailnet, via_bluetooth; /* best available route */
     bool paired;
     bool friend_;             /* accepted as a friend; never when paired */
     char user[64];            /* empty when unknown */
@@ -248,18 +249,6 @@ typedef struct {
     int64_t last_change_ms; /* worker only */
 } tr_nearby_entry_t;
 
-enum { TR_NEARBY_LAN, TR_NEARBY_TAILNET, TR_NEARBY_ROUTES };
-
-/* One way to reach a device */
-typedef struct {
-    char ip[46];
-    uint16_t port;    /* 0: there is no such route */
-    int64_t seen_ms;  /* last known to work; Tailscale: a tr_nearby_tailnet_ms() time */
-    int64_t asked_ms; /* Tailscale only: when a hello was last sent there */
-    int misses;       /* Tailscale only: hellos in a row without an answer */
-    bool doubted;     /* Tailscale only: the device answered elsewhere since `asked_ms` */
-} tr_nearby_route_t;
-
 /* Listed while it has a route. */
 typedef struct {
     tr_mdns_found_t found; /* who it is; the address is only the last one announced */
@@ -398,8 +387,10 @@ bool tr_nearby_trusts(tr_nearby_t *n, const char *peer_id);
 /* May this device ask us anything, and learn who we are? */
 bool tr_nearby_welcomes(tr_nearby_t *n, const char *peer_id);
 
-/* Connects over the local network, or else over Tailscale. NULL when `t` is connected to the
- * device itself; else why not, which is "" when stopped. */
+/* Connects in B6 priority order (LAN -> DIRECT -> TAILNET -> BLUETOOTH). NULL when `t` is
+ * connected to the device itself; else why not, which is "" when stopped. */
+const char *tr_nearby_reach_route(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t,
+                                  int *route_out);
 const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t,
                             bool *via_tailnet);
 

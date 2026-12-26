@@ -37,11 +37,13 @@ internal fun requestAccess(
 ): NearbyAccess {
     fun ended(state: NearbyAccessState, reason: String) = access.copy(state = state, reason = reason)
     fun failed(reason: String) = ended(NearbyAccessState.FAILED, if (ticket.cancelled) "cancelled" else reason)
+    if (access.device.routes.none { !it.bluetooth }) return ended(NearbyAccessState.REFUSED, "unavailable")
     var link: NearbyLink? = null
     return try {
         lateinit var route: NearbyRoute
         val open = reach(access.device, ownTailnet, identity, ticket, clock, waits) { route = it }
         link = open
+        if (route.bluetooth) return ended(NearbyAccessState.REFUSED, "unavailable")
         open.allow(SAY_MS)
         writeFrame(open.output, nearbyConnectMessage(nearbyName(name), user))
         open.allow(waits.reply)

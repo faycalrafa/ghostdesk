@@ -233,7 +233,7 @@ class NearbyServices(
     ): String? {
         // Nothing is approved unseen.
         if (ask.args.toString().toByteArray().size >= PROMPT_ARGS_MAX) return "invalid"
-        val w = Waiting(NearbyPrompt(UUID.randomUUID().toString(), service, ask), visit.address)
+        val w = Waiting(NearbyPrompt(UUID.randomUUID().toString(), service, ask), visit.peerKey)
         synchronized(slots) {
             val other = ask.relation != NearbyRelation.OWN
             val taken = other && waiting.any { it.address == w.address || it.prompt.peer.id == ask.id }

@@ -28,12 +28,49 @@ private const val ROUND_MS = 20_000L
 private const val PROBE_MS = 1_000
 private const val TAG = "Nearby"
 
+/** Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
+enum class NearbyRouteKind { LAN, DIRECT, TAILNET, BLUETOOTH }
+
 /** Where a device can be reached. [host] is the name of the saved computer that was asked and found there, if any. */
-data class NearbyRoute(val address: InetAddress, val port: Int, val tailnet: Boolean = false, val host: String = "")
+data class NearbyRoute(
+    val address: InetAddress,
+    val port: Int,
+    val kind: NearbyRouteKind = NearbyRouteKind.LAN,
+    val host: String = "",
+    val btAddress: String = "",
+    val btPsm: Int = 0
+) {
+    constructor(
+        address: InetAddress,
+        port: Int,
+        tailnet: Boolean,
+        host: String = ""
+    ) : this(
+        address = address,
+        port = port,
+        kind = if (tailnet) NearbyRouteKind.TAILNET else NearbyRouteKind.LAN,
+        host = host
+    )
+
+    val tailnet: Boolean get() = kind == NearbyRouteKind.TAILNET
+    val direct: Boolean get() = kind == NearbyRouteKind.DIRECT
+    val bluetooth: Boolean get() = kind == NearbyRouteKind.BLUETOOTH
+
+    companion object {
+        /** A Bluetooth L2CAP route with no IP address. */
+        fun bluetooth(btAddress: String, btPsm: Int): NearbyRoute = NearbyRoute(
+            address = InetAddress.getLoopbackAddress(),
+            port = 0,
+            kind = NearbyRouteKind.BLUETOOTH,
+            btAddress = btAddress,
+            btPsm = btPsm
+        )
+    }
+}
 
 /**
- * Another device, on this network or on Tailscale. [name] is what it calls itself and proves nothing; [code] does.
- * [routes] holds at least one, the local network before Tailscale.
+ * Another device, on this network, direct link, Tailscale, or Bluetooth. [name] is what it calls itself and proves
+ * nothing; [code] does. [routes] holds at least one, sorted by [NearbyRouteKind] priority.
  */
 data class NearbyDevice(
     val id: String, val name: String, val type: String, val routes: List<NearbyRoute>, val paired: Boolean = false,
@@ -337,7 +374,8 @@ internal class NearbyDiscovery(
     }
 
     private fun answers(device: NearbyDevice): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress(device.address, device.port), PROBE_MS) }
+        val route = device.routes.firstOrNull { !it.bluetooth } ?: return false
+        Socket().use { it.connect(InetSocketAddress(route.address, route.port), PROBE_MS) }
         true
     } catch (_: IOException) {
         false

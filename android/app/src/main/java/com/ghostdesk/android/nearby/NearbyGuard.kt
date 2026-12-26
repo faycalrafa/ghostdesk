@@ -45,13 +45,20 @@ fun isNearbyAddress(address: InetAddress, subnets: List<NearbySubnet>): Boolean 
 class NearbyGuard(
     private val ownTailnet: () -> InetAddress? = { null }, private val subnets: () -> List<NearbySubnet> = { emptyList() }
 ) {
+    internal sealed interface PeerKey {
+        data class Ip(val address: InetAddress) : PeerKey
+        data class Bluetooth(val address: String) : PeerKey
+    }
+
     private class History {
         val strikes = ArrayDeque<Long>()
         var last = 0L
         var blockedUntil = Long.MIN_VALUE
     }
 
-    private val histories = HashMap<InetAddress, History>()
+    private val histories = HashMap<PeerKey, History>()
+    private val btGlobalStrikes = ArrayDeque<Long>()
+    private var btBlockedUntil = Long.MIN_VALUE
 
     /** Oldest first. */
     private val visits = LinkedHashSet<Visit>()
@@ -64,29 +71,67 @@ class NearbyGuard(
     fun enter(address: InetAddress, local: InetAddress? = null, drop: () -> Unit = {}): Visit? {
         val near = if (isTailnetAddress(address)) isOverTailnet(address, local, ownTailnet()) else isNearbyAddress(address, subnets())
         if (!near) return null
-        val (visit, victim) = admit(address, drop)
+        val (visit, victim) = admit(PeerKey.Ip(address), drop)
+        victim?.drop?.invoke()
+        return visit
+    }
+
+    /** Admits a Bluetooth peer under a non-IP guard key. Close the visit with the connection. */
+    fun enterBluetooth(btAddress: String, drop: () -> Unit = {}): Visit? {
+        val normalized = btAddress.uppercase()
+        if (normalized.isEmpty()) return null
+        val (visit, victim) = admit(PeerKey.Bluetooth(normalized), drop)
         victim?.drop?.invoke()
         return visit
     }
 
     /** The new visit, if any, and the one that gives way to it. */
     @Synchronized
-    private fun admit(address: InetAddress, drop: () -> Unit): Pair<Visit?, Visit?> {
+    private fun admit(key: PeerKey, drop: () -> Unit): Pair<Visit?, Visit?> {
         // One device could take every connection, or push all others out.
-        if (visits.count { it.address == address } >= VISITS_PER_ADDRESS) return null to null
+        if (visits.count { it.peerKey == key } >= VISITS_PER_ADDRESS) return null to null
         val victim = if (visits.size < VISITS_MAX) null else visits.firstOrNull { !it.settled } ?: return null to null
         victim?.let(visits::remove)
-        return Visit(address, drop).also(visits::add) to victim
+        return Visit(key, drop).also(visits::add) to victim
     }
 
     @Synchronized
-    fun blocked(address: InetAddress, now: Long): Boolean = histories[address].let { it != null && it.blockedUntil > now }
+    fun blocked(address: InetAddress, now: Long): Boolean = blockedKey(PeerKey.Ip(address), now)
+
+    @Synchronized
+    fun bluetoothBlocked(now: Long): Boolean = btBlockedUntil > now
+
+    @Synchronized
+    fun blockedBluetooth(btAddress: String, now: Long): Boolean =
+        bluetoothBlocked(now) || blockedKey(PeerKey.Bluetooth(btAddress.uppercase()), now)
+
+    private fun blockedKey(key: PeerKey, now: Long): Boolean =
+        (key is PeerKey.Bluetooth && btBlockedUntil > now) ||
+            histories[key].let { it != null && it.blockedUntil > now }
 
     /** Records a request nobody accepted. The third within ten minutes blocks [address] for ten minutes. */
     @Synchronized
-    fun strike(address: InetAddress, now: Long) {
-        if (address !in histories && histories.size >= HISTORIES_MAX) forgetOne(now)
-        val history = histories.getOrPut(address) { History() }
+    fun strike(address: InetAddress, now: Long) = strikeKey(PeerKey.Ip(address), now)
+
+    /** Records a strike in the global unpaired Bluetooth bucket (10 within 10 minutes blocks for 10 minutes). */
+    @Synchronized
+    fun strikeBluetooth(now: Long) {
+        btGlobalStrikes.removeAll { now - it >= WINDOW_MS }
+        btGlobalStrikes.add(now)
+        if (btGlobalStrikes.size >= BT_GLOBAL_STRIKES_MAX) {
+            btGlobalStrikes.clear()
+            btBlockedUntil = now + WINDOW_MS
+        }
+    }
+
+    /** Records a strike for a Bluetooth peer in both its per-key history and the global BT bucket. */
+    @Synchronized
+    fun strikeBluetooth(btAddress: String, now: Long) = strikeKey(PeerKey.Bluetooth(btAddress.uppercase()), now)
+
+    private fun strikeKey(key: PeerKey, now: Long) {
+        if (key is PeerKey.Bluetooth) strikeBluetooth(now)
+        if (key !in histories && histories.size >= HISTORIES_MAX) forgetOne(now)
+        val history = histories.getOrPut(key) { History() }
         history.last = now
         history.strikes.removeAll { now - it >= WINDOW_MS }
         history.strikes.add(now)
@@ -104,7 +149,9 @@ class NearbyGuard(
     }
 
     /** One open connection. */
-    inner class Visit internal constructor(internal val address: InetAddress, internal val drop: () -> Unit) : Closeable {
+    inner class Visit internal constructor(internal val peerKey: PeerKey, internal val drop: () -> Unit) : Closeable {
+        internal val address: InetAddress? get() = (peerKey as? PeerKey.Ip)?.address
+        internal val bluetooth: Boolean get() = peerKey is PeerKey.Bluetooth
         private var waitingFor: String? = null
         internal var settled = false
             private set
@@ -118,12 +165,12 @@ class NearbyGuard(
             this in visits
         }
 
-        internal fun blocked(now: Long) = blocked(address, now)
+        internal fun blocked(now: Long) = synchronized(this@NearbyGuard) { blockedKey(peerKey, now) }
 
         /** Takes a place among the waiting requests, unless [peerId] or its address has one, or none is free. */
         internal fun ask(peerId: String): Boolean = synchronized(this@NearbyGuard) {
             val waiting = visits.filter { it.waitingFor != null }
-            if (waiting.size >= WAITING_MAX || waiting.any { it.waitingFor == peerId || it.address == address }) return false
+            if (waiting.size >= WAITING_MAX || waiting.any { it.waitingFor == peerId || it.peerKey == peerKey }) return false
             waitingFor = peerId
             true
         }
@@ -131,11 +178,11 @@ class NearbyGuard(
         /** Ends the wait. A withdrawn request counts too, or repeating it would never be stopped. */
         internal fun answered(accepted: Boolean, now: Long) = synchronized(this@NearbyGuard) {
             waitingFor = null
-            if (!accepted) strike(address, now)
+            if (!accepted) strikeKey(peerKey, now)
         }
 
         /** A request to pair that its owner did not agree to, or a wrong passkey. */
-        internal fun strike(now: Long) = strike(address, now)
+        internal fun strike(now: Long) = synchronized(this@NearbyGuard) { strikeKey(peerKey, now) }
 
         internal fun withdraw() = synchronized(this@NearbyGuard) { waitingFor = null }
 
@@ -150,6 +197,7 @@ class NearbyGuard(
         const val WAITING_MAX = 3
         const val HISTORIES_MAX = 64
         const val STRIKES_MAX = 3
+        const val BT_GLOBAL_STRIKES_MAX = 10
     }
 }
 

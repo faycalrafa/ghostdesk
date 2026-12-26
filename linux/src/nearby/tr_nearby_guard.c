@@ -14,7 +14,26 @@
 /* After a day without a pause, the next one is short again. */
 #define PAUSE_MEMORY_MS (24 * 60 * 60 * 1000)
 
+static uint32_t fnv1a32(const uint8_t *data, size_t len) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < len; ++i) {
+        h ^= (uint32_t)data[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+uint32_t tr_nearby_bt_key(const uint8_t bdaddr[6]) {
+    uint32_t host = 0xF0000000u | (fnv1a32(bdaddr, 6) & 0x0FFFFFFFu);
+    return htonl(host);
+}
+
+bool tr_nearby_key_is_bluetooth(uint32_t key) {
+    return (ntohl(key) & 0xF0000000u) == 0xF0000000u;
+}
+
 bool tr_nearby_ip_allowed(uint32_t addr) {
+    if (tr_nearby_key_is_bluetooth(addr)) return false;
     static const struct {
         uint32_t net;
         uint32_t mask;
@@ -57,7 +76,28 @@ static tr_nearby_guard_slot_t *slot_for(tr_nearby_guard_t *g, uint32_t addr, int
     return best;
 }
 
+void tr_nearby_guard_bt_strike(tr_nearby_guard_t *g, int64_t now_ms) {
+    int kept = 0;
+    for (int i = 0; i < g->bt_strike_count; ++i) {
+        if (now_ms - g->bt_strikes[i] < TR_NEARBY_GUARD_WINDOW_MS) {
+            g->bt_strikes[kept++] = g->bt_strikes[i];
+        }
+    }
+    if (kept == TR_NEARBY_BT_GLOBAL_STRIKES - 1) {
+        g->bt_blocked_until = now_ms + TR_NEARBY_GUARD_WINDOW_MS;
+        g->bt_strike_count = 0;
+        return;
+    }
+    g->bt_strikes[kept] = now_ms;
+    g->bt_strike_count = kept + 1;
+}
+
+bool tr_nearby_guard_bt_blocked(const tr_nearby_guard_t *g, int64_t now_ms) {
+    return g->bt_blocked_until > now_ms;
+}
+
 void tr_nearby_guard_strike(tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms) {
+    if (tr_nearby_key_is_bluetooth(addr)) tr_nearby_guard_bt_strike(g, now_ms);
     tr_nearby_guard_slot_t *s = slot_for(g, addr, now_ms);
     s->last_ms = now_ms;
     int kept = 0;
@@ -74,6 +114,7 @@ void tr_nearby_guard_strike(tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms)
 }
 
 bool tr_nearby_guard_blocked(const tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms) {
+    if (tr_nearby_key_is_bluetooth(addr) && tr_nearby_guard_bt_blocked(g, now_ms)) return true;
     for (size_t i = 0; i < TR_NEARBY_GUARD_SLOTS; ++i) {
         const tr_nearby_guard_slot_t *s = &g->slots[i];
         if (s->used && s->addr == addr) return s->blocked_until > now_ms;
@@ -174,6 +215,7 @@ size_t tr_nearby_own_nets(tr_nearby_net_t *out, size_t cap) {
 }
 
 bool tr_nearby_peer_allowed(uint32_t addr, const tr_nearby_net_t *nets, size_t count) {
+    if (tr_nearby_key_is_bluetooth(addr)) return false;
     if (is_loopback(addr)) return true;
     if (!tr_nearby_ip_allowed(addr)) return false;
     for (size_t i = 0; i < count; ++i) {

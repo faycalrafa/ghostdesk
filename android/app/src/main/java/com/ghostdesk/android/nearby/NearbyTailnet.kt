@@ -150,17 +150,25 @@ internal fun askHelloIfPaired(
 }
 
 /**
- * One entry per device, paired ones first, then by name. A name told over Tailscale came with the device's key, so it wins over
- * an announced one; a paired device keeps the name that it was paired under.
+ * One entry per device, paired ones first, then by name. Routes are merged across LAN, direct, Tailscale, and
+ * Bluetooth in B6 priority order. A name told over Tailscale came with the device's key, so it wins over an
+ * announced one; a paired device keeps the name that it was paired under.
  */
 internal fun mergedDevices(
     network: List<NearbyDevice>, tailnet: List<NearbyDevice>, paired: List<NearbyPaired> = emptyList(),
-    removed: List<String> = emptyList(), mismatched: (String) -> Boolean = { false }
+    removed: List<String> = emptyList(), mismatched: (String) -> Boolean = { false },
+    direct: List<NearbyDevice> = emptyList(), bluetooth: List<NearbyDevice> = emptyList()
 ): List<NearbyDevice> {
     val stored = paired.associateBy { it.id }
-    val other = tailnet.associateBy { it.id }
-    val both = network.map { near -> other[near.id]?.let { it.copy(routes = near.routes + it.routes) } ?: near }
-    return (both + tailnet.filter { far -> network.none { it.id == far.id } })
+    val byId = LinkedHashMap<String, NearbyDevice>()
+    for (source in listOf(network, bluetooth, direct, tailnet)) {
+        for (device in source) {
+            val prev = byId[device.id]
+            val routes = (prev?.routes.orEmpty() + device.routes).sortedBy { it.kind.ordinal }
+            byId[device.id] = device.copy(routes = routes)
+        }
+    }
+    return byId.values
         .map { device ->
             val known = stored[device.id]
                 ?: return@map device.copy(mismatch = mismatched(device.id), removed = device.id in removed)

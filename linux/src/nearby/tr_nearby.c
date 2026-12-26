@@ -405,7 +405,9 @@ bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out_id[33]) {
     for (size_t i = 0; ip && i < n->device_count; ++i) {
         const tr_nearby_route_t *r = n->devices[i].routes;
         bool there = false;
-        for (int k = 0; k < TR_NEARBY_ROUTES; ++k) there = there || (r[k].port && strcmp(r[k].ip, ip) == 0);
+        for (int k = 0; k < TR_NEARBY_ROUTES; ++k) {
+            there = there || (k != TR_NEARBY_BLUETOOTH && r[k].port && strcmp(r[k].ip, ip) == 0);
+        }
         if (there && found++ == 0) snprintf(out_id, 33, "%s", n->devices[i].found.id);
     }
     pthread_mutex_unlock(&n->mu);

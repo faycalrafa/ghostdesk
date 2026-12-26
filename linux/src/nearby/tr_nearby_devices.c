@@ -31,7 +31,9 @@ static bool drop_route_locked(tr_nearby_t *n, size_t i, int route) {
     tr_nearby_seen_t *d = &n->devices[i];
     d->routes[route] = (tr_nearby_route_t){0};
     if (route == TR_NEARBY_LAN) d->claimed = false;
-    if (d->routes[TR_NEARBY_LAN].port || d->routes[TR_NEARBY_TAILNET].port) return true;
+    for (int k = 0; k < TR_NEARBY_ROUTES; ++k) {
+        if (tr_nearby_route_present(&d->routes[k], k)) return true;
+    }
     remove_device_locked(n, i);
     return false;
 }
@@ -51,7 +53,8 @@ static size_t others_at_locked(const tr_nearby_t *n, size_t index, const char *i
     size_t count = 0;
     for (size_t i = 0; i < n->device_count; ++i) {
         const tr_nearby_route_t *r = n->devices[i].routes;
-        count += i != index && (is_at(&r[TR_NEARBY_LAN], ip) || is_at(&r[TR_NEARBY_TAILNET], ip));
+        count += i != index && (is_at(&r[TR_NEARBY_LAN], ip) || is_at(&r[TR_NEARBY_DIRECT], ip) ||
+                                is_at(&r[TR_NEARBY_TAILNET], ip));
     }
     return count;
 }
@@ -113,11 +116,16 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         snprintf(out[i].name, sizeof(out[i].name), "%s", f->name);
         snprintf(out[i].type, sizeof(out[i].type), "%s", f->type);
         const tr_nearby_route_t *r = n->devices[i].routes;
-        out[i].via_tailnet = r[TR_NEARBY_LAN].port == 0;
+        int best = -1;
+        for (int k = 0; k < TR_NEARBY_ROUTES && best < 0; ++k) best = tr_nearby_route_present(&r[k], k) ? k : -1;
+        out[i].via_direct = best == TR_NEARBY_DIRECT;
+        out[i].via_tailnet = best == TR_NEARBY_TAILNET;
+        out[i].via_bluetooth = best == TR_NEARBY_BLUETOOTH;
         out[i].paired = is_named(names, f->id);
         out[i].friend_ = !out[i].paired && is_befriended(names, f->id);
         snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
-        snprintf(out[i].address, sizeof(out[i].address), "%s", r[TR_NEARBY_LAN].port ? r[TR_NEARBY_LAN].ip : "");
+        snprintf(out[i].address, sizeof(out[i].address), "%s",
+                 r[TR_NEARBY_LAN].port ? r[TR_NEARBY_LAN].ip : r[TR_NEARBY_DIRECT].port ? r[TR_NEARBY_DIRECT].ip : "");
         snprintf(out[i].tailnet_address, sizeof(out[i].tailnet_address), "%s",
                  r[TR_NEARBY_TAILNET].port ? r[TR_NEARBY_TAILNET].ip : "");
         out[i].mismatch = !out[i].paired && mismatched_locked(n, f->id);
@@ -138,10 +146,11 @@ size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
 
 /* Pairing and removal are reported on their own. */
 static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b) {
-    return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 &&
-           strcmp(a->type, b->type) == 0 && a->via_tailnet == b->via_tailnet && strcmp(a->user, b->user) == 0 &&
-           strcmp(a->address, b->address) == 0 && strcmp(a->tailnet_address, b->tailnet_address) == 0 &&
-           a->mismatch == b->mismatch && a->removed == b->removed && a->friend_ == b->friend_;
+    return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 && strcmp(a->type, b->type) == 0 &&
+           a->via_direct == b->via_direct && a->via_tailnet == b->via_tailnet && a->via_bluetooth == b->via_bluetooth &&
+           strcmp(a->user, b->user) == 0 && strcmp(a->address, b->address) == 0 &&
+           strcmp(a->tailnet_address, b->tailnet_address) == 0 && a->mismatch == b->mismatch &&
+           a->removed == b->removed && a->friend_ == b->friend_;
 }
 
 /* Unlocks, then reports the list if it is not the one reported last. */

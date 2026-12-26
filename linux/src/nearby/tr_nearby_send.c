@@ -132,7 +132,7 @@ static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *b
 static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int route, bool last) {
     const tr_nearby_route_t *r = &to->routes[route];
     int64_t start = tr_nearby_now_ms();
-    tr_nearby_io_t io = tr_nearby_tcp_connect(t, r->ip, r->port, start + (last ? CONNECT_MS : FIRST_ROUTE_MS));
+    tr_nearby_io_t io = tr_nearby_dial(t, route, r, start + (last ? CONNECT_MS : FIRST_ROUTE_MS));
     if (io == TR_NEARBY_IO_STOPPED) return "";
     uint32_t local;
     if (io != TR_NEARBY_IO_OK ||
@@ -147,19 +147,31 @@ static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby
     return tr_nearby_tls_peer_id(t, id) && strcmp(id, to->id) == 0 ? NULL : "identity";
 }
 
-/* The local network first, then Tailscale. */
-const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, bool *via_tailnet) {
+/* Priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
+const char *tr_nearby_reach_route(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int *route_out) {
     const char *why = "unreachable";
     bool stranger = false;
+    if (route_out) *route_out = -1;
     for (int route = 0; route < TR_NEARBY_ROUTES; ++route) {
-        if (to->routes[route].port == 0) continue;
-        why = reach(n, to, t, route, route == TR_NEARBY_TAILNET || to->routes[TR_NEARBY_TAILNET].port == 0);
-        *via_tailnet = route == TR_NEARBY_TAILNET;
+        if (!tr_nearby_route_present(&to->routes[route], route)) continue;
+        bool last = true;
+        for (int k = route + 1; k < TR_NEARBY_ROUTES && last; ++k) {
+            last = !tr_nearby_route_present(&to->routes[k], k);
+        }
+        why = reach(n, to, t, route, last);
+        if (route_out) *route_out = route;
         if (!why || !why[0]) return why;
         stranger = stranger || strcmp(why, "identity") == 0;
         tr_nearby_tls_close(t, false);
     }
     return stranger ? "identity" : why;
+}
+
+const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, bool *via_tailnet) {
+    int route = -1;
+    const char *why = tr_nearby_reach_route(n, to, t, &route);
+    if (via_tailnet) *via_tailnet = route == TR_NEARBY_TAILNET;
+    return why;
 }
 
 bool tr_nearby_target(tr_nearby_t *n, const char *device_id, tr_nearby_target_t *to, char name[64], char type[8],
@@ -186,11 +198,13 @@ const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char
 
 /* Once the offer is written there is no second try: the user there may have seen it. */
 static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
-    bool via_tailnet = false;
-    const char *why = tr_nearby_reach(j->owner, &j->target, t, &via_tailnet);
+    int route = -1;
+    const char *why = tr_nearby_reach_route(j->owner, &j->target, t, &route);
     if (why) return outcome(why[0] ? TR_NEARBY_FAILED : TR_NEARBY_CANCELLED, why);
     pthread_mutex_lock(&j->owner->mu);
-    j->entry->pub.via_tailnet = via_tailnet;
+    j->entry->pub.via_direct = route == TR_NEARBY_DIRECT;
+    j->entry->pub.via_tailnet = route == TR_NEARBY_TAILNET;
+    j->entry->pub.via_bluetooth = route == TR_NEARBY_BLUETOOTH;
     pthread_mutex_unlock(&j->owner->mu);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
     if (io != TR_NEARBY_IO_OK) return broken_off(io);
@@ -338,7 +352,13 @@ static bool claim_send(tr_nearby_t *n, const char *device_id, job_t *j, tr_nearb
         const tr_mdns_found_t *f = &d->found;
         n->sends++;
         memcpy(j->target.routes, d->routes, sizeof(d->routes));
-        init->via_tailnet = d->routes[TR_NEARBY_LAN].port == 0;
+        int best = -1;
+        for (int k = 0; k < TR_NEARBY_ROUTES && best < 0; ++k) {
+            if (tr_nearby_route_present(&d->routes[k], k)) best = k;
+        }
+        init->via_direct = best == TR_NEARBY_DIRECT;
+        init->via_tailnet = best == TR_NEARBY_TAILNET;
+        init->via_bluetooth = best == TR_NEARBY_BLUETOOTH;
         memcpy(j->target.id, f->id, sizeof(j->target.id));
         snprintf(init->peer_id, sizeof(init->peer_id), "%s", f->id);
         snprintf(init->peer_name, sizeof(init->peer_name), "%s", f->name);

@@ -9,6 +9,7 @@
 
 #define TR_NEARBY_GUARD_SLOTS 64
 #define TR_NEARBY_GUARD_STRIKES 3
+#define TR_NEARBY_BT_GLOBAL_STRIKES 10
 #define TR_NEARBY_GUARD_WINDOW_MS (10 * 60 * 1000)
 
 typedef struct {
@@ -23,7 +24,15 @@ typedef struct {
 /* Zero-initialised is ready to use. Not locked: the owner does that. */
 typedef struct {
     tr_nearby_guard_slot_t slots[TR_NEARBY_GUARD_SLOTS];
+    int64_t bt_strikes[TR_NEARBY_BT_GLOBAL_STRIKES - 1]; /* oldest first */
+    int bt_strike_count;
+    int64_t bt_blocked_until;
 } tr_nearby_guard_t;
+
+/* Guard key in reserved 240.0.0.0/4 (network byte order) for a Bluetooth address. */
+uint32_t tr_nearby_bt_key(const uint8_t bdaddr[6]);
+/* True for keys produced by tr_nearby_bt_key(). */
+bool tr_nearby_key_is_bluetooth(uint32_t key);
 
 /* Private, link-local and loopback ranges only. */
 bool tr_nearby_ip_allowed(uint32_t addr);
@@ -81,6 +90,11 @@ void tr_nearby_guard_strike(tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms)
 
 /* True for ten minutes after the third strike within ten minutes. */
 bool tr_nearby_guard_blocked(const tr_nearby_guard_t *g, uint32_t addr, int64_t now_ms);
+
+/* Global stranger bucket for Bluetooth peers (phones rotate BLE addresses). */
+void tr_nearby_guard_bt_strike(tr_nearby_guard_t *g, int64_t now_ms);
+/* True for ten minutes after the tenth unpaired Bluetooth strike within ten minutes. */
+bool tr_nearby_guard_bt_blocked(const tr_nearby_guard_t *g, int64_t now_ms);
 
 /* A pause for everybody, whatever their address: a stranger on the network can have many. */
 #define TR_NEARBY_PAUSE_TRIES 5

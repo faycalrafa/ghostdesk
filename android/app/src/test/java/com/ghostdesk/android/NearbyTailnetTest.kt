@@ -7,6 +7,7 @@ import com.ghostdesk.android.nearby.NearbyGuard
 import com.ghostdesk.android.nearby.NearbyHello
 import com.ghostdesk.android.nearby.NearbyResult
 import com.ghostdesk.android.nearby.NearbyRoute
+import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.nearby.NearbyState
 import com.ghostdesk.android.nearby.NearbySubnet
 import com.ghostdesk.android.nearby.NearbyTicket
@@ -220,7 +221,7 @@ class NearbyTailnetTest {
             receiving()
             assertEquals("another device, then the right one", done, send(wrong, good).soon())
         }
-        assertEquals("Tailscale is off", "unreachable", send(good.copy(tailnet = true)).soon().reason)
+        assertEquals("Tailscale is off", "unreachable", send(good.copy(kind = NearbyRouteKind.TAILNET)).soon().reason)
         assertEquals(NearbyState.CANCELLED, send(dead, good, ticket = NearbyTicket().apply { cancel() }).soon().state)
     }
 

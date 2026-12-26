@@ -9,7 +9,7 @@
 Executed strictly in order, one fresh `slice-worker` subagent per slice, local commit after each passing slice.
 
 - [x] Slice N1 — Version bump (`2.1.0`) & Proof: TLS over a stream socket
-- [ ] Slice N2 — Routes that are not an address (Linux + Android)
+- [x] Slice N2 — Routes that are not an address (Linux + Android)
 - [ ] Slice N3 — Bluetooth on Linux
 - [ ] Slice N4 — Bluetooth on Android
 - [ ] Slice N5 — Services over Bluetooth (`ANY` vs `FAST`, 64 KiB queue, 4 KiB chunks, Opus-only walkie)

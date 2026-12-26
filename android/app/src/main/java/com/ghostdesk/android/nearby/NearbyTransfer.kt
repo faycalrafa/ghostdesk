@@ -182,6 +182,8 @@ private fun reach(
     id: String, route: NearbyRoute, last: Boolean, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
 ): NearbyLink {
+    // Bluetooth transport is wired in Slice N3; never dial a placeholder IP address.
+    if (route.bluetooth) throw NearbyException("unreachable")
     // Without Tailscale such an address may belong to anybody.
     if (route.tailnet && ownTailnet() == null) throw NearbyException("unreachable")
     lateinit var socket: Socket

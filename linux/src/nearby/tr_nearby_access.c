@@ -186,6 +186,7 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
     tr_nearby_connect_t c;
     tr_nearby_request_t *r = NULL;
     bool paired = tr_nearby_trusts(n, peer_id);
+    if (!refusal && tr_nearby_key_is_bluetooth(addr)) refusal = "unavailable";
     if (!refusal && !tr_nearby_connect_parse(json, len, &c)) refusal = "invalid";
     if (!refusal) {
         /* A paired device waits for nobody, so it is never one too many. */
@@ -280,15 +281,27 @@ static tr_nearby_access_state_t broken_off(tr_nearby_io_t io, const char **why) 
     return TR_NEARBY_ACCESS_FAILED;
 }
 
+static bool bluetooth_only(const tr_nearby_target_t *to) {
+    for (int k = 0; k < TR_NEARBY_BLUETOOTH; ++k) {
+        if (tr_nearby_route_present(&to->routes[k], k)) return false;
+    }
+    return tr_nearby_route_present(&to->routes[TR_NEARBY_BLUETOOTH], TR_NEARBY_BLUETOOTH);
+}
+
 static tr_nearby_access_state_t ask(job_t *j, tr_nearby_tls_t *t, const char **why, char reason[16],
                                     char *url, size_t cap) {
     tr_nearby_t *n = j->owner;
-    bool via_tailnet = false;
-    const char *unreached = tr_nearby_reach(n, &j->target, t, &via_tailnet);
+    int route = -1;
+    const char *unreached = tr_nearby_reach_route(n, &j->target, t, &route);
     if (unreached) {
         *why = unreached[0] ? unreached : "cancelled";
         return TR_NEARBY_ACCESS_FAILED;
     }
+    if (route == TR_NEARBY_BLUETOOTH) {
+        *why = "unavailable";
+        return TR_NEARBY_ACCESS_REFUSED;
+    }
+    bool via_tailnet = route == TR_NEARBY_TAILNET;
     tr_nearby_connect_t c = {.device = "desktop"};
     memcpy(c.name, n->name, sizeof(c.name));
     tr_nearby_own_user(n, c.user);
@@ -346,6 +359,8 @@ bool tr_nearby_connect(tr_nearby_t *n, const char *device_id, char out_access_id
         why = "That device is no longer nearby.";
     } else if (strcmp(init.type, "desktop") != 0) {
         why = "Only a computer can be controlled.";
+    } else if (bluetooth_only(&j->target)) {
+        why = "unavailable";
     } else {
         j->owner = n;
         memcpy(init.peer_id, j->target.id, sizeof(init.peer_id));

@@ -273,7 +273,8 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
         TR_NEARBY_IO_OK) {
         return;
     }
-    tr_nearby_transfer_t init = {.incoming = true, .via_tailnet = tr_nearby_in_tailnet_range(c->addr)};
+    tr_nearby_transfer_t init = {.incoming = true, .via_bluetooth = tr_nearby_key_is_bluetooth(c->addr),
+                                 .via_tailnet = !tr_nearby_key_is_bluetooth(c->addr) && tr_nearby_in_tailnet_range(c->addr)};
     if (!tr_nearby_tls_peer_id(t, init.peer_id)) return;
     if (tr_nearby_trusts(n, init.peer_id) && !keep_place(n, c)) return;
     char *json = NULL;

@@ -89,7 +89,7 @@ tr_nearby_io_t tr_nearby_tcp_connect(tr_nearby_tls_t *out, const char *ip, uint1
     out->ssl = NULL;
     out->broken = false;
     struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(port)};
-    if (port == 0 || inet_pton(AF_INET, ip, &sa.sin_addr) != 1) return TR_NEARBY_IO_LOST;
+    if (!ip || port == 0 || inet_pton(AF_INET, ip, &sa.sin_addr) != 1) return TR_NEARBY_IO_LOST;
     out->fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (out->fd < 0) return TR_NEARBY_IO_LOST;
 
@@ -110,6 +110,29 @@ tr_nearby_io_t tr_nearby_tcp_connect(tr_nearby_tls_t *out, const char *ip, uint1
         out->fd = -1;
     }
     return io;
+}
+
+__attribute__((weak)) tr_nearby_io_t tr_ble_connect(tr_nearby_tls_t *out,
+                                                    const tr_nearby_bt_addr_t *bt,
+                                                    int64_t deadline) {
+    (void)bt;
+    (void)deadline;
+    if (out) {
+        out->fd = -1;
+        out->ssl = NULL;
+        out->broken = false;
+    }
+    return TR_NEARBY_IO_LOST;
+}
+
+tr_nearby_io_t tr_nearby_dial(tr_nearby_tls_t *out, int kind, const tr_nearby_route_t *route,
+                              int64_t deadline) {
+    if (!out || !route) return TR_NEARBY_IO_LOST;
+    if (kind == TR_NEARBY_BLUETOOTH) return tr_ble_connect(out, &route->bt, deadline);
+    if (kind == TR_NEARBY_LAN || kind == TR_NEARBY_DIRECT || kind == TR_NEARBY_TAILNET) {
+        return tr_nearby_tcp_connect(out, route->ip, route->port, deadline);
+    }
+    return TR_NEARBY_IO_LOST;
 }
 
 /* What an unsuccessful OpenSSL call means when it does not ask to wait. */

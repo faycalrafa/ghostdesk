@@ -1002,7 +1002,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_nearby_channel tests/test_nearby_channel.c tests/test_nearby_channel_raw.c
     ${NEARBY_SOURCES})
   add_executable(test_nearby_friends tests/test_nearby_friends.c ${NEARBY_SOURCES})
-  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends)
+  add_executable(test_nearby_routes tests/test_nearby_nonip_routes.c ${NEARBY_SOURCES})
+  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"

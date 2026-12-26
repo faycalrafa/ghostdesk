@@ -96,6 +96,10 @@ private class Receiving(
             !direct && visit.blocked(clock()) -> "limit" // an address says nothing about a known key
             else -> null
         }
+        if (visit.bluetooth && messageType(text) == "connect") {
+            close(NearbyReply.refuse("unavailable"))
+            return null
+        }
         if (pairing != null && messageType(text) == "unpair") {
             unpaired(pairing, closed)
             return null
