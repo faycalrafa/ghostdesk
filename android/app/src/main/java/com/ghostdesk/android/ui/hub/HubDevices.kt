@@ -4,6 +4,7 @@ import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbySameUser
 import com.ghostdesk.android.nearby.tailnetHost
@@ -113,6 +114,13 @@ internal fun nearbyOf(machine: SavedMachine, devices: List<NearbyDevice>): Nearb
 
 /** As usernames are compared: ASCII letters without their case. */
 private fun folded(user: String): String = buildString { user.forEach { append(if (it in 'A'..'Z') it + 32 else it) } }
+
+/** The way to [device] when it is not the local network or Tailscale, for its card; null otherwise. */
+internal fun hubBadge(device: NearbyDevice?): String? = when (device?.routes?.minByOrNull { it.kind.ordinal }?.kind) {
+    NearbyRouteKind.BLUETOOTH -> "Bluetooth"
+    NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
+    else -> null
+}
 
 /** The device's address on Tailscale, as [SavedMachine.tailnetUrl] keeps it; empty when none is known. */
 internal fun hubTailnetUrl(device: NearbyDevice): String {

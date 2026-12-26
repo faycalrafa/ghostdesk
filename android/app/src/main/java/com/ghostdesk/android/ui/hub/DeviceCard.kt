@@ -168,8 +168,18 @@ fun DeviceCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = hubStatus(item, status, waiting), style = MaterialTheme.typography.labelSmall, color = dim,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    hubBadge(item.device)?.let { badge ->
+                        Spacer(Modifier.width(8.dp))
+                        Surface(shape = MaterialTheme.shapes.small, color = tokens.codeBackground) {
+                            Text(
+                                badge, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
             if (radio) {

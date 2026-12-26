@@ -60,7 +60,7 @@ fun NearbyEmpty(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Devices must be on the same Wi-Fi or Tailscale network.",
+            text = "Devices need the same Wi-Fi or Tailscale network, or Bluetooth.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

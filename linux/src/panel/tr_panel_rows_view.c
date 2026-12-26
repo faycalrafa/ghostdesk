@@ -178,6 +178,14 @@ static void draw_line(const draw_t *d, const char *text, const char *more, doubl
     tr_panel_draw_text_box(d->g, d->cr, need > w ? text : line, x, y, w, 18.0, &k_sub, col);
 }
 
+/* The second line of a device, led by the way to it when that is not the local network. */
+static void draw_state(const draw_t *d, const tr_panel_nearby_row_t *dev, const char *text, const char *more,
+                       double x, double y, double w, tr_rgba_t col) {
+    char line[128];
+    snprintf(line, sizeof(line), "%s%s%s", dev->route, dev->route[0] ? " · " : "", text);
+    draw_line(d, line, more, x, y, w, col);
+}
+
 static void draw_device(const draw_t *d, const tr_panel_row_t *row, const tr_rect_t *r) {
     const tr_palette_t *pal = d->pal;
     const tr_panel_state_t *st = d->st;
@@ -220,13 +228,13 @@ static void draw_device(const draw_t *d, const tr_panel_row_t *row, const tr_rec
     } else if (move) {
         draw_line(d, move->detail, "", x, y, w, pal->fg_secondary);
     } else if (dev->removed) {
-        draw_line(d, "Removed", "", x, y, w, pal->fg_secondary);
+        draw_state(d, dev, "Removed", "", x, y, w, pal->fg_secondary);
     } else if (dev->mismatch) {
-        draw_line(d, "Your username, but another passkey", "", x, y, w, pal->warning);
+        draw_state(d, dev, "Your username, but another passkey", "", x, y, w, pal->warning);
     } else if (!dev->paired && tr_panel_rows_lookalike(st, dev->id, dev->user)) {
-        draw_line(d, "Not one of your devices", " · uses your username", x, y, w, pal->warning);
+        draw_state(d, dev, "Not one of your devices", " · uses your username", x, y, w, pal->warning);
     } else {
-        draw_line(d, dev->paired ? "Ready" : "Files need their OK", " · Drop files here", x, y, w,
+        draw_state(d, dev, dev->paired ? "Ready" : "Files need their OK", " · Drop files here", x, y, w,
                   pal->fg_secondary);
     }
     if (b.label) draw_button(d, btn, b.label, b.kind == TR_HIT_NONE, b.kind, b.index);

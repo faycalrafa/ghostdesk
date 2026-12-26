@@ -9,6 +9,8 @@ import { mountWalkie } from './walkie.js';
 import { mountFolders } from './folders.js';
 import { mountShares } from './shares.js';
 import { mountAv } from './av.js';
+import { mountLink } from './link.js';
+import { routeKey } from './link-model.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
 import { deviceActions, shownName, sortDevices } from './hub-model.js';
@@ -60,6 +62,7 @@ const HUB_TABS = [
   },
 ];
 const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
+let link = null;
 const SETTLE_MS = 500; // a request that has just appeared takes no click
 
 const $ = (id) => document.getElementById(id);
@@ -99,7 +102,8 @@ function element(tag, className, text) {
 
 function about(device) {
   return [t(`hub.${device.relation}`), t(device.type === 'phone' ? 'hub.phone' : 'hub.computer'),
-    t(device.online ? 'hub.online' : 'hub.offline')].join(' · ');
+    t(device.online ? 'hub.online' : 'hub.offline'), routeKey(device) && t(routeKey(device))]
+    .filter(Boolean).join(' · ');
 }
 
 // Rebuilds a part only when what it shows has changed, and keeps the keyboard where it was.
@@ -142,7 +146,8 @@ function renderList(devices) {
     button.type = 'button';
     button.dataset.key = d.id;
     if (d.id === chosen) button.setAttribute('aria-current', 'true');
-    button.append(element('span', '', shownName(d.name)), element('small', '', about(d)));
+    button.append(element('span', '', shownName(d.name)), element('small', '', about({ ...d, route: '' })));
+    if (routeKey(d)) button.append(element('em', 'hubRoute', t(routeKey(d))));
     if (unread.has(d.id)) {
       button.append(element('strong', 'chatBadge', t('hub.chat.unread', { count: unread.get(d.id) })));
     }
@@ -275,9 +280,9 @@ function renderPrompt() {
   }
   const service = SERVICES.includes(prompt.service) ? t(`hub.service.${prompt.service}`) : prompt.service;
   const name = shownName(prompt.name);
-  $('promptTitle').textContent = prompt.service === 'friend'
-    ? t('hub.promptFriend', { name })
-    : t('hub.promptService', { service, name });
+  if (prompt.service === 'friend') $('promptTitle').textContent = t('hub.promptFriend', { name });
+  else if (prompt.service === 'link') $('promptTitle').textContent = t('hub.promptLink', { name });
+  else $('promptTitle').textContent = t('hub.promptService', { service, name });
   $('refuse').textContent = t(prompt.service === 'chat' ? 'hub.chat.block' : 'hub.refuse');
   $('promptInfo').textContent = [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })]
     .filter(Boolean).join(' · ');
@@ -298,6 +303,8 @@ function render() {
   const devices = sortDevices(withThreads(state?.devices, state?.services?.chat?.threads));
   $('self').textContent = state ? t('hub.self', { code: state.self.code, name: state.self.name }) : '';
   renderNotice();
+  link ??= mountLink({ banner: $('linkBanner'), bluetooth: $('bluetooth') }, { post: hubPost, say });
+  link.update(problem ? null : state);
   renderList(devices);
   renderWalkie();
   renderShares();

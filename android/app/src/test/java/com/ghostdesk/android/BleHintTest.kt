@@ -151,17 +151,24 @@ class BleHintTest {
 
     @Test
     fun nearbyNeedsBleScanAndAdvertiseRules() {
-        val bg = AppSettings(receiveInBackground = true)
-        val hidden = AppSettings(who = NearbyWho.NOBODY, receiveInBackground = true)
+        val on = AppSettings(bluetoothWithoutNetwork = true)
+        val bg = on.copy(receiveInBackground = true)
+        val hidden = bg.copy(who = NearbyWho.NOBODY)
 
-        val idle = NearbyNeeds()
+        // Until the owner agreed, nothing is sent or searched.
+        val off = NearbyNeeds(activities = 1)
+        assertFalse(off.bleAdvertise)
+        assertFalse(off.bleScan)
+        assertFalse(off.shouldBleScan(briefScan = true))
+
+        val idle = NearbyNeeds(settings = on)
         assertFalse(idle.bleAdvertise)
         assertFalse(idle.bleScan)
         assertFalse(idle.shouldBleScan())
         assertTrue(idle.shouldBleScan(briefScan = true))
         assertFalse(idle.shouldBleScan(briefScan = true, hidConnected = true))
 
-        val open = NearbyNeeds(activities = 1)
+        val open = NearbyNeeds(activities = 1, settings = on)
         assertTrue(open.bleAdvertise)
         assertTrue(open.bleScan)
         assertTrue(open.shouldBleScan())

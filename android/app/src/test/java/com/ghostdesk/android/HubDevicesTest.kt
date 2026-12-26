@@ -6,7 +6,9 @@ import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyRoute
+import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.hubBadge
 import com.ghostdesk.android.ui.hub.hubGroups
 import com.ghostdesk.android.ui.hub.hubTailnetUrl
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -115,5 +117,15 @@ class HubDevicesTest {
         assertEquals(null, shareTarget(stranger, false))
         val gone = items(hubGroups(emptyList(), emptyList(), listOf(paired(1)), "karim")).single()
         assertEquals(null, shareTarget(gone, true))
+    }
+
+    @Test
+    fun aCardNamesOnlyTheWaysThatAreNotTheNetwork() {
+        val bluetooth = NearbyRoute.bluetooth("AA:BB:CC:DD:EE:FF", 129)
+        val direct = NearbyRoute(InetAddress.getByName("192.168.49.1"), 7445, NearbyRouteKind.DIRECT)
+        assertEquals("Bluetooth", hubBadge(device(1, routes = arrayOf(bluetooth))))
+        assertEquals("Direct Wi-Fi", hubBadge(device(1, routes = arrayOf(direct, bluetooth))))
+        assertEquals(null, hubBadge(device(1, routes = arrayOf(lan(1), bluetooth))))
+        assertEquals(null, hubBadge(null))
     }
 }

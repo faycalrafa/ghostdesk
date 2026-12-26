@@ -137,6 +137,7 @@ static void on_ble_peer(void *user, const tr_ble_peer_t *peer) {
     tr_ble_bridge_t *br = user;
     if (!peer || !peer->present || peer->ad.psm == 0) return;
     tr_nearby_t *n = br->owner;
+    if (n->trust && !tr_nearby_trust_bluetooth(n->trust)) return;
 
     uint8_t key[TR_BLE_KEY_LEN] = {0};
     bool has_key = load_hint_key(n, key);
@@ -160,7 +161,8 @@ static void sync_bridge(tr_ble_bridge_t *br) {
     tr_nearby_t *n = br->owner;
     tr_ble_state_t st = tr_ble_state(br->ble);
     tr_nearby_who_t who = n->trust ? tr_nearby_trust_who(n->trust) : TR_NEARBY_WHO_EVERYONE;
-    bool want_listen = st == TR_BLE_READY && tr_nearby_visible(n) && who != TR_NEARBY_WHO_NOBODY;
+    bool allowed = !n->trust || tr_nearby_trust_bluetooth(n->trust);
+    bool want_listen = allowed && st == TR_BLE_READY && tr_nearby_visible(n) && who != TR_NEARBY_WHO_NOBODY;
 
     if (want_listen && br->l2cap_fd < 0) {
         uint16_t psm = 0;
@@ -206,7 +208,7 @@ static void sync_bridge(tr_ble_bridge_t *br) {
         br->ad_active = false;
     }
 
-    bool want_scan = st == TR_BLE_READY && is_scanning_window(n);
+    bool want_scan = allowed && st == TR_BLE_READY && is_scanning_window(n);
     if (want_scan != br->scan_active) {
         (void)tr_ble_set_scanning(br->ble, want_scan);
         br->scan_active = want_scan;

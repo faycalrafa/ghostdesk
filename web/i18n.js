@@ -1,4 +1,4 @@
-export const I18N_VERSION = '7e49ef534840';
+export const I18N_VERSION = '7d220e274001';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -341,6 +341,18 @@ const EN_DICT = {
   "hub.chat.blocked": "You blocked this device.",
   "hub.chat.count": "{count} / {max}",
   "hub.chat.unread": "{count} unread",
+  "hub.route.bluetooth": "Bluetooth",
+  "hub.route.direct": "Direct Wi-Fi",
+  "hub.bt.switch": "Use Bluetooth when there is no network",
+  "hub.bt.off": "Bluetooth is off.",
+  "hub.bt.turnOn": "Turn on Bluetooth",
+  "hub.bt.unavailable": "Bluetooth is not available on this computer.",
+  "hub.link.opening": "Opening a direct connection to {name}…",
+  "hub.link.busy": "{name} is busy. Try again later.",
+  "hub.link.denied": "{name} did not allow the direct connection.",
+  "hub.link.radio": "No direct connection: Wi-Fi is not available on one of the devices.",
+  "hub.link.timeout": "{name} did not answer in time.",
+  "hub.promptLink": "To reach {name}, this computer leaves its Wi-Fi for a while.",
   "hub.remote.title": "Remote",
   "hub.remote.trackpad": "Trackpad",
   "hub.remote.keyboard": "Keyboard",

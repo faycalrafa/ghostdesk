@@ -44,3 +44,11 @@
 - For N8: `NearbyHub.link.status` (`OFF|ASKING|STARTING|UP`, device, name, hosting, why) and `link.cancel()`. Hosting needs the runtime permission `NEARBY_WIFI_DEVICES` (API 33+) or `ACCESS_FINE_LOCATION` with location on (26-32), which nothing asks for yet; without it the phone only joins.
 - Tests added: `LinkTest` (compiled, not run).
 - Deviations: tests deferred to the end of the programme; `NearbyService.kt` not changed (the open `link` channel already holds the service); `LinkHub.kt` added for the cap; extra files edited (`NearbyServices`, `NearbyTransfer`, `NearbyIdentity`, folders, `HostApiClient`); the hotspot's subnet is added to the guard.
+
+## Slice N8 — Screens and words
+
+- Android: `bluetoothWithoutNetwork` setting (off until agreed) gating BLE advertise/scan; "Find devices without Wi-Fi" under an empty list and a Settings switch, both asking the Bluetooth, `NEARBY_WIFI_DEVICES` (33+) or location (up to 32) permissions and then to turn Bluetooth on (`ui/nearby/BluetoothFind.kt`); "Bluetooth"/"Direct Wi-Fi" card badges; direct-connection banner with Cancel and the B4 sentences over every screen but the viewer (`ui/nearby/LinkBanner.kt`).
+- Web Hub: route badges, Bluetooth switch, status and "Turn on Bluetooth", direct-connection banner, B5 prompt text (`hub/link.js`, `hub/link-model.js`); 12 i18n keys.
+- Linux: state `ble` {state, on} and device `route`; actions `link/bluetooth-on` and `link/bluetooth` {on}; switch stored as `nearby-bluetooth-off`; `/api/nearby` `via` also says `bluetooth`/`direct`; panel rows name the route; B5 notification text.
+- Tests updated: `HubDevicesTest`, `BleHintTest`, `tests/hub.test.mjs`.
+- Deviations: CTest and Android unit tests not run (deferred by the owner); on a computer the Bluetooth switch is on until switched off (Android: off until agreed), so N3 behaviour is kept; no change to the folder actions, since `tailhttp` serves each request on its own thread and only that action waits (state and Cancel keep working); extra files edited (`tr_nearby_trust.{h,c}`, `tr_ble_bridge.c`, `tr_nearby_notify_access.c`, `tr_host_nearby.c`, `tr_panel_nearby.c`, `tr_panel_state.h`, `AppNav.kt`, `NearbyNeeds.kt`, `NearbyHub.kt`, `NearbySection.kt`, `BleHintTest.kt`); the CLI and share-dialog "no devices" sentences were not reworded.

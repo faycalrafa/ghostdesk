@@ -161,12 +161,14 @@ bool tr_panel_nearby_parse(const char *json, size_t len, tr_panel_state_t *st) {
         r->removed = tr_jv_bool(tr_jv_get(v, "removed"), false);
         snprintf(r->tailnet_address, sizeof(r->tailnet_address), "%s", str(v, "tailnetAddress"));
         r->tailscale = over_tailscale(v);
+        snprintf(r->route, sizeof(r->route), "%s",
+                 !strcmp(str(v, "via"), "bluetooth") ? "Bluetooth" : !strcmp(str(v, "via"), "direct") ? "Direct Wi-Fi" : "");
         snprintf(r->code, sizeof(r->code), "%s", str(v, "code"));
     }
     if (st->nearby_count == 0) {
         tr_panel_nearby_row_t *r = add_row(st, TR_PANEL_NEARBY_NONE, "");
         snprintf(r->name, sizeof(r->name), "No devices found nearby");
-        snprintf(r->detail, sizeof(r->detail), "Devices must be on the same Wi-Fi or Tailscale network.");
+        snprintf(r->detail, sizeof(r->detail), "Devices need the same Wi-Fi or Tailscale network, or Bluetooth.");
     }
     tr_json_free(root);
     return true;

@@ -28,6 +28,8 @@ import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.StrangerSheet
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
+import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
+import com.ghostdesk.android.ui.nearby.LinkBanner
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
 import com.ghostdesk.android.ui.nearby.PromptDialog
 import com.ghostdesk.android.ui.settings.SettingsSheet
@@ -205,7 +207,8 @@ fun AppNav(
                 onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
                 walkie = walkie,
                 onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                onScanWalkie = NearbyHub.walkie::scan
+                onScanWalkie = NearbyHub.walkie::scan,
+                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) }
             )
         }
         AppRoute.Logs -> {
@@ -295,6 +298,9 @@ fun AppNav(
             onMessage = viewModel::postMessage
         )
     }
+
+    val devices by NearbyHub.devices.collectAsState()
+    LinkBanner(devices)
 
     // Last, so these lie above everything else, but only one at a time: the others wait. The oldest request comes first.
     val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }

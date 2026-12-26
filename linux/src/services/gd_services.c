@@ -38,6 +38,13 @@
 #pragma weak gd_link_new
 #pragma weak gd_link_serve
 #pragma weak gd_link_screen_probe
+void tr_nearby_ble_wake(tr_nearby_t *n); /* internal to the engine: looks again */
+
+#pragma weak tr_nearby_ble_state
+#pragma weak tr_nearby_ble_set_powered
+#pragma weak tr_nearby_ble_wake
+#pragma weak tr_nearby_trust_bluetooth
+#pragma weak tr_nearby_trust_set_bluetooth
 
 struct gd_services {
     tr_nearby_t *n;
@@ -169,7 +176,7 @@ static void add_code(tr_jb_t *jb, const char *id) {
 }
 
 static void add_device(tr_jb_t *jb, const char *id, const char *name, const char *type, const char *relation,
-                       bool online, bool remote) {
+                       bool online, bool remote, const char *route) {
     tr_jb_obj_begin(jb);
     tr_jb_kv_str(jb, "id", id);
     add_code(jb, id);
@@ -179,6 +186,7 @@ static void add_device(tr_jb_t *jb, const char *id, const char *name, const char
     tr_jb_kv_str(jb, "relation", relation);
     tr_jb_kv_bool(jb, "online", online);
     tr_jb_kv_bool(jb, "remote", remote);
+    tr_jb_kv_str(jb, "route", route); /* "bluetooth", "direct" or "" */
     tr_jb_obj_end(jb);
 }
 
@@ -203,18 +211,28 @@ static void add_devices(gd_services_t *s, tr_jb_t *jb) {
                          tr_nearby_friends_find(tr_nearby_friends_of(s->n), devices[i].id, &f);
         add_device(jb, devices[i].id, devices[i].name, devices[i].type,
                    devices[i].paired ? "own" : devices[i].friend_ ? "friend" : "stranger", true,
-                   is_friend && f.remote);
+                   is_friend && f.remote,
+                   devices[i].via_bluetooth ? "bluetooth" : devices[i].via_direct ? "direct" : "");
     }
     for (size_t i = 0; i < paired_count; ++i) {
         if (listed(devices, count, paired[i].id)) continue;
-        add_device(jb, paired[i].id, paired[i].name, paired[i].type, "own", false, false);
+        add_device(jb, paired[i].id, paired[i].name, paired[i].type, "own", false, false, "");
     }
     for (size_t i = 0; i < friend_count; ++i) {
         if (listed(devices, count, friends[i].id) || tr_nearby_trust_find(s->trust, friends[i].id, NULL)) continue;
-        add_device(jb, friends[i].id, friends[i].name, friends[i].type, "friend", false, friends[i].remote);
+        add_device(jb, friends[i].id, friends[i].name, friends[i].type, "friend", false, friends[i].remote, "");
     }
     tr_jb_arr_end(jb);
     OPENSSL_cleanse(paired, sizeof(paired));
+}
+
+/* Bluetooth without a network: the adapter and what the owner chose. */
+static void add_ble(gd_services_t *s, tr_jb_t *jb) {
+    tr_ble_state_t st = tr_nearby_ble_state ? tr_nearby_ble_state(s->n) : TR_BLE_UNAVAILABLE;
+    tr_jb_kv_obj_begin(jb, "ble");
+    tr_jb_kv_str(jb, "state", st == TR_BLE_READY ? "ready" : st == TR_BLE_OFF ? "off" : "unavailable");
+    tr_jb_kv_bool(jb, "on", !tr_nearby_trust_bluetooth || !s->trust || tr_nearby_trust_bluetooth(s->trust));
+    tr_jb_obj_end(jb);
 }
 
 static void add_prompts(gd_services_t *s, tr_jb_t *jb) {
@@ -250,6 +268,7 @@ void gd_services_state(gd_services_t *s, tr_jb_t *jb) {
     tr_jb_kv_str(jb, "name", tr_nearby_name(s->n));
     add_code(jb, tr_nearby_id(s->n));
     tr_jb_obj_end(jb);
+    add_ble(s, jb);
     add_devices(s, jb);
     add_prompts(s, jb);
     tr_jb_kv_obj_begin(jb, "services");
@@ -325,8 +344,31 @@ int gd_services_friend(gd_services_t *s, const tr_jv_t *body, char *err, size_t 
     return 200;
 }
 
+/* "link/bluetooth-on" powers the adapter, "link/bluetooth" stores the owner's switch. */
+static int bluetooth_action(gd_services_t *s, const char *action, const tr_jv_t *body, char *err, size_t err_cap) {
+    if (!strcmp(action, "bluetooth-on")) {
+        if (!tr_nearby_ble_set_powered || !tr_nearby_ble_set_powered(s->n, true)) {
+            return fail(409, "Bluetooth could not be turned on.", err, err_cap);
+        }
+    } else {
+        const tr_jv_t *on = tr_jv_get(body, "on");
+        if (!tr_jv_is_bool(on)) return fail(400, "Invalid request.", err, err_cap);
+        if (!tr_nearby_trust_set_bluetooth || !s->trust ||
+            !tr_nearby_trust_set_bluetooth(s->trust, tr_jv_bool(on, false))) {
+            return fail(503, "This setting could not be saved.", err, err_cap);
+        }
+        if (tr_nearby_ble_wake) tr_nearby_ble_wake(s->n);
+    }
+    gd_services_changed(s);
+    return 200;
+}
+
 int gd_services_action(gd_services_t *s, const char *service, const char *action, const tr_jv_t *body,
                        tr_jb_t *out, char *err, size_t err_cap) {
+    if (tr_jv_is_obj(body) && !strcmp(service, "link") &&
+        (!strcmp(action, "bluetooth") || !strcmp(action, "bluetooth-on"))) {
+        return bluetooth_action(s, action, body, err, err_cap);
+    }
     size_t i = find(s, service), len = strlen(action);
     if (i >= s->count || !s->ops[i].action || len == 0 || len > 31 ||
         strspn(action, "abcdefghijklmnopqrstuvwxyz0123456789-_") != len) {

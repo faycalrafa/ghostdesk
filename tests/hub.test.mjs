@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deviceActions, shownName, sortDevices } from '../web/hub/hub-model.js';
+import { bluetoothKey, linkBanner, routeKey } from '../web/hub/link-model.js';
 
 const device = (id, name, relation, online = true) => ({ id, name, relation, online });
 
@@ -25,4 +26,29 @@ test('what can be done depends on the relation', () => {
 test('a name loses what hides or reorders text', () => {
   assert.equal(shownName('B\u202Eo\u2028b\u0007'), 'Bob');
   assert.equal(shownName(undefined), '');
+});
+
+test('a route is named only off the local network', () => {
+  assert.equal(routeKey({ route: 'bluetooth' }), 'hub.route.bluetooth');
+  assert.equal(routeKey({ route: 'direct' }), 'hub.route.direct');
+  assert.equal(routeKey({ route: '' }), '');
+  assert.equal(routeKey(undefined), '');
+});
+
+test('the direct connection says when it opens and why it failed', () => {
+  assert.deepEqual(linkBanner({ state: 'asking', why: '' }), { key: 'hub.link.opening', opening: true });
+  assert.deepEqual(linkBanner({ state: 'starting' }), { key: 'hub.link.opening', opening: true });
+  for (const why of ['busy', 'denied', 'radio', 'timeout']) {
+    assert.deepEqual(linkBanner({ state: 'off', why }), { key: `hub.link.${why}`, opening: false });
+  }
+  assert.equal(linkBanner({ state: 'off', why: 'ended' }), null);
+  assert.equal(linkBanner({ state: 'up' }), null);
+  assert.equal(linkBanner(undefined), null);
+});
+
+test('Bluetooth says what is missing', () => {
+  assert.equal(bluetoothKey({ state: 'off', on: true }), 'hub.bt.off');
+  assert.equal(bluetoothKey({ state: 'off', on: false }), '');
+  assert.equal(bluetoothKey({ state: 'unavailable', on: true }), 'hub.bt.unavailable');
+  assert.equal(bluetoothKey({ state: 'ready', on: true }), '');
 });

@@ -15,7 +15,7 @@ Executed strictly in order, one fresh `slice-worker` subagent per slice, local c
 - [x] Slice N5 — Services over Bluetooth (`ANY` vs `FAST`, 64 KiB queue, 4 KiB chunks, Opus-only walkie)
 - [x] Slice N6 — Wi-Fi path (`link` + `nmcli` hotspot) on Linux
 - [x] Slice N7 — Wi-Fi path (`link` + Android `WifiNetworkSpecifier` / `LocalOnlyHotspot`) on Android
-- [ ] Slice N8 — Screens and words (Android, Web Hub, Linux Panel, i18n)
+- [x] Slice N8 — Screens and words (Android, Web Hub, Linux Panel, i18n)
 - [ ] Slice N9 — Catalog, site, docs, contexts, and history for `2.1.0`
 
 ## Contracts (B1–B6)

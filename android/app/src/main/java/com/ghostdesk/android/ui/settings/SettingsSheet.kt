@@ -62,6 +62,8 @@ import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.ui.account.AccountSetting
 import com.ghostdesk.android.ui.nearby.PairedDevices
+import com.ghostdesk.android.ui.nearby.bluetoothLine
+import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
 import com.ghostdesk.android.ui.nearby.WhoChoice
 import kotlinx.coroutines.launch
 
@@ -163,6 +165,15 @@ fun SettingsSheet(
                     } else {
                         onUpdate { it.copy(receiveInBackground = checked) }
                     }
+                }
+            )
+            val bluetooth = rememberBluetoothSetup(onUpdate)
+            SettingSwitchRow(
+                title = "Use Bluetooth when there is no network",
+                subtitle = bluetoothLine(settings.bluetoothWithoutNetwork),
+                checked = settings.bluetoothWithoutNetwork,
+                onCheckedChange = { checked ->
+                    if (checked) bluetooth() else onUpdate { it.copy(bluetoothWithoutNetwork = false) }
                 }
             )
             AccountSetting(account, onChangeAccount, onRemoveAccount)

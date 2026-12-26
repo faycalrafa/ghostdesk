@@ -279,6 +279,8 @@ object NearbyHub {
 
     /** Triggers a 20-second BLE scan while something waits to be sent. */
     fun bleScanBrief() = worker.execute { if (::ble.isInitialized) ble.scanBrief(needs) }
+    /** After a permission or the adapter changed. */
+    fun refreshBluetooth() = change()
     /** Pauses BLE scanning while the Bluetooth HID controller is connected. */
     fun setBluetoothHidConnected(connected: Boolean) = worker.execute { if (::ble.isInitialized) ble.setHidConnected(connected) }
 

@@ -23,6 +23,7 @@
     <p id="noticeText"></p>
   </div>
   <p id="message" class="hubMessage" role="status"></p>
+  <div id="linkBanner" class="hubNotice hubLink" role="status" hidden></div>
   <main id="layout" class="hubLayout">
     <nav class="hubList" data-i18n-aria="hub.devices" aria-label="Devices">
       <button type="button" id="walkieEntry" class="hubDevice hubWalkie" hidden></button>
@@ -33,6 +34,7 @@
         <span id="emptyGhost" class="gdGhost"></span>
         <p data-i18n="hub.none">No devices found nearby.</p>
       </div>
+      <div id="bluetooth" class="hubBluetooth" hidden></div>
     </nav>
     <section id="detail" class="hubDetail" aria-labelledby="deviceName">
       <button type="button" id="back" class="hubButton hubBack" data-i18n="hub.back">Back</button>

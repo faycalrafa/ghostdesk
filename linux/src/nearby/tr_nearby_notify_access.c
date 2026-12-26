@@ -70,7 +70,8 @@ static const char *wish(const tr_nearby_prompt_t *p) {
                                             {"chat", "wants to chat with you"},
                                             {"remote", "wants to control this computer"},
                                             {"walkie", "wants to talk with you"},
-                                            {"cast", "wants to play something here"}};
+                                            {"cast", "wants to play something here"},
+                                            {"link", "asks for a direct connection"}};
     if (strcmp(p->service, "av") == 0) {
         tr_jv_t *args = tr_json_parse(p->args, strlen(p->args));
         const char *mode = tr_jv_str(tr_jv_get(args, "mode"), "");
@@ -99,6 +100,10 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
     }
     (void)tr_nearby_code(p->peer_id, code);
     snprintf(body, sizeof(body), "Device code %s%s", code, tr_notify_lookalike(s, p->peer_id, p->user));
+    if (strcmp(p->service, "link") == 0) { /* B5 */
+        snprintf(body, sizeof(body), "To reach %s, this computer leaves its Wi-Fi for a while.\nDevice code %s%s",
+                 person, code, tr_notify_lookalike(s, p->peer_id, p->user));
+    }
     tr_notify_ask(s, "allow=Allow", strcmp(p->service, "chat") == 0 ? "refuse=Block" : "refuse=Refuse", summary,
                   body, out);
     if (!actions->prompt_answer) return;

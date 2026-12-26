@@ -79,6 +79,7 @@ typedef struct {
     char detail[96];
     char code[20];  /* of a device */
     bool tailscale; /* a device reached over Tailscale only */
+    char route[10]; /* of a device: "Bluetooth", "Direct Wi-Fi", or empty */
     bool paired;    /* of a device */
     bool mismatch;  /* of a device: our username, another passkey */
     bool removed;   /* of a device */

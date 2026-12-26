@@ -95,7 +95,9 @@ fun HubScreen(
     onOpenBluetooth: () -> Unit = {},
     walkie: WalkieState = WalkieState(),
     onOpenWalkie: () -> Unit = {},
-    onScanWalkie: () -> Unit = {}
+    onScanWalkie: () -> Unit = {},
+    /** What helps to find devices without a network; shown while none is nearby. */
+    findNearby: @Composable () -> Unit = {}
 ) {
     var menu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -264,7 +266,10 @@ fun HubScreen(
             }
             item(key = "empty-nearby") {
                 if (groups.none { group -> group.items.any { it.device != null } }) {
-                    NearbyEmpty(Modifier.padding(horizontal = 4.dp))
+                    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NearbyEmpty()
+                        findNearby()
+                    }
                 }
             }
         }

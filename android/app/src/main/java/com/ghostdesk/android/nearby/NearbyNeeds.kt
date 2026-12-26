@@ -25,14 +25,14 @@ internal data class NearbyNeeds(
     val browse: Boolean get() = app || account && service && settings.receiveInBackground
 
     /** Advertise over BLE only while visible and not hidden from everyone. */
-    val bleAdvertise: Boolean get() = visible && settings.who != NearbyWho.NOBODY
+    val bleAdvertise: Boolean get() = settings.bluetoothWithoutNetwork && visible
 
     /** Scan over BLE while the app is open; brief 20 s scans are added via [shouldBleScan]. */
-    val bleScan: Boolean get() = app
+    val bleScan: Boolean get() = settings.bluetoothWithoutNetwork && app
 
     /** Whether BLE scanning should run right now (always paused while a Bluetooth HID controller is connected). */
     fun shouldBleScan(briefScan: Boolean = false, hidConnected: Boolean = false): Boolean =
-        !hidConnected && (bleScan || briefScan)
+        settings.bluetoothWithoutNetwork && !hidConnected && (bleScan || briefScan)
 
     /** Android lets only an app on screen start the service, so this waits for that. */
     val startService: Boolean get() = app && !service && (settings.receiveInBackground || busy || walkie)

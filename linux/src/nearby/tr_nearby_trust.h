@@ -71,5 +71,8 @@ bool tr_nearby_trust_find(tr_nearby_trust_t *trust, const char *id, tr_nearby_pa
 /* Returns how many, oldest pairing first. */
 size_t tr_nearby_trust_list(tr_nearby_trust_t *trust, tr_nearby_paired_t out[TR_NEARBY_PAIRED_MAX]);
 
+/* Bluetooth without a network (N8): on until the owner switches it off. */
+bool tr_nearby_trust_bluetooth(tr_nearby_trust_t *trust);
+bool tr_nearby_trust_set_bluetooth(tr_nearby_trust_t *trust, bool on);
 tr_nearby_who_t tr_nearby_trust_who(tr_nearby_trust_t *trust);
 bool tr_nearby_trust_set_who(tr_nearby_trust_t *trust, tr_nearby_who_t who);

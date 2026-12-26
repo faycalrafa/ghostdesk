@@ -32,6 +32,18 @@ h2 { font-size: var(--text-md); }
   border-bottom: 1px solid var(--border-hairline);
 }
 
+.hubLink { justify-content: space-between; }
+.hubBluetooth { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-4); }
+.hubRoute {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-btn);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-style: normal;
+}
+
 .hubMessage { padding: var(--space-2) var(--space-4); color: var(--status-warn); }
 .hubMessage:empty { display: none; }
 

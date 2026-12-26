@@ -241,8 +241,8 @@ void tr_host_nearby_kv_code(tr_jb_t *jb, const char *id) {
     tr_jb_kv_str(jb, "code", code);
 }
 
-static void kv_via(tr_jb_t *jb, bool via_tailnet) {
-    tr_jb_kv_str(jb, "via", via_tailnet ? "tailscale" : "lan");
+static void kv_via(tr_jb_t *jb, bool via_tailnet, bool via_direct, bool via_bluetooth) {
+    tr_jb_kv_str(jb, "via", via_tailnet ? "tailscale" : via_bluetooth ? "bluetooth" : via_direct ? "direct" : "lan");
 }
 
 static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
@@ -266,7 +266,7 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_jb_kv_str(&jb, "name", devices[i].name);
         tr_jb_kv_str(&jb, "type", devices[i].type);
         tr_host_nearby_kv_code(&jb, devices[i].id);
-        kv_via(&jb, devices[i].via_tailnet);
+        kv_via(&jb, devices[i].via_tailnet, devices[i].via_direct, devices[i].via_bluetooth);
         tr_jb_kv_bool(&jb, "paired", tr_nearby_trust_find(h->trust, devices[i].id, NULL));
         tr_jb_kv_str(&jb, "user", devices[i].user);
         tr_jb_kv_str(&jb, "address", devices[i].address);
@@ -287,7 +287,7 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_jb_kv_str(&jb, "user", t->user);
         tr_jb_kv_str(&jb, "type", t->peer_type);
         tr_host_nearby_kv_code(&jb, t->peer_id);
-        kv_via(&jb, t->via_tailnet);
+        kv_via(&jb, t->via_tailnet, t->via_direct, t->via_bluetooth);
         tr_jb_kv_str(&jb, "file", t->file);
         tr_jb_kv_uint(&jb, "count", t->count);
         tr_jb_kv_uint(&jb, "total", t->total);

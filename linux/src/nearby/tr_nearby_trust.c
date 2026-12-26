@@ -16,7 +16,7 @@
 struct tr_nearby_trust {
     pthread_mutex_t mu;
     char paired_path[PATH_MAX], who_path[PATH_MAX], passkey_path[PATH_MAX], account_path[PATH_MAX],
-        old_paired_path[PATH_MAX];
+        old_paired_path[PATH_MAX], bt_off_path[PATH_MAX]; /* exists while Bluetooth is off */
     bool paired_unread; /* a file is there but could not be read or set aside: never replace it */
     tr_nearby_list_t list;
     tr_nearby_who_t who;
@@ -173,7 +173,8 @@ tr_nearby_trust_t *tr_nearby_trust_open(const char *dir) {
         const char *leaf;
     } files[] = {{t->paired_path, "nearby-devices.json"}, {t->who_path, "nearby.json"},
                  {t->passkey_path, "nearby-passkey.json"}, {t->account_path, "nearby-account.json"},
-                 {t->old_paired_path, "nearby-paired.json"}};
+                 {t->old_paired_path, "nearby-paired.json"},
+                 {t->bt_off_path, "nearby-bluetooth-off"}};
     bool ok = true;
     for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); ++i) {
         int n = snprintf(files[i].path, PATH_MAX, "%s/%s", dir, files[i].leaf);
@@ -365,6 +366,13 @@ bool tr_nearby_trust_set_setup_done(tr_nearby_trust_t *t, bool done) {
     if (ok) t->setup_done = done;
     pthread_mutex_unlock(&t->mu);
     return ok;
+}
+
+bool tr_nearby_trust_bluetooth(tr_nearby_trust_t *t) { return access(t->bt_off_path, F_OK) != 0; }
+
+bool tr_nearby_trust_set_bluetooth(tr_nearby_trust_t *t, bool on) {
+    if (on) return unlink(t->bt_off_path) == 0 || errno == ENOENT;
+    return tr_settings_write_atomic_0600(t->bt_off_path, "off\n", 4);
 }
 
 tr_nearby_who_t tr_nearby_trust_who(tr_nearby_trust_t *t) {
