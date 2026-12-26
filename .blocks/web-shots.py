@@ -26,7 +26,7 @@ const conn = document.getElementById('connection'); window.__shotConn = CONN; co
 if (!window.__shotObs) (window.__shotObs = new MutationObserver(() => { if (conn.hidden === window.__shotConn) conn.hidden = !window.__shotConn; })).observe(conn, { attributeFilter: ['hidden'] });
 document.getElementById('gamepadMenu').hidden = true; document.getElementById('connection').style.display = CONN ? '' : 'none';
 document.getElementById('viewer').classList.remove('hud-on'); document.getElementById('statsHud').hidden = true;
-document.getElementById('toolbar').classList.remove('collapsed');"""
+document.getElementById('toolbar').classList.remove('collapsed'); document.getElementById('revealBar').classList.remove('visible');"""
 CLICK = "document.getElementById('%s')?.click();"
 PAD = "window.__ghostdeskController({connected:%s});"
 STATES = {

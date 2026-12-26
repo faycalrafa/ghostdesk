@@ -49,6 +49,8 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Android TV | `android/`, `linux/`, `web/` | Run GhostDesk on a television as a place to cast to, with a start screen made for it. | The TV launcher | `beta` |
 | TV Remote Navigation | `android/` | Use every screen with the remote of a television, including the viewer and the player. | A TV remote | `beta` |
 | Folder Playing on TV | `android/`, `linux/` | Play a video, song or picture of a shared folder on the television: the sharing device casts it there. | `Play` in a shared folder on a TV | `beta` |
+| View Screen | `linux/`, `android/`, `desktop/` | Get one full-resolution picture of another device's screen, to zoom, save or share. | Device menu `View screen` | `beta` |
+| Desktop App | `desktop/`, `linux/` | One window on Linux for devices, chat, folders, walkie-talkie, remote and settings, in place of the panel and the hub page. | `ghostdesk panel`, tray, app menu | `beta` |
 
 ## Feature details
 
@@ -199,7 +201,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `android/`
 - **Purpose:** Give Android users a matte monochrome Material 3 hub that finds computers by itself or adds them by a pasted link or address, keeps one card for each computer and opens its fastest address, holds chat, walkie-talkie, shared folders, remote control, sound and camera screens, shares files and text with background progress, shows logs, installs APK updates from GitHub Releases, and opens a fullscreen viewer with clipboard bridging and downloads.
-- **Entry points:** App launcher (`MainActivity`), `HubScreen`, `Add by link`, `SettingsSheet`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
+- **Entry points:** App launcher (`MainActivity`), the tabs Devices, Chats, Folders and Settings, `Add by link`, `LogsScreen`, `ViewerActivity`, `FileTransferService`, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`.
 - **Owning files:** `android/app/src/main/java/com/ghostdesk/android/`.
 - **Status:** `active`
 
@@ -335,6 +337,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `linux/`, `android/`, `web/`
 - **Purpose:** Use one device as a remote control, trackpad, keyboard or gamepad for another without streaming its screen.
+- **Controls:** The keyboard page has a trackpad, mouse buttons, Esc, Tab, arrows, F keys and Ctrl, Alt, Shift and Super that hold for the next key. The gamepad is the viewer's own (`web/pad/`), with its presets and layout editor.
 - **Targets:** A Linux computer needs access to `/dev/uinput`. An Android phone takes media and volume keys; pointer, navigation and typing need its accessibility service, which the owner turns on. A notification there has `Stop`.
 - **Limits:** Own devices and friends only. Held keys are released 1 s after the sender stops repeating them.
 - **Tested:** Automated tests of packets, permissions and pages (`test_remote_wire`, `RemoteWireTest`, `RemoteTargetTest`, `tests/hub-remote.test.mjs`); not tried on real devices yet.
@@ -346,7 +349,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 
 - **Area / Module:** `android/`
 - **Purpose:** Use the phone as a standard Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV that has no GhostDesk.
-- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. Registered only while its screen is on view.
+- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. `PrtSc`, and Shift and Ctrl of the Generic gamepad, do nothing. Registered only while its screen is on view.
 - **Tested:** Report and key layout by unit tests (`HidReportsTest`); not tried on real devices yet.
 - **Entry points:** The Bluetooth pane of the Android remote screen.
 - **Owning files:** `android/.../remote/{BluetoothRemote,HidReports,HidKeymap}.kt`, `android/.../ui/remote/BluetoothPane.kt`.
@@ -358,7 +361,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Purpose:** Talk to the people around you by holding a button: channels with up to 16 members, one speaker at a time, invitations.
 - **Limits:** Off until turned on. Own devices and friends. 60 s a talk, then 1 s pause. Opus at about 24 kbit/s while all members have it, otherwise uncompressed. Voice is never stored. The microphone is open only while the button is held.
 - **Tested:** Automated tests with faked sound (`test_walkie`, `test_walkie_room`, `test_voice`, `test_jitter`, `WalkieTest`, `tests/hub-walkie.test.mjs`); not tried on real devices yet.
-- **Entry points:** `Walkie-talkie` in the local hub page and the Android app.
+- **Entry points:** On the phone a swipe from the left or the handle at the left edge of Devices; `Radio` in the desktop app; `Walkie-talkie` in the local hub page.
 - **Owning files:** `linux/src/services/gd_walkie*.c`, `gd_voice.c`, `gd_audio_io.c`, `gd_jitter.c`, `web/hub/walkie*`, `android/.../walkie/`, `android/.../ui/walkie/`.
 - **Status:** `beta`
 
@@ -369,7 +372,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Levels:** `Download only`, `Download and upload` or `Full`, with a list of ticked devices for each folder. Taking a share away stops a transfer or deletion within 1 s.
 - **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection.
 - **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
-- **Entry points:** `Shared folders` in the local hub page and the Android app.
+- **Entry points:** `Folders` in the Android app and the desktop app, `Shared folders` in the local hub page.
 - **Owning files:** `linux/src/services/gd_share*.c`, `web/hub/{folders,folders-model,shares}.js`, `android/.../folders/`, `android/.../ui/folders/`.
 - **Status:** `beta`
 
@@ -451,4 +454,25 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Tested:** `test_share`, `FolderTest`; not run on devices.
 - **Entry points:** `Play` in a shared folder on a TV.
 - **Owning files:** `linux/src/services/gd_share_serve.c`, `android/.../folders/{FolderHost,FolderVisit}.kt`, `android/.../cast/CastHub.kt`.
+- **Status:** `beta`
+
+### View Screen
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** See what is on another device's screen right now, as one PNG at its full pixel size, without opening a live view.
+- **Limits:** Own devices are let in, a friend is asked every time, strangers are refused. Not over Bluetooth. A phone needs Android 11 and GhostDesk's accessibility service; a computer needs a saved screen permission and `libpng16`. A locked device gives none, protected windows stay black, and a friend never gets a picture of GhostDesk on a phone. At most 32 MiB and 15 s. The owner sees a notification after each picture. It stays in memory unless saved or shared. Both devices need 2.3.0.
+- **Tested:** `test_png`, `test_host_still`, `test_screen`, `ScreenServiceTest`, `desktop/test/picture.test.tsx`; `ScreenPictureTest` on an emulator.
+- **Entry points:** `View screen` in the device menu of the Android app and the desktop app.
+- **Owning files:** `linux/src/services/gd_screen*.c`, `linux/src/host/tr_host_still.c`, `linux/src/util/gd_png.c`, `android/.../screen/`, `android/.../ui/screen/`, `desktop/src/ui/screen/`.
+- **Status:** `beta`
+
+### Desktop App
+
+- **Area / Module:** `desktop/`, `linux/`
+- **Purpose:** One well-made window for everything a Linux computer does with other devices: control, remote, chat, folders, sound, casting, walkie-talkie, `View screen`, the direct link, account and updates.
+- **Limits:** The separate package `ghostdesk-desktop` (about 90 MB, Electron) needs `ghostdesk` of the same version. Without it, for root and with `ghostdesk panel --classic` the Cairo panel opens. Tailscale computers that are not nearby devices are only in the Cairo panel. Watching a computer's screen live opens the browser.
+- **Security:** Only Electron's main process reads the local key. The page is sandboxed, has no Node and no network, and may call only listed functions.
+- **Tested:** `bun test` in `desktop/`, `desktop-shots`, `desktop-start` and `desktop-deb`, all against a fake host.
+- **Entry points:** `GhostDesk` in the app menu, the tray, `ghostdesk panel`.
+- **Owning files:** `desktop/`, `linux/src/cli_desktop.c`, `linux/packaging/deb/build-desktop-deb.sh`.
 - **Status:** `beta`

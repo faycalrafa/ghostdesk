@@ -118,5 +118,11 @@
   },
   "Folder Playing on TV": {
     "site": "tv-folders"
+  },
+  "View Screen": {
+    "site": "view-screen"
+  },
+  "Desktop App": {
+    "site": "desktop-app"
   }
 }

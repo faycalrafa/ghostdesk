@@ -10,6 +10,10 @@ Built ([`no-network-plan.md`](no-network-plan.md)); its tests pass; the real-dev
 
 Built, not released ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); its tests pass; real-device checks are still to do.
 
+## Done, unreleased — 2.3.0: UI/UX transformation
+
+Built, not released: new phone app structure, `View screen`, the desktop app. Open: Tailscale peers that are not nearby devices in the desktop app, then retiring the Cairo panel and `web/hub/`; `PrtSc` and the Generic gamepad's Shift and Ctrl over Bluetooth.
+
 ## Later — Streaming speed
 
 Measure from screen to screen first, then forward error correction and shorter buffers.

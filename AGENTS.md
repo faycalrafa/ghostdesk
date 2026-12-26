@@ -25,9 +25,9 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | `windows/` | Native Win32/Direct2D host and Linear/Obsidian Dark panel |
 | `web/` | Zero-framework ESM browser viewer (Linear/Obsidian Dark) |
 | `android/` | Kotlin/Compose companion app (`com.ghostdesk.android`) |
+| `desktop/` | Electron/React desktop app for Linux, built with Bun (`ghostdesk-desktop`) |
 | `scripts/` | Minifier, local `.deb` build wrapper, and release helpers |
-| `site/` | GitHub Pages site (`index.html`, `features.html`, Tailwind + Font Awesome) |
-| `tests/` | JS unit tests, web smoke tests, and Linux/Windows test suites |
+| `site/`, `tests/` | GitHub Pages site (Tailwind + Font Awesome); JS, web smoke, Linux and Windows tests |
 
 ## Non-negotiables
 
