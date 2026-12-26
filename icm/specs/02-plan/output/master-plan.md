@@ -45,7 +45,7 @@ Phone
 - [x] Slice 4 — Compact remote screen
 - [x] Slice 5 — Keyboard with trackpad and keys
 - [x] Slice 6 — Bottom bar and Devices page
-- [ ] Slice 7 — Walkie-talkie behind the left handle
+- [x] Slice 7 — Walkie-talkie behind the left handle
 - [ ] Slice 8 — Walkie-talkie screen and invitations
 - [ ] Slice 9 — Folders page
 - [ ] Slice 10 — Settings pages

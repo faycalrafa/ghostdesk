@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,13 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.ghostdesk.android.theme.radioTokens
-import com.ghostdesk.android.walkie.SCAN_MS
 import com.ghostdesk.android.walkie.WalkieState
-import kotlinx.coroutines.delay
 
 /** What the key shows. */
 enum class TalkKeyState { READY, ASKING, AIR, RECEIVING, BUSY, WAIT }
@@ -247,20 +241,5 @@ fun RadioScrew(modifier: Modifier = Modifier) {
         drawCircle(radio.edge)
         drawCircle(radio.muted, style = Stroke(1.dp.toPx()))
         drawLine(radio.well, Offset(size.width * 0.25f, size.height * 0.25f), Offset(size.width * 0.75f, size.height * 0.75f), 2.dp.toPx())
-    }
-}
-
-/** While the walkie-talkie is on and [state] is on view, channels are looked for, so that the radio marks on the device cards are true. */
-@Composable
-fun WalkieScan(state: WalkieState, onScan: () -> Unit) {
-    val owner = LocalLifecycleOwner.current
-    val scan by rememberUpdatedState(onScan)
-    LaunchedEffect(owner, state.on) {
-        if (state.on) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                scan()
-                delay(SCAN_MS)
-            }
-        }
     }
 }

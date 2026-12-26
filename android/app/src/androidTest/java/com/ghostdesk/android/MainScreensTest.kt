@@ -1,9 +1,15 @@
 package com.ghostdesk.android
 
+import android.accessibilityservice.AccessibilityService
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.ThemeMode
@@ -17,9 +23,11 @@ import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.hubGroups
 import com.ghostdesk.android.ui.shell.MainShell
+import com.ghostdesk.android.ui.shell.SidePages
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -65,14 +73,52 @@ class MainScreensTest {
         )
     }
 
-    private fun hub(groups: List<HubGroup>, mode: ThemeMode = ThemeMode.DARK) = screens.show(mode) {
+    private var locked by mutableStateOf(false)
+
+    private fun hub(groups: List<HubGroup>, mode: ThemeMode = ThemeMode.DARK, onAir: Boolean = false) = screens.show(mode) {
         var tab by remember { mutableStateOf(MainTab.DEVICES) }
-        MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }) {
-            HubScreen(
-                groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
-                "5C08-E2F1-6B7A-90D4", {}, {}, {}
-            )
+        SidePages(tab == MainTab.DEVICES, locked, onAir, side = { Text("The other page", Modifier.padding(60.dp)) }) { handle ->
+            MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }) {
+                if (tab == MainTab.DEVICES) Box {
+                    HubScreen(
+                        groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
+                        "5C08-E2F1-6B7A-90D4", {}, {}, {}
+                    )
+                    handle()
+                }
+            }
         }
+    }
+
+    /** The handle and a swipe bring in the page at the left; Back and the other way take it away. */
+    @Test
+    fun walkiePage() {
+        hub(five, onAir = true)
+        val handle = "Walkie-talkie, channel open"
+        screens.assertUsable(handle)
+        screens.picture("hub-on-air")
+        fun shows(side: Boolean) {
+            screens.await(if (side) "The other page" else "GhostDesk")
+            assertEquals(side, screens.find("GhostDesk") == null)
+        }
+        screens.tap(screens.control(handle))
+        shows(true)
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        shows(false)
+        screens.swipe(0.3f, 0.9f)
+        shows(true)
+        locked = true
+        Thread.sleep(300)
+        screens.swipe(0.9f, 0.2f)
+        shows(true)
+        locked = false
+        Thread.sleep(300)
+        screens.swipe(0.9f, 0.2f)
+        shows(false)
+        screens.tap(screens.control("Folders"))
+        assertNull(screens.find(handle))
+        screens.swipe(0.3f, 0.9f)
+        assertNull("only from Devices", screens.find("The other page"))
     }
 
     @Test

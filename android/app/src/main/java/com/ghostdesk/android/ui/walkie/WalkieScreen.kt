@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,9 +103,10 @@ private fun noteWords(note: String): String = when (note) {
     else -> "The channel ended."
 }
 
+/** [onHold] hears whether the talk key is down. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WalkieScreen(onBack: () -> Unit) {
+fun WalkieScreen(onBack: () -> Unit, onHold: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val walkie = NearbyHub.walkie
     val repository = remember(context) { NearbyHub.settings(context) }
@@ -132,7 +134,14 @@ fun WalkieScreen(onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { hold.releaseAll() }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused) { if (!focused) hold.releaseAll() }
-    DisposableEffect(Unit) { onDispose { hold.releaseAll() } }
+    val holds by rememberUpdatedState(onHold)
+    LaunchedEffect(hold.held) { holds(hold.held) }
+    DisposableEffect(Unit) {
+        onDispose {
+            hold.releaseAll()
+            holds(false)
+        }
+    }
     LaunchedEffect(channel?.id) { if (channel == null) hold.releaseAll() }
 
     var refusals by remember { mutableIntStateOf(state.refusals) }

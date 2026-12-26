@@ -6,11 +6,13 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -32,8 +34,10 @@ import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.shell.MainShell
+import com.ghostdesk.android.ui.shell.SidePages
 import com.ghostdesk.android.ui.tv.TvHome
 import com.ghostdesk.android.ui.viewer.ViewerActivity
+import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 @Composable
 fun AppNav(
@@ -189,45 +193,53 @@ fun AppNav(
                 onClearMessage = viewModel::clearMessage
             )
         } else {
-            MainShell(
-                route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread },
-                // The settings are a sheet above the present part.
-                onTab = { if (it == MainTab.SETTINGS) open.settings = true else stack.show(it) }
-            ) {
-                when (route.tab) {
-                    MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
-                    MainTab.FOLDERS -> SharesScreen(null)
-                    MainTab.DEVICES, MainTab.SETTINGS -> HubScreen(
-                        groups = groups,
-                        statuses = statuses,
-                        transferState = transferState,
-                        isRefreshing = isRefreshing,
-                        message = message,
-                        onClearMessage = viewModel::clearMessage,
-                        waiting = (pending.map { it.key } + groups.flatMap { it.items }
-                            .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
-                        actionsFor = ::itemActions,
-                        onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
-                        onAddByLink = {
-                            open.editing = null
-                            open.adding = true
-                        },
-                        onRefresh = viewModel::refreshAllStatuses,
-                        nearbyTransfers = shownTransfers(nearbyTransfers),
-                        ownCode = ownCode,
-                        onCancelNearby = NearbyHub::cancel,
-                        onDismissNearby = viewModel::dismissTransfer,
-                        onOpenDownloads = {
-                            runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                                .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                        },
-                        onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
-                        walkie = walkie,
-                        onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                        onScanWalkie = NearbyHub.walkie::scan,
-                        findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
-                        castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
-                    )
+            var held by remember { mutableStateOf(false) } // the talk key
+            SidePages(
+                enabled = route.tab == MainTab.DEVICES, locked = held, channelOpen = walkie.channel != null,
+                side = { goBack -> WalkieScreen(goBack) { held = it } }
+            ) { handle ->
+                MainShell(
+                    route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread },
+                    // The settings are a sheet above the present part.
+                    onTab = { if (it == MainTab.SETTINGS) open.settings = true else stack.show(it) }
+                ) {
+                    when (route.tab) {
+                        MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
+                        MainTab.FOLDERS -> SharesScreen(null)
+                        MainTab.DEVICES, MainTab.SETTINGS -> Box {
+                            HubScreen(
+                                groups = groups,
+                                statuses = statuses,
+                                transferState = transferState,
+                                isRefreshing = isRefreshing,
+                                message = message,
+                                onClearMessage = viewModel::clearMessage,
+                                waiting = (pending.map { it.key } + groups.flatMap { it.items }
+                                    .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
+                                actionsFor = ::itemActions,
+                                onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
+                                onAddByLink = {
+                                    open.editing = null
+                                    open.adding = true
+                                },
+                                onRefresh = viewModel::refreshAllStatuses,
+                                nearbyTransfers = shownTransfers(nearbyTransfers),
+                                ownCode = ownCode,
+                                onCancelNearby = NearbyHub::cancel,
+                                onDismissNearby = viewModel::dismissTransfer,
+                                onOpenDownloads = {
+                                    runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                        .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
+                                },
+                                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                                walkie = walkie,
+                                onScanWalkie = NearbyHub.walkie::scan,
+                                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
+                                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                            )
+                            handle()
+                        }
+                    }
                 }
             }
         }

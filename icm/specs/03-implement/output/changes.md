@@ -77,3 +77,15 @@
 - Deviation: the chat list has rows like the other lists: initial, name, last line, count.
 - `WalkieEntry` is gone one slice early; its scan loop is `WalkieScan` in `WalkieParts.kt` until slice 7 moves it.
 - `android-shots` got `--height` (1280 is 640 dp) and `--keep` (the next run uses the same emulator).
+
+## Slice 7 — Walkie-talkie behind the left handle
+
+- Files: `ui/shell/SidePages.kt`, `ui/walkie/{WalkieScan,WalkieParts,WalkieScreen}.kt`, `ui/hub/HubScreen.kt`, `AppNav.kt`,
+  `androidTest/{MainScreensTest,Screens}.kt`.
+- Tests: `MainScreensTest.walkiePage`: the handle, Back, a swipe both ways, no swipe while the talk key is held, none from Folders.
+- Deviation: `SidePages` hands the handle to the page, which places it at the edge of its content; on a wide screen it would lie on the
+  rail otherwise. The pager lies around the bar, so the walkie-talkie covers it.
+- Deviation: the handle is `primaryContainer` with an `outline` edge, one step lighter than planned, or it vanishes on a card. It
+  widens by 8 dp while pressed.
+- A pull of 30 % of the width turns the page, instead of the half that Compose asks for.
+- For slice 23, by hand with gesture navigation: the edge above and below the handle is Back, and a finger that moves on the held talk key turns no page.

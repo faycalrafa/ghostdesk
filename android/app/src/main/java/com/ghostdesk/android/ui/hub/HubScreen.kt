@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -85,7 +84,6 @@ fun HubScreen(
     onOpenDownloads: () -> Unit,
     onOpenBluetooth: () -> Unit = {},
     walkie: WalkieState = WalkieState(),
-    onOpenWalkie: () -> Unit = {},
     onScanWalkie: () -> Unit = {},
     /** What helps to find devices without a network; shown while none is nearby. */
     findNearby: @Composable () -> Unit = {},
@@ -140,10 +138,7 @@ fun HubScreen(
                     IconButton(onClick = onAddByLink) {
                         Icon(Icons.Outlined.Add, contentDescription = "Add by link", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    MoreMenu(listOf(
-                        Triple("Walkie-talkie", Icons.Outlined.SettingsInputAntenna, onOpenWalkie),
-                        Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)
-                    ))
+                    MoreMenu(listOf(Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)))
                 }
             )
         }

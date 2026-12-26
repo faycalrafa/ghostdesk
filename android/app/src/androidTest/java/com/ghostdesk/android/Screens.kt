@@ -111,12 +111,31 @@ class Screens(private val instrumentation: Instrumentation) {
     fun tap(at: Rect) {
         Thread.sleep(900)
         val down = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.uiAutomation.injectInputEvent(event, true)
-            event.recycle()
-        }
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) touch(down, action, at.exactCenterX(), at.exactCenterY())
         instrumentation.waitForIdleSync()
     }
+
+    /** A finger that moves sideways, in parts of the screen's width, at [y] of its height. */
+    fun swipe(from: Float, to: Float, y: Float = 0.7f) {
+        val screen = instrumentation.targetContext.resources.displayMetrics
+        val down = SystemClock.uptimeMillis()
+        val high = screen.heightPixels * y
+        touch(down, MotionEvent.ACTION_DOWN, screen.widthPixels * from, high)
+        for (step in 1..STEPS) {
+            Thread.sleep(16)
+            touch(down, MotionEvent.ACTION_MOVE, screen.widthPixels * (from + (to - from) * step / STEPS), high)
+        }
+        touch(down, MotionEvent.ACTION_UP, screen.widthPixels * to, high)
+        Thread.sleep(500)
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun touch(down: Long, action: Int, x: Float, y: Float) {
+        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        instrumentation.uiAutomation.injectInputEvent(event, true)
+        event.recycle()
+    }
 }
+
+private const val STEPS = 15
