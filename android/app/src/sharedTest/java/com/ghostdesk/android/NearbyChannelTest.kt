@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.nearby.NEARBY_IDLE_MS
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyGuard
@@ -33,6 +34,7 @@ private class Service(override val name: String = "chat") : NearbyServiceHandler
     @Volatile var verdict: NearbyVerdict = NearbyVerdict.LetIn()
     @Volatile var hold: CountDownLatch? = null
     @Volatile var judged = 0
+    @Volatile override var quietMs = 0L
     val opened = LinkedBlockingQueue<Pair<NearbyChannel, NearbyServiceAsk>>()
     val packets = LinkedBlockingQueue<ByteArray>()
     val closed = LinkedBlockingQueue<String>()
@@ -57,14 +59,14 @@ class NearbyChannelTest {
     @Volatile private var paired = false
     @Volatile private var visible = true
 
-    private fun services(service: Service) = NearbyServices(
+    private fun services(service: Service, idleMs: Long = NEARBY_IDLE_MS) = NearbyServices(
         { "Desk" }, { "" },
         { device, _, _ -> nearbyConnect(here, device.port, device.id, askerId) },
-        { id -> if (paired) NearbyPaired(id, "Known", "phone", 0) else null }, { false }, { true }, { visible }
+        { id -> if (paired) NearbyPaired(id, "Known", "phone", 0) else null }, { false }, { true }, { visible }, idleMs = idleMs
     ).also { it.register(service) }
 
-    private val asker = services(asking)
-    private val host = services(hosting)
+    @Volatile private var asker = services(asking)
+    @Volatile private var host = services(hosting)
     private val device = NearbyDevice(hostId.id, "Host", "phone", here, listener.localPort)
 
     init {
@@ -175,6 +177,28 @@ class NearbyChannelTest {
         assertFalse(mine.open.value)
         assertEquals("slow", asking.closed.next())
         held.countDown()
+    }
+
+    @Test
+    fun pingsDoNotKeepAQuietChannel() {
+        asking.quietMs = 200
+        hosting.quietMs = 200
+        asker = services(asking, idleMs = 450) // a ping every 150 ms
+        host = services(hosting, idleMs = 450)
+        var since = System.nanoTime()
+        open()
+        assertEquals("quiet", asking.closed.next())
+        assertEquals("quiet", hosting.closed.next())
+        assertTrue(System.nanoTime() - since >= 200_000_000)
+        val (mine, _) = open()
+        since = System.nanoTime()
+        while (System.nanoTime() - since < 1_000_000_000) {
+            assertTrue(mine.send(2, byteArrayOf(1)))
+            Thread.sleep(100)
+        }
+        assertTrue(mine.open.value)
+        assertEquals("quiet", asking.closed.next())
+        assertEquals("quiet", hosting.closed.next())
     }
 
     @Test

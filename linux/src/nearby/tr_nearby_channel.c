@@ -34,6 +34,7 @@ struct tr_nearby_channel {
     bool incoming;
     void *tag;
     int wake_fd;
+    _Atomic int64_t moved_ms; /* when a packet other than a ping last went out or came in */
 
     pthread_mutex_t mu; /* guards what follows; never held while taking another lock */
     packet_t *head, *tail;
@@ -211,6 +212,7 @@ bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *da
     bool ok = !c->closing && !full_locked(c, p->len);
     if (ok) {
         append_locked(c, p);
+        atomic_store(&c->moved_ms, tr_nearby_now_ms());
         (void)eventfd_write(c->wake_fd, 1);
     } else if (!droppable) {
         (void)close_locked(c, "slow");
@@ -237,6 +239,7 @@ bool tr_nearby_channel_json(tr_nearby_channel_t *c, tr_jb_t *jb) {
 
 /* ---- the thread ---- */
 
+
 static bool closing(tr_nearby_channel_t *c) {
     pthread_mutex_lock(&c->mu);
     bool yes = c->closing;
@@ -250,6 +253,7 @@ static void take_packet(run_t *r) {
     const uint8_t *data = r->in + HEAD + 1;
     size_t len = r->have - HEAD - 1;
     if (kind == TR_NEARBY_PACKET_PING) return;
+    atomic_store(&r->c->moved_ms, tr_nearby_now_ms());
     if (kind == TR_NEARBY_PACKET_JSON) {
         if (len > TR_NEARBY_JSON_MAX) {
             r->end = "invalid";
@@ -365,10 +369,13 @@ static void pump(tr_nearby_t *n, run_t *r, tr_nearby_relation_t as, bool removed
     tr_nearby_channel_t *c = r->c;
     int64_t silence = n->idle_ms, now = tr_nearby_now_ms(), ping = now + silence / 3, check = now;
     r->heard_ms = r->wrote_ms = now;
+    atomic_store(&c->moved_ms, now);
     while (!r->end && !closing(c)) {
         now = tr_nearby_now_ms();
         if (now >= check) {
             const char *why = revoked(n, c, as, removed);
+            int after = c->service->quiet_ms;
+            if (!why && after > 0 && now - atomic_load(&c->moved_ms) >= after) why = "quiet";
             if (why) {
                 tr_nearby_channel_close(c, why);
                 break;

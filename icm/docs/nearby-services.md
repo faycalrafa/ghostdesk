@@ -13,6 +13,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 - After `accept` both sides send packets: 4 bytes length (1 to 262 144, kind included), 1 byte kind, payload.
   Kind `0x00` is a ping without payload, every 10 s; 30 s without a packet ends the channel. Kind `0x01` is a
   JSON object with the field `t`, at most 65 536 bytes. An unknown kind or `t` is ignored.
+- A service may name a quiet time: after that long without a packet other than a ping, sent or received,
+  either side closes with `quiet`. Only `chat` does (15 s).
 - Ending: `{"t":"bye","reason":R}`, then close. A queue holds 512 packets and 4 MiB; droppable packets push out
   the oldest droppable one. At most 32 channels, 6 per device.
 
@@ -47,6 +49,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 - JSON both ways: `{"t":"msg","id":32 hex,"text":1–4000 code points,"at":ms}`, `{"t":"ack","id"}`. `id` is made by
   the writer and is what makes a message unique for that pair. `at` is only shown; order is that of arrival.
+- The channel closes after 15 s without a message or an ack. A side that then still has a message waiting
+  asks for a new one at once; after any other ending it waits until the device appears or a channel opens.
 
 ## C5 — `remote`
 

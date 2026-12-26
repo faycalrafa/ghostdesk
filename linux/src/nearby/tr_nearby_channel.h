@@ -50,7 +50,9 @@ typedef enum { TR_NEARBY_LET_IN, TR_NEARBY_ASK_OWNER, TR_NEARBY_TURN_AWAY } tr_n
  * `judge` decides about a device that asks. It must only decide: after the owner said yes it is
  * asked again. To turn away it sets `reason`, a contract reason that outlives the call
  * ("unavailable" otherwise); to let in it may set `answer_args` to a JSON object, which is freed
- * by the caller. */
+ * by the caller.
+ *
+ * `quiet_ms`: a channel closes with "quiet" after that long without a packet but pings; 0: never. */
 typedef struct {
     const char *name; /* 1 to 15 of a-z; kept, not copied */
     tr_nearby_verdict_t (*judge)(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
@@ -60,6 +62,7 @@ typedef struct {
     void (*on_packet)(void *user, tr_nearby_channel_t *channel, uint8_t kind, const uint8_t *data, size_t len);
     void (*on_close)(void *user, tr_nearby_channel_t *channel, const char *reason);
     void *user;
+    int quiet_ms;
 } tr_nearby_service_t;
 
 /* A request that waits for the owner */

@@ -47,3 +47,4 @@ slice 45: pass — full and headless builds exit 0; ctest test_portal_pipewire, 
 slice 46: pass — gradlew :app:testDebugUnitTest (MachineMergeTest, HubDevicesTest, HubConnectTest) :app:assembleDebug exit 0
 slice 47: pass — gradlew :app:testDebugUnitTest (MachineRouteTest, HubConnectTest) :app:assembleDebug exit 0
 slice 48: pass — gradlew :app:testDebugUnitTest (AvTest) :app:assembleDebug exit 0
+slice 49: pass — full and headless builds exit 0; ctest test_nearby_channel, test_chat 2/2 passed; gradlew :app:testDebugUnitTest (NearbyChannelTest 7, ChatTest 6) :app:assembleDebug exit 0

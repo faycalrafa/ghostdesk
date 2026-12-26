@@ -628,3 +628,9 @@ Deviations:
 - Tests: two cases in `AvTest.kt` (service types in use; 4×2 picture turned by 0, 90, 180, 270).
 - decided: the black bars start on an even column, so colour stays on its pixels; the content width is rounded up to even.
 - Notes: not run on a device.
+
+## Slice 49 — Quiet chat connections close
+
+- Files: linux/src/nearby/tr_nearby_channel.{h,c}, linux/src/services/gd_chat.c, linux/tests/test_nearby_channel.c, linux/tests/test_chat.c, android nearby/{NearbyChannel,NearbyServices,NearbyService,NearbyNotifications}.kt, chat/ChatService.kt, NearbyChannelTest.kt, ChatTest.kt, icm/docs/nearby-services.md.
+- Tests added: quiet closing with pings only and with traffic (both systems); message after and during the closing goes over a new channel (both); service role table, six rows.
+- Deviations: none. The Linux chat test shortens the 15 s through the registered service; ChatService takes `quietMs` as a parameter.

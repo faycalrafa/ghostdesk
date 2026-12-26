@@ -352,6 +352,34 @@ static void test_close_both(void) {
     end_channels();
 }
 
+/* Pings do not count against the quiet time of a service; anything else does. */
+static void test_quiet(void) {
+    begin_channels(false, 0);
+    A->idle_ms = B->idle_ms = 450; /* a ping every 150 ms */
+    tr_nearby_service_t hush = {.name = "hush", .judge = judge, .on_open = on_open, .on_packet = on_packet,
+                                .on_close = on_close, .user = &SA, .quiet_ms = 200};
+    assert(tr_nearby_service_add(A, &hush));
+    hush.user = &SB;
+    assert(tr_nearby_service_add(B, &hush));
+
+    int64_t since = tr_nearby_now_ms();
+    open_to_b("hush");
+    closes(&SA, 1, "quiet");
+    closes(&SB, 1, "quiet");
+    assert(tr_nearby_now_ms() - since >= 200);
+
+    open_to_b("hush");
+    WAIT(SA.opened == 2 && SB.opened == 2);
+    for (uint32_t i = 0; i < 10; ++i) {
+        assert(send_seq(&SA, i, 4, false));
+        usleep(100 * 1000);
+    }
+    assert(SA.closed == 1 && SB.closed == 1 && SB.got == 10);
+    closes(&SA, 2, "quiet");
+    closes(&SB, 2, "quiet");
+    end_channels();
+}
+
 static void ends_within_a_second(int64_t since) {
     WAIT(SA.closed == 1 && SB.closed == 1);
     assert(tr_nearby_now_ms() - since < 1000);
@@ -424,6 +452,7 @@ int main(void) {
     test_prompts_full();
     test_overflow();
     test_close_both();
+    test_quiet();
     test_revoked();
     test_bad_packets();
     test_limits_of_channels();

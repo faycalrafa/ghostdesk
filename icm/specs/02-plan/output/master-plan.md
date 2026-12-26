@@ -138,7 +138,7 @@ verification passes.
 
 **Connections and voice**
 
-- [ ] Slice 49 — Quiet chat connections close
+- [x] Slice 49 — Quiet chat connections close
 - [ ] Slice 50 — Voice: exact clock, no old sound
 - [ ] Slice 51 — Voice: Opus on Linux
 - [ ] Slice 52 — Voice: Opus on Android

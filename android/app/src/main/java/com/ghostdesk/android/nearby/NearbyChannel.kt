@@ -35,12 +35,13 @@ private val watch = ScheduledThreadPoolExecutor(1) { Thread(it, "nearby-channels
 
 /**
  * An open connection to [peer] for one service, carrying packets both ways. One thread reads, one writes. [revoked]
- * says why the channel may no longer stay, or null. Safe from any thread.
+ * says why the channel may no longer stay, or null. After [quietMs] without a packet but pings it closes with
+ * `quiet`; 0: never. Safe from any thread.
  */
 class NearbyChannel(
     private val link: NearbyLink, val peer: String, private val ticket: NearbyTicket, val incoming: Boolean = false,
     val tag: Any? = null, private val idleMs: Long = NEARBY_IDLE_MS, private val clock: () -> Long = ::nearbyClock,
-    private val revoked: () -> String? = { null }
+    private val quietMs: Long = 0, private val revoked: () -> String? = { null }
 ) {
     val id: String = UUID.randomUUID().toString()
 
@@ -56,6 +57,9 @@ class NearbyChannel(
     private var closing = false
     private var closingAt = 0L
     private var reason = ""
+
+    /** When a packet other than a ping last went out or came in. */
+    private var movedAt = clock()
 
     /** When the write that runs began; 0 between writes. */
     @Volatile
@@ -82,6 +86,7 @@ class NearbyChannel(
             }
             if (!full(packet)) {
                 add(packet)
+                movedAt = clock()
                 return true
             }
         }
@@ -133,6 +138,7 @@ class NearbyChannel(
 
     /** Starts writing and watching. [receive] must follow. */
     internal fun start() {
+        synchronized(lock) { movedAt = clock() }
         link.onTick = {}
         link.allow(idleMs)
         writer = thread(name = "nearby-channel-write", isDaemon = true) { write() }
@@ -165,6 +171,7 @@ class NearbyChannel(
             val packet = NearbyPacket.read(link.input)
             if (!openNow.value) return drain()
             if (packet.kind == NearbyPacket.PING) continue
+            synchronized(lock) { movedAt = clock() }
             if (packet.kind == NearbyPacket.JSON) {
                 if (packet.data.size > NearbyPacket.JSON_MAX) throw NearbyException("invalid")
                 val fields = runCatching { decode(JsonObject.serializer(), String(packet.data)) }.getOrNull() ?: continue
@@ -214,6 +221,7 @@ class NearbyChannel(
         try {
             if (ticket.cancelled) close("ended")
             revoked()?.let(::close)
+            if (quietMs > 0 && synchronized(lock) { clock() - movedAt >= quietMs }) close("quiet")
         } catch (e: Exception) { // without an answer nothing may go on
             AppLog.e("Nearby", "A channel cannot be checked: $e")
             close("ended")

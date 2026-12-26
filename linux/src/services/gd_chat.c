@@ -12,6 +12,7 @@
 #define SERVICE "chat"
 #define SHOWN_MS 30000      /* the page asks for the state at least every 25 s */
 #define NOTICE_GAP_MS 3000
+#define QUIET_MS 15000      /* a channel nobody writes over closes */
 
 int64_t gd_chat_clock_ms(clockid_t id) {
     struct timespec ts;
@@ -313,14 +314,19 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
 
 static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     gd_chat_t *c = user;
-    (void)reason; /* what waits is tried again when the device appears or a channel opens */
     pthread_mutex_lock(&c->mu);
     if (!tr_nearby_channel_incoming(ch)) settle(c, tr_nearby_channel_device(ch));
+    bool was_open = false;
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
         if (c->channels[i] != ch) continue;
+        was_open = true;
         tr_nearby_channel_unref(ch);
         c->channels[i] = NULL;
     }
+    /* A message written while it closed for being quiet goes at once. After any other end it waits
+     * until the device appears or a channel opens, or two devices could reconnect without end. */
+    thread_t *t = was_open && strcmp(reason, "quiet") == 0 ? gd_chat_find(c, tr_nearby_channel_device(ch)) : NULL;
+    if (t) gd_chat_deliver(c, t);
     pthread_mutex_unlock(&c->mu);
     gd_services_changed(c->services);
 }
@@ -384,6 +390,6 @@ gd_chat_t *gd_chat_new(gd_services_t *s, tr_nearby_trust_t *trust) {
 
 void gd_chat_serve(gd_chat_t *c) {
     const tr_nearby_service_t service = {.name = SERVICE, .judge = judge, .on_open = on_open,
-                                         .on_packet = on_packet, .on_close = on_close, .user = c};
+                                         .on_packet = on_packet, .on_close = on_close, .user = c, .quiet_ms = QUIET_MS};
     if (!tr_nearby_service_add(c->n, &service)) fprintf(stderr, "Chat: the service could not be added\n");
 }

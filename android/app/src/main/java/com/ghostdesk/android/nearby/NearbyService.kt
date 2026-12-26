@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  * service is stopped between its start and its notification.
  */
 class NearbyService : Service() {
-    private enum class Role { READY, TRANSFER, WALKIE, NONE }
+    internal enum class Role { READY, TRANSFER, LINK, WALKIE, NONE }
 
     private val scope = MainScope()
     private var lastStart = 0
@@ -58,15 +58,8 @@ class NearbyService : Service() {
         return if (settings.value.receiveInBackground) START_STICKY else START_NOT_STICKY
     }
 
-    private fun role(background: Boolean, transfers: List<NearbyTransfer>, channel: Boolean, walkie: String?) = when {
-        walkie != null -> Role.WALKIE
-        background -> Role.READY
-        channel || transfers.any { it.running } -> Role.TRANSFER
-        else -> Role.NONE
-    }
-
     private fun notification(role: Role, walkie: String) =
-        NearbyNotifications(this).service(role == Role.READY, walkie.takeIf { role == Role.WALKIE })
+        NearbyNotifications(this).service(role, walkie)
 
     private fun show(role: Role, walkie: String): Boolean = try {
         ServiceCompat.startForeground(
@@ -99,6 +92,14 @@ class NearbyService : Service() {
     }
 
     companion object {
+        internal fun role(background: Boolean, transfers: List<NearbyTransfer>, channel: Boolean, walkie: String?) = when {
+            walkie != null -> Role.WALKIE
+            background -> Role.READY
+            transfers.any { it.running } -> Role.TRANSFER
+            channel -> Role.LINK
+            else -> Role.NONE
+        }
+
         fun start(context: Context) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, NearbyService::class.java))

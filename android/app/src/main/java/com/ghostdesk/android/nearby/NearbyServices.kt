@@ -47,6 +47,9 @@ sealed interface NearbyVerdict {
 interface NearbyServiceHandler {
     /** 1 to 15 of a-z. */
     val name: String
+
+    /** A channel closes with `quiet` after that long without a packet but pings; 0: never. */
+    val quietMs: Long get() = 0
     fun judge(ask: NearbyServiceAsk): NearbyVerdict
 
     /** The args of the acceptance when [judge] said to ask the owner, who agreed. */
@@ -274,7 +277,7 @@ class NearbyServices(
         wasRemoved: Boolean, opened: (NearbyChannel) -> Unit
     ) {
         val own = ask.relation == NearbyRelation.OWN
-        val channel = NearbyChannel(link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock) {
+        val channel = NearbyChannel(link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock, handler.quietMs) {
             when {
                 own && paired(ask.id) == null || !wasRemoved && removed(ask.id) -> "unpaired"
                 // A friendship that ended takes back what it gave; pairing instead keeps it.

@@ -23,6 +23,9 @@ import kotlinx.serialization.json.put
 internal const val CHAT_SERVICE = "chat"
 private const val NOTICE_GAP_MS = 3_000L
 
+/** A channel nobody writes over closes. */
+internal const val CHAT_QUIET_MS = 15_000L
+
 data class ChatThread(
     val id: String, val name: String, val blocked: Boolean, val messages: List<ChatMessage>
 ) {
@@ -37,7 +40,8 @@ class ChatService(
     private val notify: (ChatThread) -> Unit = {},
     /** The thread was seen or is gone. */
     private val unnotify: (String) -> Unit = {},
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    override val quietMs: Long = CHAT_QUIET_MS
 ) : NearbyServiceHandler {
     override val name = CHAT_SERVICE
 
@@ -119,9 +123,10 @@ class ChatService(
 
     @Synchronized
     override fun onClose(channel: NearbyChannel, reason: String) {
-        // What waits is tried again when the device appears or a channel opens.
         if (!channel.incoming) pending.remove(channel.peer)
-        channels.remove(channel)
+        // A message written while it closed for being quiet goes at once. After any other end it waits until the
+        // device appears or a channel opens, or two devices could reconnect without end.
+        if (channels.remove(channel) && reason == "quiet") deliver(channel.peer)
     }
 
     /** A text received; returns the thread when the owner is to be told. */

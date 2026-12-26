@@ -312,6 +312,60 @@ static void test_block_stranger(void) {
     stop_side(&g_b);
 }
 
+/* Shortens the 15 s of the chat service on one side. */
+static void hurry(side_t *s) {
+    for (size_t i = 0; i < s->n->service_count; ++i) {
+        if (strcmp(s->n->services[i].name, "chat") != 0) continue;
+        assert(s->n->services[i].quiet_ms == 15000);
+        s->n->services[i].quiet_ms = 200;
+    }
+}
+
+static tr_nearby_channel_t *open_channel(side_t *s) {
+    tr_nearby_channel_t *c = NULL;
+    pthread_mutex_lock(&s->n->mu);
+    for (size_t i = 0; !c && i < TR_NEARBY_CHANNELS_MAX; ++i) {
+        if (s->n->channels[i]) c = tr_nearby_channel_ref(s->n->channels[i]);
+    }
+    pthread_mutex_unlock(&s->n->mu);
+    return c;
+}
+
+static bool connected(side_t *s) {
+    tr_nearby_channel_t *c = open_channel(s);
+    tr_nearby_channel_unref(c);
+    return c != NULL;
+}
+
+/* A quiet channel closes; a message written then, or while it closes, goes over a new one. */
+static void test_quiet(void) {
+    g_a.name = "qa";
+    g_b.name = "qb";
+    start_side(&g_a);
+    start_side(&g_b);
+    pair(&g_a, &g_b);
+    pair(&g_b, &g_a);
+    hurry(&g_a);
+    hurry(&g_b);
+    char b[33];
+    snprintf(b, sizeof(b), "%s", tr_nearby_id(g_b.n));
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "open", b, NULL) == 200 && act(&g_a, "send", b, "one") == 200);
+    WAIT(count(&g_a, "delivered") == 1);
+    WAIT(!connected(&g_a) && !connected(&g_b));
+    assert(act(&g_a, "send", b, "two") == 200);
+    WAIT(count(&g_a, "delivered") == 2);
+
+    tr_nearby_channel_t *c = open_channel(&g_a);
+    assert(c);
+    tr_nearby_channel_close(c, "quiet");
+    assert(act(&g_a, "send", b, "as it closes") == 200);
+    tr_nearby_channel_unref(c);
+    WAIT(count(&g_a, "delivered") == 3);
+    stop_side(&g_a);
+    stop_side(&g_b);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-chat-XXXXXX");
@@ -332,6 +386,7 @@ int main(void) {
     test_repeat();
     test_stranger();
     test_block_stranger();
+    test_quiet();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

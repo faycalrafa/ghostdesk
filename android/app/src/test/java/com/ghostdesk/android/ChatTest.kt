@@ -2,6 +2,7 @@ package com.ghostdesk.android
 
 import com.ghostdesk.android.chat.CHAT_KEEP
 import com.ghostdesk.android.chat.CHAT_LINES_MAX
+import com.ghostdesk.android.chat.CHAT_QUIET_MS
 import com.ghostdesk.android.chat.CHAT_TEXT_MAX
 import com.ghostdesk.android.chat.ChatLog
 import com.ghostdesk.android.chat.ChatMessage
@@ -15,9 +16,13 @@ import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyGuard
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.NearbyService
+import com.ghostdesk.android.nearby.NearbyService.Role
 import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.NearbyState
+import com.ghostdesk.android.nearby.NearbyTransfer
 import com.ghostdesk.android.nearby.nearbyConnect
 import com.ghostdesk.android.nearby.receiveFiles
 import com.ghostdesk.android.ui.chat.chatLinks
@@ -26,6 +31,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -83,7 +89,8 @@ class ChatTest {
         assertEquals(listOf("https://a.example/x", "https://b.example"), chatLinks(text).map { text.substring(it) })
     }
 
-    private inner class Peer(val name: String, val own: Boolean) {
+    private inner class Peer(val name: String, val own: Boolean, private val quietMs: Long = CHAT_QUIET_MS) {
+        val opened = LinkedBlockingQueue<NearbyChannel>()
         val identity = testIdentity()
         val listener = ServerSocket(0, 50, here).also(listeners::add)
         val notices = LinkedBlockingQueue<ChatThread>()
@@ -94,7 +101,8 @@ class ChatTest {
         ).also(all::add)
         var chat = start()
 
-        fun start() = ChatService(File(folder, name), services, { "" }, notify = { notices.add(it) })
+        fun start() =
+            ChatService(File(folder, name), services, { "" }, notify = { notices.add(it) }, quietMs = quietMs)
 
         init {
             background {
@@ -108,8 +116,12 @@ class ChatTest {
             }
             services.register(object : NearbyServiceHandler {
                 override val name = "chat"
+                override val quietMs get() = chat.quietMs
                 override fun judge(ask: NearbyServiceAsk) = chat.judge(ask)
-                override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) = chat.onOpen(channel, ask)
+                override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
+                    opened.add(channel)
+                    chat.onOpen(channel, ask)
+                }
                 override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) = chat.onPacket(channel, kind, data)
                 override fun onClose(channel: NearbyChannel, reason: String) = chat.onClose(channel, reason)
             })
@@ -172,6 +184,35 @@ class ChatTest {
         assertEquals("You blocked this device.", b.chat.send(a.identity.id, "x"))
         assertTrue(a.identity.id in ChatStore(File(folder, "b")).blocked)
         assertNull(b.chat.unblock(a.identity.id))
+    }
+
+    @Test
+    fun aQuietChannelClosesAndAMessageGoesOverANewOne() {
+        assertEquals(15_000L, CHAT_QUIET_MS)
+        val a = Peer("qa", true, 200)
+        val b = Peer("qb", true, 200)
+        a.chat.devicesChanged(listOf(b.device))
+        assertNull(a.chat.send(b.identity.id, "one"))
+        a.delivered(b, 1)
+        until("closed") { !a.services.busy.value && !b.services.busy.value }
+        a.opened.clear()
+        assertNull(a.chat.send(b.identity.id, "two"))
+        a.delivered(b, 2)
+        a.opened.poll(20, TimeUnit.SECONDS)!!.close("quiet")
+        assertNull(a.chat.send(b.identity.id, "as it closes"))
+        a.delivered(b, 3)
+    }
+
+    @Test
+    fun whatTheServiceIsFor() {
+        val transfer = NearbyTransfer("1", false, "p", "Peer")
+        val done = transfer.copy(state = NearbyState.DONE)
+        assertEquals(Role.WALKIE, NearbyService.role(true, listOf(transfer), true, "one"))
+        assertEquals(Role.READY, NearbyService.role(true, listOf(transfer), true, null))
+        assertEquals(Role.TRANSFER, NearbyService.role(false, listOf(transfer), true, null))
+        assertEquals(Role.LINK, NearbyService.role(false, listOf(done), true, null))
+        assertEquals(Role.NONE, NearbyService.role(false, listOf(done), false, null))
+        assertEquals(Role.NONE, NearbyService.role(false, emptyList(), false, null))
     }
 
     @Test
