@@ -41,12 +41,15 @@ jobs:
         env:
           GHOSTDESK_RELEASE_VERSION: ${{ steps.ver.outputs.version }}
         run: node --test tests/site.test.mjs
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config gcc \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
-            libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev
+            libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev fakeroot
       - name: Build Full & Headless .deb packages
         run: |
           VER="${{ steps.ver.outputs.version }}"
@@ -83,6 +86,14 @@ jobs:
           if [[ "${ARCH}" == "amd64" ]]; then
             install -m755 install.sh dist/install.sh
           fi
+      - name: Build the desktop app and its package
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          (cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)
+          bun desktop/node_modules/electron/install.js
+          bash linux/packaging/deb/build-desktop-deb.sh --version "${VER}" --arch "${ARCH}" --out-dir dist
+          python3 .blocks/desktop-deb.py --deb "dist/ghostdesk-desktop_${VER}_${ARCH}.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
@@ -203,6 +214,7 @@ jobs:
         run: |
           cd release-assets
           VER="${GITHUB_REF#refs/tags/v}"
+          # The host updates itself from its OTA archive only, never from ghostdesk-desktop_*.deb.
           if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
             VER="$(ls ghostdesk_*.deb 2>/dev/null | head -n1 | sed -E 's/^ghostdesk_([^_]+)_.*/\1/')"
           fi

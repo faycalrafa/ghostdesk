@@ -5,7 +5,7 @@ One job: web asset minification, local `.deb` packaging wrapper, and release hel
 ## Public interfaces
 
 - `minify-web.py` — minifies staged `web/` HTML/CSS/JS during packaging.
-- `build-local-deb.sh` — builds Release Full + Headless CLI binaries, runs `ctest`, and emits `.deb` packages into `dist/`.
+- `build-local-deb.sh` — builds Release Full + Headless CLI binaries, runs `ctest`, and emits `.deb` packages into `dist/`; with Bun installed also `ghostdesk-desktop`.
 - `generate-latest-json.mjs`, `extract-changelog.py` — release metadata helpers.
 
 ## Invariants and gotchas

@@ -15,7 +15,7 @@ Canonical source for every project-specific fact.
 |---|---|
 | Project | `GhostDesk` (`ghostdesk`) |
 | Purpose | Lightweight native P2P remote desktop host (Linux primary, Windows secondary) with Linear/Obsidian Dark UI, screen-off virtual sessions, 720p30/60 game streaming, and `.deb` packaging. |
-| Artifact that leaves the workspace | `ghostdesk_<ver>_<arch>.deb`, `ghostdesk-headless_<ver>_<arch>.deb`, Android APK (`com.ghostdesk.android`), Windows `x64` installer & portable `.zip` |
+| Artifact that leaves the workspace | `ghostdesk_<ver>_<arch>.deb`, `ghostdesk-headless_<ver>_<arch>.deb`, `ghostdesk-desktop_<ver>_<arch>.deb`, Android APK (`com.ghostdesk.android`), Windows `x64` installer & portable `.zip` |
 | Owner | `Faycal Rafa <rafafaycal@gmail.com>` |
 | Repository | `https://github.com/faycalrafa/ghostdesk` |
 | License | `AGPL-3.0-only` |
@@ -43,6 +43,7 @@ Canonical source for every project-specific fact.
 | Build (Linux Full) | `cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full` |
 | Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
 | Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
+| Package (desktop app, after its build and runtime) | `bash linux/packaging/deb/build-desktop-deb.sh --version <ver> --out-dir dist && python3 .blocks/desktop-deb.py --deb dist/ghostdesk-desktop_<ver>_<arch>.deb` |
 | Build (Windows x64, paused) | `pwsh windows/build.ps1 -Architecture x64` (CI/release paused by owner request 2026-12-26) |
 | Test (Windows, after a `-Tests -Cache windows` build) | `ctest --test-dir windows/build-x64 -C Release --output-on-failure` |
 | Test (TailRTC) | `cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl && cmake --build tailrtc/build && ctest --test-dir tailrtc/build --output-on-failure -j9` |
@@ -106,7 +107,7 @@ Canonical source for every project-specific fact.
 | Deployment target | Ubuntu 24.04+ / KDE neon `.deb` (`amd64`, `arm64`, full + headless CLI); Windows 10/11 `x64` |
 | Ports and hostnames | Local HTTP `7442`, Tailscale Serve HTTPS `7443`, Direct mode `0.0.0.0:7442`; nearby sharing TCP `7445` (another free port when taken) and mDNS UDP `5353`, both to be allowed in a firewall; while casting a temporary HTTP server on a free TCP port, to be allowed in a firewall for the local network only |
 | Default branch | `main` |
-| Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
+| Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt`, `desktop/package.json` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
 | CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, `SHA256SUMS.txt` on `v*` tag; Windows `x64` CI/release jobs paused by owner request 2026-12-26; deploys `site/` to GitHub Pages) |

@@ -2,7 +2,7 @@
 """
 name: desktop-start
 summary: Start the built desktop app in Electron against a fake host with its own key and profile, take a picture and check the page's walls (no Node, no network, no key). Never talks to the installed GhostDesk.
-params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --electron PATH (default desktop/node_modules/electron/dist/electron), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture), --close (closes the window at the end and says whether the app ended by itself)
+params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --electron PATH (default desktop/node_modules/electron/dist/electron), --packaged (PATH is the program of an unpacked ghostdesk-desktop, which has the app in itself), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture), --close (closes the window at the end and says whether the app ended by itself)
 effects: read, exec, writes --out only; the window is drawn off screen
 example: python3 .blocks/desktop-start.py --out /tmp/start.png
 """
@@ -36,6 +36,7 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--state")
     p.add_argument("--electron", default=str(ROOT / "desktop/node_modules/electron/dist/electron"))
+    p.add_argument("--packaged", action="store_true")
     p.add_argument("--sandbox", default="/opt/google/chrome/chrome-sandbox")
     p.add_argument("--down", action="store_true")
     p.add_argument("--js", default="")
@@ -84,7 +85,7 @@ def main():
         try:
             with log.open("wb") as err:
                 proc = subprocess.Popen([a.electron, "--ozone-platform=headless", "--disable-gpu", f"--user-data-dir={profile}",
-                                         "--remote-debugging-port=0", str(ROOT / "desktop")], env=env, stdin=subprocess.DEVNULL, stdout=err, stderr=err)
+                                         "--remote-debugging-port=0", *([] if a.packaged else [str(ROOT / "desktop")])], env=env, stdin=subprocess.DEVNULL, stdout=err, stderr=err)
             until = time.monotonic() + 20
             while not (profile / "DevToolsActivePort").is_file():
                 if proc.poll() is not None or time.monotonic() > until:

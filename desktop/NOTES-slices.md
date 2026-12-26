@@ -1,4 +1,4 @@
-# Notes for slices 16 to 20
+# Notes for slices 16 to 21
 
 For the orchestrator: merge into `icm/specs/03-implement/output/{changes,check}.md`, then delete this file.
 
@@ -129,12 +129,33 @@ For the orchestrator: merge into `icm/specs/03-implement/output/{changes,check}.
 - Not verified: anything against a real host or device (sound, files, control, pictures, Bluetooth, updates), starting and stopping the host, start at login on a real
   systemd, native file dialogs, dropping real files, a real controller, a screen reader.
 
-## For slice 21
+## Before slice 21 — The question for a picture of the screen
 
-- Pack `desktop/package.json` and `desktop/dist/` as `resources/app/` beside Electron's files; `main` is `dist/main.cjs`. No `node_modules` are needed at run time.
-- The binary may not be called `electron`: `app.isPackaged` looks at its name, and only then are the developer tools off.
-- Electron's runtime needs `bun node_modules/electron/install.js` after `bun install` (also in CI; Node 22 or newer works too).
-- `chrome-sandbox` must be root's with 4755: without it Electron does not start on Ubuntu 24.04. `desktop-start` lends it the helper of Google Chrome.
-- The host's port is 7442; `GHOSTDESK_DESKTOP_PORT` and `GHOSTDESK_SETTINGS_PATH` change port and key for tests.
-- `desktop/package.json` holds the version too: add it to `tests/version.test.mjs`.
-- The page's icon is `dist/ui/icon.svg`; the window takes its icon from the menu entry (`StartupWMClass` is `ghostdesk-desktop`, to be checked).
+- `wish()` in `tr_nearby_notify_access.c`, `hub.promptScreen` (nine languages) in the hub page and the desktop app: "<name> wants a picture of this screen".
+  `desk.serviceScreen` is gone. The Android app was not looked at.
+- `desk.shot.unavailable` also mentions an update: a 2.2 computer answers `unavailable` to a service it does not know.
+- `screen/Picture.tsx`: a channel that arrives after its page was left is given back, unless the page was opened again (the host answers a repeated `shoot`
+  with the same channel). A shot that the host forgets before it is here ends in "could not be fetched" instead of waiting for ever.
+
+## Slice 21 — Desktop package and start
+
+- Files: those of the plan, `linux/src/cli_desktop.h`, `.blocks/desktop-deb.py`, `.blocks/desktop-start.py` (`--packaged`), `.blocks/INDEX.md`, `desktop/package.json`
+  (`desktopName`), `tests/version.test.mjs`, `install.sh`, `scripts/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- Decisions and deviations:
+  - The package brings its own `ghostdesk.desktop` with `NoDisplay=true` and diverts that of `ghostdesk` to `ghostdesk.desktop.distrib`. The name stays because the
+    desktop portal knows the host by it.
+  - The diversion is taken back on `remove`, `abort-install` and `disappear`.
+  - Dependencies are written down, not computed: the computers of CI have no desktop. They were compared with `dpkg-shlibdeps` on Ubuntu 24.04.
+  - `default_app.asar` is left out. Languages: the nine, with `en-GB`, `es-419`, `pt-BR` and `pt-PT`.
+  - `ghostdesk panel` keeps the Cairo panel for root too (Chromium has no sandbox there). `ghostdesk` without arguments goes the same way as `panel`.
+  - `install.sh` removes `ghostdesk` before it installs the new one, which takes `ghostdesk-desktop` with it; it now installs that again when it was there.
+  - `scripts/build-local-deb.sh` skips the desktop package where Bun is missing.
+- Verified: both Linux builds; CTest without `test_mdns`; `desktop-deb`: contents, then install, host upgrade, upgrade, remove, purge, failed install, failed upgrade and
+  removal of both with real `dpkg` in a temporary root under `fakeroot` (with a small stand-in for `ghostdesk`, so that none of its scripts ran). The check fails when
+  `abort-install` is taken out of `postrm`.
+- Verified: the unpacked package starts against a fake host and ends with its window. Unpacked without root its `chrome-sandbox` cannot be root's, so
+  `CHROME_DEVEL_SANDBOX` named Google Chrome's helper; `--no-sandbox` was not used. In a separate `kwin_wayland --virtual` its window has the app id `ghostdesk-desktop`,
+  as `StartupWMClass` says.
+- Not verified: a real installation, the packaged `chrome-sandbox` itself, the menu, `ghostdesk panel` with the package installed, X11, arm64, the workflows, the
+  new part of `install.sh`.
+- For the security review: Electron's fuses are as delivered, so `ELECTRON_RUN_AS_NODE` and `--inspect` work for programs of the same user.

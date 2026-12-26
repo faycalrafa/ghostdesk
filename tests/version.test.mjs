@@ -8,8 +8,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(root + path, 'utf8');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const GRADLE = 'android/app/build.gradle.kts';
-const RUNTIME = ['web', 'linux', 'windows', 'android', 'shared', 'tailrtc', 'install.sh',
-  ':!*.md', ':!*/tests/*', ':!*/src/test/*'];
+const RUNTIME = ['web', 'linux', 'windows', 'android', 'desktop', 'shared', 'tailrtc', 'install.sh',
+  ':!*.md', ':!*/tests/*', ':!desktop/test/*', ':!*/src/test/*'];
 
 const version = read('VERSION').trim();
 const versionCode = (gradle) => Number(gradle.match(/versionCode = (\d+)/)[1]);
@@ -23,6 +23,7 @@ function isNewer(a, b) {
 test('every version file agrees', () => {
   assert.match(version, /^\d+\.\d+\.\d+$/);
   assert.equal(read('linux/CMakeLists.txt').match(/set\(GHOSTDESK_VERSION "([^"]+)"\)/)[1], version);
+  assert.equal(JSON.parse(read('desktop/package.json')).version, version);
   assert.equal(read(GRADLE).match(/versionName = "([^"]+)"/)[1], version);
 });
 

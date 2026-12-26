@@ -290,6 +290,7 @@ set(TR_LINUX_SOURCES
 if(GHOSTDESK_ENABLE_HUB_UI)
   set(GD_TARGET_NAME ghostdesk)
   list(APPEND TR_LINUX_SOURCES
+    src/cli_desktop.c
     src/tray/tr_tray_sni.c
     src/panel/tr_panel_state.c
     src/panel/tr_panel_peers.c
@@ -1714,6 +1715,15 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     )
     target_link_libraries(test_panel_nearby PRIVATE PkgConfig::WAYLAND_CLIENT ${CMAKE_DL_LIBS} pthread m)
     add_test(NAME test_panel_nearby COMMAND test_panel_nearby)
+
+    add_executable(test_cli_desktop
+      tests/test_cli_desktop.c
+      src/cli_desktop.c
+    )
+    target_include_directories(test_cli_desktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(test_cli_desktop PRIVATE _GNU_SOURCE)
+    target_compile_options(test_cli_desktop PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME test_cli_desktop COMMAND test_cli_desktop)
   endif()
 
   add_executable(test_cli_link
