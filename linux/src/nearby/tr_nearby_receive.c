@@ -331,6 +331,8 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
         refusal = "invalid";
     } else if (!trusted && tr_nearby_request_busy(n, init.peer_id, c->addr)) {
         refusal = "busy";
+    } else if (init.via_bluetooth && offer.total > TR_NEARBY_BT_FILES_MAX) {
+        refusal = "slow";
     } else if (!(refusal = space_problem(offer.total))) {
         snprintf(init.peer_name, sizeof(init.peer_name), "%s", offer.name);
         snprintf(init.peer_type, sizeof(init.peer_type), "%s", offer.device);

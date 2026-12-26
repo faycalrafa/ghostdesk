@@ -10,6 +10,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 internal const val NEARBY_CHUNK = 64 * 1024
+const val BT_FILES_MAX = 1L shl 20
+const val BT_CHUNK_BYTES = 4096
 
 /** On a slow link, more at once would take longer than [NearbyWaits.idle] although bytes keep moving. */
 private const val PIECE = 16 * 1024
@@ -147,12 +149,27 @@ fun sendFiles(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = "",
-    dialBluetooth: NearbyBluetoothDialer? = null
+    dialBluetooth: NearbyBluetoothDialer? = null,
+    ensureFast: ((String) -> Boolean)? = null
 ): NearbyResult {
     val result = try {
         val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user).encode()
-        val link = reach(device, ownTailnet, identity, ticket, clock, waits, dialBluetooth = dialBluetooth)
-        Sending(link, ticket, waits, events).run(offer, sources)
+        val total = sources.sumOf { it.size }
+        val btOnly = device.routes.isNotEmpty() && device.routes.all { it.bluetooth }
+        var triedFast = false
+        if (btOnly && total > BT_FILES_MAX) {
+            triedFast = true
+            if (ensureFast?.invoke(device.id) != true) throw NearbyException("slow")
+        }
+        var usedRoute: NearbyRoute? = null
+        val link = reach(device, ownTailnet, identity, ticket, clock, waits, dialBluetooth = dialBluetooth) { usedRoute = it }
+        val overBt = usedRoute?.bluetooth == true
+        if (overBt && total > BT_FILES_MAX) {
+            link.abort()
+            if (!triedFast) ensureFast?.invoke(device.id)
+            throw NearbyException("slow")
+        }
+        Sending(link, ticket, waits, events, if (overBt) BT_CHUNK_BYTES else PIECE).run(offer, sources)
     } catch (e: NearbyException) {
         failed(e.reason)
     }
@@ -225,7 +242,8 @@ private fun reach(
  */
 private class Sending(
     private val link: NearbyLink, private val ticket: NearbyTicket,
-    private val waits: NearbyWaits, private val events: NearbyEvents
+    private val waits: NearbyWaits, private val events: NearbyEvents,
+    private val pieceSize: Int = PIECE
 ) {
     private val replies = LinkedBlockingQueue<Result<NearbyReply>>()
 
@@ -277,14 +295,14 @@ private class Sending(
 
     private fun stream(sources: List<NearbySource>): NearbyResult {
         events.onActive()
-        val buffer = ByteArray(PIECE)
+        val buffer = ByteArray(pieceSize)
         var done = 0L
         for (source in sources) {
             val input = attempt { source.open() } ?: return failed("storage")
             input.use {
                 var left = source.size
                 while (left > 0) {
-                    val got = attempt { it.read(buffer, 0, minOf(left, PIECE.toLong()).toInt()) } ?: return failed("storage")
+                    val got = attempt { it.read(buffer, 0, minOf(left, pieceSize.toLong()).toInt()) } ?: return failed("storage")
                     if (got < 0) return failed("size")
                     // The receiver speaks early only to report a problem.
                     if (replies.isNotEmpty()) return conclude(null)

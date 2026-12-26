@@ -49,3 +49,11 @@ static inline bool tr_nearby_route_present(const tr_nearby_route_t *r, int kind)
     if (!r || kind < 0 || kind >= TR_NEARBY_ROUTES) return false;
     return kind == TR_NEARBY_BLUETOOTH ? r->bt.psm != 0 : r->port != 0;
 }
+
+static inline bool tr_nearby_routes_bt_only(const tr_nearby_route_t routes[TR_NEARBY_ROUTES]) {
+    if (!routes || !tr_nearby_route_present(&routes[TR_NEARBY_BLUETOOTH], TR_NEARBY_BLUETOOTH)) return false;
+    for (int k = 0; k < TR_NEARBY_BLUETOOTH; ++k) {
+        if (tr_nearby_route_present(&routes[k], k)) return false;
+    }
+    return true;
+}

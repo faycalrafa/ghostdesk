@@ -302,6 +302,6 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
 
 void gd_cast_serve(gd_cast_t *c) {
     const tr_nearby_service_t service = {.name = SERVICE, .judge = judge, .on_open = on_open,
-                                         .on_packet = on_packet, .on_close = on_close, .user = c};
+                                         .on_packet = on_packet, .on_close = on_close, .user = c, .fast_only = true};
     if (!tr_nearby_service_add(c->n, &service)) fprintf(stderr, "Cast: the service could not be added\n");
 }

@@ -26,6 +26,7 @@ typedef struct {
     tr_nearby_target_t target;
     tr_nearby_offer_t offer; /* files[i] describes sources[i] */
     source_t *sources;
+    bool via_bluetooth;
 } job_t;
 
 typedef struct {
@@ -95,13 +96,13 @@ static int reopen(const source_t *s) {
 }
 
 /* DONE when exactly `size` bytes of the file were sent. */
-static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *buf,
+static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *buf, size_t chunk,
                              uint64_t *done) {
     int fd = reopen(&j->sources[index]);
     if (fd < 0) return outcome(TR_NEARBY_FAILED, "size");
     outcome_t out = outcome(TR_NEARBY_DONE, "");
     for (uint64_t left = j->offer.files[index].size; left > 0;) {
-        ssize_t n = read(fd, buf, left < TR_NEARBY_CHUNK ? (size_t)left : TR_NEARBY_CHUNK);
+        ssize_t n = read(fd, buf, left < chunk ? (size_t)left : chunk);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
             out = outcome(TR_NEARBY_FAILED, n == 0 ? "size" : "storage");
@@ -198,13 +199,37 @@ const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char
 
 /* Once the offer is written there is no second try: the user there may have seen it. */
 static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
+    bool tried_fast = false;
+    if (j->offer.total > TR_NEARBY_BT_FILES_MAX && tr_nearby_routes_bt_only(j->target.routes)) {
+        tried_fast = true;
+        char nm[64], tp[8], us[64];
+        if (!tr_nearby_try_fast(j->owner, j->target.id) ||
+            !tr_nearby_target(j->owner, j->target.id, &j->target, nm, tp, us) ||
+            tr_nearby_routes_bt_only(j->target.routes)) {
+            return outcome(TR_NEARBY_FAILED, "slow");
+        }
+    }
     int route = -1;
     const char *why = tr_nearby_reach_route(j->owner, &j->target, t, &route);
+    if (!why && route == TR_NEARBY_BLUETOOTH && j->offer.total > TR_NEARBY_BT_FILES_MAX) {
+        tr_nearby_tls_close(t, false);
+        char nm[64], tp[8], us[64];
+        if (tried_fast || !tr_nearby_try_fast(j->owner, j->target.id) ||
+            !tr_nearby_target(j->owner, j->target.id, &j->target, nm, tp, us)) {
+            return outcome(TR_NEARBY_FAILED, "slow");
+        }
+        why = tr_nearby_reach_route(j->owner, &j->target, t, &route);
+        if (!why && route == TR_NEARBY_BLUETOOTH) {
+            tr_nearby_tls_close(t, false);
+            return outcome(TR_NEARBY_FAILED, "slow");
+        }
+    }
     if (why) return outcome(why[0] ? TR_NEARBY_FAILED : TR_NEARBY_CANCELLED, why);
+    j->via_bluetooth = route == TR_NEARBY_BLUETOOTH;
     pthread_mutex_lock(&j->owner->mu);
     j->entry->pub.via_direct = route == TR_NEARBY_DIRECT;
     j->entry->pub.via_tailnet = route == TR_NEARBY_TAILNET;
-    j->entry->pub.via_bluetooth = route == TR_NEARBY_BLUETOOTH;
+    j->entry->pub.via_bluetooth = j->via_bluetooth;
     pthread_mutex_unlock(&j->owner->mu);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
     if (io != TR_NEARBY_IO_OK) return broken_off(io);
@@ -223,12 +248,13 @@ static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
 }
 
 static outcome_t stream_all(job_t *j, tr_nearby_tls_t *t) {
-    char *buf = malloc(TR_NEARBY_CHUNK);
+    size_t chunk = j->via_bluetooth ? TR_NEARBY_BT_CHUNK : TR_NEARBY_CHUNK;
+    char *buf = malloc(chunk);
     if (!buf) return outcome(TR_NEARBY_FAILED, "storage");
     outcome_t out = outcome(TR_NEARBY_DONE, "");
     uint64_t done = 0;
     for (size_t i = 0; i < j->offer.count && out.state == TR_NEARBY_DONE; ++i) {
-        out = stream_file(j, t, i, buf, &done);
+        out = stream_file(j, t, i, buf, chunk, &done);
     }
     free(buf);
     return out.state == TR_NEARBY_DONE ? final_reply(j, t, true) : out;

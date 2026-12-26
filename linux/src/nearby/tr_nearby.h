@@ -378,6 +378,7 @@ struct tr_nearby {
     tr_nearby_waiting_t prompts[TR_NEARBY_PROMPTS_MAX];
     struct tr_ble_bridge *ble;
     int64_t ble_scan_until_ms;
+    bool (*fast_hook)(void *, const char *); void *fast_user;
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
@@ -481,7 +482,9 @@ tr_nearby_channel_t *tr_nearby_service_asked(tr_nearby_t *n, tr_nearby_tls_t *t,
 void tr_nearby_accepted_free(tr_nearby_accepted_t *a);
 /* A listed channel, or NULL at a limit. Ended by tr_nearby_channel_run() or _discard(). */
 tr_nearby_channel_t *tr_nearby_channel_new(tr_nearby_t *n, const tr_nearby_service_t *service,
-                                           const char *device, bool incoming, void *tag);
+                                           const char *device, bool incoming, bool via_bt, void *tag, const char **why);
+bool tr_nearby_channel_set_bt(tr_nearby_t *n, tr_nearby_channel_t *c, bool via_bt);
+bool tr_nearby_try_fast(tr_nearby_t *n, const char *device_id);
 void tr_nearby_channel_discard(tr_nearby_t *n, tr_nearby_channel_t *c);
 /* Serves an accepted channel to its end, closing `t`. */
 void tr_nearby_channel_run(tr_nearby_t *n, tr_nearby_channel_t *c, tr_nearby_tls_t *t,

@@ -65,11 +65,15 @@ class WalkieService(
             op == "join" -> when {
                 role != Role.OWNER || ask.args.string("channel") != id -> NearbyVerdict.TurnAway("ended")
                 room.count >= WALKIE_MEMBERS_MAX -> NearbyVerdict.TurnAway("full")
+                ask.overBluetooth && (!opus || !codec.available || !hasOpus(ask.args["codecs"])) ->
+                    NearbyVerdict.TurnAway("slow")
                 else -> NearbyVerdict.LetIn(buildJsonObject {
                     put("callsign", callsign()); put("name", channelName); put("codecs", codecs())
                 })
             }
-            op == "invite" -> NearbyVerdict.AskOwner
+            op == "invite" ->
+                if (ask.overBluetooth && (!codec.available || !hasOpus(ask.args["codecs"]))) NearbyVerdict.TurnAway("slow")
+                else NearbyVerdict.AskOwner
             else -> NearbyVerdict.TurnAway("invalid")
         }
     }
@@ -93,8 +97,11 @@ class WalkieService(
         if (!settings().walkieOn) return "off"
         if (op == "join") {
             if (role != Role.OWNER || asked != id) return "ended"
-            return if (take(channel, callsign, ask.name, hasOpus(ask.args["codecs"]))) null else "full"
+            val hasOpus = hasOpus(ask.args["codecs"])
+            if (channel.overBluetooth && (!opus || !codec.available || !hasOpus)) return "slow"
+            return if (take(channel, callsign, ask.name, hasOpus)) null else "full"
         }
+        if (channel.overBluetooth && (!codec.available || !hasOpus(ask.args["codecs"]))) return "slow"
         val next = ask.args.text("name", WALKIE_NAME_MAX)
         if (!roomId(asked) || next.isEmpty()) return "invalid"
         end("")
@@ -110,6 +117,7 @@ class WalkieService(
         val tag = channel.tag
         if (tag is Join) {
             if (joining !== tag) return "ended"
+            if (channel.overBluetooth && (!codec.available || !hasOpus(ask.accepted["codecs"]))) return "slow"
             joining = null
             link = channel
             role = Role.MEMBER
@@ -124,7 +132,9 @@ class WalkieService(
         }
         if (role != Role.OWNER || entry.room != id) return "ended"
         val callsign = ask.accepted.text("callsign", WALKIE_CALLSIGN_MAX)
-        return if (take(channel, callsign, ask.name, hasOpus(ask.accepted["codecs"]))) null else "full"
+        val hasOpus = hasOpus(ask.accepted["codecs"])
+        if (channel.overBluetooth && (!opus || !codec.available || !hasOpus)) return "slow"
+        return if (take(channel, callsign, ask.name, hasOpus)) null else "full"
     }
 
     private fun keep(device: String, args: JsonObject) {
@@ -159,6 +169,7 @@ class WalkieService(
     /** The owner, from member [n]; [root] is null for sound. Returns whether the state changed. */
     private fun fromMember(n: Int, channel: NearbyChannel, kind: Int, data: ByteArray, root: JsonObject?): Boolean {
         if (root == null) {
+            if (kind == WALKIE_SOUND && channel.overBluetooth) return false
             if (isSound(kind, data.size) && room.sound(n, clock())) {
                 relay(n, kind, data)
                 play(kind, data)
@@ -177,7 +188,12 @@ class WalkieService(
                 return syncFloor()
             }
             "codecs" -> {
-                peers[n - 1]?.opus = hasOpus(root["list"] as? JsonArray ?: return false)
+                val hasOpus = hasOpus(root["list"] as? JsonArray ?: return false)
+                if (!hasOpus && channel.overBluetooth) {
+                    channel.close("slow")
+                    return false
+                }
+                peers[n - 1]?.opus = hasOpus
                 syncCodec()
             }
             "invite" -> {
@@ -192,6 +208,7 @@ class WalkieService(
     /** A member, from the owner; [root] is null for sound. */
     private fun fromOwner(kind: Int, data: ByteArray, root: JsonObject?): Boolean {
         if (root == null) {
+            if (kind == WALKIE_SOUND && link?.overBluetooth == true) return false
             if (isSound(kind, data.size) && floor != 0 && floor != me) play(kind, data)
             return false
         }
@@ -209,6 +226,10 @@ class WalkieService(
             }
             "codec" -> {
                 opus = root.string("name") == "opus"
+                if (!opus && link?.overBluetooth == true) {
+                    end("slow")
+                    return true
+                }
                 return false
             }
             "floor" -> moveFloor(root.number("n")?.takeIf { it in 0..WALKIE_MEMBERS_MAX }?.toInt() ?: return false)

@@ -35,7 +35,7 @@ class NearbyException(val reason: String, cause: Throwable? = null) : Exception(
 private val json = Json { ignoreUnknownKeys = true }
 private val reasons =
     setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage", "nopasskey", "passkey", "unavailable",
-        "unpaired", "off", "full", "permission")
+        "unpaired", "off", "full", "permission", "slow")
 
 /** Only digits: kotlinx alone would also take `"5"` and `5e0`, which other devices refuse. */
 private object WholeNumber : KSerializer<Long> {

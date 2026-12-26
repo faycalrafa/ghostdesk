@@ -127,7 +127,10 @@ abstract class WalkieLine(
         val next = codec.available && peers.all { it?.channel == null || it.opus }
         if (next == opus) return false
         opus = next
-        peers.forEach { it?.channel?.send(codecMessage()) }
+        peers.forEach {
+            val ch = it?.channel ?: return@forEach
+            if (!opus && ch.overBluetooth) ch.close("slow") else ch.send(codecMessage())
+        }
         return true
     }
 
@@ -153,7 +156,10 @@ abstract class WalkieLine(
     protected fun relay(from: Int, kind: Int, data: ByteArray) {
         for (i in 1 until peers.size) {
             val peer = peers[i] ?: continue
-            if (i + 1 != from && (kind != WALKIE_VOICE || peer.opus)) peer.channel?.send(kind, data, true)
+            if (i + 1 != from && (kind != WALKIE_VOICE || peer.opus) &&
+                (kind != WALKIE_SOUND || peer.channel?.overBluetooth != true)) {
+                peer.channel?.send(kind, data, true)
+            }
         }
     }
 
@@ -189,7 +195,9 @@ abstract class WalkieLine(
         sound.copyInto(data, 2)
         if (role == Role.OWNER) {
             if (room.sound(1, clock())) relay(1, kind, data)
-        } else link?.send(kind, data, true)
+        } else if (kind != WALKIE_SOUND || link?.overBluetooth != true) {
+            link?.send(kind, data, true)
+        }
     }
 
     /** What was recorded goes out only while the floor is ours. */

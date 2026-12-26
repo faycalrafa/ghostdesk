@@ -144,6 +144,7 @@ static bool delete_stops(void *user) {
 
 /* One request on a path: checked, then done. */
 static const char *serve(gd_folder_t *f, link_t *l, const char *t, const tr_jv_t *request, int64_t r) {
+    if (strcmp(t, "list") != 0 && tr_nearby_channel_via_bluetooth(l->ch)) return "slow";
     const char *asked = gd_share_str(tr_jv_get(request, "share"));
     const bool replace = tr_jv_bool(tr_jv_get(request, "replace"), false);
     char folder[PATH_MAX], id[GD_SHARE_ID_LEN + 1];

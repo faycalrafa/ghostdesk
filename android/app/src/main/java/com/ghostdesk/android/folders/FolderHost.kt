@@ -284,6 +284,7 @@ class FolderHost(
 
     /** One request on a path: checked, then done. */
     private fun serve(link: Link, t: String, r: Long, request: JsonObject) {
+        if (t != "list" && link.channel.overBluetooth) throw ShareNo("slow")
         val replace = request.flag("replace")
         val share = permitted(link, request.str("share"), t, replace) ?: throw ShareNo("permission")
         val path = request.str("path")?.takeIf(::sharePathOk) ?: throw ShareNo("name")

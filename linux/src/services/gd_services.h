@@ -10,7 +10,7 @@
 /* The features on top of nearby channels, and what the local hub page sees of them
  * (icm/docs/nearby-services.md, C3). Safe from any thread. */
 
-#define GD_SERVICES_MAX 8
+#define GD_SERVICES_MAX 12
 #define GD_SERVICES_WAITING_MAX 8
 
 typedef struct {

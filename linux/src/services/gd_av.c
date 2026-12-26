@@ -405,6 +405,6 @@ gd_av_t *gd_av_new(gd_services_t *s, tr_nearby_trust_t *trust) {
 
 void gd_av_serve(gd_av_t *a) {
     const tr_nearby_service_t service = {.name = SERVICE, .judge = judge, .on_open = on_open,
-                                         .on_packet = on_packet, .on_close = on_close, .user = a};
+                                         .on_packet = on_packet, .on_close = on_close, .user = a, .fast_only = true};
     if (!tr_nearby_service_add(a->n, &service)) fprintf(stderr, "Sound and camera: the service could not be added\n");
 }

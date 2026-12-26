@@ -1015,6 +1015,55 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_nearby_routes tests/test_nearby_nonip_routes.c ${NEARBY_SOURCES})
   target_compile_definitions(test_nearby_routes PRIVATE TR_NEARBY_TLS_NO_WEAK_BLE=1)
   target_link_options(test_nearby_routes PRIVATE -Wl,--wrap=tr_ble_connect)
+  add_executable(test_bt_services
+    tests/test_bt_services.c
+    src/services/gd_services.c
+    src/services/gd_share.c
+    src/services/gd_share_fs.c
+    src/services/gd_share_page.c
+    src/services/gd_share_serve.c
+    src/services/gd_share_store.c
+    src/services/gd_share_visit.c
+    src/services/gd_walkie.c
+    src/services/gd_walkie_channel.c
+    src/services/gd_walkie_page.c
+    src/services/gd_walkie_room.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
+    src/services/gd_jitter.c
+    src/services/gd_av.c
+    src/services/gd_av_page.c
+    src/services/gd_av_sink.c
+    src/services/gd_vcam.c
+    src/services/gd_cast.c
+    src/services/gd_cast_link.c
+    src/services/gd_cast_page.c
+    src/services/gd_cast_cache.c
+    src/services/gd_cast_source.c
+    src/services/gd_cast_hls.c
+    src/services/gd_cast_http.c
+    src/services/gd_cast_net.c
+    src/util/tr_curl.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_bt_services PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_bt_services PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS
+    TR_NEARBY_TLS_NO_WEAK_BLE=1 GD_SHARE_TEST_HOOKS GD_CAST_TEST_HOOKS
+    WEB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../web")
+  target_compile_options(test_bt_services PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_options(test_bt_services PRIVATE -Wl,--wrap=tr_ble_connect)
+  target_link_libraries(test_bt_services PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
+  add_test(NAME test_bt_services COMMAND test_bt_services)
   foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"

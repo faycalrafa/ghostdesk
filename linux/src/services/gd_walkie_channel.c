@@ -111,7 +111,10 @@ static bool decide_codec(gd_walkie_t *w) {
     if (opus == w->opus) return false;
     w->opus = opus;
     for (int i = 1; i < MEMBERS; ++i) {
-        if (w->peers[i].ch) send_codec(w->peers[i].ch, opus);
+        tr_nearby_channel_t *ch = w->peers[i].ch;
+        if (!ch) continue;
+        if (!opus && tr_nearby_channel_via_bluetooth(ch)) tr_nearby_channel_close(ch, "slow");
+        else send_codec(ch, opus);
     }
     return true;
 }

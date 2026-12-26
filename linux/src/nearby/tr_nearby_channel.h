@@ -14,7 +14,7 @@
 typedef struct tr_nearby tr_nearby_t;
 typedef struct tr_nearby_channel tr_nearby_channel_t;
 
-#define TR_NEARBY_SERVICES_MAX 8
+#define TR_NEARBY_SERVICES_MAX 12
 #define TR_NEARBY_CHANNELS_MAX 32
 #define TR_NEARBY_CHANNELS_PER_DEVICE 6
 #define TR_NEARBY_PROMPTS_MAX 3
@@ -23,6 +23,10 @@ typedef struct tr_nearby_channel tr_nearby_channel_t;
 #define TR_NEARBY_QUEUE_PACKETS 512
 #define TR_NEARBY_QUEUE_BYTES (4u << 20)
 #define TR_NEARBY_QUEUE_DROPPABLE 12 /* 240 ms of sound; old ones are worth nothing */
+#define TR_NEARBY_BT_QUEUE_BYTES (64u << 10)
+#define TR_NEARBY_BT_CHUNK (4 * 1024)
+#define TR_NEARBY_BT_FILES_MAX (1u << 20)
+#define TR_NEARBY_BT_DEVICES_MAX 4
 
 enum { TR_NEARBY_PACKET_PING = 0, TR_NEARBY_PACKET_JSON = 1 };
 
@@ -38,6 +42,7 @@ typedef struct {
     tr_nearby_relation_t relation;
     uint32_t addr; /* IPv4 in network byte order */
     bool via_tailnet;
+    bool via_bluetooth;
     const tr_jv_t *args; /* of the request: an object, sent by whoever asked */
 } tr_nearby_service_ask_t;
 
@@ -64,6 +69,7 @@ typedef struct {
     void (*on_close)(void *user, tr_nearby_channel_t *channel, const char *reason);
     void *user;
     int quiet_ms;
+    bool fast_only;
 } tr_nearby_service_t;
 
 /* A request that waits for the owner */
@@ -108,7 +114,11 @@ void tr_nearby_channel_unref(tr_nearby_channel_t *c);
 const char *tr_nearby_channel_id(const tr_nearby_channel_t *c);
 const char *tr_nearby_channel_device(const tr_nearby_channel_t *c);
 bool tr_nearby_channel_incoming(const tr_nearby_channel_t *c);
+bool tr_nearby_channel_via_bluetooth(const tr_nearby_channel_t *c);
+size_t tr_nearby_channel_queue_limit(const tr_nearby_channel_t *c);
 void *tr_nearby_channel_tag(const tr_nearby_channel_t *c);
+/* Optional hook to upgrade a Bluetooth-only peer to a fast route (LAN/Direct/Tailnet). */
+void tr_nearby_set_fast_hook(tr_nearby_t *n, bool (*fn)(void *user, const char *device_id), void *user);
 
 /* Copies at most `cap` requests that wait for the owner, oldest first. */
 size_t tr_nearby_prompts(tr_nearby_t *n, tr_nearby_prompt_t *out, size_t cap);

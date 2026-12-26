@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 
-private const val SERVICES_MAX = 8
+private const val SERVICES_MAX = 12
 private const val CHANNELS_MAX = 32
 private const val CHANNELS_PER_DEVICE = 6
+private const val BT_DEVICES_MAX = 4
 private const val PROMPTS_MAX = 3
 private const val PROMPT_ARGS_MAX = 1024
 private const val SAY_MS = 10_000L
@@ -28,7 +29,9 @@ data class NearbyServiceAsk(
     /** Of the request, sent by whoever asked. */
     val args: JsonObject,
     /** Of the answer; only for a channel this device asked for. */
-    val accepted: JsonObject = JsonObject(emptyMap())
+    val accepted: JsonObject = JsonObject(emptyMap()),
+    /** True when this request or channel runs over Bluetooth. */
+    val overBluetooth: Boolean = false
 )
 
 sealed interface NearbyVerdict {
@@ -50,6 +53,9 @@ interface NearbyServiceHandler {
 
     /** A channel closes with `quiet` after that long without a packet but pings; 0: never. */
     val quietMs: Long get() = 0
+
+    /** True when this service requires LAN/Direct/Tailnet and must not run over Bluetooth. */
+    val requiresFast: Boolean get() = false
     fun judge(ask: NearbyServiceAsk): NearbyVerdict
 
     /** The args of the acceptance when [judge] said to ask the owner, who agreed. */
@@ -73,10 +79,15 @@ class NearbyServices(
     private val visible: () -> Boolean,
     private val clock: () -> Long = ::nearbyClock, private val waits: NearbyWaits = NearbyWaits(),
     private val idleMs: Long = NEARBY_IDLE_MS,
-    private val friend: (String) -> Boolean = { false }
+    private val friend: (String) -> Boolean = { false },
+    /** Optional hook to upgrade a Bluetooth-only peer to a fast route (LAN/Direct/Tailnet). */
+    private val ensureFast: ((String) -> Boolean)? = null
 ) {
     /** A place among the channels, from before the connection stands. */
-    private class Slot(val device: String, val ticket: NearbyTicket, val incoming: Boolean) {
+    private class Slot(
+        val device: String, val service: String, val ticket: NearbyTicket, val incoming: Boolean,
+        var overBluetooth: Boolean = false
+    ) {
         var channel: NearbyChannel? = null
         var why: String? = null
 
@@ -157,9 +168,29 @@ class NearbyServices(
     /** Whether the owner's choice lets [id] ask, as a friend may where a stranger may not. */
     internal fun welcomes(id: String): Boolean = admits(id)
 
-    private fun reserve(device: String, ticket: NearbyTicket, incoming: Boolean): Slot? = synchronized(slots) {
-        if (slots.size >= CHANNELS_MAX || slots.count { it.device == device } >= CHANNELS_PER_DEVICE) null
-        else Slot(device, ticket, incoming).also(slots::add)
+    private fun btFullLocked(device: String, service: String, skip: Slot? = null): Boolean {
+        val dup = slots.any { it !== skip && it.overBluetooth && it.device == device && it.service == service }
+        if (dup) return true
+        val btDevices = slots.filter { it !== skip && it.overBluetooth }.mapTo(HashSet()) { it.device }
+        return device !in btDevices && btDevices.size >= BT_DEVICES_MAX
+    }
+
+    private fun reserve(
+        device: String, service: String, ticket: NearbyTicket, incoming: Boolean, overBluetooth: Boolean
+    ): Pair<Slot?, String> = synchronized(slots) {
+        when {
+            overBluetooth && btFullLocked(device, service) -> null to "full"
+            slots.size >= CHANNELS_MAX || slots.count { it.device == device } >= CHANNELS_PER_DEVICE -> null to "limit"
+            else -> Slot(device, service, ticket, incoming, overBluetooth).also(slots::add) to ""
+        }
+    }
+
+    private fun setBluetooth(slot: Slot, overBluetooth: Boolean): Boolean = synchronized(slots) {
+        if (overBluetooth && !slot.overBluetooth && btFullLocked(slot.device, slot.service, skip = slot)) false
+        else {
+            slot.overBluetooth = overBluetooth
+            true
+        }
     }
 
     private fun release(slot: Slot) = synchronized(slots) {
@@ -183,10 +214,12 @@ class NearbyServices(
         }
         val handler = open?.let { handlers[it.service] }
         if (open == null || handler == null) return refuse(link, why ?: "unavailable")
+        val overBt = visit.bluetooth
+        if (handler.requiresFast && overBt) return refuse(link, "slow")
         val known = paired(link.peerId)
         var ask = NearbyServiceAsk(
             link.peerId, known?.name ?: open.name, known?.user?.ifEmpty { null } ?: open.user, open.device, open.form,
-            relation(link.peerId), isTailnetAddress(visit.address), open.args
+            relation(link.peerId), !overBt && isTailnetAddress(visit.address), open.args, overBluetooth = overBt
         )
         val wasRemoved = removed(ask.id)
         var verdict = handler.judge(ask)
@@ -205,7 +238,8 @@ class NearbyServices(
         } catch (_: NearbyException) {
             return refuse(link, "unavailable")
         }
-        val slot = reserve(ask.id, ticket, true) ?: return refuse(link, "limit")
+        val (slot, limitWhy) = reserve(ask.id, handler.name, ticket, true, overBt)
+        if (slot == null) return refuse(link, limitWhy)
         try {
             link.allow(SAY_MS)
             try {
@@ -277,7 +311,9 @@ class NearbyServices(
         wasRemoved: Boolean, opened: (NearbyChannel) -> Unit
     ) {
         val own = ask.relation == NearbyRelation.OWN
-        val channel = NearbyChannel(link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock, handler.quietMs) {
+        val channel = NearbyChannel(
+            link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock, handler.quietMs, slot.overBluetooth
+        ) {
             when {
                 own && paired(ask.id) == null || !wasRemoved && removed(ask.id) -> "unpaired"
                 // A friendship that ended takes back what it gave; pairing instead keeps it.
@@ -320,23 +356,49 @@ class NearbyServices(
         } catch (_: NearbyException) {
             return "That request cannot be sent."
         }
-        val slot = reserve(device.id, ticket, false) ?: return "Too many connections are open. Close one and try again."
+        val btOnly = device.routes.isNotEmpty() && device.routes.all { it.bluetooth }
+        val (slot, limitWhy) = reserve(device.id, service, ticket, false, btOnly)
+        if (slot == null) {
+            return if (limitWhy == "full") "Too many Bluetooth connections are open. Close one and try again."
+            else "Too many connections are open. Close one and try again."
+        }
         val ask = NearbyServiceAsk(
             device.id, paired(device.id)?.name ?: device.name, device.user, device.type, "", relation(device.id), false,
-            args
+            args, overBluetooth = btOnly
         )
         val wasRemoved = removed(device.id)
         thread(name = "nearby-service", isDaemon = true) {
             var link: NearbyLink? = null
             var answered = false
             try {
+                var triedFast = false
+                if (handler.requiresFast && btOnly) {
+                    triedFast = true
+                    if (ensureFast?.invoke(device.id) != true) throw NearbyException("slow")
+                }
                 var tailnet = false
-                val reached = connect(device, ticket) { tailnet = it.tailnet }
+                var overBt = btOnly
+                val reached = connect(device, ticket) {
+                    tailnet = it.tailnet
+                    overBt = it.bluetooth
+                }
                 link = reached
+                if (handler.requiresFast && overBt) {
+                    reached.abort()
+                    if (!triedFast) ensureFast?.invoke(device.id)
+                    throw NearbyException("slow")
+                }
+                if (!setBluetooth(slot, overBt)) {
+                    reached.abort()
+                    throw NearbyException("full")
+                }
                 ticket.connected()
                 val accepted = request(reached, ticket, message)
                 answered = true
-                run(reached, slot, handler, ask.copy(overTailnet = tailnet, accepted = accepted), tag, wasRemoved) { onResult(it, "") }
+                run(
+                    reached, slot, handler, ask.copy(overTailnet = tailnet, overBluetooth = overBt, accepted = accepted),
+                    tag, wasRemoved
+                ) { onResult(it, "") }
             } catch (e: Exception) {
                 if (!answered) {
                     val why = slot.why ?: if (ticket.cancelled) "cancelled" else (e as? NearbyException)?.reason

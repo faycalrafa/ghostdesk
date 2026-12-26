@@ -3,3 +3,4 @@ slice N1: pass — StreamSocketTest 4/4, version.test.mjs 2/2, compileDebugAndro
 slice N2: pass — linux full/headless + ctest 4/4 (routes, nearby, access, tailnet), android Nearby* 134 tests 0 fail (1 skipped interop), links.py & check_caps.py exit 0
 slice N3: pass — linux full/headless (GUI-free OK), ctest 5/5 (ble, routes, nearby, channel, access), links.py & check_caps.py exit 0
 slice N4: pass — Ble* + Nearby* 137/137 passed (1 skipped interop), lintDebug + assembleDebug, links.py & check_caps.py exit 0
+slice N5: pass (build only) — linux full/headless build, android assembleDebug + unit/androidTest Kotlin compile, check_caps.py & links.py exit 0; tests deferred to final verification

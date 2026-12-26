@@ -124,6 +124,7 @@ private class Receiving(
         val refusal = when {
             closed != null -> closed
             offer == null -> "invalid"
+            visit.bluetooth && offer.total > BT_FILES_MAX -> "slow"
             !direct && !visit.ask(link.peerId) -> "busy"
             else -> spaceProblem(offer.total)?.also { visit.withdraw() }
         }

@@ -21,3 +21,10 @@
 
 - Created: `android/.../nearby/BleHint.kt` (138 lines), `BleLink.kt` (217 lines, API 29+ L2CAP CoC over `StreamSocket`), `BleFinder.kt` (251 lines, 31-byte legacy ad + scan response, pause scan on HID), `NearbyBle.kt` (242 lines), `test/.../BleHintTest.kt` (180 lines, 12/12 shared `ble-hints.json` vectors).
 - Edited: `NearbyNeeds.kt`, `NearbyListener.kt`, `NearbyTransfer.kt`, `NearbyHub.kt` (492 lines, down from 498), `AndroidManifest.xml` (`BLUETOOTH_SCAN` `neverForLocation`, `ACCESS_FINE_LOCATION` `maxSdkVersion="30"`).
+
+## Slice N5 — Services over Bluetooth
+
+- Linux: services cap 12, `fast_only` services (`av`, `cast`), `via_bluetooth` on asks and channels, `tr_nearby_channel_bt.h` (queue code, 64 KiB cap, per-`(device, service)` and 4-device limits), 4 KiB chunks and 1 MiB cap on send and receive, `tr_nearby_set_fast_hook`, folder `list`-only, Opus-only walkie, `slow` reason.
+- Android: `SERVICES_MAX` 12, `requiresFast`, `overBluetooth`, 64 KiB queue, 4 KiB chunks and 1 MiB cap on send and receive, `ensureFast` hook, folder `list`-only, Opus-only walkie, `av` fast-only.
+- Tests added: `linux/tests/test_bt_services.c` with `test_bt_services_util.h`, `android/.../BtServicesTest.kt` (compiled, not run).
+- Deviations: tests not run (deferred by the owner to the end of the programme, after 2.2.0); `NearbyReceive.kt` and `tr_nearby_receive.c` edited so a receiver refuses files > 1 MiB over Bluetooth (B3, not named in the slice); test fixture split into a header for the 500-line cap; nothing sets the fast hooks yet (N6/N7 wire them to `link`); folder operations other than `list` are refused with `slow` by the receiver and do not yet trigger the fast hook on the caller (to wire with `link` in N6/N7); Android has no `cast` service to mark.

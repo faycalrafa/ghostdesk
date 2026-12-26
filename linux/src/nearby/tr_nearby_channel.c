@@ -1,5 +1,6 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
+#include "tr_nearby_channel_bt.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -16,29 +17,23 @@
 #define BYE_MS 500    /* for the last packets, so that a dropped device is gone within a second */
 #define CHECK_MS 250  /* how often the right to the channel is looked at again */
 #define TURN 64       /* reads or writes before the other side gets its turn */
-#define HEAD 4
-
-typedef struct packet {
-    struct packet *next;
-    size_t len; /* on the wire */
-    bool droppable;
-    uint8_t wire[]; /* length, kind, payload */
-} packet_t;
+#define HEAD TR_NEARBY_CH_HEAD
 
 struct tr_nearby_channel {
     atomic_int refs;
     /* Fixed before anybody else sees the channel */
     const tr_nearby_service_t *service;
+    char service_name[16];
     char id[17];
     char device[TR_NEARBY_ID_LEN + 1];
     bool incoming;
+    _Atomic bool via_bluetooth;
     void *tag;
     int wake_fd;
     _Atomic int64_t moved_ms; /* when a packet other than a ping last went out or came in */
 
     pthread_mutex_t mu; /* guards what follows; never held while taking another lock */
-    packet_t *head, *tail;
-    size_t count, bytes;
+    tr_nearby_queue_t q;
     bool closing;
     char reason[16];
 };
@@ -47,7 +42,7 @@ struct tr_nearby_channel {
 typedef struct {
     tr_nearby_channel_t *c;
     tr_nearby_tls_t *t;
-    packet_t *out; /* being written; no longer in the queue */
+    tr_nearby_packet_t *out; /* being written; no longer in the queue */
     size_t sent;
     uint8_t *in;
     size_t cap, have;
@@ -63,19 +58,9 @@ tr_nearby_channel_t *tr_nearby_channel_ref(tr_nearby_channel_t *c) {
     return c;
 }
 
-static void clear_queue(tr_nearby_channel_t *c) {
-    while (c->head) {
-        packet_t *p = c->head;
-        c->head = p->next;
-        free(p);
-    }
-    c->tail = NULL;
-    c->count = c->bytes = 0;
-}
-
 void tr_nearby_channel_unref(tr_nearby_channel_t *c) {
     if (!c || atomic_fetch_sub(&c->refs, 1) != 1) return;
-    clear_queue(c);
+    tr_nearby_q_clear(&c->q);
     pthread_mutex_destroy(&c->mu);
     close(c->wake_fd);
     free(c);
@@ -84,6 +69,8 @@ void tr_nearby_channel_unref(tr_nearby_channel_t *c) {
 const char *tr_nearby_channel_id(const tr_nearby_channel_t *c) { return c->id; }
 const char *tr_nearby_channel_device(const tr_nearby_channel_t *c) { return c->device; }
 bool tr_nearby_channel_incoming(const tr_nearby_channel_t *c) { return c->incoming; }
+bool tr_nearby_channel_via_bluetooth(const tr_nearby_channel_t *c) { return atomic_load(&c->via_bluetooth); }
+size_t tr_nearby_channel_queue_limit(const tr_nearby_channel_t *c) { return tr_nearby_bt_queue_limit(atomic_load(&c->via_bluetooth)); }
 void *tr_nearby_channel_tag(const tr_nearby_channel_t *c) { return c->tag; }
 int tr_nearby_channel_wake_fd(const tr_nearby_channel_t *c) { return c->wake_fd; }
 
@@ -95,12 +82,24 @@ void tr_nearby_channel_reason(tr_nearby_channel_t *c, char out[16]) {
 
 /* ---- the registry ---- */
 
+static bool bt_full_locked(const tr_nearby_t *n, const tr_nearby_channel_t *skip, const char *dev, const char *svc) {
+    tr_nearby_bt_slots_t bt = {0};
+    for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
+        const tr_nearby_channel_t *o = n->channels[i];
+        if (o && o != skip) tr_nearby_bt_slots_add(&bt, o->device, o->service_name, atomic_load(&o->via_bluetooth), dev, svc);
+    }
+    return tr_nearby_bt_slots_full(&bt);
+}
+
 tr_nearby_channel_t *tr_nearby_channel_new(tr_nearby_t *n, const tr_nearby_service_t *service,
-                                           const char *device, bool incoming, void *tag) {
+                                           const char *device, bool incoming, bool via_bt, void *tag, const char **why) {
+    if (why) *why = "limit";
     tr_nearby_channel_t *c = calloc(1, sizeof(*c));
     if (!c) return NULL;
     atomic_init(&c->refs, 1);
+    atomic_init(&c->via_bluetooth, via_bt);
     c->service = service;
+    snprintf(c->service_name, sizeof(c->service_name), "%s", service && service->name ? service->name : "");
     c->incoming = incoming;
     c->tag = tag;
     snprintf(c->device, sizeof(c->device), "%s", device);
@@ -111,7 +110,6 @@ tr_nearby_channel_t *tr_nearby_channel_new(tr_nearby_t *n, const tr_nearby_servi
         return NULL;
     }
     pthread_mutex_init(&c->mu, NULL);
-
     size_t same = 0;
     tr_nearby_channel_t **slot = NULL;
     pthread_mutex_lock(&n->mu);
@@ -119,14 +117,22 @@ tr_nearby_channel_t *tr_nearby_channel_new(tr_nearby_t *n, const tr_nearby_servi
         if (!n->channels[i]) slot = &n->channels[i];
         else same += strcmp(n->channels[i]->device, device) == 0;
     }
-    if (same >= TR_NEARBY_CHANNELS_PER_DEVICE) slot = NULL;
+    if (via_bt && bt_full_locked(n, NULL, device, c->service_name)) {
+        slot = NULL;
+        if (why) *why = "full";
+    } else if (same >= TR_NEARBY_CHANNELS_PER_DEVICE) slot = NULL;
     if (slot) *slot = c;
     pthread_mutex_unlock(&n->mu);
-    if (!slot) {
-        tr_nearby_channel_unref(c);
-        return NULL;
-    }
+    if (!slot) { tr_nearby_channel_unref(c); return NULL; }
     return c;
+}
+
+bool tr_nearby_channel_set_bt(tr_nearby_t *n, tr_nearby_channel_t *c, bool via_bt) {
+    pthread_mutex_lock(&n->mu);
+    bool ok = !via_bt || atomic_load(&c->via_bluetooth) || !bt_full_locked(n, c, c->device, c->service_name);
+    if (ok) atomic_store(&c->via_bluetooth, via_bt);
+    pthread_mutex_unlock(&n->mu);
+    return ok;
 }
 
 void tr_nearby_channel_discard(tr_nearby_t *n, tr_nearby_channel_t *c) {
@@ -137,54 +143,15 @@ void tr_nearby_channel_discard(tr_nearby_t *n, tr_nearby_channel_t *c) {
     pthread_mutex_unlock(&n->mu);
     pthread_mutex_lock(&c->mu);
     c->closing = true; /* for those who kept it */
-    clear_queue(c);
+    tr_nearby_q_clear(&c->q);
     pthread_mutex_unlock(&c->mu);
     tr_nearby_channel_unref(c);
 }
 
 /* ---- sending ---- */
 
-static packet_t *packet(uint8_t kind, const void *data, size_t len, bool droppable) {
-    packet_t *p = malloc(sizeof(*p) + HEAD + 1 + len);
-    if (!p) return NULL;
-    *p = (packet_t){.len = HEAD + 1 + len, .droppable = droppable};
-    uint32_t n = (uint32_t)(len + 1);
-    for (int i = 0; i < HEAD; ++i) p->wire[i] = (uint8_t)(n >> (24 - 8 * i));
-    p->wire[HEAD] = kind;
-    if (len) memcpy(p->wire + HEAD + 1, data, len);
-    return p;
-}
-
-static void append_locked(tr_nearby_channel_t *c, packet_t *p) {
-    if (c->tail) c->tail->next = p;
-    else c->head = p;
-    c->tail = p;
-    c->count++;
-    c->bytes += p->len;
-}
-
 static bool full_locked(const tr_nearby_channel_t *c, size_t len) {
-    return c->count >= TR_NEARBY_QUEUE_PACKETS || c->bytes + len > TR_NEARBY_QUEUE_BYTES;
-}
-
-static bool drop_oldest_locked(tr_nearby_channel_t *c) {
-    for (packet_t *p = c->head, *before = NULL; p; before = p, p = p->next) {
-        if (!p->droppable) continue;
-        if (before) before->next = p->next;
-        else c->head = p->next;
-        if (c->tail == p) c->tail = before;
-        c->count--;
-        c->bytes -= p->len;
-        free(p);
-        return true;
-    }
-    return false;
-}
-
-static bool crowded_locked(const tr_nearby_channel_t *c) {
-    size_t waiting = 0;
-    for (const packet_t *p = c->head; p; p = p->next) waiting += p->droppable;
-    return waiting >= TR_NEARBY_QUEUE_DROPPABLE;
+    return c->q.count >= TR_NEARBY_QUEUE_PACKETS || c->q.bytes + len > tr_nearby_channel_queue_limit(c);
 }
 
 static bool close_locked(tr_nearby_channel_t *c, const char *reason) {
@@ -195,14 +162,9 @@ static bool close_locked(tr_nearby_channel_t *c, const char *reason) {
     return true;
 }
 
-static bool reason_ok(const char *s) {
-    size_t len = s ? strnlen(s, 16) : 0;
-    return len > 0 && len < 16 && strspn(s, "abcdefghijklmnopqrstuvwxyz") == len;
-}
-
 void tr_nearby_channel_close(tr_nearby_channel_t *c, const char *reason) {
     pthread_mutex_lock(&c->mu);
-    (void)close_locked(c, reason_ok(reason) ? reason : "ended");
+    (void)close_locked(c, tr_nearby_q_reason_ok(reason) ? reason : "ended");
     pthread_mutex_unlock(&c->mu);
 }
 
@@ -211,14 +173,14 @@ bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *da
         (kind == TR_NEARBY_PACKET_JSON && len > TR_NEARBY_JSON_MAX)) {
         return false;
     }
-    packet_t *p = packet(kind, data, len, droppable);
+    tr_nearby_packet_t *p = tr_nearby_q_packet(kind, data, len, droppable);
     if (!p) return false;
     pthread_mutex_lock(&c->mu);
-    if (!c->closing && droppable && crowded_locked(c)) (void)drop_oldest_locked(c);
-    while (!c->closing && full_locked(c, p->len) && drop_oldest_locked(c)) {}
+    if (!c->closing && droppable && tr_nearby_q_crowded(&c->q)) (void)tr_nearby_q_drop_oldest(&c->q);
+    while (!c->closing && full_locked(c, p->len) && tr_nearby_q_drop_oldest(&c->q)) {}
     bool ok = !c->closing && !full_locked(c, p->len);
     if (ok) {
-        append_locked(c, p);
+        tr_nearby_q_append(&c->q, p);
         atomic_store(&c->moved_ms, tr_nearby_now_ms());
         (void)eventfd_write(c->wake_fd, 1);
     } else if (!droppable) {
@@ -231,7 +193,7 @@ bool tr_nearby_channel_send(tr_nearby_channel_t *c, uint8_t kind, const void *da
 
 size_t tr_nearby_channel_backlog(tr_nearby_channel_t *c) {
     pthread_mutex_lock(&c->mu);
-    size_t bytes = c->bytes;
+    size_t bytes = c->q.bytes;
     pthread_mutex_unlock(&c->mu);
     return bytes;
 }
@@ -271,7 +233,7 @@ static void take_packet(run_t *r) {
         bool deliver = tr_jv_is_str(t);
         if (deliver && strcmp(t->u.str.s, "bye") == 0) {
             const char *why = tr_jv_str(tr_jv_get(root, "reason"), "");
-            snprintf(r->peer_reason, sizeof(r->peer_reason), "%s", reason_ok(why) ? why : "ended");
+            snprintf(r->peer_reason, sizeof(r->peer_reason), "%s", tr_nearby_q_reason_ok(why) ? why : "ended");
             r->end = r->peer_reason;
             deliver = false;
         }
@@ -327,13 +289,7 @@ static bool put_out(run_t *r, short *events) {
     for (int turn = 0; turn < TURN; ++turn) {
         if (!r->out) {
             pthread_mutex_lock(&r->c->mu);
-            r->out = r->c->head;
-            if (r->out) {
-                r->c->head = r->out->next;
-                if (!r->c->head) r->c->tail = NULL;
-                r->c->count--;
-                r->c->bytes -= r->out->len;
-            }
+            r->out = tr_nearby_q_pop(&r->c->q);
             pthread_mutex_unlock(&r->c->mu);
             r->sent = 0;
             r->wrote_ms = tr_nearby_now_ms();
@@ -394,9 +350,9 @@ static void pump(tr_nearby_t *n, run_t *r, tr_nearby_relation_t as, bool removed
             break;
         }
         if (now >= ping) {
-            packet_t *p = packet(TR_NEARBY_PACKET_PING, NULL, 0, false);
+            tr_nearby_packet_t *p = tr_nearby_q_packet(TR_NEARBY_PACKET_PING, NULL, 0, false);
             pthread_mutex_lock(&c->mu);
-            if (p && !full_locked(c, p->len)) append_locked(c, p);
+            if (p && !full_locked(c, p->len)) tr_nearby_q_append(&c->q, p);
             else free(p); /* a full queue says enough */
             pthread_mutex_unlock(&c->mu);
             ping = now + silence / 3;
@@ -427,14 +383,14 @@ static void say_bye(run_t *r, const char *why) {
     tr_nearby_channel_t *c = r->c;
     char json[64];
     int len = snprintf(json, sizeof(json), "{\"t\":\"bye\",\"reason\":\"%s\"}", why);
-    packet_t *bye = packet(TR_NEARBY_PACKET_JSON, json, (size_t)len, false);
+    tr_nearby_packet_t *bye = tr_nearby_q_packet(TR_NEARBY_PACKET_JSON, json, (size_t)len, false);
     pthread_mutex_lock(&c->mu);
     /* Nothing more goes to a device that lost the right to it, or that does not keep up. */
     if (strcmp(why, "unpaired") == 0 || strcmp(why, "hidden") == 0 || strcmp(why, "slow") == 0 ||
         strcmp(why, "invalid") == 0) {
-        clear_queue(c);
+        tr_nearby_q_clear(&c->q);
     }
-    if (bye) append_locked(c, bye);
+    if (bye) tr_nearby_q_append(&c->q, bye);
     pthread_mutex_unlock(&c->mu);
 
     r->t->stop_fd[0] = r->t->stop_fd[1] = -1; /* or nothing could be said while stopping */
@@ -444,7 +400,7 @@ static void say_bye(run_t *r, const char *why) {
         bool more = put_out(r, &events);
         if (r->t->broken) break;
         pthread_mutex_lock(&c->mu);
-        bool done = !r->out && !c->head;
+        bool done = !r->out && !c->q.head;
         pthread_mutex_unlock(&c->mu);
         int64_t left = deadline - tr_nearby_now_ms();
         if (done || left <= 0) break;
@@ -476,13 +432,11 @@ void tr_nearby_channel_run(tr_nearby_t *n, tr_nearby_channel_t *c, tr_nearby_tls
     pthread_mutex_unlock(&c->mu);
     if (!t->broken && r.end != r.peer_reason) say_bye(&r, why);
     if (r.out) t->broken = true;
-    free(r.out);
-    free(r.in);
+    free(r.out); free(r.in);
     c->service->on_close(c->service->user, c, why);
     tr_nearby_tls_close(t, true);
     tr_nearby_channel_discard(n, c);
 }
-
 void tr_nearby_channel_drop_device(tr_nearby_t *n, const char *id) {
     pthread_mutex_lock(&n->mu);
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {

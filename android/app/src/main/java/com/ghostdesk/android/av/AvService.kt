@@ -97,6 +97,7 @@ class AvService(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) : NearbyServiceHandler {
     override val name = AV_SERVICE
+    override val requiresFast: Boolean = true
 
     private class Session(val line: AvLine, val device: String, val peer: String, val mode: AvMode) {
         var share: Share? = null

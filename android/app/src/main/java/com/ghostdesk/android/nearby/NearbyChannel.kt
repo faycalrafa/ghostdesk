@@ -17,6 +17,7 @@ internal const val NEARBY_IDLE_MS = 30_000L
 
 private const val QUEUE_PACKETS = 512
 private const val QUEUE_BYTES = 4 shl 20
+internal const val BT_QUEUE_BYTES = 64 shl 10
 
 /** 240 ms of sound; old droppable packets are worth nothing. */
 private const val QUEUE_DROPPABLE = 12
@@ -44,8 +45,9 @@ private val watch = ScheduledThreadPoolExecutor(1) { Thread(it, "nearby-channels
 class NearbyChannel(
     private val link: NearbyLink, val peer: String, private val ticket: NearbyTicket, val incoming: Boolean = false,
     val tag: Any? = null, private val idleMs: Long = NEARBY_IDLE_MS, private val clock: () -> Long = ::nearbyClock,
-    private val quietMs: Long = 0, private val revoked: () -> String? = { null }
+    private val quietMs: Long = 0, val overBluetooth: Boolean = false, private val revoked: () -> String? = { null }
 ) {
+    val queueBytes: Int = if (overBluetooth) BT_QUEUE_BYTES else QUEUE_BYTES
     val id: String = UUID.randomUUID().toString()
 
     private val openNow = MutableStateFlow(true)
@@ -123,7 +125,7 @@ class NearbyChannel(
         openNow.value = false
     }
 
-    private fun full(packet: NearbyPacket) = queue.size >= QUEUE_PACKETS || bytes + packet.size > QUEUE_BYTES
+    private fun full(packet: NearbyPacket) = queue.size >= QUEUE_PACKETS || bytes + packet.size > queueBytes
 
     private fun dropOldest(): Boolean {
         val old = queue.indexOfFirst { it.droppable }

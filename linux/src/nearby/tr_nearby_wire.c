@@ -247,7 +247,7 @@ static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
                                           "hidden", "invalid", "size", "storage",
                                           "nopasskey", "passkey", "unavailable",
-                                          "unpaired", "off", "full", "permission"};
+                                          "unpaired", "off", "full", "permission", "slow"};
     for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
         if (strcmp(reason, reasons[i]) == 0) return reasons[i];
     }

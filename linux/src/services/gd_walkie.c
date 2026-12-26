@@ -28,6 +28,11 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     else if (join && (w->role != OWNER || strcmp(tr_jv_str(tr_jv_get(ask->args, "channel"), ""), w->id) != 0))
         *reason = "ended";
     else if (join && gd_walkie_room_count(&w->room) >= MEMBERS) *reason = "full";
+    else if (ask->via_bluetooth && (join || strcmp(op, "invite") == 0) &&
+             (!gd_voice_available() || !gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")) ||
+              (join && !w->opus))) {
+        *reason = "slow";
+    }
     tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
     if (join) tr_jb_kv_str(&jb, "name", w->name);
     if (!status) gd_walkie_add_codecs(&jb, "codecs");
@@ -61,7 +66,13 @@ static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearb
     if (!w->on) return "off";
     if (strcmp(op, "join") == 0) {
         if (w->role != OWNER || strcmp(room, w->id) != 0) return "ended";
-        return gd_walkie_take(w, ch, callsign, ask->name, gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")));
+        const bool has_opus = gd_walkie_has_opus(tr_jv_get(ask->args, "codecs"));
+        if (tr_nearby_channel_via_bluetooth(ch) && (!gd_voice_available() || !has_opus || !w->opus)) return "slow";
+        return gd_walkie_take(w, ch, callsign, ask->name, has_opus);
+    }
+    if (tr_nearby_channel_via_bluetooth(ch) &&
+        (!gd_voice_available() || !gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")))) {
+        return "slow";
     }
     char name[GD_WALKIE_NAME_CAP];
     gd_walkie_text_of(tr_jv_get(ask->args, "name"), GD_WALKIE_NAME_MAX, name);
@@ -78,6 +89,10 @@ static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearb
 static const char *accepted(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
                             const tr_jv_t *args) {
     if (w->role == JOINING && strcmp(w->link_id, tr_nearby_channel_id(ch)) == 0) {
+        if (tr_nearby_channel_via_bluetooth(ch) &&
+            (!gd_voice_available() || !gd_walkie_has_opus(tr_jv_get(args, "codecs")))) {
+            return "slow";
+        }
         w->link = tr_nearby_channel_ref(ch);
         w->role = MEMBER;
         char name[GD_WALKIE_NAME_CAP];
@@ -96,7 +111,9 @@ static const char *accepted(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_ne
     memset(p, 0, sizeof(*p)); /* a member now, no longer an invitation that waits */
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_text_of(tr_jv_get(args, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
-    return gd_walkie_take(w, ch, callsign, ask->name, gd_walkie_has_opus(tr_jv_get(args, "codecs")));
+    const bool has_opus = gd_walkie_has_opus(tr_jv_get(args, "codecs"));
+    if (tr_nearby_channel_via_bluetooth(ch) && (!gd_voice_available() || !has_opus || !w->opus)) return "slow";
+    return gd_walkie_take(w, ch, callsign, ask->name, has_opus);
 }
 
 static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
@@ -111,8 +128,10 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
 
 static void sound_to_all(gd_walkie_t *w, int from, uint8_t kind, const uint8_t *data, size_t len) {
     for (int i = 1; i < MEMBERS; ++i) {
-        if (w->peers[i].ch && i + 1 != from && (kind != VOICE || w->peers[i].opus)) {
-            (void)tr_nearby_channel_send(w->peers[i].ch, kind, data, len, true);
+        tr_nearby_channel_t *ch = w->peers[i].ch;
+        if (ch && i + 1 != from && (kind != VOICE || w->peers[i].opus) &&
+            (kind != SOUND || !tr_nearby_channel_via_bluetooth(ch))) {
+            (void)tr_nearby_channel_send(ch, kind, data, len, true);
         }
     }
 }
@@ -136,6 +155,7 @@ static void play(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t len) 
 static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data, size_t len, const tr_jv_t *root) {
     tr_nearby_channel_t *ch = w->peers[n - 1].ch;
     if (kind == SOUND || kind == VOICE) {
+        if (kind == SOUND && tr_nearby_channel_via_bluetooth(ch)) return false;
         if (is_sound(kind, len) && gd_walkie_room_sound(&w->room, n, gd_walkie_now_ms())) {
             sound_to_all(w, n, kind, data, len);
             play(w, kind, data, len);
@@ -153,7 +173,12 @@ static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data
         return gd_walkie_sync_floor(w);
     }
     if (strcmp(t, "codecs") == 0 && tr_jv_get(root, "list")) {
-        w->peers[n - 1].opus = gd_walkie_has_opus(tr_jv_get(root, "list"));
+        const bool has_opus = gd_walkie_has_opus(tr_jv_get(root, "list"));
+        if (!has_opus && tr_nearby_channel_via_bluetooth(ch)) {
+            tr_nearby_channel_close(ch, "slow");
+            return false;
+        }
+        w->peers[n - 1].opus = has_opus;
         gd_walkie_sync_codec(w);
         return false;
     }
@@ -173,6 +198,7 @@ static bool from_member(gd_walkie_t *w, int n, uint8_t kind, const uint8_t *data
 /* A member, from the owner. */
 static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t len, const tr_jv_t *root) {
     if (kind == SOUND || kind == VOICE) {
+        if (kind == SOUND && w->link && tr_nearby_channel_via_bluetooth(w->link)) return false;
         if (is_sound(kind, len) && w->floor && w->floor != w->me) play(w, kind, data, len);
         return false;
     }
@@ -190,6 +216,10 @@ static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t
         }
     } else if (strcmp(t, "codec") == 0) {
         w->opus = strcmp(tr_jv_str(tr_jv_get(root, "name"), ""), "opus") == 0;
+        if (!w->opus && w->link && tr_nearby_channel_via_bluetooth(w->link)) {
+            gd_walkie_leave(w, "slow");
+            return true;
+        }
         return false;
     } else if (strcmp(t, "floor") == 0) {
         const int64_t n = tr_jv_i64(tr_jv_get(root, "n"), -1);
@@ -267,7 +297,7 @@ static void send_recorded(gd_walkie_t *w) {
         }
         if (w->role == OWNER && gd_walkie_room_sound(&w->room, 1, gd_walkie_now_ms())) {
             sound_to_all(w, 1, kind, data, len);
-        } else if (w->link) {
+        } else if (w->link && (kind != SOUND || !tr_nearby_channel_via_bluetooth(w->link))) {
             (void)tr_nearby_channel_send(w->link, kind, data, len, true);
         }
     }

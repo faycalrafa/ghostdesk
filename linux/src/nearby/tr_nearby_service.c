@@ -26,6 +26,21 @@ static const tr_nearby_service_t *find(tr_nearby_t *n, const char *name) {
     return found;
 }
 
+void tr_nearby_set_fast_hook(tr_nearby_t *n, bool (*fn)(void *user, const char *device_id), void *user) {
+    pthread_mutex_lock(&n->mu);
+    n->fast_hook = fn;
+    n->fast_user = user;
+    pthread_mutex_unlock(&n->mu);
+}
+
+bool tr_nearby_try_fast(tr_nearby_t *n, const char *device_id) {
+    pthread_mutex_lock(&n->mu);
+    bool (*fn)(void *, const char *) = n->fast_hook;
+    void *user = n->fast_user;
+    pthread_mutex_unlock(&n->mu);
+    return fn && fn(user, device_id);
+}
+
 bool tr_nearby_service_add(tr_nearby_t *n, const tr_nearby_service_t *service) {
     size_t len = service && service->name ? strlen(service->name) : 0;
     if (len == 0 || len > 15 || strspn(service->name, "abcdefghijklmnopqrstuvwxyz") != len || !service->judge ||
@@ -201,11 +216,14 @@ tr_nearby_channel_t *tr_nearby_service_asked(tr_nearby_t *n, tr_nearby_tls_t *t,
     *out = (tr_nearby_accepted_t){0};
     if (!refusal && !tr_nearby_service_parse(json, len, &open)) refusal = "invalid";
     if (!refusal && !(s = find(n, open.service))) refusal = "unavailable";
+    bool via_bt = tr_nearby_key_is_bluetooth(addr);
+    if (!refusal && s->fast_only && via_bt) refusal = "slow";
     if (!refusal) {
         tr_nearby_service_ask_t *ask = &out->ask;
         ask->relation = relation(n, peer_id);
         ask->addr = addr;
-        ask->via_tailnet = tr_nearby_in_tailnet_range(addr);
+        ask->via_bluetooth = via_bt;
+        ask->via_tailnet = !via_bt && tr_nearby_in_tailnet_range(addr);
         ask->args = out->args = open.args;
         open.args = NULL;
         snprintf(ask->id, sizeof(ask->id), "%s", peer_id);
@@ -222,9 +240,10 @@ tr_nearby_channel_t *tr_nearby_service_asked(tr_nearby_t *n, tr_nearby_tls_t *t,
         refusal = admit(n, t, s, ask, out->args, out->removed, &answer);
     }
     if (!refusal) {
+        const char *limit_why = "limit";
         reply = tr_nearby_service_accept(answer);
         if (!reply || !tr_nearby_service_accepted(reply, strlen(reply), &out->answer_args)) refusal = "unavailable";
-        else if (!(c = tr_nearby_channel_new(n, s, peer_id, true, NULL))) refusal = "limit";
+        else if (!(c = tr_nearby_channel_new(n, s, peer_id, true, via_bt, NULL, &limit_why))) refusal = limit_why;
     }
     if (c) {
         if (tr_nearby_frame_write(t, reply, SAY_MS) != TR_NEARBY_IO_OK) {
@@ -267,8 +286,38 @@ typedef struct {
 /* Empty when accepted; otherwise why not, in `reason` when it came from there. */
 static const char *request(job_t *j, tr_nearby_tls_t *t, char reason[16]) {
     tr_nearby_service_ask_t *ask = &j->accepted.ask;
-    const char *unreached = tr_nearby_reach(j->owner, &j->target, t, &ask->via_tailnet);
+    bool tried_fast = false;
+    if (j->service->fast_only && tr_nearby_routes_bt_only(j->target.routes)) {
+        tried_fast = true;
+        char nm[64], tp[8], us[64];
+        if (!tr_nearby_try_fast(j->owner, j->target.id) ||
+            !tr_nearby_target(j->owner, j->target.id, &j->target, nm, tp, us) ||
+            tr_nearby_routes_bt_only(j->target.routes)) {
+            return "slow";
+        }
+    }
+    int route = -1;
+    const char *unreached = tr_nearby_reach_route(j->owner, &j->target, t, &route);
+    if (!unreached && j->service->fast_only && route == TR_NEARBY_BLUETOOTH) {
+        tr_nearby_tls_close(t, false);
+        char nm[64], tp[8], us[64];
+        if (tried_fast || !tr_nearby_try_fast(j->owner, j->target.id) ||
+            !tr_nearby_target(j->owner, j->target.id, &j->target, nm, tp, us)) {
+            return "slow";
+        }
+        unreached = tr_nearby_reach_route(j->owner, &j->target, t, &route);
+        if (!unreached && route == TR_NEARBY_BLUETOOTH) {
+            tr_nearby_tls_close(t, false);
+            return "slow";
+        }
+    }
     if (unreached) return unreached[0] ? unreached : "cancelled";
+    ask->via_tailnet = route == TR_NEARBY_TAILNET;
+    ask->via_bluetooth = route == TR_NEARBY_BLUETOOTH;
+    if (!tr_nearby_channel_set_bt(j->owner, j->channel, ask->via_bluetooth)) {
+        tr_nearby_tls_close(t, false);
+        return "full";
+    }
     struct sockaddr_in peer;
     socklen_t peer_len = sizeof(peer);
     if (getpeername(t->fd, (struct sockaddr *)&peer, &peer_len) == 0) ask->addr = peer.sin_addr.s_addr;
@@ -351,8 +400,14 @@ bool tr_nearby_channel_open(tr_nearby_t *n, const char *device_id, const char *s
         memcpy(ask->name, name, sizeof(ask->name));
         memcpy(ask->user, user, sizeof(ask->user));
         memcpy(ask->type, type, sizeof(ask->type));
-        j->channel = tr_nearby_channel_new(n, j->service, j->target.id, false, tag);
-        if (!j->channel) why = "Too many connections are open. Close one and try again.";
+        const char *limit_why = "limit";
+        j->channel = tr_nearby_channel_new(n, j->service, j->target.id, false,
+                                           tr_nearby_routes_bt_only(j->target.routes), tag, &limit_why);
+        if (!j->channel) {
+            why = strcmp(limit_why, "full") == 0
+                      ? "Too many Bluetooth connections are open. Close one and try again."
+                      : "Too many connections are open. Close one and try again.";
+        }
     }
     if (!why) {
         /* Copied now: once the worker runs, the channel is its own. */
