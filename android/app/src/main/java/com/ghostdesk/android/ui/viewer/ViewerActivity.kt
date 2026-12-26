@@ -49,6 +49,7 @@ import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.nearby.DirectNetwork
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
+import com.ghostdesk.android.tv.isTv
 
 class ViewerActivity : ComponentActivity() {
     companion object {
@@ -94,6 +95,7 @@ class ViewerActivity : ComponentActivity() {
     private var loadError by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(true)
     private var controller: ViewerController? = null
+    private var tvKeys: ViewerTvKeys? = null // only on a TV
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -153,6 +155,12 @@ class ViewerActivity : ComponentActivity() {
         controller = ViewerController(this) { script, done ->
             webView?.evaluateJavascript(script) { done() } ?: done()
         }.also { it.start() }
+
+        if (isTv(this)) {
+            tvKeys = ViewerTvKeys({ webView }) {
+                webView?.evaluateJavascript("document.getElementById('revealBar')?.click()", null)
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -224,7 +232,8 @@ class ViewerActivity : ComponentActivity() {
     // dispatchKeyEvent is Android's own public function; only the library class marks it as restricted.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        (loadError == null && controller?.onKey(event) == true) || super.dispatchKeyEvent(event)
+        (loadError == null && (controller?.onKey(event) == true || tvKeys?.onKey(event) == true)) ||
+            super.dispatchKeyEvent(event)
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         (loadError == null && controller?.onMotion(event) == true) || super.dispatchGenericMotionEvent(event)
@@ -415,6 +424,7 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onPause() {
         controller?.release()
+        tvKeys?.release()
         webView?.onPause()
         super.onPause()
     }

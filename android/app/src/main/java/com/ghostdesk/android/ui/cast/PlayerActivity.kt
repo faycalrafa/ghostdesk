@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -46,6 +49,8 @@ import com.ghostdesk.android.nearby.DirectNetwork
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.GhostDeskTheme
+import com.ghostdesk.android.tv.LocalTv
+import com.ghostdesk.android.tv.isTv
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import java.io.ByteArrayOutputStream
@@ -59,6 +64,7 @@ import kotlinx.coroutines.withContext
 private const val STEP_MS = 250L
 private const val JUMP_MS = 10_000L
 private const val CONTROLS_MS = 4_000L
+private const val TV_CONTROLS_MS = 3_000L
 private const val RETRY_MS = 2_000L
 private const val PICTURE_BYTES = 64 shl 20
 private const val PICTURE_PIXELS = 40_000_000L
@@ -99,6 +105,8 @@ class PlayerActivity : ComponentActivity() {
     private var controls by mutableIntStateOf(1)
 
     private var player: ExoPlayer? = null
+    private var tv = false
+    private var controlFocused = false // the remote is on one of the controls
     private var playing = "" // the channel the player is set up for
     private var broken = ""
     private var direct = false
@@ -114,6 +122,7 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val settings = NearbyHub.settings(this)
         channel = intent.getStringExtra(CHANNEL).orEmpty()
+        tv = isTv(this)
         if (entry() == null) return finish()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -129,7 +138,9 @@ class PlayerActivity : ComponentActivity() {
         show()
         setContent {
             val theme = settings.settings.value.themeMode
-            GhostDeskTheme(themeMode = theme) { Screen() }
+            GhostDeskTheme(themeMode = theme) {
+                CompositionLocalProvider(LocalTv provides tv) { Screen() }
+            }
         }
         lifecycleScope.launch {
             while (true) {
@@ -268,6 +279,16 @@ class PlayerActivity : ComponentActivity() {
     private fun jump(by: Long) = seek((entry()?.wanted() ?: 0) + by)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tv && event.keyCode != KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN) {
+            controlsUntil = castNow() + TV_CONTROLS_MS
+            controls = 1
+        }
+        // On a control, OK and the arrows are its own.
+        val own = controlFocused && when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+            else -> false
+        }
+        if (own) return super.dispatchKeyEvent(event)
         val action: (() -> Unit) = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> ::toggle
             KeyEvent.KEYCODE_MEDIA_PLAY -> ({ entry()?.let { cast.ask(it.channel, "play") } })
@@ -276,7 +297,10 @@ class PlayerActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ jump(JUMP_MS) })
             else -> return super.dispatchKeyEvent(event)
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action()
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            action()
+            if (tv) controlsUntil = castNow() + TV_CONTROLS_MS
+        }
         return true
     }
 
@@ -293,10 +317,12 @@ class PlayerActivity : ComponentActivity() {
         val title = "${nearbyPlain(now.title)} · ${nearbyPlain(now.name)}"
         @Suppress("UNUSED_EXPRESSION") tick // redraws when the clock of the source changes
         Box(
-            Modifier.fillMaxSize().background(Color.Black)
-                .clickable(remember { MutableInteractionSource() }, null) {
+            Modifier.fillMaxSize().background(Color.Black).then(
+                // A TV has no touch, and the whole picture must not take the remote.
+                if (tv) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null) {
                     controlsUntil = if (controls == 1) 0 else castNow() + CONTROLS_MS
-                },
+                }
+            ),
             Alignment.Center
         ) {
             val shown = picture
@@ -313,7 +339,11 @@ class PlayerActivity : ComponentActivity() {
                 )
             }
             if (controls == 1) {
-                PlayerControls(now, pos, title, ::toggle, ::seek, ::jump, Modifier.align(Alignment.BottomCenter))
+                DisposableEffect(Unit) { onDispose { controlFocused = false } }
+                PlayerControls(
+                    now, pos, title, ::toggle, ::seek, ::jump,
+                    Modifier.align(Alignment.BottomCenter).onFocusChanged { controlFocused = it.hasFocus }
+                )
             }
         }
     }

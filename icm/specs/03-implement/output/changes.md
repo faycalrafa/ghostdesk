@@ -106,3 +106,13 @@
 - Deviations: `Focus.kt` also has `tvFieldExit`, so a text field does not keep the remote. Settings has no Bluetooth
   controller switch; "Use Bluetooth when there is no network" stays, a cast over a direct link may need it. Controls
   drawn by files not listed (`FolderParts`, `PairedDevices`, `RemoteSettings`) keep Material's own focus mark.
+
+## Slice 13 — Remote keys and wide layout
+
+- Files: `ui/remote/RemoteScreen.kt`, `ui/viewer/{ViewerActivity,ViewerTvKeys}.kt`, `ui/cast/{PlayerActivity,PlayerControls}.kt`,
+  `ui/chat/ChatListScreen.kt`, `ui/folders/FolderScreen.kt`.
+- Tests: none listed.
+- Deviations: `PlayerControls.kt` (not listed) marks the focused control. The viewer's "menu" is the page's button
+  that shows its toolbar, pressed by script; `web/**` is unchanged. A held Back needs Back key events, which Android
+  16 may not give with predictive back; then a press leaves the remote screen as anywhere else. The pointer made from
+  the TV remote is not tried against the page yet.

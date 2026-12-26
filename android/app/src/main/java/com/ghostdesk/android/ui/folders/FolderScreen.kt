@@ -10,14 +10,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FolderShared
@@ -26,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -47,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.folders.FolderEntry
 import com.ghostdesk.android.folders.FolderMove
+import com.ghostdesk.android.folders.FolderOffer
 import com.ghostdesk.android.folders.FolderTransfer
 import com.ghostdesk.android.folders.FolderView
 import com.ghostdesk.android.folders.FolderVisitState
@@ -65,6 +71,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val SLOW_MS = 300L // loading that takes longer shows the ghost
+private const val WIDE_DP = 840
 
 /** Whether a folder screen is up, so that leaving during a transfer closes the connection after it. */
 private var folderShown = false
@@ -239,111 +246,119 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            view.transfer?.takeIf { here }?.let { move ->
-                TransferLine(
-                    move, onCancel = { downloads = emptyList(); work { visit.cancel() } },
-                    onOpen = {
-                        runCatching {
-                            context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }.onFailure { message = "No app can show the Downloads folder" }
-                    }
-                )
-            }
-            if (share != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                TextButton(modifier = Modifier.tvFocus(), onClick = { home = true }) { Text("Shared folders") }
-                TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, "") }) { Text(shownText(share.name)) }
-                val parts = if (path.isEmpty()) emptyList() else path.split('/')
-                parts.forEachIndexed { i, part ->
-                    TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, parts.take(i + 1).joinToString("/")) }) { Text(shownText(part)) }
-                }
-            }
-            val closed = !other && here && view.state == FolderVisitState.CLOSED
-            val note = when {
-                other -> "Wait until the transfer with the other device has finished."
-                message.isNotEmpty() -> message
-                closed && view.why == "unpaired" -> "That device does not let this phone in."
-                closed -> "The connection ended."
-                share != null && view.note.isNotEmpty() -> folderWhy(view.note)
-                else -> ""
-            }
-            if (note.isNotEmpty()) Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                if (!other && !open && view.state != FolderVisitState.OPENING) TextButton(modifier = Modifier.tvFocus(), onClick = ::browse) { Text("Try again") }
-                if (chosen.isEmpty()) {
-                    if (mayAdd) {
-                        TextButton(
-                            modifier = Modifier.tvFocus(),
-                            enabled = !view.moving(),
-                            onClick = {
-                                pick = listOf(view.share, view.path)
-                                runCatching { picker.launch(arrayOf("*/*")) }.onFailure { message = "No app can choose files." }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            // Wide enough for the shared folders beside what one holds.
+            val wide = maxWidth >= WIDE_DP.dp && open && view.shares.isNotEmpty()
+            Row(Modifier.fillMaxSize()) {
+                if (wide) SharePane(view.shares, share?.id) { list(it, "") }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    view.transfer?.takeIf { here }?.let { move ->
+                        TransferLine(
+                            move, onCancel = { downloads = emptyList(); work { visit.cancel() } },
+                            onOpen = {
+                                runCatching {
+                                    context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }.onFailure { message = "No app can show the Downloads folder" }
                             }
-                        ) { Text("Upload") }
-                        TextButton(modifier = Modifier.tvFocus(), onClick = { making = true }) { Text("New folder") }
-                    }
-                } else {
-                    val files = chosen.filterNot { it.dir }
-                    if (files.isNotEmpty()) {
-                        TextButton(modifier = Modifier.tvFocus(), enabled = !view.moving(), onClick = { download(files.map { it.name }) }) {
-                            Text("Download (${files.size})")
-                        }
-                    }
-                    if (mayChange) TextButton(modifier = Modifier.tvFocus(), onClick = { deleting = chosen }) { Text("Delete selected (${chosen.size})") }
-                    TextButton(modifier = Modifier.tvFocus(), onClick = { selected = emptyList() }) { Text("Cancel") }
-                }
-            }
-            val loading = !other && (here && view.state == FolderVisitState.OPENING || share != null && view.loading)
-            var slow by remember { mutableStateOf(false) }
-            LaunchedEffect(loading) {
-                slow = false
-                if (loading) {
-                    delay(SLOW_MS)
-                    slow = true
-                }
-            }
-            val none = open && share == null && view.shares.isEmpty()
-            val empty = share != null && entries.isEmpty() && view.note.isEmpty()
-            if (loading && slow && entries.isEmpty() || !loading && (none || empty)) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val text = when {
-                        loading && view.state == FolderVisitState.OPENING -> "Connecting…"
-                        loading -> "Loading…"
-                        none -> "Nothing is shared with this phone."
-                        else -> "This folder is empty."
-                    }
-                    GhostState(if (loading) GhostMood.SEARCHING else GhostMood.CALM, "Shared folders", text, Modifier.padding(24.dp))
-                }
-            } else LazyColumn(Modifier.fillMaxSize()) {
-                if (open && share == null) items(view.shares, key = { it.id }) { offer ->
-                    ListItem(
-                        modifier = Modifier.tvFocus().clickable { list(offer.id, "") },
-                        leadingContent = { Icon(Icons.Outlined.FolderShared, contentDescription = null) },
-                        headlineContent = { Text(shownText(offer.name)) },
-                        supportingContent = { Text(levelWord(offer.level)) }
-                    )
-                }
-                if (share != null) items(entries) { entry ->
-                    val selectable = !entry.dir || mayChange
-                    Box(Modifier.tvFocus()) {
-                        EntryRow(
-                            entry, selected = entry.name in selected, selecting = chosen.isNotEmpty(),
-                            onClick = {
-                                if (chosen.isNotEmpty()) {
-                                    if (selectable) toggle(entry.name)
-                                } else if (entry.dir) {
-                                    list(share.id, join(path, entry.name))
-                                }
-                            },
-                            onLongClick = if (selectable) ({ toggle(entry.name) }) else null,
-                            onDownload = if (entry.dir || view.moving()) null else ({ download(listOf(entry.name)) }),
-                            onRename = if (mayChange) ({ naming = entry }) else null,
-                            onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null
                         )
                     }
-                }
-                if (share != null && view.more) item {
-                    TextButton(modifier = Modifier.tvFocus(), enabled = !view.loading, onClick = { list(share.id, path, more = true) }) { Text("Show more") }
+                    if (share != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        TextButton(modifier = Modifier.tvFocus(), onClick = { home = true }) { Text("Shared folders") }
+                        TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, "") }) { Text(shownText(share.name)) }
+                        val parts = if (path.isEmpty()) emptyList() else path.split('/')
+                        parts.forEachIndexed { i, part ->
+                            TextButton(modifier = Modifier.tvFocus(), onClick = { list(share.id, parts.take(i + 1).joinToString("/")) }) { Text(shownText(part)) }
+                        }
+                    }
+                    val closed = !other && here && view.state == FolderVisitState.CLOSED
+                    val note = when {
+                        other -> "Wait until the transfer with the other device has finished."
+                        message.isNotEmpty() -> message
+                        closed && view.why == "unpaired" -> "That device does not let this phone in."
+                        closed -> "The connection ended."
+                        share != null && view.note.isNotEmpty() -> folderWhy(view.note)
+                        else -> ""
+                    }
+                    if (note.isNotEmpty()) Text(note, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                        if (!other && !open && view.state != FolderVisitState.OPENING) TextButton(modifier = Modifier.tvFocus(), onClick = ::browse) { Text("Try again") }
+                        if (chosen.isEmpty()) {
+                            if (mayAdd) {
+                                TextButton(
+                                    modifier = Modifier.tvFocus(),
+                                    enabled = !view.moving(),
+                                    onClick = {
+                                        pick = listOf(view.share, view.path)
+                                        runCatching { picker.launch(arrayOf("*/*")) }.onFailure { message = "No app can choose files." }
+                                    }
+                                ) { Text("Upload") }
+                                TextButton(modifier = Modifier.tvFocus(), onClick = { making = true }) { Text("New folder") }
+                            }
+                        } else {
+                            val files = chosen.filterNot { it.dir }
+                            if (files.isNotEmpty()) {
+                                TextButton(modifier = Modifier.tvFocus(), enabled = !view.moving(), onClick = { download(files.map { it.name }) }) {
+                                    Text("Download (${files.size})")
+                                }
+                            }
+                            if (mayChange) TextButton(modifier = Modifier.tvFocus(), onClick = { deleting = chosen }) { Text("Delete selected (${chosen.size})") }
+                            TextButton(modifier = Modifier.tvFocus(), onClick = { selected = emptyList() }) { Text("Cancel") }
+                        }
+                    }
+                    val loading = !other && (here && view.state == FolderVisitState.OPENING || share != null && view.loading)
+                    var slow by remember { mutableStateOf(false) }
+                    LaunchedEffect(loading) {
+                        slow = false
+                        if (loading) {
+                            delay(SLOW_MS)
+                            slow = true
+                        }
+                    }
+                    val none = open && share == null && view.shares.isEmpty()
+                    val empty = share != null && entries.isEmpty() && view.note.isEmpty()
+                    if (loading && slow && entries.isEmpty() || !loading && (none || empty || wide && share == null)) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val text = when {
+                                loading && view.state == FolderVisitState.OPENING -> "Connecting…"
+                                loading -> "Loading…"
+                                none -> "Nothing is shared with this phone."
+                                wide && share == null -> "Choose a folder."
+                                else -> "This folder is empty."
+                            }
+                            GhostState(if (loading) GhostMood.SEARCHING else GhostMood.CALM, "Shared folders", text, Modifier.padding(24.dp))
+                        }
+                    } else LazyColumn(Modifier.fillMaxSize()) {
+                        if (open && share == null) items(view.shares, key = { it.id }) { offer ->
+                            ListItem(
+                                modifier = Modifier.tvFocus().clickable { list(offer.id, "") },
+                                leadingContent = { Icon(Icons.Outlined.FolderShared, contentDescription = null) },
+                                headlineContent = { Text(shownText(offer.name)) },
+                                supportingContent = { Text(levelWord(offer.level)) }
+                            )
+                        }
+                        if (share != null) items(entries) { entry ->
+                            val selectable = !entry.dir || mayChange
+                            Box(Modifier.tvFocus()) {
+                                EntryRow(
+                                    entry, selected = entry.name in selected, selecting = chosen.isNotEmpty(),
+                                    onClick = {
+                                        if (chosen.isNotEmpty()) {
+                                            if (selectable) toggle(entry.name)
+                                        } else if (entry.dir) {
+                                            list(share.id, join(path, entry.name))
+                                        }
+                                    },
+                                    onLongClick = if (selectable) ({ toggle(entry.name) }) else null,
+                                    onDownload = if (entry.dir || view.moving()) null else ({ download(listOf(entry.name)) }),
+                                    onRename = if (mayChange) ({ naming = entry }) else null,
+                                    onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null
+                                )
+                            }
+                        }
+                        if (share != null && view.more) item {
+                            TextButton(modifier = Modifier.tvFocus(), enabled = !view.loading, onClick = { list(share.id, path, more = true) }) { Text("Show more") }
+                        }
+                    }
                 }
             }
         }
@@ -370,6 +385,22 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
             selected = emptyList()
             removals = deleting.map { (if (it.dir) "d" else "f") + it.name }
         })
+    }
+}
+
+@Composable
+private fun SharePane(shares: List<FolderOffer>, chosen: String?, onOpen: (String) -> Unit) {
+    LazyColumn(Modifier.width(280.dp).fillMaxHeight()) {
+        items(shares, key = { it.id }) { offer ->
+            ListItem(
+                modifier = Modifier.tvFocus().selectable(offer.id == chosen) { onOpen(offer.id) },
+                colors = if (offer.id == chosen) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                else ListItemDefaults.colors(),
+                leadingContent = { Icon(Icons.Outlined.FolderShared, contentDescription = null) },
+                headlineContent = { Text(shownText(offer.name)) },
+                supportingContent = { Text(levelWord(offer.level)) }
+            )
+        }
     }
 }
 

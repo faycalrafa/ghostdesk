@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.cast.CastShown
+import com.ghostdesk.android.theme.tvFocus
 
 /** `m:ss`, or `h:mm:ss`. */
 internal fun castTime(ms: Long): String {
@@ -53,17 +54,18 @@ internal fun PlayerControls(
                     dragged?.let { onSeek(it.toLong()) }
                     dragged = null
                 },
-                valueRange = 0f..cast.dur.toFloat()
+                valueRange = 0f..cast.dur.toFloat(),
+                modifier = Modifier.tvFocus()
             )
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!cast.live) IconButton({ onJump(-10_000) }) { Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White) }
-            IconButton(onToggle) {
+            if (!cast.live) IconButton({ onJump(-10_000) }, Modifier.tvFocus()) { Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White) }
+            IconButton(onToggle, Modifier.tvFocus()) {
                 if (cast.playing) Icon(Icons.Filled.Pause, "Pause", tint = Color.White)
                 else Icon(Icons.Filled.PlayArrow, "Play", tint = Color.White)
             }
             if (!cast.live) {
-                IconButton({ onJump(10_000) }) { Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White) }
+                IconButton({ onJump(10_000) }, Modifier.tvFocus()) { Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White) }
                 Text(
                     if (cast.dur > 0) "${castTime(pos)} / ${castTime(cast.dur)}" else castTime(pos),
                     color = Color.White, style = MaterialTheme.typography.bodyMedium

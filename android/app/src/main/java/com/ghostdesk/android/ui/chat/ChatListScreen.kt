@@ -1,9 +1,14 @@
 package com.ghostdesk.android.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -22,6 +27,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,8 +40,12 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
+
+private const val WIDE_DP = 840
 
 internal fun chatTitle(thread: ChatThread?, id: String, listed: String?): String =
     nearbyPlain(listed ?: thread?.name.orEmpty()).ifEmpty { nearbyCode(id).orEmpty() }
@@ -40,9 +53,31 @@ internal fun chatTitle(thread: ChatThread?, id: String, listed: String?): String
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth < WIDE_DP.dp) {
+            ChatList(onBack, onOpen)
+            return@BoxWithConstraints
+        }
+        // Wide enough for the chosen chat beside the list.
+        var chosen by rememberSaveable { mutableStateOf("") }
+        BackHandler(enabled = chosen.isNotEmpty()) { chosen = "" }
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatList(onBack) { chosen = it } }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                if (chosen.isEmpty()) GhostState(GhostMood.CALM, "Chats", "Choose a chat.", Modifier.padding(24.dp))
+                else key(chosen) { ChatScreen(chosen) { chosen = "" } }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatList(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val threads by NearbyHub.chat.threads.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
     Scaffold(
+        modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -50,7 +85,7 @@ fun ChatListScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text("Chats", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 }
             )
         }
@@ -63,7 +98,7 @@ fun ChatListScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
                 items(threads.sortedByDescending { it.messages.lastOrNull()?.at ?: 0L }, key = { it.id }) { thread ->
                     ListItem(
-                        modifier = Modifier.clickable { onOpen(thread.id) },
+                        modifier = Modifier.tvFocus().clickable { onOpen(thread.id) },
                         headlineContent = {
                             Text(
                                 chatTitle(thread, thread.id, devices.find { it.id == thread.id }?.name),
