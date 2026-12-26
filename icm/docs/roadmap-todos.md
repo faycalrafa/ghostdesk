@@ -2,17 +2,17 @@
 
 Planned features intentionally deferred from v1.0.0 so the core Linux/Windows host, 720p30/60 game streaming, screen-off virtual sessions, and Win+L remote unlock ship lean and stable first.
 
-## Done, unreleased — 2.1.0: devices without a shared network
+## Released in 2.3.0 — 2.1.0: devices without a shared network
 
 Built ([`no-network-plan.md`](no-network-plan.md)); its tests pass; the real-device checks are still to do.
 
-## Done, unreleased — 2.2.0: casting and Android TV
+## Released in 2.3.0 — 2.2.0: casting and Android TV
 
-Built, not released ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); its tests pass; real-device checks are still to do.
+Built ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); its tests pass; real-device checks are still to do.
 
-## Done, unreleased — 2.3.0: UI/UX transformation
+## Released — 2.3.0: UI/UX transformation
 
-Built, not released: new phone app structure, `View screen`, the desktop app. Open: Tailscale peers that are not nearby devices in the desktop app, then retiring the Cairo panel and `web/hub/`; `PrtSc` and the Generic gamepad's Shift and Ctrl over Bluetooth.
+Built: new phone app structure, `View screen`, the desktop app. Open: Tailscale peers that are not nearby devices in the desktop app, then retiring the Cairo panel and `web/hub/`; `PrtSc` and the Generic gamepad's Shift and Ctrl over Bluetooth.
 
 ## Later — Streaming speed
 

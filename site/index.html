@@ -71,7 +71,7 @@
           <circle cx="40" cy="27" r="4" fill="#111113"/>
         </svg>
         <span class="truncate">GhostDesk</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v1.10.0</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v2.3.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -130,19 +130,25 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v1.10.0" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v2.3.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v1.10.0 Release Notes</span>
+          <span id="releaseBtnLabel">v2.3.0 Release Notes</span>
         </a>
       </div>
     </section>
 
-    <section id="next" data-after="1.10.0" class="py-6">
+    <section id="latest" class="py-6">
       <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
-        <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink mb-1">Coming in the next release</h2>
-        <p class="text-sm text-muted mb-4">One app for every device in the room, the television too. Beta, not tried on real devices yet. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
-        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v2.3.0</span></h2>
+          </div>
+          <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
+        </div>
+        <p class="text-sm text-muted mb-4">One app for every device in the room, the television too. The new parts are beta, and only some were tried on real devices. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
+        <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
           <li data-feature="desktop-app"><span class="text-ink font-medium">A new desktop app.</span> Devices, chats, folders, walkie-talkie and settings in one window on Linux.</li>
           <li data-feature="view-screen"><span class="text-ink font-medium">View screen.</span> One sharp picture of what another device shows, to zoom, save or share.</li>
           <li data-feature="no-network"><span class="text-ink font-medium">No shared Wi-Fi needed.</span> Devices find each other over Bluetooth and open a direct Wi-Fi network for large things.</li>
@@ -159,64 +165,10 @@
           <li data-feature="android-tv"><span class="text-ink font-medium">Android TV.</span> The same app, with a start screen for the television.</li>
           <li data-feature="tv-remote"><span class="text-ink font-medium">Made for a TV remote.</span> Every screen works with arrows and OK.</li>
           <li data-feature="tv-folders"><span class="text-ink font-medium">Play from shared folders on the TV.</span> The other device casts the file.</li>
-        </ul>
-      </div>
-    </section>
-
-    <section id="latest" class="py-6">
-      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div class="flex items-center gap-2.5">
-            <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v1.10.0</span></h2>
-          </div>
-          <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
-        </div>
-        <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">One username and passkey.</span> Set the same ones on your computers and phones and they pair by themselves. A paired computer is then one tap away. Linux and Android.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">One list of devices.</span> Each computer and phone appears once, grouped by the person it belongs to.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Ask to connect.</span> Want to see someone else's computer? They get a question and choose Allow or Refuse. Files still need their OK. Devices paired with 1.9 need the username and passkey once.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Choose who can reach you.</span> Everyone nearby, paired devices only, or nobody.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Nearby sharing over Tailscale.</span> Your devices also find each other and share files over Tailscale, at home or away. Linux and Android.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Send from a right-click.</span> Dolphin, GNOME Files and Nemo list your devices under Send to GhostDesk.</span>
-          </li>
-          <li data-feature="nearby" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Send files to devices nearby.</span> Computers and phones on the same Wi-Fi find each other. The receiver accepts or refuses, with no pairing needed. Linux and Android.</span>
-          </li>
-          <li data-feature="gamepad" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Bluetooth controllers (Android app).</span> Pair a controller with your phone and play on the computer. The on-screen Xbox and PlayStation layouts are still there when you have none.</span>
-          </li>
-          <li data-feature="control-center" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Resolution and refresh rate.</span> Choose 360p to 1080p or full size, and 30, 60 or the highest refresh rate. Linux hosts hold 30 and 60 fps exactly.</span>
-          </li>
-          <li data-feature="stats-hud" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Measured delay.</span> The stats show the real picture and sound delay instead of the network ping, in a cleaner dock.</span>
-          </li>
-          <li data-feature="fixes" class="flex items-start gap-2.5">
-            <i class="fa-solid fa-check text-ok text-xs mt-1 shrink-0"></i>
-            <span><span class="text-ink font-medium">Ready after a restart.</span> A Linux host that starts at login before the desktop now finds it by itself, instead of reporting no display. Sharing on Android always asks where to send.</span>
-          </li>
+          <li data-feature="gamepad"><span class="text-ink font-medium">Virtual gamepad.</span> On-screen Xbox and PlayStation layouts, or a controller paired with your phone.</li>
+          <li data-feature="control-center"><span class="text-ink font-medium">Resolution and refresh rate.</span> 360p to full size at 30, 60 or the highest rate.</li>
+          <li data-feature="stats-hud"><span class="text-ink font-medium">Measured delay.</span> The real picture and sound delay, in a cleaner dock.</li>
+          <li data-feature="nearby"><span class="text-ink font-medium">Devices nearby.</span> One username and passkey pairs your computers and phones, on Wi-Fi or Tailscale. Send files from a right-click.</li>
         </ul>
       </div>
     </section>
@@ -250,11 +202,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v1.10.0</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v2.3.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/ghostdesk_1.10.0_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/ghostdesk_2.3.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -269,7 +221,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/ghostdesk-headless_1.10.0_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/ghostdesk-headless_2.3.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -284,7 +236,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/GhostDesk-1.10.0-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/GhostDesk-2.3.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -299,27 +251,27 @@
           </span>
         </a>
 
-        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/ghostdesk_1.10.0_windows-x64.zip"
+        <a id="dlWindows" data-feature="windows" href="https://github.com/faycalrafa/ghostdesk/releases"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
               <i class="fa-brands fa-windows text-lg"></i>
             </div>
             <h3 class="font-medium text-ink">Windows x64 (.zip)</h3>
-            <p class="text-xs text-muted mt-1">Native Win32/Direct2D host &amp; control panel</p>
+            <p class="text-xs text-muted mt-1">Not in this release: take the last one that has it</p>
           </div>
           <span class="inline-flex items-center justify-between text-xs font-mono text-accent">
-            <span id="dlWindowsLabel">windows-x64 .zip</span>
+            <span id="dlWindowsLabel">Earlier releases</span>
             <i class="fa-solid fa-arrow-down-long group-hover:translate-y-0.5 transition-transform"></i>
           </span>
         </a>
       </div>
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span>Need ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/ghostdesk_1.10.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlWinSetup" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/GhostDesk.Setup.exe" class="text-accent hover:underline font-mono">GhostDesk.Setup.exe</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v1.10.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <span>Desktop app, ARM64 Linux or checksums?</span>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/ghostdesk_2.3.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/ghostdesk-desktop_2.3.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.3.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>
@@ -489,7 +441,7 @@
           bindAsset('dlAndroid', 'dlAndroidLabel', assets.find((x) => /\.apk$/i.test(x.name)), 'APK');
           bindAsset('dlWindows', 'dlWindowsLabel', assets.find((x) => /windows-x64\.zip$/i.test(x.name)), 'win-x64 .zip');
           bindAsset('dlArm64', null, assets.find((x) => /^ghostdesk_.*_arm64\.deb$/.test(x.name)), '');
-          bindAsset('dlWinSetup', null, assets.find((x) => /^GhostDesk\.Setup\.exe$/i.test(x.name)), '');
+          bindAsset('dlDesktop', null, assets.find((x) => /^ghostdesk-desktop_.*_amd64\.deb$/.test(x.name)), '');
           bindAsset('dlSha', null, assets.find((x) => x.name === 'SHA256SUMS.txt'), '');
           bindAsset('dlInstallScript', null, assets.find((x) => x.name === 'install.sh'), '');
         })

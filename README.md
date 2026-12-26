@@ -24,7 +24,9 @@
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
 - **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code. Other people's files wait for Accept, and they can ask to connect to your computer. On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
-- **More than the screen (beta, coming in 2.0.0, Linux & Android)** — friends, chat, remote control without a picture, an Android phone as Bluetooth controller, walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command. Not tried on real devices yet.
+- **More than the screen (beta, Linux & Android)** — friends, chat, remote control without a picture, an Android phone as Bluetooth controller, walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command. Not tried on real devices yet.
+- **A desktop app for Linux (beta)** — `ghostdesk-desktop` (Electron) shows devices, chats, folders, walkie-talkie, remote and settings in one window. It needs `ghostdesk` of the same version; without it the small panel opens.
+- **View screen (beta, Linux & Android)** — one full-resolution picture of another device's screen. Friends are asked every time.
 - **Two Linux builds** — Full Desktop (`ghostdesk`) with native Wayland Hub UI, and ultra-light Headless CLI-only (`ghostdesk-cli`) built with zero Cairo/Pango/GUI dependencies.
 - **Zero-cloud P2P over Tailscale & LAN** — powered by pure-C11 `TailRTC`, `TailHTTP`, and `TailOpus`.
 

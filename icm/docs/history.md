@@ -2,6 +2,7 @@
 
 Newest first.
 
+- **2026-12-26 — GhostDesk v2.3.0 released:** The first release since 1.10.0, with everything of 2.0.0 to 2.3.0. No Windows build (paused). Site and README moved to 2.3.0.
 - **2026-12-26 — GhostDesk 2.3.0 (not yet released):** UI/UX transformation. Android: tabs for Devices, Chats, Folders and Settings, the walkie-talkie swiped in from the left with invitations in a sheet, a compact remote, a keyboard with trackpad and modifier keys, and the viewer's own gamepad (`web/pad/`). New service `screen` (C10) for one full-resolution picture of another device's screen. New desktop app (`desktop/`, Electron, React, Bun) in the package `ghostdesk-desktop`; the Cairo panel stays as `--classic`. Tried in part on a Pixel 5 and a KDE neon computer.
 - **2026-12-26 — GhostDesk 2.2.0 (not yet released):** Casting from the hub and from Android, a player in the Android app, Android TV with remote navigation, and shared-folder files played on a TV (`play`). All suites passed after the push, with the fixes of the run's last slice (two security fixes); not run on devices.
 
