@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Lightout, ghost in a lantern"><defs><linearGradient id="cm" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="54" y2="58"><stop offset="0" stop-color="#38BDF8"/><stop offset=".55" stop-color="#0284C7"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+<linearGradient id="cf" gradientUnits="userSpaceOnUse" x1="20" y1="6" x2="56" y2="48"><stop offset="0" stop-color="#7DD3FC"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+<clipPath id="cb"><path d="M32 5C18.75 5 8 15.75 8 29V54.2C8 57.05 11.12 58.8 13.55 57.32L19.1 53.92C20.88 52.83 23.12 52.83 24.9 53.92L29.1 56.5C30.88 57.59 33.12 57.59 34.9 56.5L39.1 53.92C40.88 52.83 43.12 52.83 44.9 53.92L50.45 57.32C52.88 58.8 56 57.05 56 54.2V29C56 15.75 45.25 5 32 5Z"/></clipPath><radialGradient id="gc" gradientUnits="userSpaceOnUse" cx="48" cy="54" r="46"><stop offset="0" stop-color="#E2AA60" stop-opacity="0.3"/><stop offset="1" stop-color="#E2AA60" stop-opacity="0"/></radialGradient><clipPath id="tile"><rect width="96" height="96" rx="21"/></clipPath></defs>
+<g clip-path="url(#tile)"><path d="M0 0H96V96H0Z" fill="#111113"/>
+<circle cx="48" cy="54" r="46" fill="url(#gc)"/><path d="M36 20C36 7 60 7 60 20" fill="none" stroke="#E4E4E7" stroke-width="4" stroke-linecap="round"/>
+<path d="M24 32L33 20H63L72 32Z" fill="#E4E4E7"/><rect x="25" y="32" width="46" height="44" rx="4" fill="#2A2118"/><rect x="21" y="76" width="54" height="9" rx="4.500" fill="#E4E4E7"/>
+<g transform="translate(26 34) scale(.6875)"><g clip-path="url(#cb)"><path d="M0 0H64V64H0Z" fill="url(#cm)"/><path d="M12 0H64V52Z" fill="url(#cf)" opacity=".58"/><path d="M0 34L40 64H0Z" fill="#1E3A8A" opacity=".34"/></g>
+<rect x="17" y="23.5" width="11" height="15" rx="5.5" fill="#0F1626"/><rect x="36" y="23.5" width="11" height="15" rx="5.5" fill="#0F1626"/>
+<circle cx="22.5" cy="31" r="2.3" fill="#FFF"/><circle cx="41.5" cy="31" r="2.3" fill="#FFF"/></g></g>
+</svg>
