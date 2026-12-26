@@ -9,7 +9,7 @@ const read = (path) => readFileSync(root + path, 'utf8');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const GRADLE = 'android/app/build.gradle.kts';
 const RUNTIME = ['web', 'linux', 'windows', 'android', 'desktop', 'shared', 'tailrtc', 'install.sh',
-  ':!*.md', ':!*/tests/*', ':!desktop/test/*', ':!*/src/test/*'];
+  ':!*.md', ':!*/tests/*', ':!desktop/test/*', ':!*/src/test/*', ':!*/src/sharedTest/*', ':!*/src/androidTest/*'];
 
 const version = read('VERSION').trim();
 const versionCode = (gradle) => Number(gradle.match(/versionCode = (\d+)/)[1]);
