@@ -14,3 +14,4 @@ slice 12: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links
 slice 13: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
 slice 14: pass — full and headless CMake builds, check_caps, links: exit 0; tests deferred to slice 17
 slice 15: pass — `assembleDebug compileDebugUnitTestKotlin`, check_caps, links: exit 0; tests deferred to slice 17
+slice 16: pass — site, version and i18n tests (7/7), links, check_caps, check_icm: exit 0

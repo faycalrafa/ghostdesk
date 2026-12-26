@@ -76,7 +76,7 @@ Canonical source for every project-specific fact.
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field, and an optional boolean `steady` that overrides it. |
 | Viewer quality | `saver` (1280×720, up to 30 fps, 2.5 Mbps) or `<resolution>-<refresh>`: `360p`, `480p`, `720p`, `1080p`, `native` with `30`, `60`, `auto`. Mbps at 30/60: 1.5/2.5, 2.5/4, 4/7, 8/14, `native` none; `auto` above 60 fps gets 1.4× the 60 value. Sent as preset `saver` or `native`, with `steady` true for 30 and 60 |
 | Nearby sharing and services | TCP `7445`, DNS-SD `_ghostdesk-share._tcp`; also Bluetooth LE (L2CAP) and a temporary direct Wi-Fi network through `nmcli` (`GHOSTDESK_NMCLI` replaces it); discovery, pairing, access grants, files, limits, who is let in and every service are in [`nearby-services.md`](../docs/nearby-services.md) |
-| Casting | `ghostdesk cast`; up to 5 receivers over a temporary HTTP server, paths in C9 of [`nearby-services.md`](../docs/nearby-services.md) |
+| Casting | `ghostdesk cast`, the hub page, and the Android app (source and player, Media3 1.8.0; ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64`, the second for televisions); up to 5 receivers over a temporary HTTP server, paths in C9 of [`nearby-services.md`](../docs/nearby-services.md) |
 | Android Bluetooth HID | "GhostDesk Remote", `SUBCLASS1_COMBO`, US keyboard layout. Report ids: 1 keyboard (8 bytes), 2 mouse (7), 3 consumer control (2), 4 gamepad (13) |
 | Session modes | `open_physical`, `open_virtual_privacy`, `new_isolated` |
 

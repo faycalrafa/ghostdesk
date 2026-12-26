@@ -121,6 +121,9 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 ## C9 — `cast`
 
+Source: Linux and Android. Receiver: Linux (in the browser) and Android (its own player, phones and TVs, with the same
+paths and clock). A file asked for with `play` of C7 is cast the same way.
+
 - `args` `{"port","token":64 hex,"title":1–200 bytes,"kind":"video"|"audio"|"image","mime","live":bool}`. The receiver uses
   the address of this connection, never one from the message.
 - Control both ways: `{"t":"cmd","do":"play"|"pause"|"seek"|"stop","pos":ms}`; from the source
@@ -142,7 +145,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 | Item | Value |
 |---|---|
-| Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`, `user` (only with an account and `who` = `everyone`); TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
+| Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`, `user` (only with an account and `who` = `everyone`), `form` (`tv` on a television, else absent); TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
 | Nearby hello | After the TLS handshake, instead of an offer: `{"v":1,"type":"hello","name","device":"desktop"\|"phone","port","user"}`; a hidden asker leaves out all but `v` and `type`. Answer `{"type":"hello","name","device","user"}`, or `refuse` (`hidden`, `limit`; 1.7 says `invalid`), 10 s in all. Finds devices on Tailscale, which carries no mDNS; always asked on port `7445` |
 | Nearby routes | `lan`, `direct`, `tailnet`, `bluetooth`, in that order (B6); `lan` gets 2 s when another route remains; the `id` must match on each. `GET /api/nearby` gives `"via"`: `lan`, `direct`, `tailscale` or `bluetooth` |
 | Nearby account | Username 2 to 32 code points and at most 63 bytes, spaces trimmed, no control characters or U+0300–U+036F; compared with ASCII letters lowered. Passkey 8 to 64 code points, easy ones refused. Secret = hex PBKDF2-HMAC-SHA256(NFC passkey, `ghostdesk-account\|<folded username>`, 600000 rounds, 32 bytes). `user` is optional in mDNS, `hello`, `offer`, `pair` and `connect`; an invalid one counts as absent |

@@ -6,9 +6,9 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 Built ([`no-network-plan.md`](no-network-plan.md)); its tests and the real-device checks wait for the end of 2.2.0.
 
-## Next — 2.2.0: casting and Android TV
+## Done, unreleased — 2.2.0: casting and Android TV
 
-Plan: [`cast-and-tv-plan.md`](cast-and-tv-plan.md). Casting from the hub and from Android, and Android TV.
+Built, not released ([`cast-and-tv-plan.md`](cast-and-tv-plan.md)); tests and real-device checks are still to do.
 
 ## Later — Streaming speed
 

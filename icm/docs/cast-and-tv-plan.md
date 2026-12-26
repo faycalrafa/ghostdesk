@@ -1,15 +1,15 @@
 # Casting and Android TV — plan for 2.2.0
 
-Status: deferred by the owner on 2026-12-26. It runs after 2.1.0 ([`no-network-plan.md`](no-network-plan.md), built).
+Status: Built as 2.2.0 (not released, tests not run yet). Originally deferred by the owner on 2026-12-26. It runs after 2.1.0 ([`no-network-plan.md`](no-network-plan.md), built).
 Taken unchanged from the plan of 2.0.0, where these were slices 39 to 43. "Slice 37" and "slice 38" are the finished
 cast slices of that run, and C1 to C9 are in [`nearby-services.md`](nearby-services.md). Read the named files again
 before starting: 2.0.0 and 2.1.0 change some of them.
 
-- [ ] T1 — Cast page in the hub
-- [ ] T2 — Cast source on Android
-- [ ] T3 — Cast control and player on Android
-- [ ] T4 — Android TV start and layout
-- [ ] T5 — Every screen with a TV remote
+- [x] T1 — Cast page in the hub
+- [x] T2 — Cast source on Android
+- [x] T3 — Cast control and player on Android
+- [x] T4 — Android TV start and layout
+- [x] T5 — Every screen with a TV remote
 
 ## Slice T1 — Cast page in the hub
 

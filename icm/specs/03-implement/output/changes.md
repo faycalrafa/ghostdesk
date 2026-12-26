@@ -136,3 +136,10 @@
   entry. On a TV, OK on a media file also plays it. `createCastService` got the device lookup, so a peer that is not
   in the device list is answered `busy`. When Android refuses the cast's foreground service because the sharing
   phone is in the background, the cast still runs on the nearby service; not tried on a device.
+
+## Slice 16 — Docs, site, catalog, contexts
+
+- Files: `icm/docs/{features.md,site-coverage.json,nearby-services.md,history.md,roadmap-todos.md,cast-and-tv-plan.md}`,
+  `site/{index,features}.html`, `icm/_rules/11-stack-adapters.md`, `{android,linux,web,tests}/CONTEXT.md`.
+- Tests: the slice's `site`, `version` and `i18n` tests were run and pass (7 of 7).
+- Deviations: the older "Casting to a Browser" entry and site line no longer say "by command only".

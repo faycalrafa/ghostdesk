@@ -100,5 +100,23 @@
   },
   "Casting to a Browser": {
     "site": "cast"
+  },
+  "Casting from the Hub": {
+    "site": "cast-hub"
+  },
+  "Casting from Android": {
+    "site": "cast-android"
+  },
+  "Android Cast Player": {
+    "site": "player"
+  },
+  "Android TV": {
+    "site": "android-tv"
+  },
+  "TV Remote Navigation": {
+    "site": "tv-remote"
+  },
+  "Folder Playing on TV": {
+    "site": "tv-folders"
   }
 }

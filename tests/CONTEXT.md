@@ -11,7 +11,7 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 - `.blocks/pairing-vectors.py` — writes and checks `fixtures/nearby-pairing.json` with a third, independent implementation.
 - `.blocks/live-fps.py` — measured frame rate per quality on a real host.
 - `fixtures/` — one recorded nearby request, the two forms of the nearby hello, pairing vectors (`nearby-pairing.json`), and test certificates (no private keys), read by the Linux and Android tests.
-- `hub*.test.mjs` and `cast-player.test.mjs` — the models of the local hub pages and the cast player.
+- `hub*.test.mjs` and `cast-player.test.mjs` — the models of the local hub pages (`hub-cast` among them) and the cast player; the 2.2.0 tests have not been run yet.
 - `linux/`, `windows/`, `e2e/` — host HTTP contract and smoke suites.
 
 ## Invariants and gotchas
