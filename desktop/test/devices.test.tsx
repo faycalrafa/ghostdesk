@@ -46,6 +46,11 @@ test('somebody with my username who is not my device is pointed out', () => {
   expect(words.warning).toContain('not one of your devices');
 });
 
+test('a friend who asks for a picture of the screen says so', () => {
+  const words = askWords({ kind: 'prompt', id: prompt.id, prompt: { ...prompt, service: 'screen', relation: 'friend' } as never }, app.nearby, size);
+  expect(words.title).toBe('A wants a picture of this screen');
+});
+
 test('a request takes no click at first, and names come as text', () => {
   const html = renderToStaticMarkup(<Requests app={asking([{ ...prompt, name: '<b>x</b>' }], [])} />);
   expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');

@@ -26,6 +26,7 @@
   "hub.refuse": "Ablehnen",
   "hub.promptFriend": "{name} möchte mit dir befreundet sein",
   "hub.promptService": "{name} möchte nutzen: {service}",
+  "hub.promptScreen": "{name} möchte ein Bild dieses Bildschirms",
   "hub.service.chat": "Chat",
   "hub.service.remote": "Fernsteuerung",
   "hub.service.walkie": "Walkie-Talkie",

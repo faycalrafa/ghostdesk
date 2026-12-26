@@ -19,6 +19,10 @@ const STEP = 1.5;
 
 interface Shown { channel: string; bytes: Uint8Array; url: string; at: Date; size: Size }
 
+// A device whose picture is on its way is not asked twice: a page that comes back gets the same channel. So only
+// the latest visit to a device gives a channel back that arrives after the page was left.
+const visits = new Map<string, number>();
+
 /** Asks for a picture on entry and again with `again`. The bytes live in this page only. */
 function usePicture(app: AppState, device: string) {
   const [channel, setChannel] = useState('');
@@ -27,6 +31,8 @@ function usePicture(app: AppState, device: string) {
   const [failed, setFailed] = useState('');
   const shot = app.hub?.services.screen?.shots.find((entry) => (channel ? entry.channel === channel : entry.id === device));
   const current = useRef('');
+  const visit = useRef(0); // 0 once the page is left
+  const seen = useRef('');
 
   const again = useCallback(async () => {
     if (current.current) quietly('screenDrop', current.current);
@@ -34,7 +40,12 @@ function usePicture(app: AppState, device: string) {
     setChannel('');
     setFailed('');
     setAsking(true);
+    const mine = visit.current;
     const answer = await act('screenShoot', device);
+    if (!visit.current) {
+      if (answer && visits.get(device) === mine) quietly('screenDrop', answer.channel);
+      return;
+    }
     if (!answer) {
       setAsking(false);
       setFailed('other');
@@ -45,9 +56,14 @@ function usePicture(app: AppState, device: string) {
   }, [device]);
 
   useEffect(() => {
+    visit.current = (visits.get(device) ?? 0) + 1;
+    visits.set(device, visit.current);
     void again();
-    return () => { if (current.current) quietly('screenDrop', current.current); };
-  }, [again]);
+    return () => {
+      visit.current = 0;
+      if (current.current) quietly('screenDrop', current.current);
+    };
+  }, [again, device]);
 
   const state = channel ? shot?.state : undefined;
   const why = shot?.why ?? '';
@@ -71,6 +87,13 @@ function usePicture(app: AppState, device: string) {
     });
     return () => { left = true; };
   }, [state, why, channel, width, height]);
+  useEffect(() => { // the host forgot it before it was here: ended elsewhere, or the host started again
+    if (state) seen.current = channel;
+    else if (asking && channel && seen.current === channel) {
+      setAsking(false);
+      setFailed('other');
+    }
+  }, [state, channel, asking]);
   // The address of a picture is given back as soon as another takes its place, and on leaving.
   useEffect(() => () => { if (shown) URL.revokeObjectURL(shown.url); }, [shown]);
   return { asking, shown, failed, shot: channel ? shot : undefined, again };

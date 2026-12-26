@@ -295,6 +295,7 @@ function renderPrompt() {
   const name = shownName(prompt.name);
   if (prompt.service === 'friend') $('promptTitle').textContent = t('hub.promptFriend', { name });
   else if (prompt.service === 'link') $('promptTitle').textContent = t('hub.promptLink', { name });
+  else if (prompt.service === 'screen') $('promptTitle').textContent = t('hub.promptScreen', { name });
   else $('promptTitle').textContent = t('hub.promptService', { service, name });
   $('refuse').textContent = t(prompt.service === 'chat' ? 'hub.chat.block' : 'hub.refuse');
   $('promptInfo').textContent = [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })]

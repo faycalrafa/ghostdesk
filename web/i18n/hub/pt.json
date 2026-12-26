@@ -26,6 +26,7 @@
   "hub.refuse": "Recusar",
   "hub.promptFriend": "{name} quer ser seu amigo",
   "hub.promptService": "{name} pede para usar: {service}",
+  "hub.promptScreen": "{name} quer uma imagem deste ecrã",
   "hub.service.chat": "o bate-papo",
   "hub.service.remote": "o controle remoto",
   "hub.service.walkie": "o walkie-talkie",

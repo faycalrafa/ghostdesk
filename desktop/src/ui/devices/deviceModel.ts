@@ -97,7 +97,7 @@ export function requestQueue({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>, 
   return all.map((ask, i) => ({ ask, i })).sort((a, b) => place(a.ask) - place(b.ask) || a.i - b.i).map(({ ask }) => ask);
 }
 
-const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast', 'screen'];
+const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
 
 export interface AskWords { title: string; info: string[]; warning: string; yes: string; no: string; icon: IconName }
 
@@ -106,10 +106,10 @@ export function askWords(ask: Ask, nearby: NearbyState | null, size: (bytes: num
   if (ask.kind === 'prompt') {
     const { prompt } = ask;
     const name = shownName(prompt.name);
-    const service = prompt.service === 'screen' ? t('desk.serviceScreen')
-      : SERVICES.includes(prompt.service) ? t(`hub.service.${prompt.service}`) : prompt.service;
+    const service = SERVICES.includes(prompt.service) ? t(`hub.service.${prompt.service}`) : prompt.service;
     const title = prompt.service === 'friend' ? t('hub.promptFriend', { name })
-      : prompt.service === 'link' ? t('hub.promptLink', { name }) : t('hub.promptService', { service, name });
+      : prompt.service === 'link' ? t('hub.promptLink', { name })
+        : prompt.service === 'screen' ? t('hub.promptScreen', { name }) : t('hub.promptService', { service, name });
     return {
       ...words, title, icon: deviceIcon(prompt), no: prompt.service === 'chat' ? t('hub.chat.block') : words.no,
       info: [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })].filter(Boolean),

@@ -26,6 +26,7 @@
   "hub.refuse": "拒絕",
   "hub.promptFriend": "{name} 想與你成為好友",
   "hub.promptService": "{name} 要求使用{service}",
+  "hub.promptScreen": "{name} 想取得此螢幕的擷圖",
   "hub.service.chat": "聊天",
   "hub.service.remote": "遠端控制",
   "hub.service.walkie": "對講機",

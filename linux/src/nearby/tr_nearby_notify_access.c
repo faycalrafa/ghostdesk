@@ -71,6 +71,7 @@ static const char *wish(const tr_nearby_prompt_t *p) {
                                             {"remote", "wants to control this computer"},
                                             {"walkie", "wants to talk with you"},
                                             {"cast", "wants to play something here"},
+                                            {"screen", "wants a picture of this screen"},
                                             {"link", "asks for a direct connection"}};
     if (strcmp(p->service, "av") == 0) {
         tr_jv_t *args = tr_json_parse(p->args, strlen(p->args));

@@ -1,4 +1,4 @@
-export const I18N_VERSION = '6acf4d0191b9';
+export const I18N_VERSION = 'be0174394bee';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -325,6 +325,7 @@ const EN_DICT = {
   "hub.refuse": "Refuse",
   "hub.promptFriend": "{name} wants to be friends",
   "hub.promptService": "{name} asks to use {service}",
+  "hub.promptScreen": "{name} wants a picture of this screen",
   "hub.service.chat": "chat",
   "hub.service.remote": "remote control",
   "hub.service.walkie": "the walkie-talkie",
