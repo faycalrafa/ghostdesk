@@ -1,0 +1,104 @@
+package com.ghostdesk.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ghostdesk.android.data.ThemeMode
+import com.ghostdesk.android.data.TransferUiState
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.ui.hub.HubActions
+import com.ghostdesk.android.ui.hub.HubGroup
+import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubScreen
+import com.ghostdesk.android.ui.hub.hubGroups
+import com.ghostdesk.android.ui.shell.MainShell
+import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+
+/** The parts of the app with made-up devices. Needs a device or an emulator. */
+@RunWith(AndroidJUnit4::class)
+class MainScreensTest {
+    private val screens = Screens(InstrumentationRegistry.getInstrumentation())
+
+    @get:Rule
+    val onFailure = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) = screens.picture("failed-${description.methodName}")
+        override fun finished(description: Description) = screens.close()
+    }
+
+    private val log = CopyOnWriteArrayList<String>()
+
+    private fun device(n: Int, name: String, type: String, user: String = "faycal") =
+        NearbyDevice("$n".repeat(32), name, type, InetAddress.getByName("192.168.1.$n"), 7445).copy(user = user, paired = user == "faycal")
+
+    private val pc = device(1, "Living room PC", "desktop")
+    private val one = groups(listOf(pc), listOf(paired(pc)))
+    private val five = groups(
+        listOf(pc, device(2, "Pixel 8", "phone"), device(4, "Karim's laptop", "laptop", "Karim"), device(5, "Lina's phone", "phone", "")),
+        listOf(paired(pc), NearbyPaired("2".repeat(32), "Pixel 8", "phone", 0, "faycal"), NearbyPaired("3".repeat(32), "Office workstation", "desktop", 0, "faycal")),
+        listOf(NearbyFriend("4".repeat(32), "Karim's laptop", "Karim", "laptop", 0, remote = false))
+    )
+
+    private fun paired(device: NearbyDevice) = NearbyPaired(device.id, device.name, device.type, 0, "faycal")
+    private fun groups(devices: List<NearbyDevice>, paired: List<NearbyPaired>, friends: List<NearbyFriend> = emptyList()) =
+        hubGroups(emptyList(), devices, paired, "faycal", friends)
+
+    private fun actions(item: HubItem): HubActions {
+        fun say(what: String): () -> Unit = { log += "$what ${item.name}" }
+        val known = (item.own || item.friend)
+        return HubActions(
+            onOpen = say("open"), onSendFiles = say("send").takeIf { item.device != null }, onRemote = say("remote").takeIf { known },
+            onChat = say("chat"), onFolders = say("folders").takeIf { known }, onSound = say("sound").takeIf { known },
+            onCast = say("cast").takeIf { known }, onPaste = say("paste").takeIf { item.computer && item.own },
+            onAddFriend = say("friend").takeIf { !known }, onEndFriend = say("end").takeIf { item.friend }
+        )
+    }
+
+    private fun hub(groups: List<HubGroup>, mode: ThemeMode = ThemeMode.DARK) = screens.show(mode) {
+        var tab by remember { mutableStateOf(MainTab.DEVICES) }
+        MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }) {
+            HubScreen(
+                groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
+                "5C08-E2F1-6B7A-90D4", {}, {}, {}
+            )
+        }
+    }
+
+    @Test
+    fun devices() {
+        hub(one)
+        screens.await("Living room PC")
+        screens.picture("hub-1")
+        screens.assertUsable("Devices", "Chats", "Folders", "Settings", "Add by link", "More", "Control, Living room PC", "Remote, Living room PC", "Chat, Living room PC")
+        for (name in listOf("Control", "Remote", "Chat")) screens.tap(screens.control("$name, Living room PC"))
+        screens.tap(screens.control("Add by link"))
+        assertEquals(listOf("open Living room PC", "remote Living room PC", "chat Living room PC", "add"), log.toList())
+        log.clear()
+        screens.tap(screens.control("Folders"))
+        screens.tap(screens.control("Devices"))
+        assertEquals(listOf("tab FOLDERS", "tab DEVICES"), log.toList())
+        screens.close()
+        hub(five)
+        screens.await("Pixel 8")
+        screens.picture("hub-5")
+        screens.close()
+        hub(five, ThemeMode.LIGHT)
+        screens.await("Pixel 8")
+        screens.picture("hub-5-light")
+        screens.close()
+        hub(emptyList())
+        screens.await("Looking for devices")
+        screens.picture("hub-0")
+    }
+}

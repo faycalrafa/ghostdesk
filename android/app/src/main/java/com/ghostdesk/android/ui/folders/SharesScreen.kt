@@ -75,7 +75,7 @@ private fun shareFolder(context: Context, tree: Uri): String? {
 /** "Folders I share": the folders of this phone and who may see them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SharesScreen(onBack: () -> Unit) {
+fun SharesScreen(onBack: (() -> Unit)?) {
     val context = LocalContext.current.applicationContext
     val shares by NearbyHub.folders.shares.collectAsState()
     val paired by NearbyHub.pairedDevices.collectAsState()
@@ -104,7 +104,7 @@ fun SharesScreen(onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text("Folders I share", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 }
             )
         }

@@ -2,8 +2,6 @@ package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityService
 import android.app.UiAutomation
-import android.graphics.Bitmap
-import android.graphics.Rect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +34,6 @@ import com.ghostdesk.android.ui.remote.RemoteTab
 import com.ghostdesk.android.ui.remote.RemoteTopBar
 import com.ghostdesk.android.ui.remote.WayButton
 import com.ghostdesk.android.ui.remote.crowded
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -82,15 +79,7 @@ class RemoteScreensTest {
         }
     }
 
-    /** With `-e pictures <name>`: what is on the screen now, to be looked at. */
-    private fun picture(of: String) {
-        val name = InstrumentationRegistry.getArguments().getString("pictures") ?: return
-        Thread.sleep(2_000)
-        val folder = File(context.getExternalFilesDir(null), "pictures").apply { mkdirs() }
-        File(folder, "$of-$name.png").outputStream().use {
-            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
+    private fun picture(of: String) = screens.picture(of)
 
     /** The page is loaded from the app, its buttons reach the other device, and leaving takes the controller away. */
     @Test
@@ -124,8 +113,7 @@ class RemoteScreensTest {
         soon("closed") { left == 1 }
     }
 
-    private val density = context.resources.displayMetrics.density
-    private fun dp(px: Int) = px / density
+    private fun dp(px: Int) = screens.dp(px)
 
     /** The bar and the controls as [RemoteScreen][com.ghostdesk.android.ui.remote.RemoteScreen] puts them together. */
     private fun show(output: Output, first: RemoteTab, mode: ThemeMode = ThemeMode.DARK, high: Dp = Dp.Unspecified) = screens.show(mode) {
@@ -153,15 +141,7 @@ class RemoteScreensTest {
         }
     }
 
-    /** Whole, on the screen, and large enough for a finger. */
-    private fun assertUsable(vararg names: String) {
-        Thread.sleep(500) // until the keyboard and the bars stand still
-        val screen = screens.root()!!.let { root -> Rect().also(root::getBoundsInScreen) }
-        for (name in names) {
-            val at = screens.control(name)
-            assertTrue("$name is $at", at.left >= 0 && at.right <= screen.right && at.bottom <= screen.bottom && dp(at.width()) >= 47.5f && dp(at.height()) >= 47.5f)
-        }
-    }
+    private fun assertUsable(vararg names: String) = screens.assertUsable(*names)
 
     @Test
     fun remote() {

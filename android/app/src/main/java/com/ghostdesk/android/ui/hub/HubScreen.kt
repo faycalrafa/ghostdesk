@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,21 +16,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -40,34 +33,35 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.MachineStatus
-import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.data.TransferUiState
 import com.ghostdesk.android.nearby.NearbyTransfer
-import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
-import com.ghostdesk.android.theme.flatFabElevation
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.panelEdge
-import com.ghostdesk.android.ui.ghost.GhostMood
-import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.nearby.NearbyEmpty
 import com.ghostdesk.android.ui.nearby.NearbyTransferCard
-import com.ghostdesk.android.ui.walkie.WalkieEntry
 import com.ghostdesk.android.walkie.WalkieState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,14 +78,11 @@ fun HubScreen(
     onCancelTransfer: () -> Unit,
     onAddByLink: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit,
     nearbyTransfers: List<NearbyTransfer>,
     ownCode: String,
     onCancelNearby: (String) -> Unit,
     onDismissNearby: (String) -> Unit,
     onOpenDownloads: () -> Unit,
-    unreadChats: Int = 0,
-    onOpenChats: () -> Unit = {},
     onOpenBluetooth: () -> Unit = {},
     walkie: WalkieState = WalkieState(),
     onOpenWalkie: () -> Unit = {},
@@ -101,7 +92,6 @@ fun HubScreen(
     /** What this phone casts; empty while it casts nothing. */
     castBar: @Composable () -> Unit = {}
 ) {
-    var menu by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
         if (!message.isNullOrBlank()) {
@@ -147,72 +137,38 @@ fun HubScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenChats) {
-                        BadgedBox(badge = { if (unreadChats > 0) Badge { Text(if (unreadChats > 99) "99+" else "$unreadChats") } }) {
-                            Icon(
-                                imageVector = Icons.Outlined.ChatBubbleOutline,
-                                contentDescription = if (unreadChats > 0) "Chats, $unreadChats unread" else "Chats",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    IconButton(onClick = onAddByLink) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Add by link", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onRefresh, enabled = !isRefreshing) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Refresh status",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = "More",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Bluetooth remote") },
-                                onClick = {
-                                    menu = false
-                                    onOpenBluetooth()
-                                }
-                            )
-                        }
-                    }
+                    MoreMenu(listOf(
+                        Triple("Walkie-talkie", Icons.Outlined.SettingsInputAntenna, onOpenWalkie),
+                        Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)
+                    ))
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddByLink,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = flatFabElevation(),
-                shape = MaterialTheme.shapes.medium
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "Add by link"
-                )
-            }
         }
     ) { padding ->
         val onAir = walkie.found.takeIf { walkie.on }.orEmpty().map { "d:${it.device}" }.toSet()
-        LazyColumn(
+        val large = groups.sumOf { it.items.size } <= LARGE_CARDS_MAX
+        // Only a pull shows the sign of one: the app also looks by itself.
+        var pulled by remember { mutableStateOf(false) }
+        val refreshing by rememberUpdatedState(isRefreshing)
+        fun refresh() {
+            pulled = true
+            onRefresh()
+        }
+        LaunchedEffect(pulled) {
+            if (!pulled) return@LaunchedEffect
+            delay(PULL_SHOWN_MS)
+            snapshotFlow { refreshing }.first { !it }
+            pulled = false
+        }
+        PullToRefreshBox(pulled, ::refresh, Modifier.fillMaxSize().padding(padding)) { LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+            modifier = Modifier.fillMaxSize().semantics {
+                customActions = listOf(CustomAccessibilityAction("Refresh") { refresh(); true })
+            },
+            contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 16.dp), // the first item is often empty
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // One item, or a new card would appear above the visible part of the list.
@@ -235,15 +191,6 @@ fun HubScreen(
                             )
                         }
                     }
-                    if (ownCode.isNotEmpty()) {
-                        Text(
-                            text = "This phone's code: $ownCode",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-                    WalkieEntry(walkie, onOpenWalkie, onScanWalkie)
                     if (groups.isEmpty()) {
                         EmptyHubState(
                             modifier = Modifier
@@ -264,96 +211,47 @@ fun HubScreen(
                     )
                 }
                 items(group.items, key = { it.key }) { item ->
-                    DeviceCard(item, item.machine?.let { statuses[it.id] }, item.key in waiting, actionsFor(item), item.key in onAir)
+                    val status = item.machine?.let { statuses[it.id] }
+                    if (large && !item.removed) LargeDeviceCard(item, status, item.key in waiting, actionsFor(item), item.key in onAir)
+                    else DeviceCard(item, status, item.key in waiting, actionsFor(item), item.key in onAir)
                 }
             }
             item(key = "empty-nearby") {
                 if (groups.none { group -> group.items.any { it.device != null } }) {
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NearbyEmpty()
+                        if (groups.isNotEmpty()) NearbyEmpty(Modifier.padding(top = 8.dp))
                         findNearby()
                     }
                 }
             }
-        }
+            if (ownCode.isNotEmpty()) item(key = "own-code") { OwnCode(ownCode) }
+        } }
     }
 }
 
-@Composable
-private fun TransferProgressCard(
-    state: TransferUiState,
-    onCancel: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = hairlineBorder()
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Sending to ${state.machineName}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = state.statusText.ifBlank { state.currentFile },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onCancel) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Cancel upload",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            val frac = state.progressFraction
-            if (frac != null) {
-                LinearProgressIndicator(
-                    progress = { frac },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            if (state.totalBytes > 0L) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${TransferStateStore.formatBytes(state.bytesSent)} / ${TransferStateStore.formatBytes(state.totalBytes)}",
-                    style = CodeTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
+private const val PULL_SHOWN_MS = 600L
 
+/** What is needed rarely. */
 @Composable
-private fun EmptyHubState(
-    modifier: Modifier,
-    onAddByLink: () -> Unit
-) {
-    GhostState(
-        GhostMood.SEARCHING,
-        "Looking for devices",
-        "Open GhostDesk on another device in this network. It appears here by itself.",
-        modifier
-    ) {
-        Button(onClick = onAddByLink, shape = MaterialTheme.shapes.small) {
-            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Add by link")
+private fun MoreMenu(entries: List<Triple<String, ImageVector, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = hairlineBorder()
+        ) {
+            for ((text, icon, action) in entries) {
+                DropdownMenuItem(
+                    text = { Text(text) }, leadingIcon = { Icon(icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        action()
+                    }
+                )
+            }
         }
     }
 }

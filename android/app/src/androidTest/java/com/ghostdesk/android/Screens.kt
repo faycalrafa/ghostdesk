@@ -3,6 +3,7 @@ package com.ghostdesk.android
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
@@ -11,9 +12,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
+import java.io.File
+import org.junit.Assert.assertTrue
 
 /** The app on the screen of a device under test: what it says, and taps on it. */
 class Screens(private val instrumentation: Instrumentation) {
@@ -67,6 +71,31 @@ class Screens(private val instrumentation: Instrumentation) {
             if (says(node.text) || says(node.contentDescription)) node
             else (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let(::search) }
         return root()?.let(::search)
+    }
+
+    /** With `-e pictures <name>`: what is on the screen now, to be looked at. */
+    fun picture(of: String) {
+        val name = InstrumentationRegistry.getArguments().getString("pictures") ?: return
+        Thread.sleep(2_000)
+        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "pictures").apply { mkdirs() }
+        File(folder, "$of-$name.png").outputStream().use {
+            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    fun dp(px: Int) = px / instrumentation.targetContext.resources.displayMetrics.density
+
+    /** Whole, on the screen, and large enough for a finger. */
+    fun assertUsable(vararg names: String) {
+        Thread.sleep(500) // until the keyboard and the bars stand still
+        val screen = root()!!.bounds()
+        for (name in names) {
+            val at = control(name)
+            assertTrue(
+                "$name is $at of $screen",
+                at.left >= 0 && at.right <= screen.right && at.bottom <= screen.bottom && dp(at.width()) >= 47.5f && dp(at.height()) >= 47.5f
+            )
+        }
     }
 
     fun await(text: String, exact: Boolean = false): Rect {

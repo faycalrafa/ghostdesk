@@ -130,7 +130,7 @@ class AccountScreensTest {
             picture("hub", mode) {
                 HubScreen(
                     groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), { HubActions({}, onSendFiles = {}) },
-                    {}, {}, {}, {}, emptyList(), "5C08-E2F1-6B7A-90D4", {}, {}, {}
+                    {}, {}, {}, emptyList(), "5C08-E2F1-6B7A-90D4", {}, {}, {}
                 )
             }
             picture("setup", mode) { AccountScreen(null, false, false, null, { _, _ -> }, {}) }

@@ -52,8 +52,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
 import com.ghostdesk.android.data.MachineStatus
+import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
 import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
@@ -61,7 +61,7 @@ import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.ltr
 
-private const val LARGE_TYPE = 1.3f
+internal const val LARGE_TYPE = 1.3f
 
 /** What a card offers; null means it does not apply. */
 data class HubActions(
@@ -114,6 +114,13 @@ internal fun hubStatus(item: HubItem, status: MachineStatus?, waiting: Boolean):
     }
 }
 
+/**
+ * The address of a saved computer, or else the code of a stranger's device, which alone tells it apart. Own devices and
+ * friends have proved who they are.
+ */
+internal fun hubDetail(item: HubItem): String? =
+    if ((item.own || item.friend) && !item.removed) null else item.machine?.displayHost ?: item.device?.let(::nearbyCodeLine)
+
 /** A saved computer, a device, or both. */
 @Composable
 fun DeviceCard(
@@ -121,18 +128,8 @@ fun DeviceCard(
     /** It has a walkie-talkie channel open. */
     radio: Boolean = false
 ) {
-    val tokens = LocalAppTokens.current
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    val dot: Color = when {
-        item.removed || item.mismatch || item.lookalike -> tokens.warning
-        item.own || item.friend && item.machine == null -> if (item.device != null) tokens.success else dim
-        status is MachineStatus.Online -> tokens.success
-        status is MachineStatus.AuthRequired -> tokens.warning
-        status is MachineStatus.Offline -> tokens.danger
-        else -> dim
-    }
-    // The address of a saved computer, or else the code of the device, which is what tells devices apart.
-    val detail = item.machine?.displayHost ?: item.device?.let(::nearbyCodeLine)
+    val detail = hubDetail(item)
 
     Surface(
         modifier = Modifier
@@ -144,15 +141,15 @@ fun DeviceCard(
         border = hairlineBorder()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // In large type the icon leaves a device code no room for its line.
-            if (LocalDensity.current.fontScale < LARGE_TYPE) {
+            if (detail == null || LocalDensity.current.fontScale < LARGE_TYPE) {
                 Surface(
                     modifier = Modifier.size(40.dp),
                     shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(hubIcon(item), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
@@ -169,39 +166,57 @@ fun DeviceCard(
                     Spacer(Modifier.height(2.dp))
                     Text(detail, style = CodeTextStyle.ltr(), color = dim, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = hubStatus(item, status, waiting), style = MaterialTheme.typography.labelSmall, color = dim,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    hubBadge(item.device)?.let { badge ->
-                        Spacer(Modifier.width(8.dp))
-                        Surface(shape = MaterialTheme.shapes.small, color = tokens.codeBackground) {
-                            Text(
-                                badge, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
+                Spacer(Modifier.height(4.dp))
+                StatusLine(item, status, waiting)
             }
-            if (radio) {
-                Icon(
-                    Icons.Outlined.SettingsInputAntenna, contentDescription = "Walkie-talkie channel open",
-                    tint = dim, modifier = Modifier.padding(start = 8.dp).size(18.dp)
-                )
-            }
+            if (radio) RadioMark()
             CardMenu(item.name, actions)
         }
     }
 }
 
+/** A dot and one line: how the device is doing. */
 @Composable
-private fun CardMenu(name: String, actions: HubActions) {
+internal fun StatusLine(item: HubItem, status: MachineStatus?, waiting: Boolean) {
+    val tokens = LocalAppTokens.current
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    val dot: Color = when {
+        item.removed || item.mismatch || item.lookalike -> tokens.warning
+        item.own || item.friend && item.machine == null -> if (item.device != null) tokens.success else dim
+        status is MachineStatus.Online -> tokens.success
+        status is MachineStatus.AuthRequired -> tokens.warning
+        status is MachineStatus.Offline -> tokens.danger
+        else -> dim
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = hubStatus(item, status, waiting), style = MaterialTheme.typography.labelSmall, color = dim,
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        hubBadge(item.device)?.let { badge ->
+            Spacer(Modifier.width(8.dp))
+            Surface(shape = MaterialTheme.shapes.small, color = tokens.codeBackground) {
+                Text(
+                    badge, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/** The device has a walkie-talkie channel open. */
+@Composable
+internal fun RadioMark() = Icon(
+    Icons.Outlined.SettingsInputAntenna, contentDescription = "Walkie-talkie channel open",
+    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(18.dp)
+)
+
+@Composable
+internal fun CardMenu(name: String, actions: HubActions) {
     val tokens = LocalAppTokens.current
     var expanded by remember { mutableStateOf(false) }
     var ending by remember { mutableStateOf(false) }

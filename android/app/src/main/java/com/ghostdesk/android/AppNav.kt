@@ -11,33 +11,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.nearby.NearbyHub
-import com.ghostdesk.android.ui.hub.AddEditMachineDialog
-import com.ghostdesk.android.ui.hub.HubScreen
-import com.ghostdesk.android.ui.hub.HubViewModel
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
 import com.ghostdesk.android.ui.cast.CastBar
+import com.ghostdesk.android.ui.chat.ChatListScreen
+import com.ghostdesk.android.ui.folders.SharesScreen
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubPurpose
-import com.ghostdesk.android.ui.hub.StrangerSheet
+import com.ghostdesk.android.ui.hub.HubScreen
+import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
-import com.ghostdesk.android.ui.nearby.LinkBanner
-import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
-import com.ghostdesk.android.ui.nearby.PromptDialog
-import com.ghostdesk.android.ui.settings.SettingsSheet
-import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
+import com.ghostdesk.android.ui.shell.MainShell
 import com.ghostdesk.android.ui.tv.TvHome
-import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.viewer.ViewerActivity
 
 @Composable
@@ -64,9 +59,6 @@ fun AppNav(
     val accountError by viewModel.accountError.collectAsState()
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsState()
     val ownCode by viewModel.ownCode.collectAsState()
-    val share by viewModel.share.collectAsState()
-    val pairedDevices by NearbyHub.pairedDevices.collectAsState()
-    val prompts by NearbyHub.services.prompts.collectAsState()
 
     val stack = rememberRouteStack()
     val chats by NearbyHub.chat.threads.collectAsState()
@@ -75,11 +67,8 @@ fun AppNav(
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
     BackHandler(enabled = stack.size > 1) { back() }
-    var showAddDialog by remember { mutableStateOf(false) }
-    var editingMachine by remember { mutableStateOf<SavedMachine?>(null) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val open = rememberOpenDialogs()
     val changingAccount by viewModel.changingAccount.collectAsState()
-    var strangerKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -118,7 +107,7 @@ fun AppNav(
                     !item.computer -> sendFiles?.invoke() ?: absent()
                     item.own && device != null -> viewModel.connect.start(item, HubPurpose.View)
                     machine != null -> viewModel.open(machine, onLaunchViewer)
-                    device != null -> strangerKey = item.key
+                    device != null -> open.stranger = item.key
                     else -> absent()
                 }
             },
@@ -136,8 +125,8 @@ fun AppNav(
             onPairAgain = device?.takeIf { item.removed }?.let { { NearbyHub.pairAgain(it)?.let(viewModel::postMessage) } },
             onEdit = machine?.let {
                 {
-                    editingMachine = it
-                    showAddDialog = true
+                    open.editing = it
+                    open.adding = true
                 }
             },
             onRemove = machine?.let { { viewModel.deleteMachine(it.id) } },
@@ -165,7 +154,7 @@ fun AppNav(
         val granted = grant ?: return@LaunchedEffect
         viewModel.connect.taken()
         if (granted.purpose == HubPurpose.View) {
-            strangerKey = null
+            open.stranger = null
             launchViewerActivity(context, viewModel, granted.machine, granted.trusted)
         } else {
             viewModel.useGrant(granted)
@@ -185,7 +174,7 @@ fun AppNav(
             }
         )
     } else when (val route = stack.last()) {
-        AppRoute.Hub -> if (tv) {
+        is AppRoute.Main -> if (tv) {
             TvHome(
                 groups = groups,
                 actionsFor = ::itemActions,
@@ -193,47 +182,54 @@ fun AppNav(
                 onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
                 onOpenShares = { stack.add(AppRoute.Feature(FeatureRoutes.SHARES)) },
                 onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = { open.settings = true },
                 focus = tvFocus,
                 onFocus = { tvFocus = it },
                 message = message,
                 onClearMessage = viewModel::clearMessage
             )
         } else {
-            HubScreen(
-                groups = groups,
-                statuses = statuses,
-                transferState = transferState,
-                isRefreshing = isRefreshing,
-                message = message,
-                onClearMessage = viewModel::clearMessage,
-                waiting = (pending.map { it.key } + groups.flatMap { it.items }
-                    .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
-                actionsFor = ::itemActions,
-                onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
-                onAddByLink = {
-                    editingMachine = null
-                    showAddDialog = true
-                },
-                onRefresh = viewModel::refreshAllStatuses,
-                onOpenSettings = { showSettings = true },
-                nearbyTransfers = shownTransfers(nearbyTransfers),
-                ownCode = ownCode,
-                onCancelNearby = NearbyHub::cancel,
-                onDismissNearby = viewModel::dismissTransfer,
-                onOpenDownloads = {
-                    runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                        .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                },
-                unreadChats = chats.filterNot { it.blocked }.sumOf { it.unread },
-                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
-                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
-                walkie = walkie,
-                onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                onScanWalkie = NearbyHub.walkie::scan,
-                findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
-                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
-            )
+            MainShell(
+                route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread },
+                // The settings are a sheet above the present part.
+                onTab = { if (it == MainTab.SETTINGS) open.settings = true else stack.show(it) }
+            ) {
+                when (route.tab) {
+                    MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
+                    MainTab.FOLDERS -> SharesScreen(null)
+                    MainTab.DEVICES, MainTab.SETTINGS -> HubScreen(
+                        groups = groups,
+                        statuses = statuses,
+                        transferState = transferState,
+                        isRefreshing = isRefreshing,
+                        message = message,
+                        onClearMessage = viewModel::clearMessage,
+                        waiting = (pending.map { it.key } + groups.flatMap { it.items }
+                            .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
+                        actionsFor = ::itemActions,
+                        onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
+                        onAddByLink = {
+                            open.editing = null
+                            open.adding = true
+                        },
+                        onRefresh = viewModel::refreshAllStatuses,
+                        nearbyTransfers = shownTransfers(nearbyTransfers),
+                        ownCode = ownCode,
+                        onCancelNearby = NearbyHub::cancel,
+                        onDismissNearby = viewModel::dismissTransfer,
+                        onOpenDownloads = {
+                            runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
+                        },
+                        onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                        walkie = walkie,
+                        onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                        onScanWalkie = NearbyHub.walkie::scan,
+                        findNearby = { FindWithoutNetwork(settings.bluetoothWithoutNetwork, viewModel::updateSettings) },
+                        castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                    )
+                }
+            }
         }
         AppRoute.Logs -> {
             LogsScreen(onBack = ::back)
@@ -241,101 +237,7 @@ fun AppNav(
         is AppRoute.Feature -> FeatureRoute(route, stack, ::back)
     }
 
-    if (showAddDialog) {
-        val currentEdit = editingMachine
-        AddEditMachineDialog(
-            initial = currentEdit,
-            onDismiss = {
-                showAddDialog = false
-                editingMachine = null
-            },
-            onSave = { url, name, token ->
-                showAddDialog = false
-                editingMachine = null
-                viewModel.saveFromInput(
-                    rawUrl = url,
-                    customName = name,
-                    token = token,
-                    existingId = currentEdit?.id
-                ) { saved ->
-                    if (currentEdit == null) {
-                        viewModel.open(saved, onLaunchViewer)
-                    }
-                }
-            }
-        )
-    }
-
-    if (showSettings) {
-        SettingsSheet(
-            settings = settings,
-            onUpdate = viewModel::updateSettings,
-            pairedDevices = pairedDevices,
-            account = account,
-            onChangeAccount = {
-                showSettings = false
-                viewModel.clearAccountError()
-                viewModel.changingAccount.value = true
-            },
-            onRemoveAccount = viewModel::removeAccount,
-            onUnpair = NearbyHub::unpair,
-            onOpenLogs = {
-                showSettings = false
-                stack.add(AppRoute.Logs)
-            },
-            onDismiss = { showSettings = false },
-            onOpenShares = {
-                showSettings = false
-                stack.add(AppRoute.Feature(FeatureRoutes.SHARES))
-            }
-        )
-    }
-
-    groups.flatMap { it.items }.find { it.key == strangerKey }?.let { item ->
-        StrangerSheet(
-            item = item,
-            waiting = pending.any { it.key == item.key },
-            onSendFiles = {
-                strangerKey = null
-                item.device?.let { pickFilesFor(ShareTarget.Nearby(it)) }
-            },
-            onAsk = { viewModel.connect.start(item, HubPurpose.View) },
-            onCancel = { viewModel.connect.cancel(item.key) },
-            onDismiss = {
-                strangerKey = null
-                viewModel.connect.cancel(item.key)
-            },
-            onAddFriend = addFriendOf(item)?.let { add -> { strangerKey = null; add() } }
-        )
-    }
-
-    // Sharing from a TV is not offered.
-    share?.takeUnless { tv }?.let { waiting ->
-        ShareFlow(
-            share = waiting,
-            groups = groups,
-            onSelect = { target ->
-                viewModel.share.value = null
-                if (waiting.uris.isNotEmpty()) onSendFiles(target, waiting.uris)
-                else viewModel.sendText(target, waiting.text.orEmpty())
-            },
-            onDismiss = { viewModel.share.value = null },
-            onMessage = viewModel::postMessage
-        )
-    }
-
-    val devices by NearbyHub.devices.collectAsState()
-    LinkBanner(devices)
-
-    // Last, so these lie above everything else, but only one at a time: the others wait. The oldest request comes first.
-    val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }
-    if (request != null) {
-        NearbyRequestDialog(request, onAnswer = { NearbyHub.answer(request.id, it) })
-    } else {
-        prompts.firstOrNull()?.let { prompt ->
-            PromptDialog(prompt, account, onAnswer = { NearbyHub.answer(prompt.id, it) })
-        }
-    }
+    AppDialogs(viewModel, open, groups, stack, ::pickFilesFor, ::addFriendOf, onLaunchViewer, onSendFiles)
 }
 
 fun launchViewerActivity(

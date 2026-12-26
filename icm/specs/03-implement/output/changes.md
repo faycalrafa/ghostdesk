@@ -63,3 +63,17 @@
 - Deviation: key labels grow to 1.15 times at most, because a key has a fixed width; the full names are read aloud.
 - Open: `PrtSc` does nothing over Bluetooth, and Generic's Shift and Ctrl neither: `HidKeymap.kt` has no codes for them and was not to be touched.
 - Open: Super cannot be sent by itself, only with another key.
+
+## Slice 6 — Bottom bar and Devices page
+
+- Files: `AppNav.kt`, `AppDialogs.kt`, `AppRoutes.kt`, `ui/shell/MainShell.kt`, `ui/hub/{HubScreen,HubParts,LargeDeviceCard,DeviceCard}.kt`,
+  `ui/chat/ChatListScreen.kt`, `ui/folders/SharesScreen.kt`, `ui/walkie/WalkieParts.kt`, `RouteTest.kt`, `androidTest/{MainScreensTest,Screens,RemoteScreensTest,AccountScreensTest}.kt`,
+  `.blocks/android-shots.py`.
+- Tests: `RouteTest` (5). `MainScreensTest.devices` with 0, 1 and 5 devices, dark and light, at 360x640 dp and font scale 1.0 and 1.5.
+- Deviation: `Add by link` is a "+" in the top bar, as requirement 1 says, not an entry of the overflow.
+- Deviation: the large card is a file of its own. A phone's card has `Send` in the place of `Control`.
+- Deviation: own devices and friends show no code on their card any more: they have proved who they are. Strangers keep it.
+- Deviation: only a pull shows the sign of a refresh, because the app also looks by itself. TalkBack gets `Refresh` as an action of the list.
+- Deviation: the chat list has rows like the other lists: initial, name, last line, count.
+- `WalkieEntry` is gone one slice early; its scan loop is `WalkieScan` in `WalkieParts.kt` until slice 7 moves it.
+- `android-shots` got `--height` (1280 is 640 dp) and `--keep` (the next run uses the same emulator).

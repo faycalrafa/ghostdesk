@@ -24,42 +24,60 @@ import com.ghostdesk.android.ui.walkie.WalkieScreen
 /** The screens of the features. */
 internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST }
 
+/** The parts of the app in its bar, in their order. */
+enum class MainTab(val title: String) { DEVICES("Devices"), CHATS("Chats"), FOLDERS("Folders"), SETTINGS("Settings") }
+
 internal sealed interface AppRoute {
-    data object Hub : AppRoute
+    /** Always the lowest of the stack, and only there. A TV shows its start screen for it. */
+    data class Main(val tab: MainTab) : AppRoute
     data object Logs : AppRoute
 
     /** [id] is the device the screen is about, when it is about one. */
     data class Feature(val route: FeatureRoutes, val id: String = "") : AppRoute
 }
 
-private fun AppRoute.word() = when (this) {
-    AppRoute.Hub -> "hub"
+internal fun AppRoute.word() = when (this) {
+    is AppRoute.Main -> "main:${tab.name}"
     AppRoute.Logs -> "logs"
     is AppRoute.Feature -> "${route.name}:$id"
 }
 
-private fun routeOf(word: String): AppRoute = when (word) {
-    "hub" -> AppRoute.Hub
-    "logs" -> AppRoute.Logs
-    else -> AppRoute.Feature(FeatureRoutes.valueOf(word.substringBefore(':')), word.substringAfter(':'))
+/** Anything unknown is the devices: `hub`, the word of older versions, among it. */
+internal fun routeOf(word: String): AppRoute {
+    val kind = word.substringBefore(':')
+    val rest = word.substringAfter(':', "")
+    return when (kind) {
+        "main" -> MainTab.entries.find { it.name == rest }?.let(AppRoute::Main)
+        "logs" -> AppRoute.Logs
+        else -> FeatureRoutes.entries.find { it.name == kind }?.let { AppRoute.Feature(it, rest) }
+    } ?: AppRoute.Main(MainTab.DEVICES)
 }
 
-/** The back stack, the hub at its bottom. A tapped chat notification puts its thread on top. */
+/** Another part of the app takes the place of the present one. */
+internal fun MutableList<AppRoute>.show(tab: MainTab) {
+    this[0] = AppRoute.Main(tab)
+}
+
+internal fun MutableList<AppRoute>.showChat(id: String) {
+    val route = AppRoute.Feature(FeatureRoutes.CHAT, id)
+    if (lastOrNull() != route) add(route)
+}
+
+/** The back stack, a part of the app at its bottom. A tapped chat notification puts its thread on top. */
 @Composable
 internal fun rememberRouteStack(): SnapshotStateList<AppRoute> {
     val stack = rememberSaveable(
         saver = listSaver<SnapshotStateList<AppRoute>, String>(
             save = { list -> list.map { it.word() } }, restore = { words -> words.map(::routeOf).toMutableStateList() }
         )
-    ) { listOf<AppRoute>(AppRoute.Hub).toMutableStateList() }
+    ) { listOf<AppRoute>(AppRoute.Main(MainTab.DEVICES)).toMutableStateList() }
     val activity = LocalActivity.current as? ComponentActivity
     DisposableEffect(activity) {
         fun follow(intent: Intent) {
             val id = intent.data?.schemeSpecificPart.orEmpty()
             if (intent.action != NEARBY_CHAT_ACTION || !chatIdOk(id)) return
             intent.action = Intent.ACTION_MAIN // once, also when the screen is built again
-            val route = AppRoute.Feature(FeatureRoutes.CHAT, id)
-            if (stack.lastOrNull() != route) stack.add(route)
+            stack.showChat(id)
         }
         val listener = Consumer<Intent> { follow(it) }
         activity?.intent?.let(::follow)

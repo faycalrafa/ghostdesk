@@ -5,12 +5,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SettingsInputAntenna
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +51,6 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.radioTokens
 import com.ghostdesk.android.walkie.SCAN_MS
 import com.ghostdesk.android.walkie.WalkieState
@@ -256,12 +250,9 @@ fun RadioScrew(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The line of the hub that opens the walkie-talkie. While it is on screen and the walkie-talkie is on, channels are
- * looked for, so that the radio marks on the device cards are true.
- */
+/** While the walkie-talkie is on and [state] is on view, channels are looked for, so that the radio marks on the device cards are true. */
 @Composable
-fun WalkieEntry(state: WalkieState, onOpen: () -> Unit, onScan: () -> Unit) {
+fun WalkieScan(state: WalkieState, onScan: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val scan by rememberUpdatedState(onScan)
     LaunchedEffect(owner, state.on) {
@@ -270,25 +261,6 @@ fun WalkieEntry(state: WalkieState, onOpen: () -> Unit, onScan: () -> Unit) {
                 scan()
                 delay(SCAN_MS)
             }
-        }
-    }
-    val channel = state.channel
-    val line = "Walkie-talkie · " + when {
-        !state.on -> "off"
-        channel == null -> "on"
-        channel.joining -> "joining channel ${channel.name}"
-        else -> "channel ${channel.name}, ${channel.members.size} on air"
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = "Open", onClick = onOpen),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = hairlineBorder()
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.SettingsInputAntenna, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(14.dp))
-            Text(line, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
