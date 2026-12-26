@@ -27,7 +27,7 @@ Cast from the Linux hub and from Android, make Android a receiver, and run Ghost
 - [x] Slice 1 — Version 2.2.0 and Linux file picker
 - [x] Slice 2 — Hub cast page and bar
 - [x] Slice 3 — Android cast cache and source
-- [ ] Slice 4 — Android playlists, server, player assets
+- [x] Slice 4 — Android playlists, server, player assets
 - [ ] Slice 5 — Android cast service and clock
 - [ ] Slice 6 — Android player and receiving
 - [ ] Slice 7 — Android cast screen and control

@@ -31,3 +31,13 @@
   `openAddress` for playlist parts. `castUrlPrivate` added; `castGet` takes an optional address classifier for tests.
   Temporary files are unlinked as soon as they are opened, so nothing is left to delete when a cast ends or at the
   next start. `CastSource.kt` is 355 lines, `CastNet.kt` 323.
+
+## Slice 4 — Android playlists, server, player assets
+
+- Files: `android/app/src/main/java/com/ghostdesk/android/cast/{CastHls,CastServer}.kt`, `android/app/build.gradle.kts`,
+  `android/app/src/test/java/com/ghostdesk/android/CastRelayTest.kt`.
+- Tests: `CastRelayTest.kt` (written and compiled, tests deferred to slice 17). It binds a second loopback address
+  (127.0.0.2) to stand for a public host.
+- Deviations: `CastHls` also has `known(n)` (404 or 503), `done(n, ok)` (failure count; a part in use is never
+  dropped) and `close()`; `CastHls.drm` is on the companion. `CastServer` does not close its source, cache or
+  playlist table: the caller closes them after it. `CastServer.kt` is 346 lines.

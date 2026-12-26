@@ -78,6 +78,9 @@ android {
             tests.kotlin.srcDir("src/sharedTest/java")
             tests.resources.srcDir("../../tests/fixtures") // shared with the Linux tests
         }
+        // The browser player of a cast, shared with the Linux host; `castAssets` adds what lives in web/.
+        getByName("main").assets.srcDir("../../web/cast")
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/castAssets").get().asFile)
     }
 
     testOptions {
@@ -90,6 +93,12 @@ android {
         }
     }
 }
+
+val castAssets by tasks.registering(Copy::class) {
+    from("../../web/ghost.js", "../../web/ghost.css")
+    into(layout.buildDirectory.dir("generated/castAssets"))
+}
+tasks.named("preBuild") { dependsOn(castAssets) }
 
 kotlin {
     jvmToolchain(17)
