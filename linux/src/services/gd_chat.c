@@ -35,8 +35,7 @@ bool gd_chat_own(gd_chat_t *c, const char *device_id) {
            !tr_person_dropped(tr_nearby_person_of(c->n), device_id);
 }
 
-/* The contact that `id` was joined into, or `id` itself. */
-static void follow(const gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]) {
+void gd_chat_follow(const gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]) {
     snprintf(out, GD_CHAT_ID_LEN + 1, "%s", id);
     const gd_contact_t *k;
     for (int i = 0; i <= TR_PERSON_WAS_MAX && (k = gd_contacts_find(c->contacts, out)) && k->to[0]; ++i) {
@@ -47,7 +46,7 @@ static void follow(const gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN +
 bool gd_chat_contact_of(gd_chat_t *c, const char *device_id, char out[GD_CHAT_ID_LEN + 1]) {
     out[0] = '\0';
     if (gd_chat_own(c, device_id)) return false;
-    follow(c, device_id, out);
+    gd_chat_follow(c, device_id, out);
     if (gd_contacts_find(c->contacts, device_id)) return true;
     const gd_contact_t *claim = NULL;
     for (size_t i = 0; i < c->contacts->count; ++i) {
@@ -62,7 +61,7 @@ bool gd_chat_contact_of(gd_chat_t *c, const char *device_id, char out[GD_CHAT_ID
 
 bool gd_chat_resolve(gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]) {
     if (!gd_contacts_find(c->contacts, id)) return gd_chat_contact_of(c, id, out);
-    follow(c, id, out);
+    gd_chat_follow(c, id, out);
     return true;
 }
 
@@ -101,7 +100,7 @@ thread_t *gd_chat_thread_of(gd_chat_t *c, const char *contact) {
     return t;
 }
 
-static void forget_thread(gd_chat_t *c, const char *contact) {
+void gd_chat_forget_thread(gd_chat_t *c, const char *contact) {
     for (size_t i = 0; i < c->count; ++i) {
         if (strcmp(c->threads[i]->log.device, contact) != 0) continue;
         gd_chat_log_free(&c->threads[i]->log);
@@ -111,10 +110,9 @@ static void forget_thread(gd_chat_t *c, const char *contact) {
     }
 }
 
-/* One history into another; what is in memory of both is read again. */
-static void join(gd_chat_t *c, const char *from, const char *to) {
-    forget_thread(c, from);
-    forget_thread(c, to);
+void gd_chat_join(gd_chat_t *c, const char *from, const char *to) {
+    gd_chat_forget_thread(c, from);
+    gd_chat_forget_thread(c, to);
     if (!gd_contacts_join(c->contacts, from, to)) return;
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
         if (strcmp(c->links[i].contact, from) == 0) snprintf(c->links[i].contact, sizeof(c->links[i].contact), "%s", to);
@@ -133,11 +131,11 @@ static bool read_card(gd_chat_t *c, const tr_jv_t *args, const char *device, tr_
 
 /* Whose channel this is, keeping what the card teaches. False when the contact cannot be kept. */
 static bool meet(gd_chat_t *c, const char *device, const tr_card_t *card, link_t *l) {
-    follow(c, device, l->contact);
+    gd_chat_follow(c, device, l->contact);
     l->v2 = false;
     if (!card) return gd_chat_contact(c, l->contact) != NULL;
     char person[GD_CHAT_ID_LEN + 1];
-    follow(c, card->id, person);
+    gd_chat_follow(c, card->id, person);
     if (strcmp(person, card->id) != 0) {
         /* A key that was given up: it counts only if its successor names the device too. */
         const gd_contact_t *next = gd_contacts_find(c->contacts, person);
@@ -154,16 +152,16 @@ static bool meet(gd_chat_t *c, const char *device, const tr_card_t *card, link_t
     for (size_t i = 0; current && i < card->was_count; ++i) { /* signed by the key it was */
         char old[GD_CHAT_ID_LEN + 1];
         const gd_contact_t *o = tr_card_id(card->was[i].key, old) ? gd_contacts_find(c->contacts, old) : NULL;
-        if (o && !o->to[0] && strcmp(old, person) != 0) join(c, old, person);
+        if (o && !o->to[0] && strcmp(old, person) != 0) gd_chat_join(c, old, person);
     }
     gd_contact_t *d = gd_contacts_find(c->contacts, device);
     if (d && !d->to[0] && strcmp(device, person) != 0) {
-        join(c, device, person);
+        gd_chat_join(c, device, person);
     } else if (d && d->to[0] && strcmp(d->to, person) != 0 && is_friend(c, device)) {
         memcpy(d->to, person, sizeof(person)); /* the device is another person's now */
         gd_contacts_changed(c->contacts, d);
     } else if (!d && is_friend(c, device) && gd_chat_contact(c, device)) {
-        join(c, device, person); /* remembered: this friend device is theirs */
+        gd_chat_join(c, device, person); /* remembered: this friend device is theirs */
     }
     return true;
 }
@@ -198,14 +196,14 @@ static bool welcomed(void *user, const char *device_id) {
 
 static bool blocked_id(const gd_chat_t *c, const char *id) {
     char to[GD_CHAT_ID_LEN + 1];
-    follow(c, id, to);
+    gd_chat_follow(c, id, to);
     const gd_contact_t *k = gd_contacts_find(c->contacts, to);
     return k && k->blocked;
 }
 
 static bool accepted_id(const gd_chat_t *c, const char *id) {
     char to[GD_CHAT_ID_LEN + 1];
-    follow(c, id, to);
+    gd_chat_follow(c, id, to);
     const gd_contact_t *k = gd_contacts_find(c->contacts, to);
     return k && k->accepted;
 }
@@ -373,7 +371,7 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     }
     /* A message written while it closed for being quiet goes at once. After any other end it waits
      * until the device appears or a channel opens, or two devices could reconnect without end. */
-    if (t && strcmp(reason, "quiet") == 0 && gd_chat_waits(t, v2)) gd_chat_deliver(c, t);
+    if (t && strcmp(reason, "quiet") == 0 && gd_chat_waits(c, t, v2)) gd_chat_deliver(c, t);
     pthread_mutex_unlock(&c->mu);
     gd_services_changed(c->services);
     if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightsout", notice);

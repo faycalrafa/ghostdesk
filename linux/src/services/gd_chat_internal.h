@@ -2,7 +2,8 @@
 
 /* Shared by gd_chat.c (contacts and channels), gd_chat_deliver.c (what goes over them),
  * gd_chat_page.c (what the hub page sees and does), and for files gd_chat_media.c (the folder
- * and the lists of files), gd_chat_blob.c (small files, and sending) and gd_chat_fetch.c. */
+ * and the lists of files), gd_chat_blob.c (small files, and sending) and gd_chat_fetch.c. What the
+ * owner's other devices get and bring is in gd_chat_sync.c. */
 
 #include "gd_chat.h"
 #include "gd_chat_contacts.h"
@@ -116,6 +117,11 @@ bool gd_chat_own(gd_chat_t *c, const char *device_id);
 bool gd_chat_contact_of(gd_chat_t *c, const char *device_id, char out[GD_CHAT_ID_LEN + 1]);
 /* The same for a contact id or a device id, which the page may send. */
 bool gd_chat_resolve(gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]);
+/* The contact that `id` was joined into, or `id` itself. */
+void gd_chat_follow(const gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]);
+/* One history into another; what is in memory of both is read again. */
+void gd_chat_join(gd_chat_t *c, const char *from, const char *to);
+void gd_chat_forget_thread(gd_chat_t *c, const char *contact); /* in memory only */
 /* The contact, made and numbered when there is none; NULL when there is no room. */
 gd_contact_t *gd_chat_contact(gd_chat_t *c, const char *id);
 /* A contact's card takes this one's place; false without memory. */
@@ -136,10 +142,12 @@ char *gd_chat_args(gd_chat_t *c);
 /* Sends what waits to every device of the contact in reach: over its open channel, or else by
  * asking for one, once. */
 void gd_chat_deliver(gd_chat_t *c, const thread_t *t);
+/* The page shows this contact now. */
+bool gd_chat_viewed(gd_chat_t *c, const char *contact);
 /* The oldest message that waits, or else what was read here and not yet told. */
 void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l);
 /* Is there something to send over a channel of this version? */
-bool gd_chat_waits(const thread_t *t, bool v2);
+bool gd_chat_waits(const gd_chat_t *c, const thread_t *t, bool v2);
 void gd_chat_acknowledged(gd_chat_t *c, thread_t *t, const link_t *l, const char *id);
 /* A message received; `name` and `notice` get what to show of it, if anything. */
 void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char name[64], char **notice);
@@ -151,6 +159,9 @@ void gd_chat_seen(gd_chat_t *c, thread_t *t, const link_t *l, const tr_jv_t *roo
 /* gd_chat_page.c: the service's part of the hub state, and its actions; these lock. */
 void gd_chat_state(void *self, tr_jb_t *jb);
 int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
+
+/* Closes the channels of this contact. */
+void gd_chat_end(gd_chat_t *c, const char *contact);
 
 /* gd_chat_media.c. offers.json and saved.json: */
 /* The file offered with this message, if it is still the same; -1 else. */
@@ -190,3 +201,23 @@ void gd_chat_fetch_pump(gd_chat_t *c);
 int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bool start, char *err, size_t cap);
 void gd_chat_files_recheck(gd_chat_t *c);
 void gd_chat_fetch_free(gd_chat_t *c);
+
+/* gd_chat_sync.c: for gd_sync, which holds no lock of its own meanwhile. All but the first lock. */
+bool gd_chat_media_here(const gd_chat_t *c, const char *sha);
+void gd_chat_epoch(gd_chat_t *c, char out[17]);
+/* The number of the last change of the store. */
+uint64_t gd_chat_clock(gd_chat_t *c);
+/* The next changes after `since` as a JSON list of at most about `room` bytes, in rising order;
+ * `*last` is the number of the last one. NULL without any: `*last` is then the store's number, up
+ * to which there was nothing. The caller frees it. */
+char *gd_chat_records(gd_chat_t *c, uint64_t since, size_t room, uint64_t *last);
+/* Records of another own device: merged and on disk, what waits is sent, and the owner told of new
+ * messages. Records that break the rules are skipped and counted. False when it is not on disk. */
+bool gd_chat_merge(gd_chat_t *c, const tr_jv_t *list, bool *changed, size_t *skipped);
+/* A computer of the owner has all changes up to this number: noted on own messages that wait. */
+bool gd_chat_held(gd_chat_t *c, uint64_t upto);
+/* A small file that a message names and that is not here, except the `count` in `not`. False
+ * without one, or when the folder is full. */
+bool gd_chat_media_missing(gd_chat_t *c, const char (*not)[65], size_t count, char sha[65], uint64_t *size);
+/* It is here now: what waited for it goes. */
+void gd_chat_media_got(gd_chat_t *c, const char *sha);

@@ -39,21 +39,23 @@ static void put_file(tr_jb_t *jb, const gd_chat_file_t *f) {
     tr_jb_obj_end(jb);
 }
 
-static bool viewed(gd_chat_t *c, const char *contact) {
+bool gd_chat_viewed(gd_chat_t *c, const char *contact) {
     char id[GD_CHAT_ID_LEN + 1];
     return c->open[0] && gd_chat_clock_ms(CLOCK_MONOTONIC) - c->looked_ms < SHOWN_MS &&
            gd_chat_resolve(c, c->open, id) && strcmp(id, contact) == 0;
 }
 
-/* A version 1 peer gets only plain text. */
-static bool may_go(const gd_chat_msg_t *m, bool v2) {
+/* A version 1 peer gets only plain text. A message of another own device whose small file is not
+ * here yet waits for it, or its reader would be told that the file is lost. */
+static bool may_go(const gd_chat_t *c, const gd_chat_msg_t *m, bool v2) {
     if (!m->out || m->state != GD_CHAT_WAITING || m->gone) return false;
+    if (m->file && m->file->sha[0] && !gd_chat_media_here(c, m->file->sha)) return false;
     return v2 || (m->kind == GD_KIND_TEXT && !m->reply[0]);
 }
 
-bool gd_chat_waits(const thread_t *t, bool v2) {
+bool gd_chat_waits(const gd_chat_t *c, const thread_t *t, bool v2) {
     for (size_t i = 0; i < t->log.count; ++i) {
-        if (may_go(&t->log.msg[i], v2)) return true;
+        if (may_go(c, &t->log.msg[i], v2)) return true;
     }
     return false;
 }
@@ -78,7 +80,7 @@ void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l) {
     if (!k || k->blocked) return;
     for (size_t i = 0; i < t->log.count; ++i) {
         const gd_chat_msg_t *m = &t->log.msg[i];
-        if (!may_go(m, l->v2)) continue;
+        if (!may_go(c, m, l->v2)) continue;
         tr_jb_t jb;
         tr_jb_init(&jb, 128);
         tr_jb_obj_begin(&jb);
@@ -153,7 +155,7 @@ static bool belongs(gd_chat_t *c, const gd_contact_t *k, const char *device) {
 void gd_chat_deliver(gd_chat_t *c, const thread_t *t) {
     const gd_contact_t *k = gd_contacts_find(c->contacts, t->log.device);
     if (!k || k->blocked || k->to[0]) return;
-    bool work = gd_chat_waits(t, true);
+    bool work = gd_chat_waits(c, t, true);
     /* A contact without a card may be of version 1, which never takes `seen`. */
     for (size_t i = 0; !work && k->card && i < t->log.count; ++i) work = untold(&t->log.msg[i]);
     if (!work) return;
@@ -194,7 +196,7 @@ bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name
     int64_t now = gd_chat_clock_ms(CLOCK_REALTIME);
     m->sort = m->at < now ? m->at : now;
     if (m->sort <= k->cleared) return true; /* cleared here: taken and gone */
-    bool seen = viewed(c, contact);
+    bool seen = gd_chat_viewed(c, contact);
     m->state = seen ? GD_CHAT_READ : GD_CHAT_NEW;
     if (!gd_chat_log_add(c->dir, &t->log, m)) return false;
     int64_t tick = gd_chat_clock_ms(CLOCK_MONOTONIC);
@@ -255,7 +257,7 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
         (void)tr_nearby_channel_json(l->ch, &jb);
     }
     /* Read as it arrived: say so now, unless an acknowledgement is still due to us. */
-    if (stored && viewed(c, l->contact) && !gd_chat_waits(t, l->v2)) gd_chat_flush(c, t, l);
+    if (stored && gd_chat_viewed(c, l->contact) && !gd_chat_waits(c, t, l->v2)) gd_chat_flush(c, t, l);
 }
 
 void gd_chat_devices_changed(gd_chat_t *c) {

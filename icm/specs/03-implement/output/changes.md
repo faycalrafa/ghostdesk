@@ -149,3 +149,34 @@
 - Fixed: a block from the nearby request (`gd_chat_block`) left file transfers running. No test added.
 - Fixed: the logo's colours in `site/index.html` are marked `ui-exception`, so `check_ui.py` passes again.
 - Plan: the slice 11 notes were inside its file table; slices 8 and 9 lacked files they need and the notes of slices 4 to 7.
+
+## Slice 8 — Linux: history sync service
+
+- Files: new `gd_sync.{h,c}`, `gd_sync_internal.h`, `gd_sync_records.c`, `gd_sync_store.c`, `gd_chat_sync.c`,
+  `tests/test_sync.c`; edited `gd_services.c`, `gd_chat.c`, `gd_chat_deliver.c`, `gd_chat_page.c`, `gd_chat_internal.h`,
+  `CMakeLists.txt`.
+- Tests added: `test_sync` (one key and one history from two, a friend's card follows, a second meeting sends nothing, a new
+  epoch, a chain of three, delivery with a file by the computer while the writer is away, one notice, clear and block,
+  broken records, a friend refused, a removal with the third device away in both orders, `Pair again`).
+- **Open, needs a decision before release (K1, not this slice's code): a removed device can win.** A removes X while X is in
+  reach and C is away. X is told, reads that as "A left", drops A and makes a key with the same `gen` as A's new one
+  (`on_unpaired` in `tr_host_nearby.c`). If C then meets X before A, C takes X's key and unpairs A. Reproduced in a scratch
+  test with the host's `on_unpaired`; `test_sync` covers only a removed device that did not hear of it. By reading, not
+  tried: `Pair again` can bring X's own drops of A or C back. The wire does not tell "I leave" from "you are removed".
+- Deviations: two files that are not listed, `gd_sync_records.c` and `gd_sync_internal.h`, keep `gd_sync.c` under its 400
+  lines. `gd_services.h` needed no change. The chat does not call `gd_sync_changed` itself: `gd_services_changed`, which
+  follows every change of the chat, the devices and the person without a lock, does. `gd_sync_free` instead of a registry
+  entry, so that it outlives the chat's last change and adds nothing to the hub state.
+- Choices:
+  - `sync.json` is in `chat/` and also holds `own`, the epoch of this store: with another store, all is asked for again.
+  - Both ask at once: the channel opened by the smaller device id stays, the other ends with `busy`. The same reason ends a
+    channel whose person key is no longer the present one; a new one follows at once, five times in a row at most.
+  - `want` follows the first `have` or `rec`, so files may mix with later records; a blob is not asked for when the folder
+    would pass its limit. `have` with a number above the store's own counts as 0.
+  - A waiting message whose small file is not here yet is held back, or its reader would be told `none` and lose it.
+- Not tested: Bluetooth (no blobs, smaller records), and a removal that is news to the side whose key stays.
+- Notes for later slices:
+  - Slice 12 needs the same `busy` rule, on both sides, and the same holding back of files.
+  - `Pair again` on one device does not unblock the removed device on the others: it is paired again there by hand.
+  - The larger (`ver`, `dev`) wins whole (K5): of two changes to one contact made apart, one is lost, also a clear or a block.
+  - The secret is wiped in what this service holds; the engine's send queue and its own JSON parse free it without wiping.

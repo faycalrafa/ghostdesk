@@ -7,6 +7,7 @@
 #include "gd_remote.h"
 #include "gd_screen.h"
 #include "gd_share.h"
+#include "gd_sync.h"
 #include "gd_walkie.h"
 #include "nearby/tr_nearby_identity.h"
 
@@ -24,6 +25,10 @@
 #pragma weak gd_chat_serve
 #pragma weak gd_chat_devices_changed
 #pragma weak gd_chat_block
+#pragma weak gd_sync_new
+#pragma weak gd_sync_serve
+#pragma weak gd_sync_changed
+#pragma weak gd_sync_free
 #pragma weak gd_remote_new
 #pragma weak gd_remote_serve
 #pragma weak gd_remote_revoke
@@ -58,6 +63,7 @@ struct gd_services {
     void *self[GD_SERVICES_MAX];
     size_t count;
     gd_chat_t *chat; /* likewise */
+    gd_sync_t *sync;
     gd_remote_t *remote;
     gd_cast_t *cast;
     gd_link_t *link;
@@ -80,7 +86,10 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
     pthread_cond_init(&s->cond, &attr);
     pthread_condattr_destroy(&attr);
-    if (gd_chat_new && n && trust && (s->chat = gd_chat_new(s, trust))) gd_chat_serve(s->chat);
+    if (gd_chat_new && n && trust) s->chat = gd_chat_new(s, trust);
+    if (gd_sync_new && s->chat) s->sync = gd_sync_new(s, trust, s->chat); /* before the chat's first change */
+    if (s->chat) gd_chat_serve(s->chat);
+    if (s->sync) gd_sync_serve(s->sync);
     if (gd_remote_new && n && trust && (s->remote = gd_remote_new(s, trust))) gd_remote_serve(s->remote);
     gd_walkie_t *walkie = gd_walkie_new && n && trust ? gd_walkie_new(s, trust) : NULL;
     if (walkie) gd_walkie_serve(walkie);
@@ -96,6 +105,8 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
 
 void gd_services_free(gd_services_t *s) {
     if (!s) return;
+    gd_sync_t *sync = s->sync;
+    s->sync = NULL;
     s->chat = NULL;
     s->remote = NULL;
     s->cast = NULL;
@@ -104,6 +115,7 @@ void gd_services_free(gd_services_t *s) {
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
+    if (sync) gd_sync_free(sync); /* after the chat, whose last change may still tell it */
     pthread_cond_destroy(&s->cond);
     pthread_mutex_destroy(&s->mu);
     free(s);
@@ -157,6 +169,7 @@ void gd_services_changed(gd_services_t *s) {
     pthread_cond_broadcast(&s->cond);
     pthread_mutex_unlock(&s->mu);
     if (s->chat) gd_chat_devices_changed(s->chat); /* also how it learns of a device that appeared */
+    if (s->sync) gd_sync_changed(s->sync);
 }
 
 static int64_t now_ms(void) {

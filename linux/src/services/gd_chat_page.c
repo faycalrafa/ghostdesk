@@ -138,6 +138,12 @@ static int clear(gd_chat_t *c, const char *id, char *err, size_t cap) {
     return 200;
 }
 
+void gd_chat_end(gd_chat_t *c, const char *contact) {
+    for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
+        if (c->links[i].ch && strcmp(c->links[i].contact, contact) == 0) tr_nearby_channel_close(c->links[i].ch, "ended");
+    }
+}
+
 static int set_blocked(gd_chat_t *c, const char *id, bool on, char *err, size_t cap) {
     gd_contact_t *k = on ? gd_chat_contact(c, id) : gd_contacts_find(c->contacts, id);
     if (!k) return on ? fail(409, "Too many devices are blocked.", err, cap) : 200;
@@ -153,9 +159,7 @@ static int set_blocked(gd_chat_t *c, const char *id, bool on, char *err, size_t 
         return fail(503, "This setting could not be saved.", err, cap);
     }
     if (on) (void)gd_chat_thread_of(c, id); /* so that it can be unblocked from the list */
-    for (size_t i = 0; on && i < TR_NEARBY_CHANNELS_MAX; ++i) {
-        if (c->links[i].ch && strcmp(c->links[i].contact, id) == 0) tr_nearby_channel_close(c->links[i].ch, "ended");
-    }
+    if (on) gd_chat_end(c, id);
     return 200;
 }
 
