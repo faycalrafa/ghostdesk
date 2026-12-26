@@ -146,11 +146,12 @@ fun sendFiles(
 fun sendFiles(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
-    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = ""
+    clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = "",
+    dialBluetooth: NearbyBluetoothDialer? = null
 ): NearbyResult {
     val result = try {
         val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user).encode()
-        val link = reach(device, ownTailnet, identity, ticket, clock, waits)
+        val link = reach(device, ownTailnet, identity, ticket, clock, waits, dialBluetooth = dialBluetooth)
         Sending(link, ticket, waits, events).run(offer, sources)
     } catch (e: NearbyException) {
         failed(e.reason)
@@ -158,9 +159,19 @@ fun sendFiles(
     return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
 }
 
+internal typealias NearbyBluetoothDialer = (
+    route: NearbyRoute,
+    expectedId: String,
+    identity: NearbyIdentity,
+    ticket: NearbyTicket,
+    clock: () -> Long,
+    waits: NearbyWaits
+) -> NearbyLink
+
 internal fun reach(
     device: NearbyDevice, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
     ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits,
+    dialBluetooth: NearbyBluetoothDialer? = null,
     /** Gets the route that worked. */
     used: (NearbyRoute) -> Unit = {}
 ): NearbyLink {
@@ -168,7 +179,7 @@ internal fun reach(
     for ((index, route) in device.routes.withIndex()) {
         if (ticket.cancelled) break
         try {
-            return reach(device.id, route, index == device.routes.lastIndex, ownTailnet, identity, ticket, clock, waits)
+            return reach(device.id, route, index == device.routes.lastIndex, ownTailnet, identity, ticket, clock, waits, dialBluetooth)
                 .also { used(route) }
         } catch (e: NearbyException) {
             // That another device answered matters more than that a later route is dead.
@@ -180,10 +191,13 @@ internal fun reach(
 
 private fun reach(
     id: String, route: NearbyRoute, last: Boolean, ownTailnet: () -> InetAddress?, identity: NearbyIdentity,
-    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits
+    ticket: NearbyTicket, clock: () -> Long, waits: NearbyWaits,
+    dialBluetooth: NearbyBluetoothDialer?
 ): NearbyLink {
-    // Bluetooth transport is wired in Slice N3; never dial a placeholder IP address.
-    if (route.bluetooth) throw NearbyException("unreachable")
+    if (route.bluetooth) {
+        val dial = dialBluetooth ?: throw NearbyException("unreachable")
+        return dial(route, id, identity, ticket, clock, waits)
+    }
     // Without Tailscale such an address may belong to anybody.
     if (route.tailnet && ownTailnet() == null) throw NearbyException("unreachable")
     lateinit var socket: Socket

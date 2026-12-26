@@ -16,3 +16,8 @@
 - Created: `tests/fixtures/ble-hints.json` (shared B1 vectors for C and Kotlin), `linux/src/nearby/tr_ble.h` (115 lines), `tr_ble_hint.c` (111 lines, RFC 5869 HKDF-SHA-256 + HMAC-SHA-256), `tr_ble_l2cap.c` (150 lines, kernel constants + `_Static_assert` on 14-byte `sockaddr_l2` + strong `tr_ble_connect`), `tr_ble_state.c` (96 lines), `tr_ble_bluez.c` (486 lines, `GHOSTDESK_HAS_SDBUS` BlueZ backend), `tr_ble_bridge.c` (333 lines), `linux/tests/test_ble.c` (312 lines).
 - Edited: `tr_nearby.h` (497 lines), `tr_nearby.c`, `tr_nearby_devices.c` (493 lines), `tr_nearby_receive.c` (467 lines), `tr_nearby_tailnet.c`, `tr_nearby_auto.c`, `tr_nearby_tls.c`, `test_nearby_nonip_routes.c` (`-Wl,--wrap=tr_ble_connect`), `linux/CMakeLists.txt`.
 - Reused existing CMake macro `GHOSTDESK_HAS_SDBUS`; BlueZ backend never auto-powers an off adapter.
+
+## Slice N4 — Bluetooth on Android
+
+- Created: `android/.../nearby/BleHint.kt` (138 lines), `BleLink.kt` (217 lines, API 29+ L2CAP CoC over `StreamSocket`), `BleFinder.kt` (251 lines, 31-byte legacy ad + scan response, pause scan on HID), `NearbyBle.kt` (242 lines), `test/.../BleHintTest.kt` (180 lines, 12/12 shared `ble-hints.json` vectors).
+- Edited: `NearbyNeeds.kt`, `NearbyListener.kt`, `NearbyTransfer.kt`, `NearbyHub.kt` (492 lines, down from 498), `AndroidManifest.xml` (`BLUETOOTH_SCAN` `neverForLocation`, `ACCESS_FINE_LOCATION` `maxSdkVersion="30"`).

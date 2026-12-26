@@ -70,19 +70,24 @@ internal class NearbyListener(
                 runCatching { socket.close() }
                 continue
             }
-            thread(name = "nearby-receive", isDaemon = true) {
-                val ticket = NearbyTicket()
-                tickets += ticket
-                if (listener.isClosed) ticket.cancel() // stopped before it was in the list
-                try {
-                    serve(socket, visit, ticket)
-                } catch (e: Throwable) { // nothing a stranger sends may end the app
-                    AppLog.e(TAG, "Receiving failed: $e")
-                } finally {
-                    tickets -= ticket
-                    visit.close()
-                    socket.closeQuietly()
-                }
+            track(socket, visit, listener::isClosed)
+        }
+    }
+
+    /** Runs [serve] on a daemon thread, tracking its ticket for [cancelAll] and closing everything on exit. */
+    internal fun track(socket: Socket, visit: NearbyGuard.Visit, closed: () -> Boolean = { false }) {
+        thread(name = "nearby-receive", isDaemon = true) {
+            val ticket = NearbyTicket()
+            tickets += ticket
+            if (closed()) ticket.cancel() // stopped before it was in the list
+            try {
+                serve(socket, visit, ticket)
+            } catch (e: Throwable) { // nothing a stranger sends may end the app
+                AppLog.e(TAG, "Receiving failed: $e")
+            } finally {
+                tickets -= ticket
+                visit.close()
+                socket.closeQuietly()
             }
         }
     }

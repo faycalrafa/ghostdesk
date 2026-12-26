@@ -109,11 +109,15 @@ object NearbyHub {
     /** The username; null without an account. */
     val account: StateFlow<String?> get() = trust.user
 
+    /** BLE readiness. Only after [settings]. */
+    val bleStatus: StateFlow<BleStatus> get() = ble.status
+
     private lateinit var context: Context
     private lateinit var repository: SettingsRepository
     private lateinit var notifications: NearbyNotifications
     private lateinit var discovery: NearbyDiscovery
     private lateinit var tailnet: NearbyTailnet
+    private lateinit var ble: NearbyBle
     private lateinit var trust: NearbyTrust
     private lateinit var pairer: NearbyPairer
     private lateinit var friendStore: NearbyFriends
@@ -137,25 +141,14 @@ object NearbyHub {
             notifications = NearbyNotifications(this.context)
             trust = NearbyTrust(File(this.context.noBackupFilesDir, "nearby"))
             if (trust.accountLost) repository.update { it.copy(setupDone = false) }
-            pairer = NearbyPairer(
-                { identity }, trust, { repository.settings.value.who }, ::ownName,
-                { device, ticket ->
-                    reach(device, { ownTailnetAddress(this.context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits())
-                }, SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
-                onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing
-            )
+            pairer = NearbyPairer({ identity }, trust, { repository.settings.value.who }, ::ownName, { d, t -> dial(d, t) },
+                SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
+                onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing)
             friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"))
-            services = NearbyServices(
-                ::ownName, { pairer.user() },
-                { device, ticket, used ->
-                    reach(device, { ownTailnetAddress(this.context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), used)
-                }, trust::find, trust::removed,
+            services = NearbyServices(::ownName, { pairer.user() }, ::dial, trust::find, trust::removed,
                 { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && friendStore.find(it) != null },
-                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null }
-            )
-            services.register(
-                NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice)
-            )
+                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null })
+            services.register(NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice))
             chat = ChatService(
                 File(this.context.noBackupFilesDir, "chat"), services,
                 { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
@@ -177,16 +170,14 @@ object NearbyHub {
             services.register(folders)
             avAsks = AvAsks(this.context)
             av = AvService(
-                { device, args, tag, failed ->
-                    services.open(device, AV_SERVICE, args, tag) { channel, _ -> if (channel == null) failed("") }
-                },
+                { device, args, tag, failed -> services.open(device, AV_SERVICE, args, tag) { ch, _ -> if (ch == null) failed("") } },
                 { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
-                { AvForegroundService.start(this.context) }
-            )
+                { AvForegroundService.start(this.context) })
             services.register(av)
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, ::askWho) { onTailnet = it; mergeDevices() }
+            ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }
             scope.launch { trust.devices.collect { pruneFriends(); mergeDevices() } }
@@ -262,6 +253,7 @@ object NearbyHub {
         discovery.announce(id, if (everyone) ownName() else "GhostDesk", port, if (everyone) pairer.user() else "")
         discovery.browse(needs.browse, id)
         tailnet.browse(needs.browse, id)
+        ble.update(needs)
         look()
     }
 
@@ -276,7 +268,14 @@ object NearbyHub {
         discovery.announce("", "", null)
         discovery.browse(false, "")
         tailnet.browse(false, "")
+        ble.stop()
     }
+
+    /** Triggers a 20-second BLE scan while something waits to be sent. */
+    fun bleScanBrief() = worker.execute { if (::ble.isInitialized) ble.scanBrief(needs) }
+
+    /** Pauses BLE scanning while the Bluetooth HID controller is connected. */
+    fun setBluetoothHidConnected(connected: Boolean) = worker.execute { if (::ble.isInitialized) ble.setHidConnected(connected) }
 
     /** Pairing or removing a device ends its friendship. */
     private fun pruneFriends() = friendStore.prune { trust.find(it) != null || trust.removed(it) }
@@ -294,9 +293,8 @@ object NearbyHub {
     }
 
     private fun mergeDevices() {
-        deviceList.value = mergedDevices(
-            onNetwork, onTailnet, trust.devices.value, trust.removedDevices.value, pairer::mismatched
-        )
+        deviceList.value = mergedDevices(onNetwork, onTailnet, trust.devices.value, trust.removedDevices.value,
+            pairer::mismatched, bluetooth = ble.devices.value)
         chat.devicesChanged(deviceList.value)
         look()
     }
@@ -332,6 +330,9 @@ object NearbyHub {
 
     /* ---- receiving ---- */
 
+    private fun dial(device: NearbyDevice, ticket: NearbyTicket, used: (NearbyRoute) -> Unit = {}): NearbyLink =
+        reach(device, { ownTailnetAddress(context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), ble::connectBluetooth, used)
+
     private fun serve(socket: Socket, visit: NearbyGuard.Visit, ticket: NearbyTicket) {
         receiveFiles(
             socket, visit, identity, visibleNow::value, NearbyStorage(context), tracker(from = socket),
@@ -356,10 +357,8 @@ object NearbyHub {
             try {
                 val sources = nearbySources(this.context, uris)
                 kept.edit(id) { it.copy(files = sources.map { file -> NearbyFile(file.name, file.size) }) }
-                sendFiles(
-                    device, { ownTailnetAddress(this.context) }, identity, ownName(), sources, ticket, events,
-                    SystemClock::elapsedRealtime, user = pairer.user()
-                )
+                sendFiles(device, { ownTailnetAddress(this.context) }, identity, ownName(), sources, ticket, events,
+                    SystemClock::elapsedRealtime, user = pairer.user(), dialBluetooth = ble::connectBluetooth)
             } catch (e: Exception) {
                 AppLog.w(TAG, "Sending failed: $e")
                 // "identity" would blame the other device for this phone's own key.
@@ -423,10 +422,8 @@ object NearbyHub {
         return null
     }
 
-    private fun tellUnpaired(device: NearbyDevice) {
-        thread(name = "nearby-unpair", isDaemon = true) {
-            sendUnpair(device, { ownTailnetAddress(context) }, identity, SystemClock::elapsedRealtime)
-        }
+    private fun tellUnpaired(device: NearbyDevice) = thread(name = "nearby-unpair", isDaemon = true) {
+        sendUnpair(device, { ownTailnetAddress(context) }, identity, SystemClock::elapsedRealtime)
     }
 
     /** Pairs with a device that was removed or whose pairing is gone. Returns what is wrong when it cannot start. */
@@ -471,11 +468,8 @@ object NearbyHub {
     fun connect(device: NearbyDevice): String? {
         val (entry, ticket) = accesses.add(device) ?: return null
         thread(name = "nearby-connect", isDaemon = true) {
-            val result = runCatching {
-                requestAccess(
-                    entry, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime
-                )
-            }.getOrElse { entry.copy(state = NearbyAccessState.FAILED) }
+            val result = runCatching { requestAccess(entry, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime) }
+                .getOrElse { entry.copy(state = NearbyAccessState.FAILED) }
             accesses.end(result)
         }
         return entry.id
