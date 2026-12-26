@@ -5,6 +5,7 @@ import { SoundPage } from '../av/SoundPage.tsx';
 import { CastBar } from '../cast/CastBar.tsx';
 import { CastPage } from '../cast/CastPage.tsx';
 import { ChatList, chatEntries } from '../chat/ChatList.tsx';
+import { TalkLine } from '../chat/TalkStrip.tsx';
 import { ThreadPage } from '../chat/Thread.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
@@ -24,7 +25,7 @@ import { Layout } from './Layout.tsx';
 import { LinkBar } from './LinkBar.tsx';
 
 interface ShellProps { app: AppState; devices: Known[]; rail: ReactNode }
-interface Part { list: ReactNode; page: ReactNode }
+interface Part { list: ReactNode; page: ReactNode; chat?: string | undefined }
 
 const nothing = (text: string) => <div className="whole"><Empty mood="calm" title={text} /></div>;
 
@@ -52,10 +53,12 @@ function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
 
 function ChatsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const { place, wide } = useNav();
+  if (place.channels) return ChannelsPart({ app, devices });
   const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
   const all = [...open, ...others];
   const entry = all.find((item) => item.id === place.chat) ?? (wide && !place.chat ? open[0] : undefined);
   return {
+    chat: wide || place.opened ? entry?.id : undefined,
     list: <ChatList app={app} devices={devices} chosen={entry?.id ?? ''} />,
     page: entry ? <ThreadPage key={entry.id} app={app} entry={entry} /> : nothing(t(place.chat ? 'hub.gone' : 'desk.chooseChat')),
   };
@@ -71,7 +74,7 @@ function FoldersPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   return { list: <FolderList app={app} devices={devices} chosen={chosen} />, page };
 }
 
-function WalkiePart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
+function ChannelsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const walkie = app.hub?.services.walkie;
   if (!walkie) return { list: null, page: nothing(t('hub.failed')) };
   return { list: <WalkieList walkie={walkie} />, page: <WalkiePage walkie={walkie} devices={devices} /> };
@@ -88,12 +91,17 @@ export function Shell({ app, devices, rail }: ShellProps) {
   const { place } = useNav();
   const parts = {
     devices: DevicesPart({ app, devices }), chats: ChatsPart({ app, devices }), folders: FoldersPart({ app, devices }),
-    walkie: WalkiePart({ app, devices }), settings: SettingsPart({ app, devices }),
+    settings: SettingsPart({ app, devices }),
   };
-  const { list, page } = parts[place.tab];
+  const { list, page, chat } = parts[place.tab];
+  // A live talk goes on when its conversation is left: a line on top names it and leads back.
+  const direct = app.hub?.services.walkie?.channel?.direct;
+  const threads = chatEntries(app.hub?.services.chat?.threads, devices).open;
+  const away = direct && direct !== chat ? direct : '';
   return (
     <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
       <LinkBar hub={app.hub} />
+      {away && <TalkLine id={away} name={threads.find((entry) => entry.id === away)?.name} />}
       {page}
     </Layout>
   );

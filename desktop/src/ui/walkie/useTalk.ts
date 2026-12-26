@@ -9,7 +9,8 @@ import type { Talk } from '../web.ts';
 
 const ELSEWHERE = 'input, textarea, select, button, summary, a, dialog';
 
-export function useTalk() {
+/** `focusedOnly`: Space talks only while the key itself has the focus. */
+export function useTalk(focusedOnly = false) {
   const [held, setHeld] = useState(false);
   const talk = useRef<Talk | null>(null);
   talk.current ??= holdToTalk((on) => act('walkieTalk', on));
@@ -33,7 +34,7 @@ export function useTalk() {
     const down = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
       const target = event.target as Element;
-      if (target !== key.current && target.closest?.(ELSEWHERE)) return;
+      if (target !== key.current && (focusedOnly || target.closest?.(ELSEWHERE))) return;
       event.preventDefault();
       if (!event.repeat) press('space');
     };

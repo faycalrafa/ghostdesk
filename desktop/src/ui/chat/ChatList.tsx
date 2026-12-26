@@ -4,6 +4,7 @@ import { shortWhen } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Avatar } from '../parts/Avatar.tsx';
+import { IconButton } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Icon } from '../parts/Icon.tsx';
 import type { IconName } from '../parts/Icon.tsx';
@@ -47,7 +48,7 @@ export function summary(message: ChatMessage): { icon?: IconName; text: string }
 }
 
 export function ChatList({ app, devices, chosen }: { app: AppState; devices: Known[]; chosen: string }) {
-  const { go } = useNav();
+  const { go, wide } = useNav();
   const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
   const row = (entry: ChatEntry) => {
     const { id, name, thread } = entry;
@@ -79,8 +80,18 @@ export function ChatList({ app, devices, chosen }: { app: AppState; devices: Kno
       />
     );
   };
+  const walkie = app.hub?.services.walkie;
+  const channel = walkie?.channel?.direct ? null : walkie?.channel;
+  // A narrow window shows the list without the line on top: the talk is led back to from here.
+  const talking = wide ? undefined : open.find((entry) => entry.id === walkie?.channel?.direct);
   return (
-    <ListPane title={t('desk.chats')}>
+    <ListPane title={t('desk.chats')} actions={<IconButton icon="radio" label={t('desk.channels')} onClick={() => go({ channels: true })} />}>
+      {talking && (
+        <section><Row icon="radio" presence="busy" title={shownName(talking.name)} text={t('desk.talkLive')} onClick={() => go({ chat: talking.id })} /></section>
+      )}
+      {channel && (
+        <section><Row icon="radio" presence="busy" title={shownName(channel.name)} text={t('desk.youAreIn')} onClick={() => go({ channels: true, opened: true })} /></section>
+      )}
       {open.length + others.length === 0 && <Empty small mood="calm" title={t('hub.none')} text={t('desk.noneText')} />}
       {open.length > 0 && <section aria-label={t('desk.chats')}>{open.map(row)}</section>}
       {others.length > 0 && (

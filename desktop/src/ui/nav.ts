@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
-export const TABS = ['devices', 'chats', 'folders', 'walkie', 'settings'] as const;
+export const TABS = ['chats', 'devices', 'folders', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 export type DeviceView = 'home' | 'remote' | 'screen' | 'av' | 'cast';
 
@@ -11,17 +11,22 @@ export interface Place {
   device: string;
   view: DeviceView;
   chat: string;
+  /** The Chats part shows the walkie-talkie channels. */
+  channels: boolean;
   folder: string;
   setting: string;
   /** On a narrow window: the content is shown and not the list. */
   opened: boolean;
 }
 
-export const START: Place = { tab: 'devices', device: '', view: 'home', chat: '', folder: '', setting: '', opened: false };
+export const START: Place = { tab: 'chats', device: '', view: 'home', chat: '', channels: false, folder: '', setting: '', opened: false };
 
 /** The place after a move. Another part starts with its list, unless something in it was named. */
 export function moved(place: Place, to: Partial<Place>): Place {
+  // The walkie-talkie was a part of its own: that place is now a page of the chats.
+  if ((to.tab as string | undefined) === 'walkie') to = { ...to, tab: 'chats', channels: true };
   const next = { ...place, ...to };
+  if (to.chat && to.channels === undefined) next.channels = false;
   if (to.device !== undefined && to.view === undefined) next.view = 'home';
   if (to.opened === undefined) {
     if (to.device || to.chat || to.folder || to.setting || (to.view && to.view !== 'home')) next.opened = true;

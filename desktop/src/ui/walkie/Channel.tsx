@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 
 import type { Member, Walkie } from '../../shared/api.ts';
 import { act } from '../act.ts';
@@ -29,10 +28,10 @@ function useSecondsLeft(onAir: boolean): number {
   return onAir ? timeLeft(since.current, performance.now()) : 0;
 }
 
-function MemberSign({ member, speaking, level, owner }: { member: Member; speaking: boolean; level: number; owner: boolean }) {
+function MemberSign({ member, speaking, owner }: { member: Member; speaking: boolean; owner: boolean }) {
   const name = shownName(member.callsign);
   return (
-    <li className={speaking ? 'member speaking' : 'member'} style={{ '--level': level / 100 } as CSSProperties}>
+    <li className={speaking ? 'member speaking' : 'member'}>
       <span className="memberSign" aria-hidden="true">{initials(member.callsign)}</span>
       <span className="memberName" dir="auto">{member.you ? t('desk.youName') : name}</span>
       {owner && !member.you && <IconButton icon="close" size={14} className="kick" label={t('desk.kick', { name })} onClick={() => void act('walkieKick', member.n)} />}
@@ -62,16 +61,15 @@ export function ChannelPage({ walkie, devices }: { walkie: Walkie; devices: Know
   }
   const members = radio.members ?? [];
   const words = t(`hub.walkie.${radio.key}`, { callsign: shownName(radio.speaker) });
-  const level = onAir || radio.key === 'receiving' || radio.key === 'busy' ? radio.level ?? 0 : 0;
   return (
     <div className="page walkiePage">
       <PageTitle title={name} text={t('hub.walkie.count', { count: members.length })} {...back} />
       <ul className="members" aria-label={t('hub.walkie.members')}>
-        {members.map((member) => <MemberSign key={member.n} member={member} speaking={channel.floor === member.n} level={level} owner={channel.owner} />)}
+        {members.map((member) => <MemberSign key={member.n} member={member} speaking={channel.floor === member.n} owner={channel.owner} />)}
       </ul>
       <div className="talkArea">
         <button
-          ref={key} type="button" className="talkKey" data-state={radio.key} aria-pressed={held} style={{ '--level': level / 100 } as CSSProperties}
+          ref={key} type="button" className="talkKey" data-state={radio.key} aria-pressed={held}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.currentTarget.setPointerCapture(event.pointerId);

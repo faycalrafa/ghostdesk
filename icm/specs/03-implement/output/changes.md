@@ -311,3 +311,14 @@
 - Choices the slice left open: the attach button opens "Photo" / "Send as file"; an `ask` message is a centred short word until slice 18; a recording is thrown away when its conversation is left; a GIF goes as a file.
 - Open: the hub state lists a person's devices only while in reach, so an offline device of a person with a card also stands under "New chat".
 - Not tested: a real host, clipboard paste, a real recording and playback.
+
+## Slice 16 — Desktop: talk strip, channels, tabs
+
+- Sibling: `desktop/src/ui/cast/CastBar.tsx`, `chat/ChatList.tsx` · Recipe: Conversation, List, Detail · Components: `ListPane`, `Row`, `IconButton`, `Button`, `.progress`, `.linkBar`, `Empty`, `PageTitle`.
+- Files: new `chat/TalkStrip.tsx`, `desktop/test/shots-talk.json`; edited `nav.ts`, `shell/{Rail,Shell}.tsx`, `walkie/{Lobby,Channel,Walkie}.tsx`, `walkie.css`, `chat/{ChatList,Thread}.tsx`, the nine words files, `ui-kit.md`.
+- Tests: `keys.test.tsx` (tab order and keys, the former walkie place), `walkie.test.tsx` (strip per state, why it ended, the line, no live talk among the channels, no colour or glow in `walkie.css`).
+- Pictures: `dist/shots/talk/` at 1180x760 and 420x640 (dark only, the app has no light theme).
+- Deviations: `walkie/useTalk.ts` got `focusedOnly` (release rules unchanged); `shell/Layout.tsx` got `ListPane onBack`, the way from Channels back to the chats; `App.tsx` comment only. Strings beyond the list: `desk.askingTalk`, `isTalking`, `ended`, `end`, `talkOffThere`; `desk.radio` removed (unused).
+- Choices the slice left open: a connected, silent talk reads "Talk live"; an ended talk stays in its strip until closed, unless ended here; on a narrow window a running talk is also a row of the chat list; the glows of the channel page went with the plain tokens.
+- Open: on a narrow window the lists of other parts show only the dot on Chats, no line.
+- Not tested: a real host, microphone or second device.

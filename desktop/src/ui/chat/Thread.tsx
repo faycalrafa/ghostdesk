@@ -23,6 +23,7 @@ import { Composer } from './Composer.tsx';
 import { PhotoView } from './Media.tsx';
 import type { Opened } from './Media.tsx';
 import { sendFiles } from './photo.ts';
+import { TalkStrip } from './TalkStrip.tsx';
 
 const quotes = new Map<string, ChatMessage>(); // for as long as the window lives
 const AT_BOTTOM_PX = 24;
@@ -173,6 +174,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>
         </div>
         <div className="headEnd">
+          {thread && full && !blocked && <IconButton icon="radio" label={t('desk.talkLive')} disabled={!online} onClick={() => void act('walkieDirect', id)} />}
           <Menu label={t('hub.chat.more')} items={items} />
         </div>
       </PageHead>
@@ -189,6 +191,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           )}
         </Messages>
       ) : <div className="messages none"><Empty mood="calm" title={t('hub.chat.hello', { name })} /></div>}
+      <TalkStrip id={id} name={name} online={online} walkie={app.hub?.services.walkie} />
       <div className="composerPlace">
         {note && <p className="composerNote" role="status">{note}</p>}
         <Composer key={id} id={id} name={name} blocked={blocked} full={full} chat={chat} quote={quote} onQuoteEnd={() => answer(undefined)} />

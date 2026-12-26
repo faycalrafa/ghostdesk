@@ -1,4 +1,5 @@
 .bigSwitch { margin-right: var(--space-2); }
+.listHead .iconButton + h1 { flex: 1; margin-left: var(--space-2); }
 .bigSwitch::after { position: absolute; inset: -11px -4px; content: ''; }
 .openChannel { margin: 0 var(--space-1); }
 
@@ -6,9 +7,9 @@
 .member { position: relative; display: flex; flex: none; flex-direction: column; align-items: center; gap: 9px; width: 76px; }
 .memberSign {
   display: grid; width: 56px; height: 56px; place-content: center; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-surface); color: var(--text-muted); font-weight: 650;
-  letter-spacing: 0.02em; transition: border-color var(--fast), color var(--fast), box-shadow 100ms linear;
+  letter-spacing: 0.02em; transition: border-color var(--fast), color var(--fast);
 }
-.speaking .memberSign { border-color: var(--status-warn); color: var(--status-warn); box-shadow: 0 0 0 calc(2px + var(--level) * 7px) var(--amber-soft); }
+.speaking .memberSign { border-color: var(--status-warn); color: var(--status-warn); }
 .memberName { max-width: 100%; overflow: hidden; color: var(--text-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .speaking .memberName { color: var(--text-primary); }
 .kick { position: absolute; z-index: 1; top: -8px; right: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--bg-active); opacity: 0; }
@@ -19,24 +20,33 @@
 .talkArea { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 24px; min-height: 0; padding: 12px var(--gap-page); }
 .talkKey {
   position: relative; display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: min(264px, 100%); min-height: 150px; aspect-ratio: 1; padding: 0;
-  border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-surface); font-size: 15px; font-weight: 600; touch-action: none;
-  transition: background-color var(--fast), border-color var(--fast), transform 90ms ease-out, box-shadow 100ms linear;
+  border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-active); font-size: 15px; font-weight: 600; touch-action: none;
+  transition: border-color var(--fast), transform 90ms ease-out;
 }
-.talkKey::before { position: absolute; inset: 11px; border: 1px solid var(--border-hairline); border-radius: 50%; content: ''; }
-.talkKey .icon { color: var(--status-warn); transition: color var(--fast); }
-.talkKey:hover { background: var(--bg-active); }
 .talkKey[aria-pressed='true'] { transform: scale(0.965); }
 .talkKey[data-state='asking'] { border-color: var(--status-warn); }
-.talkKey[data-state='air'] { border-color: var(--status-warn); background: var(--status-warn); color: var(--cta-fg); box-shadow: 0 0 0 calc(6px + var(--level) * 22px) var(--amber-soft); }
-.talkKey[data-state='air'] .icon { color: var(--cta-fg); }
-.talkKey[data-state='air']::before { border-color: color-mix(in srgb, var(--cta-fg) 22%, transparent); }
-.talkKey[data-state='receiving'] { color: var(--text-muted); box-shadow: 0 0 0 calc(4px + var(--level) * 16px) var(--border-divider); }
+.talkKey[data-state='air'] { border: 2px solid var(--status-warn); }
+.talkKey[data-state='receiving'] { color: var(--text-muted); }
 .talkKey:is([data-state='busy'], [data-state='wait']) { border-color: var(--status-err); }
 .talkState { min-height: 22px; color: var(--text-muted); text-align: center; }
 .talkState[data-state='air'], .talkState[data-state='receiving'] { color: var(--text-primary); font-weight: 600; }
 .talkState:is([data-state='busy'], [data-state='wait']) { color: var(--status-err); }
 .walkieFoot { display: flex; flex: none; justify-content: center; gap: var(--space-3); padding: 12px var(--gap-page) 28px; }
 .walkieFoot .button { min-width: 168px; }
+.railDot.onAir { top: auto; bottom: -2px; }
+
+/* A live talk, directly above the composer, and the line that leads back to it. */
+.talkStrip {
+  display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-3); min-height: 65px; margin-bottom: var(--space-3); padding: var(--space-2) var(--gap-page);
+  border-top: 1px solid var(--border-divider); background: var(--bg-chrome);
+}
+.talkStrip > * { grid-row: 1 / span 2; }
+.talkStrip .talkWords { grid-area: 1 / 1; overflow-wrap: anywhere; }
+.talkStrip .talkWords:nth-last-child(2) { grid-row: 1 / span 2; }
+.talkStrip .progress { grid-area: 2 / 1; width: 100%; margin: 0; }
+.talkStrip .button { grid-column: 2; min-height: 48px; touch-action: none; }
+.talkStrip .iconButton { grid-column: 3; }
+
 @media (max-width: 719px) {
   .members { justify-content: flex-start; gap: 10px; min-height: 114px; padding-top: 22px; }
   .member:first-child { margin-left: auto; }

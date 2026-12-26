@@ -9,13 +9,12 @@ const ITEMS: Record<Tab, { icon: IconName; label: string }> = {
   devices: { icon: 'devices', label: 'hub.devices' },
   chats: { icon: 'chat', label: 'desk.chats' },
   folders: { icon: 'folder', label: 'hub.folders.title' },
-  walkie: { icon: 'radio', label: 'desk.radio' },
   settings: { icon: 'settings', label: 'desk.settings' },
 };
 
 interface RailProps { unread: number; onAir: boolean; update: boolean }
 
-/** The five parts of the window: at the left, or at the bottom of a narrow window. */
+/** The four parts of the window: at the left, or at the bottom of a narrow window. */
 export function Rail({ unread, onAir, update }: RailProps) {
   const { place, go } = useNav();
   return (
@@ -24,12 +23,12 @@ export function Rail({ unread, onAir, update }: RailProps) {
         <button
           key={tab} type="button" className="railItem" data-tab={tab} aria-current={place.tab === tab ? 'page' : undefined}
           title={`Ctrl+${i + 1}`} aria-keyshortcuts={`Control+${i + 1}`}
-          onClick={() => go({ tab, opened: tab === 'walkie' && onAir })}
+          onClick={() => go({ tab, opened: false })}
         >
           <span className="railIcon">
             <Icon name={ITEMS[tab].icon} size={22} />
             {tab === 'chats' && <Badge count={unread} label={t('hub.chat.unread', { count: unread })} />}
-            {tab === 'walkie' && onAir && <span className="railDot" />}
+            {tab === 'chats' && onAir && <span className="railDot onAir" />}
             {tab === 'settings' && update && <span className="railDot" />}
           </span>
           <span className="railLabel">{t(ITEMS[tab].label)}</span>

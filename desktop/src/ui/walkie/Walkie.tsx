@@ -18,10 +18,10 @@ export function noteText(walkie: Walkie): string {
 
 export function WalkiePage({ walkie, devices }: { walkie: Walkie; devices: Known[] }) {
   const { wide } = useNav();
-  if (walkie.on && walkie.channel) return <ChannelPage key={walkie.channel.id} walkie={walkie} devices={devices} />;
+  if (walkie.on && walkie.channel && !walkie.channel.direct) return <ChannelPage key={walkie.channel.id} walkie={walkie} devices={devices} />;
   return (
     <div className="page">
-      {!wide && <PageTitle title={t('hub.walkie.title')} />}
+      {!wide && <PageTitle title={t('desk.channels')} />}
       {walkie.on ? <Empty mood="calm" title={noteText(walkie) || t('desk.walkieReady')} text={t('desk.walkieReadyText')} /> : (
         <Empty mood="sleep" title={t('desk.walkieOff')} text={t('hub.walkie.off')}>
           <Button kind="primary" size="large" icon="power" onClick={() => void act('walkieOn', true)}>{t('desk.turnOn')}</Button>

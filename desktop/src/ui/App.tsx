@@ -12,7 +12,7 @@ import { Rail } from './shell/Rail.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { unreadTotal } from './web.ts';
 
-/** Ctrl+1 to Ctrl+5, and nothing for a file that was dropped beside its place. */
+/** Ctrl+1 to Ctrl+4, and nothing for a file that was dropped beside its place. */
 function useWindowKeys(go: (to: Partial<Place>) => void) {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {

@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { START, TABS, moved } from '../src/ui/nav.ts';
+import { Rail } from '../src/ui/shell/Rail.tsx';
 
 import { ALT, CTRL, META, SHIFT, createPresser, modsOf, shortcut, stateOf, tapped, used } from '../src/ui/remote/keysModel.ts';
 import type { Sticky } from '../src/ui/remote/keysModel.ts';
@@ -84,4 +88,19 @@ test('what the other device needs is said', () => {
   expect(remoteNote(session, 'Pixel 8')).toBe('Turn on the Lightsout accessibility service on Pixel 8.');
   expect(remoteNote({ ...session, need: '', untyped: 3 }, 'X1')).toContain('3');
   expect(remoteNote({ ...session, need: '' }, 'X1')).toBe('');
+});
+
+test('four parts, the chats first, on Ctrl+1 to Ctrl+4', () => {
+  expect(TABS).toEqual(['chats', 'devices', 'folders', 'settings']);
+  expect([START.tab, START.channels]).toEqual(['chats', false]);
+  const rail = renderToStaticMarkup(<Rail unread={0} onAir update={false} />);
+  expect([...rail.matchAll(/data-tab="(\w+)"[^>]*aria-keyshortcuts="Control\+(\d)"/g)].map((found) => `${found[1]} ${found[2]}`)).toEqual(['chats 1', 'devices 2', 'folders 3', 'settings 4']);
+  expect(rail).toMatch(/data-tab="chats".*?railDot/);
+});
+
+test('the former walkie-talkie place is the channels of the chats, and a chat leaves them', () => {
+  const old = moved(START, { tab: 'walkie' as never });
+  expect([old.tab, old.channels]).toEqual(['chats', true]);
+  expect(moved(old, { tab: 'devices' }).channels).toBe(true);
+  expect(moved(old, { chat: 'x' }).channels).toBe(false);
 });

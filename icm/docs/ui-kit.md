@@ -15,6 +15,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
 | Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; chats only; a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
+| Live talk | `TalkStrip`, `TalkLine` | `chat/TalkStrip.tsx` | the strip stands directly above the composer; the line, a `.linkBar`, leads back to a talk that was left; a channel is not this |
 | Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
 | Unread count | `Badge` | `parts/Row.tsx` | shows nothing at 0, `99+` above 99 |
@@ -35,7 +36,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 
 | Recipe | Frame and slots | Best example to open |
 |---|---|---|
-| List | `ListPane` (`title`, `actions`, `foot`) → `Row` in `<section>` with `.listTitle` | `chat/ChatList.tsx` |
+| List | `ListPane` (`title`, `onBack` for a page of a part, `actions`, `foot`) → `Row` in `<section>` with `.listTitle` | `chat/ChatList.tsx` |
 | Detail | `.page` → `PageHead` (`Tile`, `.headWords`, `.headEnd` with `Menu`) → `.pageBody` → `Card` | `devices/DevicePage.tsx` |
 | Conversation | `.page` → `PageHead` → `.messages` → `.composerPlace` with `.composer` | `chat/Thread.tsx` |
 | Settings | `.page` → `PageTitle` → `.pageBody` → `Card` → `SwitchRow`, `Choice`, `Row` | `settings/Privacy.tsx` |
@@ -92,7 +93,7 @@ same words as `desktop/src/ui/words/en.json`.
 
 ## Known exceptions — do not copy
 
-- The walkie-talkie pages use an olive palette (`theme/RadioTokens.kt`, `desktop/src/ui/walkie/walkie.css`).
+- The walkie-talkie pages on Android use an olive palette (`theme/RadioTokens.kt`).
 - `.menu` and `.request` in `desktop/src/ui/theme/dialogs.css` have a shadow in the canvas colour.
 
 ## Pictures

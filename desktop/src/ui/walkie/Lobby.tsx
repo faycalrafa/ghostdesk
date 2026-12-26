@@ -52,12 +52,15 @@ function useScan(on: boolean) {
 export function WalkieList({ walkie }: { walkie: Walkie }) {
   const { go, wide } = useNav();
   const [asking, setAsking] = useState<'channel' | 'callsign' | ''>('');
-  const { on, channel, channels } = walkie;
-  useScan(on && !channel);
-  const enter = async (call: Promise<unknown>) => { if (await call) go({ tab: 'walkie', opened: true }); };
+  const { on, channels } = walkie;
+  // A live talk from a chat is no channel of this list, and opening or joining one would end it.
+  const channel = walkie.channel?.direct ? null : walkie.channel;
+  useScan(on && !walkie.channel);
+  const enter = async (call: Promise<unknown>) => { if (await call) go({ tab: 'chats', channels: true, opened: true }); };
   return (
     <ListPane
-      title={t('hub.walkie.title')}
+      title={t('desk.channels')}
+      onBack={() => go({ channels: false, opened: false })}
       actions={<input type="checkbox" role="switch" className="switch bigSwitch" checked={on} aria-label={t('hub.walkie.title')} onChange={(event) => void act('walkieOn', event.target.checked)} />}
       foot={on && (
         <footer className="ownComputer">
@@ -69,9 +72,9 @@ export function WalkieList({ walkie }: { walkie: Walkie }) {
       )}
     >
       {channel && (
-        <section><Row icon="radio" presence="busy" title={shownName(channel.name)} text={t('desk.youAreIn')} current onClick={() => go({ tab: 'walkie', opened: true })} /></section>
+        <section><Row icon="radio" presence="busy" title={shownName(channel.name)} text={t('desk.youAreIn')} current onClick={() => go({ opened: true })} /></section>
       )}
-      {on && !channel && (
+      {on && !walkie.channel && (
         <>
           <Button kind="primary" size="large" icon="plus" className="openChannel" onClick={() => setAsking('channel')}>{t('hub.walkie.open')}</Button>
           <section aria-label={t('hub.walkie.reach')}>

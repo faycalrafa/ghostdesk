@@ -4,13 +4,14 @@ import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { IconButton } from '../parts/Button.tsx';
 
-interface ListPaneProps { title: string; actions?: ReactNode; foot?: ReactNode; children: ReactNode }
+interface ListPaneProps { title: string; onBack?: () => void; actions?: ReactNode; foot?: ReactNode; children: ReactNode }
 
 /** The list between the rail and the content. */
-export function ListPane({ title, actions, foot, children }: ListPaneProps) {
+export function ListPane({ title, onBack, actions, foot, children }: ListPaneProps) {
   return (
     <aside className="listPane" aria-label={title}>
       <header className="listHead">
+        {onBack && <IconButton icon="arrowBack" label={t('hub.back')} onClick={onBack} />}
         <h1>{title}</h1>
         {actions && <div className="listActions">{actions}</div>}
       </header>
