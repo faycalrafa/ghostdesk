@@ -8,6 +8,7 @@ import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyVerdict
+import java.io.InputStream
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
@@ -99,7 +100,8 @@ class CastService(
     context: Context, dial: (NearbyDevice, JsonObject, Any, (NearbyChannel?, String) -> Unit) -> String?,
     private val paired: (String) -> Boolean, private val friend: (String) -> Boolean,
     /** When a cast from here begins or ends. */
-    private val changed: () -> Unit
+    private val changed: () -> Unit,
+    private val device: (String) -> NearbyDevice? = { null }
 ) : NearbyServiceHandler {
     override val name = CAST_SERVICE
     override val requiresFast: Boolean = true
@@ -128,6 +130,17 @@ class CastService(
 
     /** Returns what is wrong when nothing can be started. */
     fun start(devices: List<NearbyDevice>, what: CastWhat): String? = sending.start(devices, what)
+
+    /** Casts a file of a shared folder to the device that asked; false when that cannot start, and then [stream] stays open. */
+    fun playShared(peer: String, stream: InputStream, size: Long, name: String): Boolean {
+        val to = device(peer) ?: return false
+        return sending.start(listOf(to), CastWhat.Shared(stream, size, name)) == null
+    }
+
+    /** A share changed: a cast that came from one ends. */
+    fun endShared() {
+        sending.endShared()
+    }
 
     fun add(device: NearbyDevice): String? = sending.add(device)
 

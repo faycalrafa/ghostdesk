@@ -38,7 +38,7 @@ Cast from the Linux hub and from Android, make Android a receiver, and run Ghost
 - [x] Slice 12 — Remote focus: chat, settings, walkie
 - [x] Slice 13 — Remote keys and wide layout
 - [x] Slice 14 — Linux shares cast to asker
-- [ ] Slice 15 — Android folders play on TV
+- [x] Slice 15 — Android folders play on TV
 - [ ] Slice 16 — Docs, site, catalog, contexts
 - [ ] Slice 17 — Test everything and fix failures
 

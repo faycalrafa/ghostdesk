@@ -125,3 +125,14 @@
   slice 17.
 - Deviations: a removed or edited share ends the cast from `gd_share_action`, after the lock, not inside
   `remove_share` and `add_or_edit`. Any edit ends it, not only one that narrows.
+
+## Slice 15 — Android folders play on TV
+
+- Files: `folders/{FolderHost,FolderVisit}.kt`, `ui/folders/{FolderScreen,FolderParts}.kt`,
+  `cast/{CastService,CastSource,CastSending,CastHub}.kt`, `nearby/NearbyHub.kt`, `FolderTest.kt`.
+- Tests: `FolderTest.everyRefusal` (`play` refused outside the share, `missing` without a cast); tests deferred to
+  slice 17.
+- Deviations: `CastSending.kt` and `FolderParts.kt` (not listed) hold the shared source's end and the "Play" menu
+  entry. On a TV, OK on a media file also plays it. `createCastService` got the device lookup, so a peer that is not
+  in the device list is answered `busy`. When Android refuses the cast's foreground service because the sharing
+  phone is in the background, the cast still runs on the nearby service; not tried on a device.

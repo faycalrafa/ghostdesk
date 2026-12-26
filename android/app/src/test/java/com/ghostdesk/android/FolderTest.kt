@@ -422,6 +422,10 @@ class FolderTest {
         assertEquals(listOf("f"), readDir.list()!!.toList())
 
         val (full, fullDir) = levels.getValue(ShareLevel.FULL)
+        // This host has no cast: "play" finds nothing, and never leaves the share.
+        assertEquals("no permission", req("play", "0".repeat(16), "f"))
+        assertEquals("no name", req("play", full, "../f"))
+        assertEquals("no missing", req("play", full, "f"))
         assertEquals("no name", req("get", full, "../f"))
         assertEquals("no name", req("get", full, ".ghostdesk-0123456789abcdef.part"))
         assertEquals("no name", req("rename", full, "f", ""","to":"../g""""))

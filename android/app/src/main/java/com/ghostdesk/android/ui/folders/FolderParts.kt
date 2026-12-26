@@ -60,6 +60,10 @@ internal val folderIo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 internal fun shownText(name: String): String =
     name.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
 
+private val PLAYABLE = setOf("mp4", "mkv", "webm", "mov", "mp3", "m4a", "ogg", "flac", "wav", "jpg", "jpeg", "png", "webp", "gif")
+
+internal fun playable(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in PLAYABLE
+
 internal fun folderWhy(word: String): String = when (word) {
     "permission" -> "This is not allowed here."
     "missing" -> "It is not there any more."
@@ -95,7 +99,7 @@ internal fun nameOk(name: String) =
 @Composable
 internal fun EntryRow(
     entry: FolderEntry, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?,
-    onDownload: (() -> Unit)?, onRename: (() -> Unit)?, onDelete: (() -> Unit)?
+    onDownload: (() -> Unit)?, onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onPlay: (() -> Unit)? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     val about = listOfNotNull(
@@ -111,12 +115,12 @@ internal fun EntryRow(
         },
         headlineContent = { Text(shownText(entry.name)) },
         supportingContent = { Text(about) },
-        trailingContent = if (selecting || onDownload == null && onRename == null && onDelete == null) null else ({
+        trailingContent = if (selecting || onPlay == null && onDownload == null && onRename == null && onDelete == null) null else ({
             IconButton(onClick = { menu = true }) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = "Options for ${shownText(entry.name)}")
             }
             DropdownMenu(menu, { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                for ((text, action) in listOf("Download" to onDownload, "Rename" to onRename, "Delete" to onDelete)) {
+                for ((text, action) in listOf("Play" to onPlay, "Download" to onDownload, "Rename" to onRename, "Delete" to onDelete)) {
                     if (action != null) DropdownMenuItem(text = { Text(text) }, onClick = { menu = false; action() })
                 }
             }

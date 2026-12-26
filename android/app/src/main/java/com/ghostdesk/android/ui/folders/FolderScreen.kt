@@ -63,6 +63,7 @@ import com.ghostdesk.android.nearby.nearbySources
 import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import java.text.Collator
@@ -85,6 +86,7 @@ private fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir
 @Composable
 fun FolderScreen(id: String, onBack: () -> Unit) {
     val context = LocalContext.current.applicationContext
+    val tv = LocalTv.current
     val visit = NearbyHub.folders.visit
     val view by visit.state.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
@@ -276,6 +278,8 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                         message.isNotEmpty() -> message
                         closed && view.why == "unpaired" -> "That device does not let this phone in."
                         closed -> "The connection ended."
+                        share != null && view.note == "old" -> "Update GhostDesk on $title."
+                        share != null && view.note == "busy" && !view.moving() -> "Something is being cast already."
                         share != null && view.note.isNotEmpty() -> folderWhy(view.note)
                         else -> ""
                     }
@@ -338,6 +342,11 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                         }
                         if (share != null) items(entries) { entry ->
                             val selectable = !entry.dir || mayChange
+                            val play: (() -> Unit)? = if (!tv || entry.dir || !playable(entry.name)) null else ({
+                                val from = share.id
+                                val file = join(path, entry.name)
+                                work { visit.play(from, file) }
+                            })
                             Box(Modifier.tvFocus()) {
                                 EntryRow(
                                     entry, selected = entry.name in selected, selecting = chosen.isNotEmpty(),
@@ -346,12 +355,15 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                                             if (selectable) toggle(entry.name)
                                         } else if (entry.dir) {
                                             list(share.id, join(path, entry.name))
+                                        } else {
+                                            play?.invoke()
                                         }
                                     },
                                     onLongClick = if (selectable) ({ toggle(entry.name) }) else null,
                                     onDownload = if (entry.dir || view.moving()) null else ({ download(listOf(entry.name)) }),
                                     onRename = if (mayChange) ({ naming = entry }) else null,
-                                    onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null
+                                    onDelete = if (mayChange) ({ deleting = listOf(entry) }) else null,
+                                    onPlay = play
                                 )
                             }
                         }

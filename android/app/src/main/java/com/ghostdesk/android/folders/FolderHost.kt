@@ -63,12 +63,17 @@ class FolderHost(
     private val known: (String) -> Boolean, saves: NearbyStore, private val release: (String) -> Unit = {},
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val idleMs: Long = FOLDER_IDLE_MS,
     /** Brings up a fast route and returns the device with it. */
-    upgrade: ((String) -> NearbyDevice?)? = null
+    upgrade: ((String) -> NearbyDevice?)? = null,
+    /** Casts an open file to the device that asked; false when a cast runs already. Null answers `missing`. */
+    private val play: ((String, InputStream, Long, String) -> Boolean)? = null,
+    private val endShared: () -> Unit = {},
+    /** Lets the cast that "play" asks for in without a question. */
+    expect: (String) -> Unit = {}
 ) : NearbyServiceHandler {
     override val name = FOLDER_SERVICE
 
     /** Looking into the folders of another device. */
-    val visit = FolderVisit(services, saves, clock, idleMs, upgrade)
+    val visit = FolderVisit(services, saves, clock, idleMs, upgrade, expect)
 
     private class Transfer(
         val r: Long, val share: String, val path: String, val replace: Boolean,
@@ -121,9 +126,11 @@ class FolderHost(
 
     /** Changes what is given. Returns what is wrong, or null. */
     fun edit(id: String, name: String? = null, level: ShareLevel? = null, devices: List<String>? = null): String? {
+        var cut = false // narrowed, or a device unticked
         val problem = synchronized(store) {
             val old = store.shares.find { it.id == id } ?: return "That folder is not shared any more."
             val next = old.copy(name = name ?: old.name, level = level ?: old.level, devices = devices?.distinct() ?: old.devices)
+            cut = next.level < old.level || !next.devices.containsAll(old.devices)
             when {
                 !shareLabelOk(next.name) -> "A name is 1 to $SHARE_LABEL_MAX characters."
                 else -> devicesProblem(next.devices, old.devices)
@@ -131,7 +138,10 @@ class FolderHost(
                     else "The folder could not be saved."
             }
         }
-        if (problem == null) refresh()
+        if (problem == null) {
+            if (cut) endShared()
+            refresh()
+        }
         return problem
     }
 
@@ -141,6 +151,7 @@ class FolderHost(
             if (!store.save(store.shares - old)) return "The folder could not be saved."
             if (store.shares.none { it.path == old.path }) release(old.path)
         }
+        endShared()
         refresh()
         return null
     }
@@ -262,7 +273,7 @@ class FolderHost(
         when (t) {
             "cancel" -> if (running?.r == r) drop(link)
             "end" -> if (running?.r == r && running.put != null) finish(link, running)
-            "list", "get", "put", "mkdir", "rename", "delete" -> try {
+            "list", "get", "put", "mkdir", "rename", "delete", "play" -> try {
                 serve(link, t, r, request)
             } catch (e: Exception) {
                 val why = shareWhy(e)
@@ -289,7 +300,7 @@ class FolderHost(
     private fun serve(link: Link, t: String, r: Long, request: JsonObject) {
         if (t != "list" && link.channel.overBluetooth) throw ShareNo("slow")
         val replace = request.flag("replace")
-        val share = permitted(link, request.str("share"), t, replace) ?: throw ShareNo("permission")
+        val share = permitted(link, request.str("share"), if (t == "play") "get" else t, replace) ?: throw ShareNo("permission")
         val path = request.str("path")?.takeIf(::sharePathOk) ?: throw ShareNo("name")
         if ((t == "get" || t == "put") && link.transfer != null) throw ShareNo("busy") // one at a time
         if (!available(share)) {
@@ -311,6 +322,7 @@ class FolderHost(
                 start(link, Transfer(r, share.id, path, replace, put = files.put(path, size, replace)))
                 link.channel.send(folderMessage("ready", r))
             }
+            "play" -> play(link, files, path, r)
             "mkdir" -> ok(link, r, files.mkdir(path))
             "rename" -> {
                 val to = request.str("to")?.takeIf { it.isNotEmpty() && sharePathOk(it) } ?: throw ShareNo("name")
@@ -322,6 +334,18 @@ class FolderHost(
                 ok(link, r)
             }
         }
+    }
+
+    /** The file is cast to the device that asked for it: no bytes go through this channel. */
+    private fun play(link: Link, files: ShareFiles, path: String, r: Long) {
+        val cast = play ?: throw ShareNo("missing")
+        val (from, size) = files.get(path)
+        val name = path.substringAfterLast('/')
+        if (!cast(link.channel.peer, from, size, name)) {
+            runCatching { from.close() }
+            throw ShareNo("busy")
+        }
+        ok(link, r, name)
     }
 
     private fun list(link: Link, files: ShareFiles, path: String, request: JsonObject, r: Long) {

@@ -41,6 +41,7 @@ internal fun castSweep(context: Context) {
 private fun titleOf(what: CastWhat): String {
     val name = when (what) {
         is CastWhat.Content -> what.name
+        is CastWhat.Shared -> what.name
         is CastWhat.Address -> what.url.substringAfter("://").substringBefore('?').substringBefore('#')
             .trimEnd('/').substringAfterLast('/')
     }
@@ -105,6 +106,11 @@ internal class CastSending(
         show(next)
         thread(name = "cast-source", isDaemon = true) { run(next) }
         null
+    }
+
+    /** Ends the cast when it came from a shared folder. */
+    fun endShared() = synchronized(lock) {
+        session?.takeIf { it.what is CastWhat.Shared }?.let { end(it, "", "") }
     }
 
     fun add(device: NearbyDevice): String? = synchronized(lock) {
@@ -231,6 +237,7 @@ internal class CastSending(
             server?.close() // first: its threads read all the rest
             hls?.close()
             source?.close()
+            (s.what as? CastWhat.Shared)?.let { runCatching { it.stream.close() } }
             cache?.close()
         }
     }

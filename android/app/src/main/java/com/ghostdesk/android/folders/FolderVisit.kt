@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private const val ENTRIES_MAX = 2000 // of one folder, as the screen holds them
 private const val PUTS_MAX = 64
+private const val PLAY_WAIT_MS = 10_000L
 private const val R_LAST = 1L shl 31
 
 data class FolderOffer(val id: String, val name: String, val level: ShareLevel)
@@ -61,7 +62,8 @@ class FolderVisit(
     private val services: NearbyServices, private val saves: NearbyStore, private val clock: () -> Long,
     private val idleMs: Long,
     /** Brings up a fast route and returns the device with it; blocks. */
-    private val upgrade: ((String) -> NearbyDevice?)? = null
+    private val upgrade: ((String) -> NearbyDevice?)? = null,
+    private val expect: (String) -> Unit = {}
 ) {
     private val now = MutableStateFlow(FolderView())
     val state: StateFlow<FolderView> = now.asStateFlow()
@@ -76,6 +78,7 @@ class FolderVisit(
     private var next = 0L
     private var listing = 0L
     private var changing = 0L
+    private var playing = 0L
     private var append = false
 
     private class Move(val r: Long, val share: String, val path: String) {
@@ -121,6 +124,7 @@ class FolderVisit(
         ticket = null
         listing = 0
         changing = 0
+        playing = 0
         view = FolderView()
     }
 
@@ -163,6 +167,27 @@ class FolderVisit(
         queue.addAll(files)
         sendNext(share, path)
         return true
+    }
+
+    /** Asks the other device to cast a file to this one. Its note is `old` when it does not know how. */
+    @Synchronized
+    fun play(share: String, path: String): Boolean {
+        if (overFast(share) { play(share, path) }) return true
+        val open = channel ?: return false
+        if (playing != 0L) return false
+        val r = number()
+        playing = r
+        expect(view.device)
+        view = view.copy(note = "", busy = true)
+        thread(name = "folder-play", isDaemon = true) {
+            Thread.sleep(PLAY_WAIT_MS)
+            synchronized(this) {
+                if (playing != r) return@thread
+                playing = 0
+                view = view.copy(note = "old", busy = false)
+            }
+        }
+        return open.send(request("play", r, share, path))
     }
 
     fun mkdir(share: String, path: String) = change("mkdir", share, path)
@@ -238,6 +263,7 @@ class FolderVisit(
         finish(FolderMove.FAILED, "storage")
         listing = 0
         changing = 0
+        playing = 0
         view = FolderView(FolderVisitState.CLOSED, view.device, why = reason, transfer = view.transfer)
     }
 
@@ -276,6 +302,10 @@ class FolderVisit(
                 sendNext(m.share, m.path)
                 if (move == null) relist()
             }
+            t == "ok" && r == playing -> {
+                playing = 0
+                view = view.copy(busy = false)
+            }
             t == "ok" && r == changing -> {
                 changing = 0
                 view = view.copy(busy = false)
@@ -287,6 +317,9 @@ class FolderVisit(
                 else if (r == listing) {
                     listing = 0
                     view = view.copy(note = why, loading = false)
+                } else if (r == playing) {
+                    playing = 0
+                    view = view.copy(note = why, busy = false)
                 } else if (r == changing) {
                     changing = 0
                     view = view.copy(note = why, busy = false)

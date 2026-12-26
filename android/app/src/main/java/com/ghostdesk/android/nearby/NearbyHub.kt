@@ -12,15 +12,14 @@ import com.ghostdesk.android.av.AvService
 import com.ghostdesk.android.av.avNeedsConsent
 import com.ghostdesk.android.cast.CastService
 import com.ghostdesk.android.cast.createCastService
+import com.ghostdesk.android.cast.createFolderHost
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.MachineRepository
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
-import com.ghostdesk.android.folders.DocumentsTree
 import com.ghostdesk.android.folders.FolderHost
-import com.ghostdesk.android.folders.ShareStore
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
 import com.ghostdesk.android.walkie.AndroidWalkieCodec
@@ -172,12 +171,8 @@ object NearbyHub {
                 { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }
             )
             services.register(walkie)
-            folders = FolderHost(
-                services, ShareStore(File(this.context.noBackupFilesDir, "folders")),
-                { DocumentsTree(this.context, it) }, { trust.find(it) != null || friendStore.find(it) != null },
-                NearbyStorage(this.context), release = { DocumentsTree.release(this.context, it) },
-                upgrade = { if (link.ensureFast(it)) current(it) else null }
-            )
+            folders = createFolderHost(this.context, services, { trust.find(it) != null || friendStore.find(it) != null },
+                { if (link.ensureFast(it)) current(it) else null }) { cast }
             services.register(folders)
             avAsks = AvAsks(this.context)
             av = AvService(
@@ -185,7 +180,7 @@ object NearbyHub {
                 { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
                 { AvForegroundService.start(this.context) })
             services.register(av)
-            cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }) { change() }
+            cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             discovery = NearbyDiscovery(this.context, worker) { onNetwork = it; mergeDevices() }
             val computers = { savedTailnetHosts(MachineRepository.shared(this.context)) }
             tailnet = NearbyTailnet(worker, { ownTailnetAddress(this.context) }, computers, { host, port, own ->

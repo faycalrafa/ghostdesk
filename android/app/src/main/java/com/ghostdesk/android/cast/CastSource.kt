@@ -21,6 +21,9 @@ import kotlin.concurrent.withLock
 sealed interface CastWhat {
     data class Content(val uri: Uri, val name: String) : CastWhat
     data class Address(val url: String) : CastWhat
+
+    /** A file of a shared folder, open already; whoever casts it closes [stream]. */
+    class Shared(val stream: InputStream, val size: Long, val name: String) : CastWhat
 }
 
 /** Why something cannot be cast: `connection`, `unavailable` or `drm`, and the sentence for it. */
@@ -91,6 +94,7 @@ interface CastSource : Closeable {
         fun open(context: Context, what: CastWhat, cache: CastCache, cancelled: () -> Boolean,
                  progress: (copied: Long, total: Long) -> Unit): CastSource = when (what) {
             is CastWhat.Content -> openContent(context, what, cancelled, progress)
+            is CastWhat.Shared -> openShared(context, what, cancelled, progress)
             is CastWhat.Address -> {
                 if (!castUrlOk(what.url)) {
                     throw CastFail("unavailable", "Only http and https addresses without a name or password can be cast.")
@@ -153,17 +157,37 @@ interface CastSource : Closeable {
                     val input = asset.createInputStream()
                     copy(input, length, File(context.cacheDir, "cast"), type, cancelled, progress)
                 }
-                val mark = ByteArray(MARK.length)
-                if (startsAsPlaylist(mark, source.read(0, mark, 0, mark.size))) {
-                    source.close()
-                    throw CastFail("unavailable", "A playlist file cannot be cast. Use its address.")
-                }
-                return source
+                return noPlaylist(source)
             } catch (e: IOException) {
                 throw unreadable
             } finally {
                 if (!keep) runCatching { asset.close() }
             }
+        }
+
+        /** A seekable file is read where it is; any other stream is copied to the cache first. */
+        private fun openShared(context: Context, what: CastWhat.Shared, cancelled: () -> Boolean,
+                               progress: (Long, Long) -> Unit): CastSource {
+            val type = castType(null, what.name)
+            val channel = (what.stream as? FileInputStream)?.channel
+            val seekable = channel != null && runCatching { channel.position() }.isSuccess
+            return try {
+                noPlaylist(
+                    if (channel != null && seekable) FileSource(channel, 0, what.size, type, what.stream)
+                    else copy(what.stream, what.size, File(context.cacheDir, "cast"), type, cancelled, progress)
+                )
+            } catch (e: IOException) {
+                throw CastFail("unavailable", "This file cannot be opened.")
+            }
+        }
+
+        private fun noPlaylist(source: CastSource): CastSource {
+            val mark = ByteArray(MARK.length)
+            if (startsAsPlaylist(mark, source.read(0, mark, 0, mark.size))) {
+                source.close()
+                throw CastFail("unavailable", "A playlist file cannot be cast. Use its address.")
+            }
+            return source
         }
 
         /** A file without random access is first copied to the cache. */
