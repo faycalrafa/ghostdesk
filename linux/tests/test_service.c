@@ -61,8 +61,35 @@ static void test_unit_of(void) {
     unit_is("", "");
 }
 
+static void test_wants(void) {
+    static char no_qr[] = "--no-qr", port[] = "--port", headless[] = "--headless",
+                foreground[] = "--foreground";
+    static const char *const installed = "/usr/bin/ghostdesk";
+    static const char *const updated = "/home/u/.local/share/ghostdesk/ota/v2.0.0/ghostdesk";
+    const struct {
+        const char *self;
+        char *arg;
+        bool usable, wants;
+    } rows[] = {
+        { installed, NULL, true, true },
+        { updated, NULL, true, true },
+        { installed, no_qr, true, true },
+        { installed, NULL, false, false },
+        { "/home/u/ghostdesk/linux/build-full/ghostdesk", NULL, true, false },
+        { installed, port, true, false },
+        { updated, headless, true, false },
+        { installed, foreground, true, false },
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+        char *argv[] = { rows[i].arg, NULL };
+        CHECK(gd_service_wants(rows[i].arg ? 1 : 0, argv, rows[i].self, rows[i].usable) ==
+              rows[i].wants);
+    }
+}
+
 int main(void) {
     test_unit_of();
+    test_wants();
 
     char root[] = "/tmp/gd-service-XXXXXX";
     CHECK(mkdtemp(root) != NULL);

@@ -1,4 +1,5 @@
 #include "host/tr_ota.h"
+#include "util/gd_service.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -108,7 +109,19 @@ static int test_reexec_decision(void) {
     return 0;
 }
 
+/* The program an update installs starts through the service. */
+static int test_updated_program_uses_service(void) {
+    char base[PATH_MAX], exe[PATH_MAX + 32];
+    CHECK(unsetenv("GHOSTDESK_OTA_DIR") == 0 && unsetenv("XDG_DATA_HOME") == 0);
+    CHECK(setenv("HOME", "/home/u", 1) == 0);
+    CHECK(gd_ota_base_dir(base, sizeof(base)));
+    snprintf(exe, sizeof(exe), "%s/v2.0.0/ghostdesk", base);
+    CHECK(gd_service_wants(0, NULL, exe, true));
+    return 0;
+}
+
 int main(void) {
+    if (test_updated_program_uses_service() != 0) return 1;
     if (test_parse_manifest() != 0) return 1;
     if (test_sha256_file() != 0) return 1;
     if (test_reexec_decision() != 0) return 1;

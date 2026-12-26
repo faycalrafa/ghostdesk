@@ -82,7 +82,7 @@ bool gd_ota_download_and_stage(const tr_update_info_t *info,
                                char *err_out,
                                size_t err_cap);
 
-/* Schedule restart of ghostdesk-host.service if running under systemd user manager. */
+/* Schedule a restart, through the service when the systemd user manager can run it. */
 void gd_ota_request_restart(void);
 
 #ifdef __cplusplus

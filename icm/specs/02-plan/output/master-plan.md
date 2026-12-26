@@ -127,7 +127,7 @@ verification passes.
 **KDE permission window**
 
 - [x] Slice 43 — One service name
-- [ ] Slice 44 — Every start goes through the service
+- [x] Slice 44 — Every start goes through the service
 - [ ] Slice 45 — KDE asks once
 
 **Android: computers and safety**
@@ -2269,6 +2269,7 @@ Why: right now this computer runs `~/.local/share/ghostdesk/ota/v1.10.0/ghostdes
 | `linux/src/panel/tr_panel_state.c` | edit | `k_systemd_service_name` |
 | `linux/src/util/gd_service.c`, `linux/src/util/gd_service.h` | edit | `gd_service_wants`, `gd_service_hand_over` |
 | `linux/tests/test_service.c`, `linux/tests/test_ota.c` | edit | the decision |
+| `linux/CMakeLists.txt` | edit | `gd_service.c` for the tests that link `tr_ota.c` |
 
 **Edit instructions**
 

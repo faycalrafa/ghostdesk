@@ -25,3 +25,11 @@ bool gd_service_ensure(char *err, size_t cap);
 bool gd_service_start(bool again, char *err, size_t cap);
 
 bool gd_service_stop(void);
+
+/* "up" goes through the service: the installed or updated program, without any option that asks
+ * for a host of its own. */
+bool gd_service_wants(int argc, char **argv, const char *self, bool usable);
+
+/* In the service's old name, ask systemd to start the new one and wait to be stopped.
+ * True when this process is done and should exit. */
+bool gd_service_hand_over(void);

@@ -4,10 +4,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifndef GD_SERVICE_PACKAGED
@@ -53,16 +55,32 @@ void gd_service_unit_of(const char *cgroup, char *out, size_t cap) {
     }
 }
 
-bool gd_service_inside(void) {
+static void own_unit(char *out, size_t cap) {
+    out[0] = '\0';
     FILE *f = fopen("/proc/self/cgroup", "re");
-    if (!f) return false;
+    if (!f) return;
     char text[4096];
     size_t n = fread(text, 1, sizeof(text) - 1, f);
     fclose(f);
     text[n] = '\0';
+    gd_service_unit_of(text, out, cap);
+}
+
+bool gd_service_inside(void) {
     char unit[256];
-    gd_service_unit_of(text, unit, sizeof(unit));
+    own_unit(unit, sizeof(unit));
     return strcmp(unit, GD_SERVICE_UNIT) == 0 || strcmp(unit, GD_SERVICE_OLD) == 0;
+}
+
+bool gd_service_wants(int argc, char **argv, const char *self, bool usable) {
+    if (!usable || !self) return false;
+    if (strcmp(self, GD_SERVICE_PROGRAM) != 0 && !strstr(self, "/.local/share/ghostdesk/ota/")) {
+        return false;
+    }
+    for (int i = 0; i < argc; ++i) {
+        if (strcmp(argv[i], "--no-qr") != 0) return false;
+    }
+    return true;
 }
 
 /* "systemctl --user <verb> [a] [b]"; on failure the last line of its output goes to err. */
@@ -192,4 +210,38 @@ bool gd_service_start(bool again, char *err, size_t cap) {
     /* A unit that failed too often refuses to start until it is reset. */
     (void)run_systemctl("reset-failed", GD_SERVICE_UNIT, NULL, NULL, 0);
     return run_systemctl(again ? "restart" : "start", GD_SERVICE_UNIT, NULL, err, cap);
+}
+
+bool gd_service_hand_over(void) {
+    char unit[256];
+    own_unit(unit, sizeof(unit));
+    if (strcmp(unit, GD_SERVICE_OLD) != 0 || !gd_service_usable()) return false;
+    char err[256] = "";
+    if (!gd_service_ensure(err, sizeof(err))) {
+        fprintf(stderr, "Staying in the old service: %s\n", err);
+        return false;
+    }
+
+    /* Blocked before the request, so that the stop cannot end us in another way than with 0. */
+    sigset_t term, before;
+    sigemptyset(&term);
+    sigaddset(&term, SIGTERM);
+    if (sigprocmask(SIG_BLOCK, &term, &before) != 0) return false;
+
+    /* A transient unit of its own survives the stop of ours. */
+    const char *argv[] = { "systemd-run", "--user", "--collect", "--quiet", "sh", "-c",
+                           "systemctl --user stop " GD_SERVICE_OLD
+                           "; systemctl --user start " GD_SERVICE_UNIT, NULL };
+    char *out = NULL;
+    size_t len = 0;
+    int code = -1;
+    bool ok = tr_proc_capture(argv, GD_SERVICE_TIMEOUT_MS, 64 * 1024, true, &out, &len, &code) == 0 &&
+              code == 0;
+    free(out);
+    if (ok) {
+        const struct timespec wait = { .tv_sec = 15, .tv_nsec = 0 };
+        (void)sigtimedwait(&term, NULL, &wait);
+    }
+    (void)sigprocmask(SIG_SETMASK, &before, NULL);
+    return ok;
 }

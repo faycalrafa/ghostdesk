@@ -399,6 +399,7 @@ if(BUILD_TESTING)
   add_executable(test_update_check
     tests/test_update_check.c
     src/host/tr_ota.c
+    src/util/gd_service.c
   src/host/tr_update.c
     src/tr_json.c
     src/tr_proc.c
@@ -420,6 +421,7 @@ if(BUILD_TESTING)
   add_executable(test_ota
     tests/test_ota.c
     src/host/tr_ota.c
+    src/util/gd_service.c
     src/host/tr_update.c
     src/tr_json.c
     src/tr_proc.c

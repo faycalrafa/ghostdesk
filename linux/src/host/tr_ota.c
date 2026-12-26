@@ -5,6 +5,7 @@
 #include "host/tr_ota.h"
 #include "tr_json.h"
 #include "tr_proc.h"
+#include "util/gd_service.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -443,24 +444,14 @@ static void sync_user_icons(const char *stage_dir) {
 }
 
 void gd_ota_request_restart(void) {
-    bool use_systemd = false;
-    const char *inv = getenv("INVOCATION_ID");
-    if (tr_proc_find_in_path("systemctl")) {
-        if (inv && inv[0]) {
-            use_systemd = true;
-        } else {
-            const char *chk[] = {"systemctl", "--user", "is-active", "--quiet", "ghostdesk-host.service", NULL};
-            char *cout = NULL; size_t clen = 0; int cec = -1;
-            if (tr_proc_capture(chk, 2000, 256, true, &cout, &clen, &cec) == 0 && cec == 0) {
-                use_systemd = true;
-            }
-            free(cout);
+    char err[256] = "";
+    if (gd_service_usable()) {
+        if (gd_service_ensure(err, sizeof(err))) {
+            const char *argv[] = {"systemctl", "--user", "restart", "--no-block", GD_SERVICE_UNIT, NULL};
+            (void)tr_proc_spawn_detached_check(argv, NULL, 150);
+            return;
         }
-    }
-    if (use_systemd) {
-        const char *argv[] = {"systemctl", "--user", "restart", "--no-block", "ghostdesk-host.service", NULL};
-        (void)tr_proc_spawn_detached_check(argv, NULL, 150);
-        return;
+        fprintf(stderr, "Restarting without the service: %s\n", err);
     }
     const char *argv[] = {
         "sh", "-c",

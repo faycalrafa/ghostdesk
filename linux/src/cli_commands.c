@@ -9,6 +9,7 @@
 #include "tr_proc.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
+#include "util/gd_service.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -255,7 +256,8 @@ int gd_cmd_stop(int argc, char **argv) {
     (void)argv;
     int stopped = 0;
     if (tr_proc_find_in_path("systemctl")) {
-        const char *u1[] = {"systemctl", "--user", "stop", "ghostdesk-host.service", NULL};
+        if (gd_service_stop()) stopped++;
+        const char *u1[] = {"systemctl", "--user", "stop", GD_SERVICE_OLD, NULL};
         const char *u2[] = {"systemctl", "--user", "stop", "ghostdesk-headless.service", NULL};
         char *out = NULL; size_t len = 0; int ec = -1;
         if (tr_proc_capture(u1, 4000, 1024, true, &out, &len, &ec) == 0 && ec == 0) stopped++;
@@ -365,15 +367,19 @@ int gd_cmd_update(int argc, char **argv) {
     printf("GhostDesk v%s staged and activated! Stopping running instance and restarting...\n", info.latest);
     (void)gd_cmd_stop(0, NULL);
     usleep(300000);
+    if (gd_service_usable()) {
+        if (gd_service_start(false, err, sizeof(err))) return 0;
+        fprintf(stderr, "The GhostDesk service did not start: %s\n", err);
+    }
     bool sd_enabled = false;
     if (tr_proc_find_in_path("systemctl")) {
-        const char *chk[] = {"systemctl", "--user", "is-enabled", "--quiet", "ghostdesk-host.service", NULL};
+        const char *chk[] = {"systemctl", "--user", "is-enabled", "--quiet", GD_SERVICE_UNIT, NULL};
         char *out = NULL; size_t len = 0; int ec = -1;
         if (tr_proc_capture(chk, 2000, 256, true, &out, &len, &ec) == 0 && ec == 0) sd_enabled = true;
         free(out);
     }
     if (sd_enabled) {
-        const char *st[] = {"systemctl", "--user", "start", "ghostdesk-host.service", NULL};
+        const char *st[] = {"systemctl", "--user", "start", GD_SERVICE_UNIT, NULL};
         char *out = NULL; size_t len = 0; int ec = -1;
         (void)tr_proc_capture(st, 5000, 1024, true, &out, &len, &ec);
         free(out);

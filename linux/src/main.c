@@ -15,6 +15,7 @@
 #include "tr_proc.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
+#include "util/gd_service.h"
 #include "util/tr_diag.h"
 #include "util/tr_hypr.h"
 
@@ -335,7 +336,7 @@ static void print_local_diagnostics(void) {
     const char *portal_state = tr_diag_probe_portal();
     printf("Subsystems: pipewire=%s, portal=%s, wl-clipboard=%s\n",
            pw_state, portal_state, has_wl_clip ? "ok" : "missing");
-    printf("Logs:       journalctl --user -u ghostdesk-host.service -n 50 --no-pager\n");
+    printf("Logs:       journalctl --user -u " GD_SERVICE_UNIT " -n 50 --no-pager\n");
 }
 
 static void append_meta(char *buf, size_t cap, size_t *len, const char *part) {
@@ -585,6 +586,40 @@ static void tray_cb_stop_host(void *ud) {
 }
 #endif
 
+/* The lines after a start; st is the new host's status, NULL while it does not answer. */
+static void print_started_links(tr_jv_t *st, const tr_host_config_t *cfg) {
+    if (st) {
+        const char *url = tr_jv_str(tr_jv_get(st, "url"), "");
+        const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(st, "direct"), "token"), "");
+        if (url[0]) printf("  Viewer URL: %s\n", url);
+        if (tok[0]) printf("  Token:      %s\n", tok);
+        (void)gd_cli_print_link(st);
+        tr_json_free(st);
+    } else {
+        printf("  Local HTTP: http://%s:%u\n", cfg->direct_mode ? "0.0.0.0" : "127.0.0.1", (unsigned)cfg->port);
+    }
+}
+
+/* False when the service did not start: the caller starts the host itself. */
+static bool start_in_service(const tr_host_config_t *cfg) {
+    char err[256] = "";
+    if (!gd_service_start(false, err, sizeof(err))) {
+        fprintf(stderr, "The GhostDesk service did not start: %s\n", err);
+        return false;
+    }
+    tr_jv_t *st = NULL;
+    for (int i = 0; i < 50 && !st; ++i) {
+        usleep(100000);
+        status_query_err_t qerr = STATUS_Q_OK;
+        st = query_local_status(cfg->port, &qerr);
+    }
+    printf("GhostDesk %s started\n", GHOSTDESK_VERSION);
+    print_started_links(st, cfg);
+    printf("  Logs:       journalctl --user -u " GD_SERVICE_UNIT "\n");
+    printf("  Stop:       ghostdesk stop\n");
+    return true;
+}
+
 static int cmd_up(int argc, char **argv) {
     tr_host_config_t cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -636,13 +671,25 @@ static int cmd_up(int argc, char **argv) {
         }
     }
 
+    /* An installation that updated itself still runs under the old service name. */
+    if (foreground && gd_service_hand_over()) return 0;
+
     if (!foreground) {
+        char self[PATH_MAX] = "";
+        if (readlink("/proc/self/exe", self, sizeof(self) - 1) < 0) self[0] = '\0';
+        bool service = gd_service_wants(argc, argv, self, true) && gd_service_usable();
+
         status_query_err_t qerr = STATUS_Q_OK;
         tr_jv_t *existing = query_local_status(cfg.port, &qerr);
         if (existing) {
             const char *existing_ver = tr_jv_str(tr_jv_get(existing, "version"), "");
             if (existing_ver[0] && tr_update_semver_is_newer(GHOSTDESK_VERSION, existing_ver)) {
                 printf("Stopping older GhostDesk v%s to launch v%s...\n", existing_ver, GHOSTDESK_VERSION);
+                tr_json_free(existing);
+                (void)gd_cmd_stop(0, NULL);
+                usleep(300000);
+            } else if (service && !gd_service_active()) {
+                printf("Moving the running GhostDesk into its service...\n");
                 tr_json_free(existing);
                 (void)gd_cmd_stop(0, NULL);
                 usleep(300000);
@@ -657,6 +704,8 @@ static int cmd_up(int argc, char **argv) {
                 return 0;
             }
         }
+
+        if (service && start_in_service(&cfg)) return 0;
 
         char cfg_dir[PATH_MAX], log_path[PATH_MAX], pid_path[PATH_MAX];
         if (tr_settings_config_dir(cfg_dir, sizeof(cfg_dir))) {
@@ -683,16 +732,7 @@ static int cmd_up(int argc, char **argv) {
                 if (st) break;
             }
             printf("GhostDesk %s started (PID %ld)\n", GHOSTDESK_VERSION, (long)pid);
-            if (st) {
-                const char *url = tr_jv_str(tr_jv_get(st, "url"), "");
-                const char *tok = tr_jv_str(tr_jv_get(tr_jv_get(st, "direct"), "token"), "");
-                if (url[0]) printf("  Viewer URL: %s\n", url);
-                if (tok[0]) printf("  Token:      %s\n", tok);
-                (void)gd_cli_print_link(st);
-                tr_json_free(st);
-            } else {
-                printf("  Local HTTP: http://%s:%u\n", cfg.direct_mode ? "0.0.0.0" : "127.0.0.1", (unsigned)cfg.port);
-            }
+            print_started_links(st, &cfg);
             printf("  Logs:       %s\n", log_path);
             printf("  Stop:       ghostdesk stop\n");
             return 0;

@@ -592,3 +592,10 @@ Deviations:
 - Tests: `linux/tests/test_service.c` (new, fake `systemctl`), `test_update_check.c`.
 - decided: `GD_SERVICE_PACKAGED` can be set at compile time so the test ignores a unit installed on this computer; `gd_service_inside` is true under the new and the old name; the new unit is enabled before the old link is removed; `install.sh` stops and disables both names.
 - fixed (was an open risk, user agreed): both update commands note before the install whether either name is `enabled`, and only then disable the old name and enable `app-ghostdesk.service`; a disabled installation stays disabled. Checked on the four cases with `systemctl --root`; no real user service was touched.
+
+## Slice 44 — Every start goes through the service
+
+- Files: `linux/src/main.c`, `cli_commands.c`, `host/tr_ota.{c,h}`, `panel/tr_panel_state.c`, `util/gd_service.{c,h}`, `linux/CMakeLists.txt` (added to the slice by re-plan), `linux/CONTEXT.md`.
+- Tests: eight rows of `gd_service_wants` in `test_service.c`; `test_ota.c` checks that an updated program is one that starts through the service.
+- decided: the old-unit check is inside `gd_service_hand_over`, which also needs `gd_service_usable` and blocks SIGTERM before asking; `gd_cmd_update` falls back to the old way when the service does not start.
+- Notes: `main.c` is 989 lines (slice said about 965; it has a cap exception). A host started another way (`--port`, a source build) still asks the service to restart after an update, as the slice says. The hand-over was not run against a real systemd.

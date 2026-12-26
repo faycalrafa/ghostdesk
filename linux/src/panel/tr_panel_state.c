@@ -6,6 +6,7 @@
 #include "tr_json.h"
 #include "tr_proc.h"
 #include "tr_settings.h"
+#include "util/gd_service.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -54,7 +55,7 @@ void tr_panel_update_direct_url(tr_panel_state_t *st) {
     }
 }
 
-static const char *const k_systemd_service_name = "ghostdesk-host.service";
+static const char *const k_systemd_service_name = GD_SERVICE_UNIT;
 
 typedef enum {
     AUTOSTART_SD_UNAVAILABLE = 0,
