@@ -8,8 +8,9 @@ One job: apply exactly one approved slice, verify it, record it, and stop.
   the first unchecked (`- [ ]`) slice when resuming with `continue`
 - Working (this run): the files that slice lists, and nothing else
 - Reference (every run): `../../../AGENTS.md`
+- Reference (only a slice with a **UI** block): `../../_rules/15-ui-consistency.md` and `../../docs/ui-kit.md`
 
-Do NOT load: other slices' files, `icm/_rules/`, other `CONTEXT.md` files, `icm/_archive/`, or
+Do NOT load: other slices' files, other `icm/_rules/` files, other `CONTEXT.md` files, `icm/_archive/`, or
 chat history. The slice already carries every rule it needs.
 
 ## Process
@@ -19,6 +20,8 @@ chat history. The slice already carries every rule it needs.
    nothing on its do-not-touch list. Create only listed files.
 3. If the slice needs anything it does not name (another file, symbol, decision, or credential),
    stop: write `fail: deviation — <what>`; never improvise.
+   A slice with a **UI** block: open its sibling screen first and build from the kit's components
+   only. A look the slice does not specify is a deviation, not a choice.
 4. Run the slice's verification commands exactly as written, from the repository root.
 5. On pass: tick the slice `- [x]` in `master-plan.md`. On fail: leave it `- [ ]`.
 6. Append to `output/changes.md`: `## Slice N — <job>`, files changed, tests added, deviations.

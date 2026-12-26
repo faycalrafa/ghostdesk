@@ -12,6 +12,7 @@ One job: run the real checks, leave docs and contexts in sync, and archive the f
 - Reference (every run): `../../_rules/04-testing-and-verification.md`
 - Reference (every run): `../../_rules/11-stack-adapters.md`
 - Reference (every run): source-root `CONTEXT.md` files named in the plan
+- Reference (only when a slice has a **UI** block): `../../_rules/15-ui-consistency.md` and `../../docs/ui-kit.md`
 - Reference (deployment in scope only): `../../_rules/09-deployment.md`
 
 Do NOT load: `icm/_archive/` (other than appending to `INDEX.md`), unrelated modules, or drafts.
@@ -29,6 +30,8 @@ Do NOT load: `icm/_archive/` (other than appending to `INDEX.md`), unrelated mod
    `icm/_rules/04-testing-and-verification.md` §2 requires exist. After any massive run, check
    `git status -sb` and `git diff --stat`, write one list of audit findings with severity (at most
    15 lines) into `verify.md`, and present it to the user (§6 of the same rule).
+   For slices with a **UI** block also do `icm/_rules/15-ui-consistency.md` §7 yourself: look at the
+   pictures beside the sibling's; a missing picture or an unexplained difference is a `fail`.
 4. **Context Sync:** update affected source-root `CONTEXT.md` files, `AGENTS.md` (only if the
    module or route map changed), the one canonical `icm/_rules/` file (if an invariant changed),
    the affected `icm/docs/` pack, and one line in `icm/docs/history.md`.

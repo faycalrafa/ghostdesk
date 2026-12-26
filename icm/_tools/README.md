@@ -2,7 +2,7 @@
 
 Deterministic, standard-library-only scripts in `icm/_tools/`. Run them from the repository
 root (each also works from anywhere: the root defaults to the repository root above
-`icm/_tools/`). All three are stack-agnostic and run in every project, at the end of every
+`icm/_tools/`). `links.py`, `check_caps.py`, and `check_icm.py` are stack-agnostic and run in every project, at the end of every
 plan and in `icm/specs/04-verify`. Exit `0` means pass, `1` means violations, `2` means bad
 usage.
 
@@ -46,6 +46,16 @@ tracked in git, consistent `icm/specs/` pipeline state, and 1:1 parity and compl
 ```bash
 python3 -I icm/_tools/check_icm.py
 python3 -I icm/_tools/check_icm.py [ROOT] [--require-clean-specs] [--check-tracked] [--no-git]
+```
+
+## `check_ui.py`
+
+Finds literal colours, shadows, and gradients in lines added since a branch
+(`icm/_rules/15-ui-consistency.md` §7). Token files are named with `--tokens`; a line with
+`ui-exception: <reason>` is skipped. It cannot judge layout: pictures are still compared by eye.
+
+```bash
+python3 -I icm/_tools/check_ui.py --base main --tokens <token file or glob> ...
 ```
 
 ## Adding a script

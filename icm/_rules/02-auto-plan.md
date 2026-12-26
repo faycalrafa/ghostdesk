@@ -52,12 +52,17 @@ list. Every slice MUST state:
    that apply (what the file may and may not import).
 6. **Context Sync targets and rollback.** The `CONTEXT.md`/docs files this slice changes, and how
    to undo it.
+7. **UI block, when anything visible changes.** The lines `Sibling`, `Recipe`, and `Components` of
+   `icm/_rules/15-ui-consistency.md` §1, the exact kit component and token for each part of the
+   screen, the text of every new string, and the states of its §4 that can occur. `icm/docs/ui-kit.md`
+   and the sibling's file are in the slice's file list, marked read-only.
 
 Forbidden in a slice — each is a plan defect that fails the plan gate:
 
 - Vague verbs without a concrete target: "handle errors appropriately", "wire it up", "update
   accordingly", "clean up", "refactor as needed", "make it work", "etc.", "and so on".
 - Pointers instead of content: "similar to X", "follow the existing pattern", "see the spec".
+- Design left to the executor: "a nice layout", "modern look", "style it well", "suitable icon".
 - Unbounded scope: "and any related files", "where needed", "if necessary" without the condition.
 - `TBD`, `TODO`, or an open question. Resolve it in planning or ask through `icm/_rules/01` §5.
 

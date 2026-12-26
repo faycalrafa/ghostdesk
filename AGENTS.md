@@ -16,8 +16,8 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | `icm/specs/` | Single active run: 01-spec → 02-plan → 03-implement → 04-verify |
 | `icm/_rules/` | Canonical invariants; stack facts only in `icm/_rules/11-stack-adapters.md` |
 | `icm/_templates/` | Artifact starters for specs, plans, verify, checks, and contexts |
-| `icm/_tools/` | `links.py`, `check_caps.py`, and `check_icm.py` |
-| `icm/docs/` | Documentation shelf, roadmap TODOs, and `history.md` |
+| `icm/_tools/` | `links.py`, `check_caps.py`, `check_icm.py`, and `check_ui.py` |
+| `icm/docs/` | Documentation shelf, UI kit, roadmap (`roadmap-todos.md`), and `history.md` |
 | `icm/_archive/` | Finished runs (tracked in git) and superseded material |
 | `tailrtc/` | Pure-C11 WebRTC/ICE/DTLS/SRTP/SCTP engine |
 | `shared/` | Shared C11 utilities (`TailOpus`, `MiniQr`, transfer pacer) |
@@ -49,8 +49,8 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | Plan / design a change | `icm/_rules/02-auto-plan.md` §6 | spec + fine-grained master plan; stop & remind to use execute model |
 | Execute one slice | `icm/specs/03-implement/CONTEXT.md` | that slice's files only |
 | Verify or finish | `icm/specs/04-verify/CONTEXT.md` | checks, Context Sync, archive |
+| Any UI or styling work | `icm/_rules/15-ui-consistency.md` | components from `icm/docs/ui-kit.md`, tokens from `icm/_rules/13-design-language.md` |
 | Commands, versions, ports | `icm/_rules/11-stack-adapters.md` | — |
-| Roadmap / TODOs | `icm/docs/roadmap-todos.md` | — |
 | Any ambiguity | `icm/_rules/00-invariants.md` | then the owning `CONTEXT.md` |
 
 Checks: `python3 -I icm/_tools/links.py`, `python3 -I icm/_tools/check_caps.py`, `python3 -I icm/_tools/check_icm.py --require-clean-specs`.

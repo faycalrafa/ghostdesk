@@ -1,0 +1,99 @@
+# UI kit
+
+What the screens are made of. How to use it: `icm/_rules/15-ui-consistency.md`. Colours, type and spacing:
+`icm/_rules/13-design-language.md`. A component that is not listed here does not exist: add its row in the
+change that adds it. Paths are relative to `desktop/src/ui/` and to
+`android/app/src/main/java/com/ghostdesk/android/`.
+
+## Desktop components
+
+| Need | Component | File | Variants, limits, when not |
+|---|---|---|---|
+| Button | `Button` | `parts/Button.tsx` | `kind`: `primary` once per view, `plain` (default), `quiet`, `danger`; `size="large"` only for the one action of an empty page |
+| Icon-only button | `IconButton` | `parts/Button.tsx` | `label` is its name and its tip; bars and rows |
+| Icon | `Icon` | `parts/Icon.tsx` | 24-unit line drawings of 1.75; 18 in buttons and menus, 20 in rows and bars, 22 in the rail. A new one is a path added to `PATHS` |
+| Row | `Row` | `parts/Row.tsx` | `icon`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
+| Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
+| Unread count | `Badge` | `parts/Row.tsx` | shows nothing at 0, `99+` above 99 |
+| Group of rows | `Card` | `parts/Row.tsx` | `title` above, `note` below; never inside another card |
+| Switch | `SwitchRow` | `parts/Switch.tsx` | the whole line is the target |
+| Choice of one, each explained | `Choice` | `parts/Switch.tsx` | two to five options |
+| Views of one thing | `Tabs` | `parts/Tabs.tsx` | two to four |
+| Rare actions | `Menu` | `parts/Menu.tsx` | three dots at the end of a page head; what destroys comes last with `danger` |
+| Question | `Dialog` | `parts/Dialog.tsx` | `confirm` is a verb; `danger` for loss |
+| More about one thing | `Sheet` | `parts/Dialog.tsx` | from the right, one action in `foot` |
+| Text field | `.field`, `.fieldLabel`, `.input`, `.fieldError` | `theme/parts.css` | see `settings/AccountDialog.tsx` |
+| Result of an action | `say()`, `act()` | `act.ts` | drawn by `parts/Toast.tsx`; `act` reports failures itself |
+| Nothing here | `Empty` | `parts/Empty.tsx` | `mood` from `icm/_rules/14-mascot.md`; `small` in a list pane |
+| Request of another device | `Requests` | `requests/Requests.tsx` | the only thing that may appear over a page by itself |
+| Progress | `.progress` on `<progress>` | `theme/parts.css` | |
+
+## Desktop page frames
+
+| Recipe | Frame and slots | Best example to open |
+|---|---|---|
+| List | `ListPane` (`title`, `actions`, `foot`) → `Row` in `<section>` with `.listTitle` | `chat/ChatList.tsx` |
+| Detail | `.page` → `PageHead` (`Tile`, `.headWords`, `.headEnd` with `Menu`) → `.pageBody` → `Card` | `devices/DevicePage.tsx` |
+| Conversation | `.page` → `PageHead` → `.messages` → `.composerPlace` with `.composer` | `chat/Thread.tsx` |
+| Settings | `.page` → `PageTitle` → `.pageBody` → `Card` → `SwitchRow`, `Choice`, `Row` | `settings/Privacy.tsx` |
+
+A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs each list with its page.
+
+## Android components
+
+| Need | Component | File | Variants, limits, when not |
+|---|---|---|---|
+| Bar of a page | `PageBar` | `ui/shell/PageParts.kt` | `onBack` only above another page; at most two icon actions |
+| Button | Material `Button`, `TextButton` with `shape = MaterialTheme.shapes.small` | — | one filled `Button` per screen; dialogs use `TextButton` |
+| Icon-only button | Material `IconButton` | — | `contentDescription` always; icons from `Icons.Outlined`, `Icons.Filled` only for the chosen tab |
+| Row that opens something | `PageRow` with `RowLine` | `ui/shell/PageParts.kt` | a card of its own; not for long lists |
+| Picture in a card or row | `IconTile` | `ui/shell/PageParts.kt` | 40dp; 48dp at the top of a sheet |
+| Row of a long list | `ChatRow` | `ui/chat/ChatListScreen.kt` | round avatar 44dp, 72dp high, no card |
+| Views of one thing | `Segments` | `ui/shell/PageParts.kt` | two to four |
+| Sheet | `AppSheet` | `ui/shell/AppSheet.kt` | never `ModalBottomSheet` directly |
+| Tiles and rows of actions in a sheet | `ActionTile`, `ActionRow` | `ui/hub/DeviceSheet.kt` | private there: make them `internal` instead of copying them |
+| Question | `AlertDialog` with `dialogHairline()`, `containerColor = surfaceContainer`, `tonalElevation = 0.dp` | `ui/hub/DeviceSheet.kt` | cancel first; loss in `LocalAppTokens.current.danger` |
+| Request of another device | `PromptDialog`, `SafeDialog` | `ui/nearby/` | guards against early and covered taps |
+| Switch with explanation | `SettingSwitchRow` in `SettingsCard`, `CardLine` between | `ui/settings/SettingRow.kt` | |
+| Nothing here | `GhostState` | `ui/ghost/GhostState.kt` | one per screen |
+| Unread count | Material `Badge` in `primary` | `ui/chat/ChatListScreen.kt` | |
+| Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
+| TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
+
+## Android page frames
+
+| Recipe | Frame and slots | Best example to open |
+|---|---|---|
+| List | `Scaffold(containerColor = background)` → `PageBar` → `LazyColumn` or `GhostState` | `ui/chat/ChatListScreen.kt` |
+| Conversation | `Scaffold` → bar → `LazyColumn(reverseLayout = true)` → composer with `imePadding()` | `ui/chat/ChatScreen.kt` |
+| Settings | `Scaffold` → `PageBar` → scrolling column of `SettingsCard` | `ui/settings/SettingsPages.kt` |
+| Sheet about one thing | `AppSheet` → head with `IconTile` → tiles → rows | `ui/hub/DeviceSheet.kt` |
+
+Tabs are `MainTab` and pages are `FeatureRoutes`, both in `AppRoutes.kt`.
+
+## Measures
+
+| Thing | Desktop | Android |
+|---|---|---|
+| Bar | 72, narrow 64 | Material bar, 64 |
+| Row | 56 at least | 72 at least |
+| List pane | 288 wide | 320 wide from 840dp |
+| Bubble | at most 560 or 82 % | at most 300dp |
+| Two halves side by side from | 720px | 840dp in chats; rail instead of bar from 600dp |
+
+## Words
+
+Desktop and viewer strings go through `t()` and exist in all nine languages; add them with
+`.blocks/i18n-add.py`. Android has no translations: its strings are English in the Kotlin files, in the
+same words as `desktop/src/ui/words/en.json`.
+
+## Known exceptions — do not copy
+
+- The walkie-talkie pages use an olive palette (`theme/RadioTokens.kt`, `desktop/src/ui/walkie/walkie.css`).
+- `.menu` and `.request` in `desktop/src/ui/theme/dialogs.css` have a shadow in the canvas colour.
+
+## Pictures
+
+- Desktop: `python3 .blocks/desktop-shots.py --out <dir> --steps steps.json` after `bun run build`.
+- Android: `python3 .blocks/phone-shots.py --serial <id> --steps steps.json --out <dir>` on a phone.
+- Viewer: `python3 .blocks/web-shots.py --out <dir> --sizes 412x915 --states menu,control`.

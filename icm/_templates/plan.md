@@ -36,6 +36,12 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 2. Edge case: {condition} → {exact behaviour, exact error value or message}.
 3. Test: in `{test path}`, add `{test name}` asserting {exact assertion}.
 
+**UI** (only when something visible changes, `icm/_rules/15-ui-consistency.md`)
+
+- Sibling: `{existing screen file}` · Recipe: `{List | Detail | Conversation | Settings | Dialog | Sheet}`
+- Components: `{kit component → what it shows}`; tokens: `{part → token}`
+- Strings: `{key}` = "{text}"; states: `{empty, offline, error, …}` and what each shows
+
 **Do not touch**
 
 - `{path}` / `{symbol}` — {why it is out of scope for this slice}

@@ -39,6 +39,9 @@ of `icm/_rules/11-stack-adapters.md` run once per run, in `04-verify`. `.blocks/
 `.blocks/live-fps.py`, `.blocks/nearby-e2e.py`, `.blocks/android-shots.py`, `tests/web_smoke.py`
 and emulators run only when the owner asks for them.
 
+**Exception, screens:** a change people can see is checked on pictures of the changed screens and
+their sibling, only those, with `icm/_tools/check_ui.py` (`icm/_rules/15-ui-consistency.md` §7).
+
 ## 4. Live verification
 
 When a route, port, or startup path changes, confirm the live process: health endpoint, changed

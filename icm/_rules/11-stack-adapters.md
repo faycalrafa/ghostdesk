@@ -53,6 +53,7 @@ Canonical source for every project-specific fact.
 | Link / doc check | `python3 -I icm/_tools/links.py` |
 | Size caps | `python3 -I icm/_tools/check_caps.py` |
 | ICM integrity check | `python3 -I icm/_tools/check_icm.py --require-clean-specs` |
+| UI literals | `python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css 'android/app/src/main/java/com/ghostdesk/android/theme/*.kt' 'android/app/src/main/java/com/ghostdesk/android/ui/ghost/*.kt' web/ghost.js web/ghost.css` |
 | Live health check | `curl -fsS http://127.0.0.1:7442/api/status` |
 
 ## Limits
@@ -98,6 +99,7 @@ Canonical source for every project-specific fact.
 |---|---|
 | Locales | `en` (default) + ported `web/i18n/*.json` (`fr`, `es`, `de`, `ja`, `ko`, `pt`, `zh-Hans`, `zh-Hant`) |
 | Direction | `LTR` |
+| UI kit | `icm/docs/ui-kit.md` (`icm/_rules/15-ui-consistency.md`); tokens in `icm/_rules/13-design-language.md` |
 | Accessibility baseline | Keyboard navigation, ARIA labels/roles, `focus-visible` outlines, high-contrast `#E4E4E7` on `#111113` |
 
 ## Delivery
