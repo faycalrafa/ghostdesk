@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
+#include "tr_host_nearby_internal.h"
 #include "capture/tr_portal_session.h"
 #include "session/tr_isolated_session.h"
 #include "session/tr_kde_power.h"
@@ -57,6 +58,14 @@ static void write_update_json(tr_jb_t *jb, const tr_update_info_t *upd,
     tr_jb_obj_end(jb);
 }
 
+void tr_host_nearby_own_id(struct tr_host_nearby *h, char out[33]) {
+    out[0] = '\0';
+    if (!h) return;
+    pthread_mutex_lock(&h->mu);
+    if (h->n) snprintf(out, 33, "%s", tr_nearby_id(h->n));
+    pthread_mutex_unlock(&h->mu);
+}
+
 static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req, size_t *out_len) {
     tr_display_t displays[TR_MAX_DISPLAYS];
     int disp_count = tr_capture_list_displays(displays, TR_MAX_DISPLAYS);
@@ -78,6 +87,9 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
 
     pthread_mutex_lock(&host->mu);
     tr_jb_kv_str(&jb, "name", host->hostname);
+    char nearby_id[33];
+    tr_host_nearby_own_id(host->nearby, nearby_id);
+    tr_jb_kv_str(&jb, "nearbyId", nearby_id);
     tr_jb_kv_str(&jb, "platform", "linux");
     tr_jb_kv_str(&jb, "deviceType", host->device_type ? host->device_type : "desktop");
     tr_jb_kv_str(&jb, "language", "en");
@@ -166,7 +178,9 @@ static char *build_status_json(tr_host_t *host, const tailhttp_req_t *req, bool 
         tr_jb_kv_uint(&jb, "framesEncoded", atomic_load(&s->frames_encoded));
         if (backend[0]) tr_jb_kv_str(&jb, "encoder", backend);
         tr_jb_kv_str(&jb, "capture", atomic_load(&s->capture_dmabuf) ? "dmabuf" : "shm");
-        if (!s->direct) {
+        if (s->lan) {
+            tr_jb_kv_str(&jb, "networkPath", "lan");
+        } else if (!s->direct) {
             char npath[96] = {0};
             if (tr_tailscale_peer_network_path(&host->ts, s->owner, npath, sizeof(npath))) {
                 tr_jb_kv_str(&jb, "networkPath", npath);

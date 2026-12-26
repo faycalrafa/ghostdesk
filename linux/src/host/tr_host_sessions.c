@@ -152,7 +152,9 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         memset(&rstats, 0, sizeof(rstats));
         if (s->rtc) tailrtc_get_stats(s->rtc, &rstats);
         char npath[96] = {0};
-        if (!s->direct) {
+        if (s->lan) {
+            snprintf(npath, sizeof(npath), "lan");
+        } else if (!s->direct) {
             tr_tailscale_peer_network_path(&host->ts, s->owner, npath, sizeof(npath));
         }
 

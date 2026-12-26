@@ -1,5 +1,6 @@
 /* cap-exception: core module exceeding 500 lines */
 #include "tr_host_internal.h"
+#include "tr_host_route.h"
 #include "session/tr_game_presets.h"
 #include "util/tr_curl.h"
 
@@ -7,6 +8,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+/* Where Tailscale last reached the caller, or empty. */
+static void copy_peer_addr(const tr_ts_status_t *ts, const char *caller, char *out, size_t cap) {
+    out[0] = '\0';
+    for (size_t i = 0; i < ts->peer_count; ++i) {
+        const tr_ts_peer_t *p = &ts->peers[i];
+        if (strcmp(p->ipv4, caller) == 0 || strcmp(p->ipv6, caller) == 0) {
+            snprintf(out, cap, "%s", p->cur_addr);
+            return;
+        }
+    }
+}
 
 static bool check_peer_reverse_control(const char *peer_dns, uint16_t https_port, bool switch_direction) {
     if (!peer_dns || !peer_dns[0]) return false;
@@ -285,31 +298,32 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     }
 
     /* Collect host IPs for ICE answer */
+    gd_route_t routes[32];
+    size_t route_count = gd_route_local(routes, 32);
     char ip_storage[8][64];
-    const char *host_ips[8];
-    size_t ip_count = 0;
     char ts_ipv4[64] = {0};
+    char peer_lan[128] = {0};
+    char near_ip[16];
     if (!is_direct_req) {
         pthread_mutex_lock(&host->mu);
         snprintf(ts_ipv4, sizeof(ts_ipv4), "%s", host->ts.ipv4);
+        copy_peer_addr(&host->ts, owner, peer_lan, sizeof(peer_lan));
         pthread_mutex_unlock(&host->mu);
     }
-    if (!is_direct_req && ts_ipv4[0]) {
-        snprintf(ip_storage[ip_count], 64, "%s", ts_ipv4);
-        host_ips[ip_count] = ip_storage[ip_count];
-        ip_count++;
-    } else {
-        size_t n = tr_tailscale_local_ipv4s(ip_storage, 7);
-        for (size_t i = 0; i < n; ++i) {
-            host_ips[ip_count] = ip_storage[i];
-            ip_count++;
+    if (ts_ipv4[0] && !gd_route_lan_of(owner, routes, route_count, near_ip) &&
+        !gd_route_lan_of(peer_lan, routes, route_count, near_ip)) {
+        /* The cached path may be old: ask once. A failure means no LAN path. */
+        tr_ts_status_t *fresh = calloc(1, sizeof(*fresh));
+        peer_lan[0] = '\0';
+        if (fresh && tr_tailscale_query(fresh, host->cfg.https_port) == 0) {
+            copy_peer_addr(fresh, owner, peer_lan, sizeof(peer_lan));
         }
-        if (ip_count == 0) {
-            snprintf(ip_storage[0], 64, "127.0.0.1");
-            host_ips[0] = ip_storage[0];
-            ip_count = 1;
-        }
+        free(fresh);
     }
+    bool lan = false;
+    size_t ip_count = gd_route_pick(owner, ts_ipv4, peer_lan, routes, route_count, ip_storage, &lan);
+    const char *host_ips[8];
+    for (size_t i = 0; i < ip_count; ++i) host_ips[i] = ip_storage[i];
 
     tr_session_t *s = (tr_session_t *)calloc(1, sizeof(*s));
     if (!s) {
@@ -331,6 +345,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     snprintf(s->display_id, sizeof(s->display_id), "%s", display_id);
     snprintf(s->host_ip, sizeof(s->host_ip), "%s", host_ips[0]);
     s->direct = is_direct_req;
+    s->lan = lan;
     snprintf(s->device_id, sizeof(s->device_id), "%s", device_id ? device_id : "");
     s->fps = fps;
     s->steady_fps = steady;

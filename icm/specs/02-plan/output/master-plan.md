@@ -122,7 +122,7 @@ verification passes.
 
 - [x] Slice 40 — Viewer: LAN buffer and honest warning
 - [x] Slice 41 — TailRTC: paced keyframes on a LAN
-- [ ] Slice 42 — Host: local path first, and its own id
+- [x] Slice 42 — Host: local path first, and its own id
 
 **KDE permission window**
 

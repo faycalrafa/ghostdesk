@@ -579,3 +579,9 @@ Deviations:
 - Files: `tailrtc/src/{tailrtc_media.c,rtp_rtcp.c,tailrtc_internal.h}`, `tailrtc/tests/test_rtp_packetizer.c`, `tailrtc/CONTEXT.md`.
 - Tests added: `test_lan_keyframe_is_paced` (loopback, test clock); playout table now 40/40/40/100 ms. Not tried on real Wi-Fi.
 - decided: `.gitignore` is unchanged, its `build/` rule already covers `tailrtc/build`.
+
+## Slice 42 — Host: local path first, and its own id
+
+- Files: `linux/src/host/tr_host_route.{h,c}` (new), `tr_host_offer.c`, `tr_host_internal.h`, `tr_host_media.c`, `tr_host_status.c`, `tr_host_sessions.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- Tests: `linux/tests/test_host_route.c` (new); stubs in `test_host_media_wire.c`.
+- Deviations: `tr_host_nearby_own_id` is defined in `tr_host_status.c` (no `tr_host_nearby*.c` file is listed), which therefore includes `tr_host_nearby_internal.h`. `tr_host_offer.c` grew to 527 lines instead of shrinking. A caller neither on our LAN nor with a Tailscale address to answer gets all real addresses, as before.

@@ -51,6 +51,7 @@ typedef struct tr_session {
     char display_id[64];
     char host_ip[64];
     bool direct;
+    bool lan; /* the picture was offered over a LAN */
     char device_id[33]; /* of the permission it came in with, or empty */
     int fps;
     bool steady_fps;
@@ -268,6 +269,8 @@ void tr_host_access_tick(tr_host_t *host);
 
 /* The nearby device at this address, or empty; with host->mu held. `nearby` may be NULL. */
 void tr_host_nearby_device_at(struct tr_host_nearby *nearby, const char *ip, char out_id[33]);
+/* This computer's own nearby id; empty without nearby sharing. */
+void tr_host_nearby_own_id(struct tr_host_nearby *nearby, char out[33]);
 
 /* tr_host_clipboard.c */
 void tr_host_clipboard_start(tr_host_t *host);

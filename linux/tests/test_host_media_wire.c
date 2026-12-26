@@ -228,7 +228,8 @@ void tr_host_write_display_json(tr_jb_t *jb, const tr_display_t *d) { (void)jb; 
 tr_input_t *tr_input_create_for_display(const char *display_id) { (void)display_id; return NULL; }
 void tr_input_set_output(tr_input_t *in, const char *display_id) { (void)in; (void)display_id; }
 tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void) { return (tr_portal_vdisp_caps_t){0}; }
-size_t tr_tailscale_local_ipv4s(char out[][64], size_t max_out) { (void)out; (void)max_out; return 0; }
+int tr_tailscale_iface_priority(const char *ifname, const char *ip) { (void)ifname; (void)ip; return 2; }
+int tr_tailscale_query(tr_ts_status_t *out, uint16_t https_port) { (void)out; (void)https_port; return -1; }
 bool tr_tailscale_peer_network_path(const tr_ts_status_t *st, const char *peer_ip, char *out, size_t out_cap) { (void)st; (void)peer_ip; (void)out; (void)out_cap; return false; }
 
 typedef struct {

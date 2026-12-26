@@ -172,6 +172,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_peers.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c
+  src/host/tr_host_route.c
   src/host/tr_host_sessions.c
   src/host/tr_host_session_ctrl.c
   src/host/tr_host_transfer.c
@@ -617,6 +618,25 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tailscale COMMAND test_tailscale)
+
+  add_executable(test_host_route
+    tests/test_host_route.c
+    src/host/tr_host_route.c
+    src/tr_tailscale.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_host_route PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_host_route PRIVATE _GNU_SOURCE)
+  target_compile_options(test_host_route PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_host_route COMMAND test_host_route)
 
   add_executable(test_serve_error_log
     tests/test_serve_error_log.c
@@ -1491,6 +1511,7 @@ if(BUILD_TESTING)
     tests/test_host_media_wire.c
     src/host/tr_host_media.c
     src/host/tr_host_offer.c
+    src/host/tr_host_route.c
     src/host/tr_host_grants.c
     src/host/tr_host_sessions.c
     src/input/tr_gamepad.c
