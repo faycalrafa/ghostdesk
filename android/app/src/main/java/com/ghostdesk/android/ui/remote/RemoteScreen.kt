@@ -7,10 +7,13 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -101,7 +105,7 @@ fun RemoteScreen(id: String?, onBack: () -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            if (!whole) RemoteTopBar(name, statusLine(shown, bluetooth), statusColor(shown), onBack) {
+            if (!whole && !crowded(tab, FLAT_SCREEN)) RemoteTopBar(name, statusLine(shown, bluetooth), statusColor(shown), onBack) {
                 if (id != null && !LocalTv.current) WayButton(bluetooth) { bluetooth = it }
             }
         }
@@ -189,6 +193,18 @@ private fun UinputCommand() {
     }) { Text("Copy command") }
 }
 
+internal const val LOW_SCREEN = 720 // dp: no room for the row of modes
+internal const val FLAT_SCREEN = 480 // dp: nor for the bar
+
+/**
+ * True while the phone's keyboard leaves too little room on a screen lower than [below] dp: then the bars give way to the
+ * trackpad and the keys. They come back when the keyboard is put away.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun crowded(tab: RemoteTab, below: Int): Boolean =
+    tab == RemoteTab.KEYBOARD && WindowInsets.isImeVisible && LocalConfiguration.current.screenHeightDp < below
+
 /** The kinds of control and the chosen one. */
 @Composable
 internal fun Controls(
@@ -209,7 +225,7 @@ internal fun Controls(
     if (whole) return GamepadPane(output) { onTab(RemoteTab.REMOTE) }
     if (tv) return TvRemote(presser, name, onLeave)
     Column(Modifier.fillMaxSize()) {
-        ModeRow(tab) { presser.releaseAll(); onTab(it) }
+        if (!crowded(tab, LOW_SCREEN)) ModeRow(tab) { presser.releaseAll(); onTab(it) }
         // Only the first that applies: more lines would push the controls down.
         val (note, warning) = when {
             state.need == "accessibility" -> "Turn on the GhostDesk accessibility service on $name." to true
@@ -225,7 +241,7 @@ internal fun Controls(
             when (tab) {
                 RemoteTab.REMOTE -> RemotePad(presser)
                 RemoteTab.TRACKPAD -> if (state.pointer) TrackpadPane(output) else Unable("No pointer", "$name has no pointer.")
-                RemoteTab.KEYBOARD -> TypingPane(output)
+                RemoteTab.KEYBOARD -> TypingPane(output, state.pointer)
                 // The pad itself takes the whole screen, see above.
                 RemoteTab.GAMEPAD -> if (state.need == "uinput") {
                     Unable("Not allowed", "$name does not allow GhostDesk to create a controller. Run this there once:") { UinputCommand() }

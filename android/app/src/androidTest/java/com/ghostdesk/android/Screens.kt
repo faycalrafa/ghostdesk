@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Rect
@@ -7,6 +8,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import com.ghostdesk.android.data.ThemeMode
@@ -50,12 +52,21 @@ class Screens(private val instrumentation: Instrumentation) {
 
     private fun AccessibilityNodeInfo.bounds() = Rect().also(::getBoundsInScreen)
 
+    /** The window of the app, also while the keyboard has a window of its own. */
+    fun root(): AccessibilityNodeInfo? {
+        val device = instrumentation.uiAutomation
+        device.serviceInfo = device.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        // The one in front comes first: a menu before the screen below it.
+        return device.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.firstNotNullOfOrNull { it.root }
+            ?: device.rootInActiveWindow
+    }
+
     private fun node(text: String, exact: Boolean): AccessibilityNodeInfo? {
         fun says(value: CharSequence?) = value != null && if (exact) value.toString() == text else text in value
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
             if (says(node.text) || says(node.contentDescription)) node
             else (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let(::search) }
-        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)
+        return root()?.let(::search)
     }
 
     fun await(text: String, exact: Boolean = false): Rect {

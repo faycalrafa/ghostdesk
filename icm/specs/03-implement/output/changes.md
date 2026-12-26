@@ -49,3 +49,17 @@
   is a state of its own in the page instead of a note over an empty page; the uinput command stands there, as only the gamepad needs it.
 - Deviation: on its side the ring stands beside the keys, or the page would need scrolling again.
 - `Controls` and `RemoteTopBar` are `internal`, so that the screen tests can show them without a device.
+
+## Slice 5 — Keyboard with trackpad and keys
+
+- Files: `ui/remote/{TypingPane,KeyRows,TrackpadPane,RemoteScreen}.kt`, `remote/StickyKeys.kt`, `StickyKeysTest.kt`,
+  `androidTest/{RemoteScreensTest,Screens}.kt`, `.blocks/android-shots.py` (shows the phone's keyboard on the emulator).
+- Tests: `StickyKeysTest` (6). `RemoteScreensTest.keyboard`: Ctrl+Alt+C typed on the phone's keyboard, a locked Alt, text again, F2, `Fn`,
+  sizes, and on its side with and without the phone's keyboard, at font scale 1.0 and 1.5.
+- Deviation: F1 to F12 go when tapped, not while held, where their row scrolls; a swipe would press them otherwise.
+- Deviation: Enter, Space and capitals also become keys with a modifier held (Alt+Enter, Ctrl+Space, Ctrl+Shift+C).
+- Deviation: on a screen lower than 720 dp the row of modes gives way while the phone's keyboard is up, below 480 dp the top bar too
+  (`crowded`). Without it 140 dp of trackpad do not fit at 640 dp. On its side the phone's keyboard waits for its button.
+- Deviation: key labels grow to 1.15 times at most, because a key has a fixed width; the full names are read aloud.
+- Open: `PrtSc` does nothing over Bluetooth, and Generic's Shift and Ctrl neither: `HidKeymap.kt` has no codes for them and was not to be touched.
+- Open: Super cannot be sent by itself, only with another key.

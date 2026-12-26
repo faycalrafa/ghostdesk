@@ -30,14 +30,15 @@ import com.ghostdesk.android.remote.RemotePhase
 import com.ghostdesk.android.remote.RemoteState
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.ui.remote.Controls
+import com.ghostdesk.android.ui.remote.FLAT_SCREEN
 import com.ghostdesk.android.ui.remote.GamepadPane
 import com.ghostdesk.android.ui.remote.RemoteTab
 import com.ghostdesk.android.ui.remote.RemoteTopBar
 import com.ghostdesk.android.ui.remote.WayButton
+import com.ghostdesk.android.ui.remote.crowded
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,13 +54,11 @@ class RemoteScreensTest {
     private val context = instrumentation.targetContext
     private val screens = Screens(instrumentation)
 
-    @After
-    fun close() = screens.close()
-
-    /** What was on the screen when something was not as it should be. */
+    /** Keeps what was on the screen when something was not as it should be. */
     @get:Rule
     val onFailure = object : TestWatcher() {
         override fun failed(e: Throwable, description: Description) = picture("failed-${description.methodName}")
+        override fun finished(description: Description) = screens.close()
     }
 
     private class Output : RemoteOutput {
@@ -132,7 +131,9 @@ class RemoteScreensTest {
     private fun show(output: Output, first: RemoteTab, mode: ThemeMode = ThemeMode.DARK, high: Dp = Dp.Unspecified) = screens.show(mode) {
         var tab by remember { mutableStateOf(first) }
         val state by output.state.collectAsState()
-        Scaffold(Modifier.height(high), topBar = { RemoteTopBar("Living room PC", "Connected", LocalAppTokens.current.success, {}) { WayButton(false) {} } }) { padding ->
+        Scaffold(Modifier.height(high), topBar = {
+            if (!crowded(tab, FLAT_SCREEN)) RemoteTopBar("Living room PC", "Connected", LocalAppTokens.current.success, {}) { WayButton(false) {} }
+        }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 Controls(output, state, "Living room PC", false, tab, false, { tab = it }, {})
             }
@@ -154,7 +155,8 @@ class RemoteScreensTest {
 
     /** Whole, on the screen, and large enough for a finger. */
     private fun assertUsable(vararg names: String) {
-        val screen = instrumentation.uiAutomation.rootInActiveWindow.let { root -> Rect().also(root::getBoundsInScreen) }
+        Thread.sleep(500) // until the keyboard and the bars stand still
+        val screen = screens.root()!!.let { root -> Rect().also(root::getBoundsInScreen) }
         for (name in names) {
             val at = screens.control(name)
             assertTrue("$name is $at", at.left >= 0 && at.right <= screen.right && at.bottom <= screen.bottom && dp(at.width()) >= 47.5f && dp(at.height()) >= 47.5f)
@@ -190,5 +192,61 @@ class RemoteScreensTest {
             assertUsable("Up", "Left", "OK", "Down", "Back", "Home", "Volume up", "Play or pause", "Next")
             picture("remote-sideways")
         }
+    }
+
+    @Test
+    fun keyboard() {
+        val output = Output()
+        show(output, RemoteTab.KEYBOARD)
+        screens.await("Hide the keyboard")
+        assertUsable("Escape", "Tab", "Left arrow", "Up arrow", "Delete", "Control", "Alt", "Shift", "Super", "More keys", "Function keys")
+        assertUsable("Touch surface", "Left button", "Middle button", "Right button", "Hide the keyboard")
+        val pad = screens.control("Touch surface")
+        assertTrue("the trackpad is ${dp(pad.height())} dp high", dp(pad.height()) >= 140f)
+        picture("keyboard")
+        screens.tap(screens.control("Touch surface"))
+        soon("a click") { output.log.toList() == listOf("button 0 true", "button 0 false") }
+        output.log.clear()
+        screens.tap(screens.await("Control"))
+        screens.tap(screens.await("Alt", exact = true))
+        screens.tap(screens.await("Alt", exact = true))
+        picture("keyboard-held")
+        // The C of the phone's keyboard, not of these rows.
+        instrumentation.sendStringSync("c")
+        soon("a shortcut") { output.log.toList() == listOf("KeyC 6 true", "KeyC 6 false") }
+        output.log.clear()
+        screens.tap(screens.await("Escape"))
+        soon("Alt is still held") { output.log.toList() == listOf("Escape 4 true", "Escape 4 false") }
+        screens.tap(screens.await("Alt", exact = true))
+        output.log.clear()
+        instrumentation.sendStringSync("c")
+        soon("text again") { output.log.toList() == listOf("text c") }
+        screens.tap(screens.await("Function keys"))
+        screens.tap(screens.await("F2", exact = true))
+        soon("F2") { "F2 0 true" in output.log }
+        picture("keyboard-f")
+        screens.tap(screens.await("More keys"))
+        assertUsable("Home", "End", "Page up", "Page down", "Insert", "Print screen", "Backspace")
+        picture("keyboard-fn")
+        screens.tap(screens.await("Hide the keyboard"))
+        screens.await("Show the keyboard")
+        picture("keyboard-hidden")
+        sideways {
+            assertUsable("Touch surface", "Left button", "Right button", "Home", "Control", "Function keys")
+            picture("keyboard-sideways")
+            screens.tap(screens.await("Show the keyboard"))
+            screens.await("Hide the keyboard")
+            assertUsable("Control", "Super")
+            picture("keyboard-sideways-typing")
+        }
+        screens.close()
+        show(output, RemoteTab.TRACKPAD)
+        screens.await("Right button")
+        picture("trackpad")
+        screens.close()
+        output.state.value = output.state.value.copy(pointer = false)
+        show(output, RemoteTab.KEYBOARD)
+        screens.await("Hide the keyboard")
+        picture("keyboard-no-pointer")
     }
 }

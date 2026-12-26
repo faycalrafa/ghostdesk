@@ -3,3 +3,4 @@ slice 1: pass — `version.test.mjs`, `py_compile`, `testDebugUnitTest assembleD
 slice 2: pass — the five suites of the slice and all of `tests/*.test.mjs` (157), `minify-web.py --check`, check_caps, links: exit 0
 slice 3: pass — `testDebugUnitTest assembleDebug`, `minifyReleaseWithR8` (bridge methods keep their names), check_caps, links: exit 0; `RemoteScreensTest.gamepad` on an emulator at font scale 1.0 and 1.5
 slice 4: pass — `testDebugUnitTest assembleDebug`, check_caps, links: exit 0; `RemoteScreensTest.remote` and its pictures on an emulator
+slice 5: pass — `testDebugUnitTest assembleDebug`, `minifyReleaseWithR8`, check_caps, links: exit 0; `RemoteScreensTest` (3), `AccountScreensTest` and `NearbyDialogTest` on an emulator

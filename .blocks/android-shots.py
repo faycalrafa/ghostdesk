@@ -69,6 +69,7 @@ def main():
         adb("shell", "settings", "put", "global", "animator_duration_scale", "0")
         adb("shell", "settings", "put", "global", "transition_animation_scale", "0")
         adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+        adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
         adb("install", "-r", "-g", str(apks / "debug/app-debug.apk"))
         adb("install", "-r", "-g", str(apks / "androidTest/debug/app-debug-androidTest.apk"))
         runner = f"{APP}.test/androidx.test.runner.AndroidJUnitRunner"
