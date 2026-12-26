@@ -17,3 +17,4 @@ Index:
 - android-shots: run the screen tests on a throwaway emulator and take hub, setup and request pictures; never touches a phone. Build the debug and androidTest apks first. `python3 .blocks/android-shots.py --out <dir>`
 - i18n-add: add viewer strings (English and the eight packs) from one JSON file and set I18N_VERSION. `python3 .blocks/i18n-add.py --data strings.json --after hub.chat.unread`
 - hub-shots: open the local hub page over a mock API in headless Chrome; report errors, overflow, small remote buttons and posts. `python3 .blocks/hub-shots.py --out <dir> --state state.json --steps steps.json`
+- ble-echo: bind an AF_BLUETOOTH/BTPROTO_L2CAP SOCK_STREAM server socket and relay bytes to 127.0.0.1:<target-port>. `python3 .blocks/ble-echo.py --psm 0 --target-port <port>`

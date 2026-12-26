@@ -217,12 +217,14 @@ class NearbyLink internal constructor(
         try {
             tls.close()
             plain.shutdownOutput()
-            val sink = ByteArray(16384)
-            while (true) {
-                val left = (end - System.nanoTime()) / 1_000_000
-                if (left <= 0) break
-                plain.soTimeout = left.toInt()
-                if (plain.getInputStream().read(sink) < 0) break
+            if (plain !is StreamSocket) {
+                val sink = ByteArray(16384)
+                while (true) {
+                    val left = (end - System.nanoTime()) / 1_000_000
+                    if (left <= 0) break
+                    plain.soTimeout = left.toInt()
+                    if (plain.getInputStream().read(sink) < 0) break
+                }
             }
         } catch (_: Exception) {
             // The peer is gone, or the time is up.
@@ -265,6 +267,26 @@ fun nearbyConnect(
 fun nearbyAccept(
     socket: Socket, identity: NearbyIdentity, clock: () -> Long = ::nearbyClock, handshakeMs: Long = HANDSHAKE_MS
 ): NearbyLink = secure(socket, identity, clock, handshakeMs, client = false)
+
+/**
+ * Secures an already-connected stream-backed socket (such as [StreamSocket]) with mutual TLS.
+ * When [expectedId] is non-null, closes and throws [NearbyException] `identity` on mismatch.
+ */
+fun nearbySecureStream(
+    socket: Socket,
+    expectedId: String?,
+    identity: NearbyIdentity,
+    client: Boolean,
+    clock: () -> Long = ::nearbyClock,
+    handshakeMs: Long = HANDSHAKE_MS
+): NearbyLink {
+    val link = secure(socket, identity, clock, handshakeMs, client = client)
+    if (expectedId != null && link.peerId != expectedId) {
+        link.abort()
+        throw NearbyException("identity")
+    }
+    return link
+}
 
 private fun secure(plain: Socket, identity: NearbyIdentity, clock: () -> Long, handshakeMs: Long, client: Boolean): NearbyLink {
     val watchdog = NearbyWatchdog(plain, clock).apply { allow(handshakeMs) }
