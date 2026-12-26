@@ -1,0 +1,106 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import { UNIT, setStartAtLogin, startsAtLogin } from '../src/main/autostart.ts';
+import { ownAddresses } from '../src/main/system.ts';
+import type { AppState } from '../src/shared/api.ts';
+import { reportText } from '../src/ui/settings/About.tsx';
+import { accountProblem } from '../src/ui/settings/AccountDialog.tsx';
+import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
+import { PAGES, SettingsPage } from '../src/ui/settings/Settings.tsx';
+import { updateLine } from '../src/ui/settings/Updates.tsx';
+import sample from './sample-state.json';
+
+const app = sample as unknown as AppState;
+let dir = '';
+let entry = '';
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ghostdesk-desktop-'));
+  entry = join(dir, 'autostart/ghostdesk.desktop');
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A systemd of its own: no test touches the one of this computer. */
+function systemd(state: string, broken: string[] = []) {
+  const asked: string[] = [];
+  const run = async (program: string, args: string[]) => {
+    expect(program).toBe('systemctl');
+    const [, action = '', unit] = args;
+    asked.push(action);
+    if (action !== 'daemon-reload') expect(unit).toBe(UNIT);
+    if (action === 'is-enabled') return { code: state === 'enabled' ? 0 : 1, out: state };
+    if (broken.includes(action)) return { code: 1, out: '' };
+    if (action === 'disable') state = 'disabled';
+    if (action === 'enable' || action === 'reenable') state = 'enabled';
+    return { code: 0, out: '' };
+  };
+  return { run, asked };
+}
+
+test('the user service is switched where systemd knows it', async () => {
+  const { run, asked } = systemd('disabled', ['reenable']);
+  expect(await startsAtLogin(run, entry)).toBe(false);
+  await setStartAtLogin(true, run, entry);
+  expect(await startsAtLogin(run, entry)).toBe(true);
+  expect(asked).toEqual(['is-enabled', 'is-enabled', 'daemon-reload', 'reenable', 'enable', 'is-enabled']);
+  await setStartAtLogin(false, run, entry);
+  expect(await startsAtLogin(run, entry)).toBe(false);
+  expect(existsSync(entry)).toBe(false);
+});
+
+test('without it an entry in the autostart folder does the same', async () => {
+  const { run } = systemd('not-found');
+  await setStartAtLogin(true, run, entry);
+  expect(readFileSync(entry, 'utf8')).toMatch(/^Exec=\S*ghostdesk up$/m);
+  expect(await startsAtLogin(run, entry)).toBe(true);
+  await setStartAtLogin(false, run, entry);
+  expect(existsSync(entry)).toBe(false);
+});
+
+test('a switch that failed says so', async () => {
+  let said = '';
+  await setStartAtLogin(false, systemd('enabled', ['disable']).run, entry).catch((error: Error) => { said = error.message; });
+  expect(said).toContain('could not be changed');
+});
+
+test('every page of the settings can be drawn', () => {
+  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'startup', 'updates', 'about']);
+  for (const page of PAGES) {
+    const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
+    expect(html.length, page.id).toBeGreaterThan(400);
+    expect(html + page.text(app), page.id).not.toMatch(/(desk|hub)\.[a-z]+\.?[a-z]*[<"]/i);
+  }
+});
+
+test('the session code is hidden until it is asked for', () => {
+  const link = renderToStaticMarkup(<SettingsPage app={app} page={PAGES[2]!} />);
+  expect(link).not.toContain('A3K9M7');
+  expect(link).toContain('192.168.1.42:7444');
+  expect(directUrl('10.0.0.2', 7444, 'A3K9M7')).toBe('http://10.0.0.2:7444/t/A3K9M7');
+  expect(reportText(app)).not.toMatch(/A3K9M7|192\.168|tail9a2f/);
+});
+
+test('ports and accounts are checked as the host does it', () => {
+  expect(['1024', '7444', '65535'].every(portOk)).toBe(true);
+  for (const bad of ['', '80', '1023', '7442', '7443', '17581', '65536', '74.4', '0x1F90']) expect(portOk(bad), bad).toBe(false);
+  expect(accountProblem('k', 'another horse', 'another horse')).toBe('desk.userLength');
+  expect(accountProblem('karim', 'short', 'short')).toBe('desk.passkeyLength');
+  expect(accountProblem('karim', 'another horse', 'another hors')).toBe('desk.passkeyRepeat');
+  expect(accountProblem('karim', 'another horse', 'another horse')).toBe('');
+});
+
+test('the update line follows the state', () => {
+  const with_ = (update: object) => updateLine({ ...app, status: { ...app.status!, update: { ...app.status!.update, ...update } } });
+  expect(with_({})).toBe('v2.3.0');
+  expect(with_({ state: 'available', available: '2.4.0' })).toBe('Version 2.4.0 is ready to install');
+  expect(with_({ state: 'downloading', available: '2.4.0' })).toBe('Downloading…');
+});
+
+test('addresses of the local network come first, those of containers last', () => {
+  const ip = (address: string, internal = false) => [{ address, family: 'IPv4', internal }];
+  expect(ownAddresses({ lo: ip('127.0.0.1', true), docker0: ip('172.17.0.1'), tailscale0: ip('100.91.14.8'), wlan0: ip('192.168.1.42') }))
+    .toEqual(['192.168.1.42', '100.91.14.8', '172.17.0.1']);
+});

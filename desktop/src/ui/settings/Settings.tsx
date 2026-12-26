@@ -1,0 +1,59 @@
+import type { ReactNode } from 'react';
+
+import type { AppState } from '../../shared/api.ts';
+import { t } from '../i18n.ts';
+import { useNav } from '../nav.ts';
+import type { IconName } from '../parts/Icon.tsx';
+import { Row } from '../parts/Row.tsx';
+import { ListPane, PageTitle } from '../shell/Layout.tsx';
+import { shownName } from '../web.ts';
+import { About } from './About.tsx';
+import { Account } from './Account.tsx';
+import { DirectLink } from './DirectLink.tsx';
+import { Privacy } from './Privacy.tsx';
+import { Startup } from './Startup.tsx';
+import { Updates, updateLine } from './Updates.tsx';
+
+interface Page { id: string; icon: IconName; title: string; text: (app: AppState) => string; body: (app: AppState) => ReactNode }
+
+export const PAGES: Page[] = [
+  {
+    id: 'account', icon: 'person', title: 'desk.account', body: (app) => <Account app={app} />,
+    text: ({ nearby }) => (nearby?.account ? `${shownName(nearby.account.user)} · ${t('desk.deviceCount', { count: nearby.pairedDevices.length })}` : t('desk.notSetUp')),
+  },
+  { id: 'privacy', icon: 'shield', title: 'desk.privacy', body: (app) => <Privacy app={app} />, text: ({ nearby }) => t(`desk.who.${nearby?.who ?? 'everyone'}`) },
+  {
+    id: 'link', icon: 'link', title: 'desk.directLink', body: (app) => <DirectLink app={app} />,
+    text: ({ status }) => t(status?.direct?.enabled ? 'hub.walkie.entryOn' : 'hub.walkie.entryOff'),
+  },
+  {
+    id: 'startup', icon: 'power', title: 'desk.thisComputer', body: (app) => <Startup app={app} />,
+    text: ({ system }) => t(system?.startAtLogin ? 'desk.startsAtLogin' : 'desk.startsByHand'),
+  },
+  { id: 'updates', icon: 'update', title: 'desk.updates', body: (app) => <Updates app={app} />, text: updateLine },
+  { id: 'about', icon: 'info', title: 'desk.about', body: (app) => <About app={app} />, text: () => 'AGPL-3.0' },
+];
+
+export const pageOf = (id: string): Page => PAGES.find((page) => page.id === id) ?? PAGES[0]!;
+
+export function SettingsList({ app, chosen }: { app: AppState; chosen: string }) {
+  const { go } = useNav();
+  return (
+    <ListPane title={t('desk.settings')}>
+      <div>
+        {PAGES.map((page) => (
+          <Row key={page.id} icon={page.icon} title={t(page.title)} text={page.text(app)} current={page.id === chosen} onClick={() => go({ setting: page.id })} />
+        ))}
+      </div>
+    </ListPane>
+  );
+}
+
+export function SettingsPage({ app, page }: { app: AppState; page: Page }) {
+  return (
+    <div className="page">
+      <PageTitle title={t(page.title)} />
+      <div className="pageBody">{page.body(app)}</div>
+    </div>
+  );
+}

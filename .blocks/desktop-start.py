@@ -2,7 +2,7 @@
 """
 name: desktop-start
 summary: Start the built desktop app in Electron against a fake host with its own key and profile, take a picture and check the page's walls (no Node, no network, no key). Never talks to the installed GhostDesk.
-params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --electron PATH (default desktop/node_modules/electron/dist/electron), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture)
+params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --electron PATH (default desktop/node_modules/electron/dist/electron), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture), --close (closes the window at the end and says whether the app ended by itself)
 effects: read, exec, writes --out only; the window is drawn off screen
 example: python3 .blocks/desktop-start.py --out /tmp/start.png
 """
@@ -20,14 +20,15 @@ EMPTY = {
                "who": "everyone", "pairedDevices": [], "pairing": None, "devices": [], "transfers": [], "access": []},
     "status": {"name": "studio", "version": "2.3.0", "sessions": [], "displays": [], "connections": 0, "update": {"current": "2.3.0", "state": "idle"}},
 }
-WALLS = """(async () => ({
+WALLS = """(async () => { window.__blocked = []; addEventListener('securitypolicyviolation', (e) => __blocked.push(e.effectiveDirective)); return {
   url: location.href, node: typeof require + ' ' + typeof process + ' ' + typeof Buffer, bridge: Object.keys(window.ghostdesk).sort().join(' '),
-  network: await fetch('http://127.0.0.1:PORT/api/status').then(() => 'open', () => 'closed'),
+  network: await new Promise((done) => { const x = new XMLHttpRequest(); x.onload = () => done('open'); x.onerror = () => done('closed'); // the page replaces fetch by itself
+    try { x.open('GET', 'http://127.0.0.1:PORT/api/status'); x.send(); } catch { done('closed'); } }),
   inline: (() => { const s = document.createElement('script'); s.textContent = 'window.__inline = 1'; document.body.append(s); return window.__inline ? 'runs' : 'blocked'; })(),
   key: document.documentElement.outerHTML.includes('KEY') ? 'visible' : 'hidden',
   unknown: await window.ghostdesk.call('../status').then(() => 'answered', (e) => e.message),
   camera: await navigator.mediaDevices.getUserMedia({audio: true}).then(() => 'allowed', (e) => e.name),
-  text: document.body.innerText.slice(0, 300)}))()"""
+  policy: __blocked.join(' '), text: document.body.innerText.slice(0, 300)}; })()"""
 
 
 def main():
@@ -38,6 +39,7 @@ def main():
     p.add_argument("--sandbox", default="/opt/google/chrome/chrome-sandbox")
     p.add_argument("--down", action="store_true")
     p.add_argument("--js", default="")
+    p.add_argument("--close", action="store_true")
     a = p.parse_args()
     state = {**EMPTY, **(json.loads(Path(a.state).read_text()) if a.state else {})}
     seen = {"requests": 0, "badKey": 0, "badOrigin": 0, "posts": []}
@@ -100,6 +102,11 @@ def main():
             walls = cdp.call("Runtime.evaluate", {"expression": WALLS.replace("PORT", str(port)).replace("KEY", KEY), "awaitPromise": True, "returnByValue": True}, session_id=sid)
             png = cdp.call("Page.captureScreenshot", {"format": "png"}, session_id=sid)["data"]
             Path(a.out).write_bytes(base64.b64decode(png))
+            ended = None
+            if a.close:
+                cdp.call("Target.closeTarget", {"targetId": page["targetId"]})
+                try: ended = proc.wait(timeout=6)
+                except subprocess.TimeoutExpired: ended = "still running"
             cdp.close()
             said = log.read_text(errors="replace")
         finally:
@@ -108,7 +115,7 @@ def main():
                 try: proc.wait(timeout=5)
                 except subprocess.TimeoutExpired: proc.kill()
             if not a.down: server.shutdown()
-    print(json.dumps({"out": a.out, "page": walls["result"].get("value") or walls, "host": {**seen, "posts": seen["posts"][:8]}, "keyInLog": KEY in said}, ensure_ascii=False))
+    print(json.dumps({"out": a.out, "page": walls["result"].get("value") or walls, "host": {**seen, "posts": seen["posts"][:8]}, "keyInLog": KEY in said, **({"ended": ended} if a.close else {})}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

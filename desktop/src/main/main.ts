@@ -9,8 +9,10 @@ import type { IpcMainInvokeEvent } from 'electron';
 
 import { CHANNEL } from '../shared/api.ts';
 import type { AppState, Reply, SystemState } from '../shared/api.ts';
+import { setStartAtLogin, startsAtLogin } from './autostart.ts';
 import { buildCall, isHostCall, pictureOf } from './calls.ts';
 import { HostError, PICTURE_MAX, callHost, fetchPicture } from './host.ts';
+import { createLeaving } from './leaving.ts';
 import { followState } from './state.ts';
 import type { Follower } from './state.ts';
 import { PAGES, linkOf, ownAddresses, runHost, webAddress } from './system.ts';
@@ -22,9 +24,17 @@ const built = () => join(app.getAppPath(), 'dist');
 let window: BrowserWindow | null = null;
 let follower: Follower | null = null;
 let waiting = new Set<string>();
+const leaving = createLeaving();
+
+// Asking systemd starts a program, so the answer is kept for a minute.
+let asked = { at: 0, answer: Promise.resolve(false) };
+function atLogin(): Promise<boolean> {
+  if (Date.now() - asked.at > 60_000) asked = { at: Date.now(), answer: startsAtLogin() };
+  return asked.answer;
+}
 
 const system = async (): Promise<SystemState> => ({
-  appVersion: app.getVersion(), addresses: ownAddresses(), startAtLogin: false, packaged: app.isPackaged,
+  appVersion: app.getVersion(), addresses: ownAddresses(), startAtLogin: await atLogin(), packaged: app.isPackaged,
 });
 
 function browse(address: string | null) {
@@ -48,6 +58,10 @@ function attention(state: AppState) {
 const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
   startHost: () => runHost('up'),
   stopHost: () => runHost('stop'),
+  startAtLogin: (on) => {
+    if (typeof on !== 'boolean') throw new Error('Invalid request.');
+    return setStartAtLogin(on).finally(() => { asked.at = 0; });
+  },
   openLink: (message, index) => browse(linkOf(follower?.state.hub ?? null, message, index)),
   openPage: (page) => browse(typeof page === 'string' && Object.hasOwn(PAGES, page) ? PAGES[page as keyof typeof PAGES] : null),
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
@@ -61,6 +75,7 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   }
   if (!isHostCall(name)) throw new Error('Invalid request.');
   const result = await callHost(buildCall(name, values));
+  leaving.note(name, values, result);
   if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access));
   else if (name !== 'remoteEvents' && name !== 'walkieScan') follower?.refresh();
   // The new session code comes with the status; nothing of an answer is needed but these.
@@ -118,6 +133,12 @@ function answerWindow() {
   });
 }
 
+/** Ends what the window has begun. At most a second and a half: the host also ends most of it by itself. */
+function tidyUp(): Promise<unknown> {
+  const all = leaving.take().map(([name, ...values]) => callHost(buildCall(name, values)));
+  return Promise.race([Promise.allSettled(all), new Promise((done) => { setTimeout(done, 1500); })]);
+}
+
 function open() {
   window = createWindow(join(built(), 'preload.cjs'));
   follower = followState({
@@ -132,6 +153,7 @@ function open() {
   window.on('hide', () => follower?.visible(false));
   window.on('minimize', () => follower?.visible(false));
   for (const name of ['show', 'restore', 'focus'] as const) window.on(name as 'show', () => follower?.visible(true));
+  window.webContents.on('render-process-gone', () => void tidyUp().then(() => window?.reload()));
   window.on('focus', () => window?.flashFrame(false));
   window.on('closed', () => {
     follower?.stop();
@@ -149,7 +171,7 @@ if (app.requestSingleInstanceLock()) {
     window?.show();
     window?.focus();
   });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => void tidyUp().then(() => app.quit()));
   void app.whenReady().then(() => {
     lockDown();
     serveInterface(join(built(), 'ui'));

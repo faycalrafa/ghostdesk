@@ -23,8 +23,8 @@
 .ownWords:hover { background: var(--bg-hover); }
 .ownName { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
-.callout { display: flex; flex-direction: column; gap: 2px; margin: 0 var(--space-1); padding: 12px 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-card); background: var(--bg-elevated); text-align: left; transition: background-color var(--fast), border-color var(--fast); }
-.callout:hover { border-color: var(--border-strong); background: var(--bg-active); }
+.callout { display: flex; flex-direction: column; gap: 2px; margin: 0 var(--space-1); padding: 12px 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-card); background: var(--bg-elevated); }
+.calloutButtons { display: flex; gap: var(--space-3); margin-top: 10px; }
 .callout .rowText { white-space: normal; }
 
 @media (max-width: 1019px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

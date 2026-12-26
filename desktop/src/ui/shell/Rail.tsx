@@ -24,7 +24,7 @@ export function Rail({ unread, onAir, update }: RailProps) {
         <button
           key={tab} type="button" className="railItem" data-tab={tab} aria-current={place.tab === tab ? 'page' : undefined}
           title={`Ctrl+${i + 1}`} aria-keyshortcuts={`Control+${i + 1}`}
-          onClick={() => go(place.tab === tab ? { tab, opened: tab === 'walkie' } : { tab })}
+          onClick={() => go({ tab, opened: tab === 'walkie' && onAir })}
         >
           <span className="railIcon">
             <Icon name={ITEMS[tab].icon} size={22} />

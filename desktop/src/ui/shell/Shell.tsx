@@ -17,6 +17,9 @@ import { useNav } from '../nav.ts';
 import { Empty } from '../parts/Empty.tsx';
 import { RemotePage } from '../remote/RemotePage.tsx';
 import { PicturePage } from '../screen/Picture.tsx';
+import { SettingsList, SettingsPage, pageOf } from '../settings/Settings.tsx';
+import { WalkieList } from '../walkie/Lobby.tsx';
+import { WalkiePage } from '../walkie/Walkie.tsx';
 import { Layout } from './Layout.tsx';
 import { LinkBar } from './LinkBar.tsx';
 
@@ -62,12 +65,24 @@ function FoldersPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   return { list: <FolderList app={app} devices={devices} chosen={chosen} />, page };
 }
 
+function WalkiePart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
+  const walkie = app.hub?.services.walkie;
+  if (!walkie) return { list: null, page: nothing(t('hub.failed')) };
+  return { list: <WalkieList walkie={walkie} />, page: <WalkiePage walkie={walkie} devices={devices} /> };
+}
+
+function SettingsPart({ app }: Omit<ShellProps, 'rail'>): Part {
+  const { place } = useNav();
+  const page = pageOf(place.setting);
+  return { list: <SettingsList app={app} chosen={page.id} />, page: <SettingsPage key={page.id} app={app} page={page} /> };
+}
+
 /** The part of the window that was chosen: its list and its page. */
 export function Shell({ app, devices, rail }: ShellProps) {
   const { place } = useNav();
   const parts = {
     devices: DevicesPart({ app, devices }), chats: ChatsPart({ app, devices }), folders: FoldersPart({ app, devices }),
-    walkie: DevicesPart({ app, devices }), settings: DevicesPart({ app, devices }),
+    walkie: WalkiePart({ app, devices }), settings: SettingsPart({ app, devices }),
   };
   const { list, page } = parts[place.tab];
   return (

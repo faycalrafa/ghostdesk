@@ -1,6 +1,6 @@
 /* The ground of the desktop app. Every colour comes from web/tokens.css. */
 :root {
-  --rail-w: 72px;
+  --rail-w: 80px;
   --list-w: 288px;
   --head-h: 72px;
   --gap-page: 28px;

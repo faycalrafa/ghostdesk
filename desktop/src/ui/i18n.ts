@@ -1,4 +1,4 @@
-// The words of the viewer and the hub page, with `desk.*` for this window. The page has no network, so
+// The words of the viewer and the hub page, and in words/ those only this window has (`desk.*`). The page has no network, so
 // the language packs are part of the program and are handed to web/i18n.js where it would fetch them.
 
 import { useSyncExternalStore } from 'react';
@@ -19,6 +19,15 @@ import ko from '../../../web/i18n/ko.json';
 import pt from '../../../web/i18n/pt.json';
 import hans from '../../../web/i18n/zh-Hans.json';
 import hant from '../../../web/i18n/zh-Hant.json';
+import deskDe from './words/de.json';
+import deskEn from './words/en.json';
+import deskEs from './words/es.json';
+import deskFr from './words/fr.json';
+import deskJa from './words/ja.json';
+import deskKo from './words/ko.json';
+import deskPt from './words/pt.json';
+import deskHans from './words/zh-Hans.json';
+import deskHant from './words/zh-Hant.json';
 import { getLanguage, initLanguage, onLanguageChange, t as translate } from '../../../web/i18n.js';
 
 const PACKS: Record<string, object> = {
@@ -28,8 +37,18 @@ const PACKS: Record<string, object> = {
   '/i18n/hub/zh-Hans.json': hubHans, '/i18n/hub/zh-Hant.json': hubHant,
 };
 
-export const t = translate as (key: string, vars?: Record<string, string | number>) => string;
+export const DESK: Record<string, Record<string, string>> = {
+  en: deskEn, de: deskDe, es: deskEs, fr: deskFr, ja: deskJa, ko: deskKo, pt: deskPt, 'zh-Hans': deskHans, 'zh-Hant': deskHant,
+};
+
+type Vars = Record<string, string | number>;
 export const language = getLanguage as () => string;
+
+export function t(key: string, vars: Vars = {}): string {
+  if (!key.startsWith('desk.')) return (translate as (key: string, vars?: Vars) => string)(key, vars);
+  const text = DESK[language()]?.[key] ?? DESK.en![key] ?? key;
+  return Object.entries(vars).reduce((all, [name, value]) => all.replaceAll(`{${name}}`, () => String(value)), text);
+}
 
 /** Once, before the first picture. */
 export async function initWords(): Promise<void> {

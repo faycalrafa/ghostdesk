@@ -53,3 +53,16 @@ import { avChoices as avWhich, avSession as avOf } from '../../../web/hub/av.js'
 import type { AvMode, AvSession } from '../shared/api.ts';
 export const avChoices = avWhich as (device: Device, sessions: AvSession[]) => { modes: AvMode[]; reason: string };
 export const avSession = avOf as (sessions: AvSession[], id: string, mode: AvMode, seen: Set<string>) => AvSession | null;
+
+import { holdToTalk as hold, radioState as radio, timeLeft as left } from '../../../web/hub/walkie-model.js';
+import type { Member, Walkie } from '../shared/api.ts';
+export { SCAN_MS } from '../../../web/hub/walkie-model.js';
+
+export type KeyState = 'ready' | 'asking' | 'air' | 'receiving' | 'busy' | 'wait';
+export interface RadioState {
+  view: 'off' | 'lobby' | 'joining' | 'channel'; note?: string; key?: KeyState; members?: Member[]; speaker?: string; callsign?: string; level?: number;
+}
+export interface Talk { readonly held: boolean; has(source: string): boolean; press(source: string): void; release(source: string): void; releaseAll(): void }
+export const radioState = radio as (walkie: Walkie | undefined, holding: boolean) => RadioState;
+export const holdToTalk = hold as (send: (on: boolean) => unknown) => Talk;
+export const timeLeft = left as (since: number, now: number) => number;

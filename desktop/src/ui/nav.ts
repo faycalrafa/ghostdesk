@@ -25,7 +25,7 @@ export function moved(place: Place, to: Partial<Place>): Place {
   if (to.device !== undefined && to.view === undefined) next.view = 'home';
   if (to.opened === undefined) {
     if (to.device || to.chat || to.folder || to.setting || (to.view && to.view !== 'home')) next.opened = true;
-    else if (to.tab) next.opened = to.tab === 'walkie';
+    else if (to.tab) next.opened = false;
   }
   return next;
 }

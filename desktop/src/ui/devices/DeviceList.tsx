@@ -46,7 +46,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
   const { hub, nearby, status } = app;
   const unread = new Map((hub?.services.chat?.threads ?? []).filter((thread) => !thread.blocked).map((thread) => [thread.id, thread.unread]));
   const asleep = status?.wakeablePeers ?? [];
-  const setUp = nearby && !nearby.account;
+  const setUp = nearby && !nearby.account && !nearby.setupDone;
   const wake = async (peer: string) => { if (await act('wake', peer)) say(t('desk.wakeSent')); };
   return (
     <ListPane
@@ -54,10 +54,14 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
       foot={hub && <OwnComputer hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
     >
       {setUp && (
-        <button type="button" className="callout" onClick={() => go({ tab: 'settings', setting: 'account' })}>
+        <section className="callout">
           <span className="rowTitle">{t('desk.setUpTitle')}</span>
           <span className="rowText">{t('desk.setUpText')}</span>
-        </button>
+          <span className="calloutButtons">
+            <Button kind="primary" onClick={() => go({ tab: 'settings', setting: 'account' })}>{t('desk.setUp')}</Button>
+            <Button kind="quiet" onClick={() => void act('accountLater')}>{t('desk.later')}</Button>
+          </span>
+        </section>
       )}
       {devices.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
       {deviceGroups(devices).map((group) => (

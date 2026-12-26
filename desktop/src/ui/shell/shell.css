@@ -5,7 +5,7 @@
   background: var(--bg-chrome);
 }
 .railItem {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 60px; height: 56px; padding: 0;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 72px; height: 56px; padding: 0;
   border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); transition: background-color var(--fast), color var(--fast);
 }
 .railItem:hover { background: var(--bg-hover); color: var(--text-primary); }
@@ -13,7 +13,7 @@
 .railItem[aria-current] { background: var(--bg-active); color: var(--text-primary); }
 .railItem[data-tab='settings'] { margin-top: auto; }
 .railIcon { position: relative; display: grid; }
-.railLabel { max-width: 58px; overflow: hidden; font-size: 10.5px; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.railLabel { max-width: 72px; overflow: hidden; font-size: 10.5px; letter-spacing: -0.01em; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .railIcon .badge { position: absolute; top: -7px; left: 12px; min-width: 18px; padding: 0 5px; border: 2px solid var(--bg-chrome); font-size: 10px; line-height: 14px; }
 .railDot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border: 2px solid var(--bg-chrome); border-radius: 50%; background: var(--status-warn); box-sizing: content-box; }
 
@@ -34,7 +34,7 @@
 .headState.warn { color: var(--status-warn); }
 .headEnd { display: flex; flex: none; align-items: center; gap: var(--space-3); }
 .pageBody { display: flex; flex: 1; flex-direction: column; gap: 24px; min-height: 0; padding: 24px calc(var(--gap-page) - 10px) 24px var(--gap-page); overflow-y: auto; scrollbar-gutter: stable; }
-.pageBody > * { flex: none; width: 100%; max-width: 860px; }
+.pageBody > :not(dialog) { flex: none; width: 100%; max-width: 860px; }
 
 .linkBar { display: flex; flex: none; align-items: center; gap: 10px; min-height: 52px; padding: 6px var(--gap-page); border-bottom: 1px solid var(--border-divider); background: var(--bg-surface); }
 .linkBar > span { flex: 1; min-width: 0; }
