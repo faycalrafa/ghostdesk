@@ -6,3 +6,18 @@
   `gd_cast_internal.h`, `gd_cast.c`.
 - Tests: none listed.
 - Deviations: none.
+
+## Slice 2 — Hub cast page and bar
+
+- Files: `web/hub/{cast-model.js,cast.js,hub.js,index.html,hub.css}`, `web/i18n.js`, `web/i18n/*.json`,
+  `tests/hub-cast.test.mjs`.
+- Tests: `tests/hub-cast.test.mjs` (written, tests deferred to slice 17).
+- Deviations: extra strings `hub.cast.state.{opening,waiting,loading,playing,paused,ended,lost}` so receiver states
+  are translated; `hub.service.cast` already existed and was left as is. The slice's `node --check a b c` cannot pass
+  on ES modules (checks one file, as CommonJS); ran `node --experimental-default-type=module --check` on each file.
+  `cast.js` is 285 lines. Not opened in a browser.
+- Deviation (size cap): the new strings put the eight packs at 523 lines, and JSON cannot take a cap exception, so
+  each pack is split: `web/i18n/<lang>.json` (viewer) and `web/i18n/hub/<lang>.json` (`hub.*`). `web/i18n.js` fetches
+  and merges both; `scripts/minify-web.py` (hash, export), `.blocks/i18n-add.py` and `tests/i18n.test.mjs` follow.
+  `I18N_VERSION` is unchanged by the split; `minify-web.py --check` passes. A custom `__GHOSTDESK_I18N_BASE__` must
+  serve `hub/` too.

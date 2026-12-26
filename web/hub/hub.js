@@ -10,6 +10,7 @@ import { mountFolders } from './folders.js';
 import { mountShares } from './shares.js';
 import { mountAv } from './av.js';
 import { mountLink } from './link.js';
+import { mountCast, mountCastBar } from './cast.js';
 import { routeKey } from './link-model.js';
 import { unreadTotal, withThreads } from './chat-model.js';
 import { hubPost, hubState } from './hub-api.js';
@@ -21,6 +22,7 @@ let chat = null;
 let remote = null;
 let folders = null;
 let av = null;
+let cast = null;
 const say = (text) => { $('message').textContent = text; };
 const HUB_TABS = [
   {
@@ -60,9 +62,20 @@ const HUB_TABS = [
     },
     leave: () => av?.leave(),
   },
+  {
+    id: 'cast',
+    label: 'hub.cast.title',
+    service: 'cast',
+    render(panel, device, state) {
+      cast ??= mountCast(panel, { post: hubPost, say }, device);
+      cast.update(device, state);
+    },
+    leave: () => cast?.leave(),
+  },
 ];
 const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
 let link = null;
+let castBar = null;
 const SETTLE_MS = 500; // a request that has just appeared takes no click
 
 const $ = (id) => document.getElementById(id);
@@ -305,6 +318,8 @@ function render() {
   renderNotice();
   link ??= mountLink({ banner: $('linkBanner'), bluetooth: $('bluetooth') }, { post: hubPost, say });
   link.update(problem ? null : state);
+  castBar ??= mountCastBar($('castBar'), { post: hubPost, say });
+  castBar.update(problem ? null : state);
   renderList(devices);
   renderWalkie();
   renderShares();

@@ -1,4 +1,4 @@
-export const I18N_VERSION = '7d220e274001';
+export const I18N_VERSION = 'c1ee276f2588';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -373,6 +373,39 @@ const EN_DICT = {
   "hub.remote.untyped": "Characters that could not be typed on {name}: {count}",
   "hub.remote.noPointer": "{name} has no pointer.",
   "hub.av.title": "Sound & camera",
+  "hub.cast.title": "Cast",
+  "hub.cast.choose": "Choose a file",
+  "hub.cast.link": "Link or file path",
+  "hub.cast.devices": "Cast to",
+  "hub.cast.cast": "Cast",
+  "hub.cast.stop": "Stop",
+  "hub.cast.play": "Play",
+  "hub.cast.pause": "Pause",
+  "hub.cast.seek": "Position",
+  "hub.cast.back10": "-10 s",
+  "hub.cast.forward10": "+10 s",
+  "hub.cast.add": "Add this device",
+  "hub.cast.remove": "Remove",
+  "hub.cast.here": "Playing on this computer",
+  "hub.cast.why.drm": "This service protects its videos. They cannot be cast.",
+  "hub.cast.why.format": "That device cannot play this kind of file.",
+  "hub.cast.why.off": "That device has this switched off.",
+  "hub.cast.why.full": "Five devices at most.",
+  "hub.cast.why.slow": "This needs a faster connection than Bluetooth.",
+  "hub.cast.why.unpaired": "That device does not allow this computer.",
+  "hub.cast.why.permission": "That device does not allow this.",
+  "hub.cast.why.unavailable": "A cast cannot be shown there.",
+  "hub.cast.why.invalid": "Update GhostDesk on that device.",
+  "hub.cast.why.connection": "The connection was lost.",
+  "hub.cast.why.refused": "That device refused.",
+  "hub.cast.why.left": "The player was closed.",
+  "hub.cast.state.opening": "Connecting",
+  "hub.cast.state.waiting": "Waiting for the player",
+  "hub.cast.state.loading": "Loading",
+  "hub.cast.state.playing": "Playing",
+  "hub.cast.state.paused": "Paused",
+  "hub.cast.state.ended": "Finished",
+  "hub.cast.state.lost": "Connection lost",
   "hub.av.speaker": "Use as speaker",
   "hub.av.speakerHint": "What this computer plays is heard on that device.",
   "hub.av.mic": "Use as microphone",
@@ -584,7 +617,9 @@ function fetchPack(lang) {
   if (typeof fetch !== 'function') return Promise.resolve(null);
   const existing = inFlight.get(lang);
   if (existing) return existing;
-  const url = resolveBaseUrl() + '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
+  // A language is two files: the viewer's strings, and under hub/ those of the local hub page.
+  const file = '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
+  const urls = [resolveBaseUrl() + file, resolveBaseUrl() + '/hub' + file];
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   let timer = null;
   const promise = (async () => {
@@ -592,9 +627,11 @@ function fetchPack(lang) {
       if (controller) {
         timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
       }
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-      if (!res || !res.ok) return null;
-      return validatePack(await res.json());
+      const parts = await Promise.all(urls.map(async (url) => {
+        const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+        return res && res.ok ? validatePack(await res.json()) : null;
+      }));
+      return parts.every(Boolean) ? Object.assign(Object.create(null), ...parts) : null;
     } catch {
       return null;
     } finally {

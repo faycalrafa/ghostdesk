@@ -3,7 +3,7 @@
 name: i18n-add
 summary: Add viewer strings to web/i18n.js (English) and the eight packs from one JSON file, then set I18N_VERSION.
 params: --data FILE ({"key": {"en","zh-Hans","zh-Hant","ja","ko","de","fr","es","pt"}}), --after KEY (new keys follow it)
-effects: writes web/i18n.js and web/i18n/*.json; a key that exists gets the new text
+effects: writes web/i18n.js, web/i18n/*.json and web/i18n/hub/*.json (hub.* keys); a key that exists gets the new text
 example: python3 .blocks/i18n-add.py --data strings.json --after hub.chat.unread
 """
 import argparse, json, re, sys
@@ -36,7 +36,7 @@ def main():
 
     def placed(keys, new):
         rest = [k for k in keys if k not in new]
-        at = rest.index(a.after) + 1
+        at = rest.index(a.after) + 1 if a.after in rest else len(rest)  # the other file's key
         return rest[:at] + list(new) + rest[at:]
 
     js = ROOT / "web" / "i18n.js"
@@ -46,12 +46,16 @@ def main():
     lines[at + 1:at + 1] = [f"  {quoted(k)}: {quoted(v['en'])}," for k, v in data.items()]
     js.write_text("\n".join(lines), encoding="utf-8")
     for lang in locales:
-        path = ROOT / "web" / "i18n" / f"{lang}.json"
-        pack = json.loads(path.read_text(encoding="utf-8"))
-        order = placed(list(pack), data)
-        pack.update({k: v[lang] for k, v in data.items()})
-        out = json.dumps({k: pack[k] for k in order}, ensure_ascii=False, indent=2)
-        path.write_text(out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")  # kept visible
+        for folder, hub in (("", False), ("hub", True)):  # hub.* strings have their own files
+            new = [k for k in data if k.startswith("hub.") == hub]
+            if not new:
+                continue
+            path = ROOT / "web" / "i18n" / folder / f"{lang}.json"
+            pack = json.loads(path.read_text(encoding="utf-8"))
+            order = placed(list(pack), new)
+            pack.update({k: data[k][lang] for k in new})
+            out = json.dumps({k: pack[k] for k in order}, ensure_ascii=False, indent=2)
+            path.write_text(out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")  # kept visible
     version, _ = minify._compute_i18n_packs(str(ROOT / "web" / "i18n"))
     text = js.read_text(encoding="utf-8")
     js.write_text(re.sub(r"(export const I18N_VERSION = ')[0-9a-f]+'", rf"\g<1>{version}'", text), encoding="utf-8")

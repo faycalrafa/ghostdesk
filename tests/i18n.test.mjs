@@ -34,14 +34,16 @@ test('all 8 external locale JSON packs exist and contain valid non-empty string 
   }
 });
 
+const readPack = (lang) => Object.assign({}, ...['', 'hub']
+  .map((folder) => JSON.parse(fs.readFileSync(path.join(I18N_PACKS_DIR, folder, `${lang}.json`), 'utf8'))));
+
 test('every English key exists in all eight locale packs, and no pack has extra keys', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../web/i18n.js'), 'utf8');
   const dict = source.slice(source.indexOf('const EN_DICT'), source.indexOf('\n};', source.indexOf('const EN_DICT')));
   const keys = [...dict.matchAll(/^\s*["']([\w.-]+)["']:/gm)].map((m) => m[1]).sort();
   assert.ok(keys.includes('stage.aria') && keys.includes('gp.copyFailed'));
   for (const lang of SUPPORTED_LOCALES.filter((l) => l !== 'en')) {
-    const pack = JSON.parse(fs.readFileSync(path.join(I18N_PACKS_DIR, `${lang}.json`), 'utf8'));
-    assert.deepEqual(Object.keys(pack).sort(), keys, `${lang}.json`);
+    assert.deepEqual(Object.keys(readPack(lang)).sort(), keys, `${lang}.json`);
   }
 });
 
@@ -52,7 +54,8 @@ test('language packs load from the host that serves the viewer', async () => {
   globalThis.fetch = async (url) => {
     urls.push(String(url));
     const lang = String(url).match(/\/([\w-]+)\.json/)[1];
-    return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(I18N_PACKS_DIR, `${lang}.json`), 'utf8')) };
+    const folder = String(url).includes('/hub/') ? 'hub' : '';
+    return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(I18N_PACKS_DIR, folder, `${lang}.json`), 'utf8')) };
   };
   try {
     await setLocale('fr');

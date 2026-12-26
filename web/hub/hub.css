@@ -286,3 +286,28 @@ h2 { font-size: var(--text-md); }
 .avGhost { width: var(--control-h); height: var(--control-h); }
 .avHint { color: var(--text-muted); font-size: var(--text-sm); }
 .avNote:empty { display: none; }
+
+/* Cast: the tab, and the bar that stays at the bottom while something is cast. */
+.cast, .castPart { display: flex; flex-direction: column; gap: var(--space-3); }
+.castPart { align-items: flex-start; }
+.castPart > .castField, .castPart > .filesSet, .castPart > .avVolume, .castList { align-self: stretch; }
+.castPart > .avVolume { flex: none; }
+.castPart button, .hubCastBar button { min-width: 44px; min-height: 44px; }
+.castPart button:disabled { opacity: 0.5; cursor: default; }
+.castList { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.castList:empty, .castProblem:empty { display: none; }
+.castProblem { color: var(--status-warn); }
+.hubCastBar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-2), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-chrome);
+}
+.castBarTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:has(.hubCastBar:not([hidden])) .hubLayout { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }

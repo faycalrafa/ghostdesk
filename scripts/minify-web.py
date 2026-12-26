@@ -479,6 +479,13 @@ def _compute_i18n_packs(i18n_dir: str) -> tuple[str, dict[str, bytes]]:
             data = json.load(f)
         if not isinstance(data, dict) or not data:
             raise ValueError(f"Invalid i18n locale pack (expected non-empty object): {path}")
+        hub_path = os.path.join(i18n_dir, "hub", f"{lang}.json")  # the hub page's strings
+        if os.path.isfile(hub_path):
+            with open(hub_path, "r", encoding="utf-8") as f:
+                hub = json.load(f)
+            if not isinstance(hub, dict) or not all(k.startswith("hub.") for k in hub):
+                raise ValueError(f"Invalid i18n hub pack (expected hub.* keys): {hub_path}")
+            data = {**data, **hub}
         for k, v in data.items():
             if not isinstance(k, str) or not isinstance(v, str):
                 raise ValueError(f"Invalid i18n entry in {path}: {k!r}")
@@ -492,10 +499,13 @@ def _compute_i18n_packs(i18n_dir: str) -> tuple[str, dict[str, bytes]]:
 
 
 def _export_i18n_packs(packs: dict[str, bytes], out_dir: str) -> None:
-    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "hub"), exist_ok=True)
     for lang, payload in packs.items():
-        with open(os.path.join(out_dir, f"{lang}.json"), "wb") as f:
-            f.write(payload)
+        data = json.loads(payload)
+        for folder, is_hub in (("", False), ("hub", True)):
+            part = {k: v for k, v in data.items() if k.startswith("hub.") == is_hub}
+            with open(os.path.join(out_dir, folder, f"{lang}.json"), "wb") as f:
+                f.write(json.dumps(part, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
 
 def _check_i18n_packs(web_dir: str) -> int:
