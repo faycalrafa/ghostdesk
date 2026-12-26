@@ -32,13 +32,13 @@ Planned features intentionally deferred from v1.0.0 so the core Linux/Windows ho
 
 ## TODO 2 — Pre-Login Boot / SDDM Greeter Capture
 
-**Status:** Deferred (v1.0.0 auto-starts per-user via `systemctl --user enable ghostdesk-host.service` and supports Win+L `kscreenlocker` PAM remote unlock)
+**Status:** Deferred (v1.0.0 auto-starts per-user via `systemctl --user enable app-ghostdesk.service` and supports Win+L `kscreenlocker` PAM remote unlock)
 
 **Goal:** Allow connecting and logging in remotely immediately after a cold reboot before any desktop user session has started.
 
 ### Challenges & Planned Approach
 - SDDM/GDM greeters run in a separate privileged/system compositor seat (`sddm` user) without access to user `xdg-desktop-portal` or PipeWire.
-- Planned approach: optional privileged root helper (`ghostdesk-greeter.service`) using DRM/KMS framebuffer capture + `uinput` input injection only while no user Wayland session is active, handing off seamlessly to the user's `ghostdesk-host.service` once login completes.
+- Planned approach: optional privileged root helper (`ghostdesk-greeter.service`) using DRM/KMS framebuffer capture + `uinput` input injection only while no user Wayland session is active, handing off seamlessly to the user's `app-ghostdesk.service` once login completes.
 
 ---
 

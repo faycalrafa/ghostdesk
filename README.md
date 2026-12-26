@@ -34,7 +34,7 @@ Download the latest `.deb` from [GitHub Releases](https://github.com/faycalrafa/
 ```sh
 # Full Desktop + native Wayland Hub UI
 sudo apt install ./ghostdesk_*_amd64.deb
-systemctl --user enable --now ghostdesk-host.service
+systemctl --user enable --now app-ghostdesk.service
 
 # Ultra-light Headless CLI-only (no GUI deps)
 sudo apt install ./ghostdesk-headless_*_amd64.deb

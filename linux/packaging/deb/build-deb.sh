@@ -77,7 +77,7 @@ fi
 if [[ "$VARIANT" == "full" ]]; then
     PKG_NAME="ghostdesk"
     BIN_NAME="ghostdesk"
-    SVC_NAME="ghostdesk-host.service"
+    SVC_NAME="app-ghostdesk.service"
     DLOPEN_DEPENDS="curl, libcurl4t64 | libcurl4, libwayland-cursor0, libxkbcommon0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0"
     PKG_DESC="GhostDesk — native Wayland remote desktop host (Full Desktop)"
 else
@@ -102,6 +102,10 @@ fi
 
 install -Dm644 "${SOURCE_DIR}/linux/packaging/${SVC_NAME}" \
     "${STAGE_DIR}/usr/lib/systemd/user/${SVC_NAME}"
+if [[ "$VARIANT" == "full" ]]; then
+    # An enabled old name still starts the new unit.
+    ln -s "$SVC_NAME" "${STAGE_DIR}/usr/lib/systemd/user/ghostdesk-host.service"
+fi
 
 install -Dm644 "${SOURCE_DIR}/linux/packaging/60-ghostdesk-uinput.rules" \
     "${STAGE_DIR}/usr/lib/udev/rules.d/60-ghostdesk-uinput.rules"

@@ -585,3 +585,10 @@ Deviations:
 - Files: `linux/src/host/tr_host_route.{h,c}` (new), `tr_host_offer.c`, `tr_host_internal.h`, `tr_host_media.c`, `tr_host_status.c`, `tr_host_sessions.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
 - Tests: `linux/tests/test_host_route.c` (new); stubs in `test_host_media_wire.c`.
 - Deviations: `tr_host_nearby_own_id` is defined in `tr_host_status.c` (no `tr_host_nearby*.c` file is listed), which therefore includes `tr_host_nearby_internal.h`. `tr_host_offer.c` grew to 527 lines instead of shrinking. A caller neither on our LAN nor with a Tailscale address to answer gets all real addresses, as before.
+
+## Slice 43 — One service name
+
+- Files: `linux/packaging/app-ghostdesk.service` (renamed), `linux/packaging/deb/build-deb.sh`, `linux/src/util/gd_service.{h,c}` (new), `linux/src/host/tr_update.c`, `linux/CMakeLists.txt`, `install.sh`, `README.md`, `linux/README.md`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`, `icm/docs/roadmap-todos.md`.
+- Tests: `linux/tests/test_service.c` (new, fake `systemctl`), `test_update_check.c`.
+- decided: `GD_SERVICE_PACKAGED` can be set at compile time so the test ignores a unit installed on this computer; `gd_service_inside` is true under the new and the old name; the new unit is enabled before the old link is removed; `install.sh` stops and disables both names.
+- fixed (was an open risk, user agreed): both update commands note before the install whether either name is `enabled`, and only then disable the old name and enable `app-ghostdesk.service`; a disabled installation stays disabled. Checked on the four cases with `systemctl --root`; no real user service was touched.

@@ -197,8 +197,11 @@ static void test_command_formatting(void) {
     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
     CHECK(strstr(cmd, "sudo pacman -U \"$f\"") != NULL);
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
-    CHECK(strstr(cmd, "systemctl --user reenable ghostdesk-host.service") != NULL);
-    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
+    CHECK(strstr(cmd, "for u in ghostdesk-host.service app-ghostdesk.service; do ") != NULL);
+    CHECK(strstr(cmd, "is-enabled $u 2>/dev/null)\" = enabled ] && e=1") < strstr(cmd, "curl "));
+    CHECK(strstr(cmd, "{ [ -z \"$e\" ] || { systemctl --user disable --now ghostdesk-host.service 2>/dev/null; ") != NULL);
+    CHECK(strstr(cmd, "systemctl --user enable app-ghostdesk.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart app-ghostdesk.service") != NULL);
 
     /* Arch without sha256 or with malformed/injection sha256 omits sha256sum cleanly */
     CHECK(tr_update_format_command_for_platform(
@@ -245,8 +248,11 @@ static void test_command_formatting(void) {
     CHECK(strstr(cmd, "sha256sum -c -") != NULL);
     CHECK(strstr(cmd, "sudo apt-get install -y \"$f\"") != NULL);
     CHECK(strstr(cmd, "systemctl --user daemon-reload") != NULL);
-    CHECK(strstr(cmd, "systemctl --user reenable ghostdesk-host.service") != NULL);
-    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
+    CHECK(strstr(cmd, "for u in ghostdesk-host.service app-ghostdesk.service; do ") != NULL);
+    CHECK(strstr(cmd, "is-enabled $u 2>/dev/null)\" = enabled ] && e=1") < strstr(cmd, "curl "));
+    CHECK(strstr(cmd, "{ [ -z \"$e\" ] || { systemctl --user disable --now ghostdesk-host.service 2>/dev/null; ") != NULL);
+    CHECK(strstr(cmd, "systemctl --user enable app-ghostdesk.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart app-ghostdesk.service") != NULL);
 
     /* Debian/Ubuntu arm64: untrusted URL falls back to canonical GitHub arm64 .deb URL */
     CHECK(tr_update_format_command_for_platform(
@@ -268,7 +274,7 @@ static void test_command_formatting(void) {
           strcmp(plat, "linux-deb-amd64") == 0 ||
           strcmp(plat, "linux-deb-arm64") == 0);
     CHECK(tr_update_format_command("2.4.0", NULL, NULL, cmd, sizeof(cmd)));
-    CHECK(strstr(cmd, "systemctl --user restart ghostdesk-host.service") != NULL);
+    CHECK(strstr(cmd, "systemctl --user restart app-ghostdesk.service") != NULL);
 
     /* Invalid version fails */
     CHECK(!tr_update_format_command("2.2.0;id", NULL, NULL, cmd, sizeof(cmd)));

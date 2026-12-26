@@ -129,6 +129,7 @@ set(TR_LINUX_SOURCES
   src/util/tr_curl.c
   src/util/tr_diag.c
   src/util/tr_hypr.c
+  src/util/gd_service.c
   src/tr_settings.c
   src/tr_tailscale.c
   src/transfer/tr_transfer.c
@@ -637,6 +638,28 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_host_route COMMAND test_host_route)
+
+  add_executable(test_service
+    tests/test_service.c
+    src/util/gd_service.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_service PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  # A packaged unit of this computer must not change what the test sees.
+  target_compile_definitions(test_service PRIVATE
+    _GNU_SOURCE
+    GD_SERVICE_PACKAGED="packaged.service"
+    GD_TEST_UNIT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/packaging/app-ghostdesk.service"
+  )
+  target_compile_options(test_service PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_service COMMAND test_service)
 
   add_executable(test_serve_error_log
     tests/test_serve_error_log.c

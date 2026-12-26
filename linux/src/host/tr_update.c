@@ -2,6 +2,7 @@
 #include "tr_update.h"
 #include "tr_json.h"
 #include "tr_proc.h"
+#include "util/gd_service.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -317,6 +318,18 @@ bool tr_update_parse_manifest(const char *json, size_t json_len,
                                                  tr_update_platform_key(), out);
 }
 
+/* Run before the install: once the old name is only a link, is-enabled answers "alias" for it. */
+#define UPDATE_NOTE_ENABLED \
+    "e=; for u in " GD_SERVICE_OLD " " GD_SERVICE_UNIT "; do " \
+    "[ \"$(systemctl --user is-enabled $u 2>/dev/null)\" = enabled ] && e=1; done; "
+
+/* Disabling the old name also drops the links of the new one, so enable comes after it. */
+#define UPDATE_RESTART \
+    "systemctl --user daemon-reload && " \
+    "{ [ -z \"$e\" ] || { systemctl --user disable --now " GD_SERVICE_OLD " 2>/dev/null; " \
+    "systemctl --user enable " GD_SERVICE_UNIT "; }; } && " \
+    "systemctl --user restart " GD_SERVICE_UNIT ")"
+
 bool tr_update_format_command_for_platform(const char *latest_version, const char *pkg_url,
                                            const char *sha256, const char *platform_key,
                                            char *out, size_t cap) {
@@ -359,22 +372,18 @@ bool tr_update_format_command_for_platform(const char *latest_version, const cha
         const char *deb_arch = strcmp(plat, "linux-deb-arm64") == 0 ? "arm64" : "amd64";
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
+                     UPDATE_NOTE_ENABLED
                      "f=\"$d/ghostdesk-%s-%s.deb\"; curl -fsSL -o \"$f\" '%s' && "
                      "%ssudo apt-get install -y \"$f\" && "
-                     "systemctl --user daemon-reload && "
-                     "(! systemctl --user is-enabled --quiet ghostdesk-host.service || "
-                     "systemctl --user reenable ghostdesk-host.service) && "
-                     "systemctl --user restart ghostdesk-host.service)",
+                     UPDATE_RESTART,
                      norm_ver, deb_arch, url_buf, sha_clause);
     } else {
         n = snprintf(out, cap,
                      "d=$(mktemp -d) && (trap 'rm -rf \"$d\"' EXIT; "
+                     UPDATE_NOTE_ENABLED
                      "f=\"$d/ghostdesk-%s-1-x86_64.pkg.tar.zst\"; curl -fsSL -o \"$f\" '%s' && "
                      "%ssudo pacman -U \"$f\" && "
-                     "systemctl --user daemon-reload && "
-                     "(! systemctl --user is-enabled --quiet ghostdesk-host.service || "
-                     "systemctl --user reenable ghostdesk-host.service) && "
-                     "systemctl --user restart ghostdesk-host.service)",
+                     UPDATE_RESTART,
                      norm_ver, url_buf, sha_clause);
     }
     return n > 0 && (size_t)n < cap;

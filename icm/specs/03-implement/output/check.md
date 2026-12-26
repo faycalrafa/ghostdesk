@@ -41,3 +41,4 @@ slice 39: pass — node cast-player test, full and headless builds exit 0; ctest
 slice 40: pass — node stream-health, hud, i18n, codec-sdp tests 26/26; minify-web.py --check, check_caps.py, links.py exit 0
 slice 41: pass — tailrtc openssl build, ctest 9/9 (30 more runs ok); linux build-full exit 0
 slice 42: pass — full and headless builds exit 0; ctest 5/5 (host_route, host_media_wire, tailscale, peers_auth, host_nearby)
+slice 43: pass — full and headless builds exit 0; ctest test_service, test_update_check 2/2 passed; bash -n exit 0; links.py, check_caps.py, check_icm.py exit 0; update command keeps the enabled state (systemctl --root, 4 cases)

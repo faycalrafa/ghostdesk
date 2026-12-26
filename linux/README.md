@@ -7,12 +7,12 @@ Native C11 Wayland host with PipeWire audio, Wayland/portal capture and input, h
 - **Arch Linux / Omarchy (x86_64):**
   ```sh
   sudo pacman -U ghostdesk-*.pkg.tar.zst
-  systemctl --user enable --now ghostdesk-host.service
+  systemctl --user enable --now app-ghostdesk.service
   ```
 - **Ubuntu 24.04+ / Debian (amd64 / arm64):**
   ```sh
   sudo apt install ./ghostdesk*amd64.deb   # or ghostdesk*arm64.deb
-  systemctl --user enable --now ghostdesk-host.service
+  systemctl --user enable --now app-ghostdesk.service
   ```
 
 Enable HTTPS Certificates in your [Tailscale Admin Console](https://login.tailscale.com/admin/dns) (or switch GhostDesk to **LAN / VPN** mode), then run `ghostdesk status` or open the Hub UI (`ghostdesk`) to connect.

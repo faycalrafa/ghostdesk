@@ -90,8 +90,11 @@ run_sudo() {
 stop_existing() {
   log "Stopping any running GhostDesk services and processes..."
   if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user stop ghostdesk-host.service 2>/dev/null || true
-    systemctl --user disable ghostdesk-host.service 2>/dev/null || true
+    local unit
+    for unit in app-ghostdesk.service ghostdesk-host.service; do
+      systemctl --user stop "${unit}" 2>/dev/null || true
+      systemctl --user disable "${unit}" 2>/dev/null || true
+    done
     systemctl --user stop ghostdesk-panel.service 2>/dev/null || true
   fi
   pkill -x ghostdesk 2>/dev/null || true
@@ -183,9 +186,9 @@ start_service() {
 
   if [[ "${VARIANT}" == "full" ]] && command -v systemctl >/dev/null 2>&1; then
     if systemctl --user show-environment >/dev/null 2>&1; then
-      log "Enabling and starting ghostdesk-host.service..."
+      log "Enabling and starting app-ghostdesk.service..."
       systemctl --user daemon-reload || true
-      if systemctl --user enable --now ghostdesk-host.service; then
+      if systemctl --user enable --now app-ghostdesk.service; then
         sleep 1
         return
       fi

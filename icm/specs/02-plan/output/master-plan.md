@@ -126,7 +126,7 @@ verification passes.
 
 **KDE permission window**
 
-- [ ] Slice 43 — One service name
+- [x] Slice 43 — One service name
 - [ ] Slice 44 — Every start goes through the service
 - [ ] Slice 45 — KDE asks once
 
