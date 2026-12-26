@@ -32,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.nearby.SmallButton
@@ -82,6 +85,19 @@ fun AccountScreen(
         arrived = true
     }
 
+    val tv = LocalTv.current
+    val later = remember { FocusRequester() }
+    val laterButton: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedButton(
+            onClick = onLater,
+            enabled = !busy,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.small,
+            border = hairlineBorder()
+        ) { Text(if (changing) "Cancel" else "Later") }
+    }
+    if (tv) LaunchedEffect(Unit) { runCatching { later.requestFocus() } }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier
@@ -110,6 +126,13 @@ fun AccountScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (tv) {
+                Text(
+                    "Typing with a remote is slow. A phone with the GhostDesk remote can type it.",
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface
+                )
+                laterButton(Modifier.focusRequester(later))
+            }
             Field("Username", user, { user = it }, secret = false, enabled = !busy)
             Field("Passkey", passkey, { passkey = it }, secret = true, enabled = !busy)
             Field("Repeat passkey", repeated, { repeated = it }, secret = true, enabled = !busy)
@@ -125,13 +148,7 @@ fun AccountScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)
             ) {
-                OutlinedButton(
-                    onClick = onLater,
-                    enabled = !busy,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = hairlineBorder()
-                ) { Text(if (changing) "Cancel" else "Later") }
+                if (!tv) laterButton(Modifier)
                 Button(
                     onClick = ::save,
                     enabled = !busy && user.isNotBlank() && passkey.isNotEmpty() && repeated.isNotEmpty(),

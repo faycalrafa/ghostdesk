@@ -36,6 +36,8 @@ import com.ghostdesk.android.ui.nearby.PromptDialog
 import com.ghostdesk.android.ui.settings.SettingsSheet
 import com.ghostdesk.android.ui.share.ShareFlow
 import com.ghostdesk.android.ui.share.ShareTarget
+import com.ghostdesk.android.ui.tv.TvHome
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.viewer.ViewerActivity
 
 @Composable
@@ -45,6 +47,9 @@ fun AppNav(
     onSendFiles: (ShareTarget, List<Uri>) -> Unit
 ) {
     val context = LocalContext.current
+    val tv = LocalTv.current
+    var tvFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    val castShown by NearbyHub.cast.shown.collectAsState()
     val statuses by viewModel.statuses.collectAsState()
     val transferState by TransferStateStore.state.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -180,7 +185,21 @@ fun AppNav(
             }
         )
     } else when (val route = stack.last()) {
-        AppRoute.Hub -> {
+        AppRoute.Hub -> if (tv) {
+            TvHome(
+                groups = groups,
+                actionsFor = ::itemActions,
+                shown = castShown,
+                onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                onOpenShares = { stack.add(AppRoute.Feature(FeatureRoutes.SHARES)) },
+                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
+                onOpenSettings = { showSettings = true },
+                focus = tvFocus,
+                onFocus = { tvFocus = it },
+                message = message,
+                onClearMessage = viewModel::clearMessage
+            )
+        } else {
             HubScreen(
                 groups = groups,
                 statuses = statuses,
@@ -290,7 +309,8 @@ fun AppNav(
         )
     }
 
-    share?.let { waiting ->
+    // Sharing from a TV is not offered.
+    share?.takeUnless { tv }?.let { waiting ->
         ShareFlow(
             share = waiting,
             groups = groups,

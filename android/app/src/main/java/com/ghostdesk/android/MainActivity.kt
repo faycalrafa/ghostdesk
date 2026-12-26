@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,8 @@ import com.ghostdesk.android.remote.RemoteAction
 import com.ghostdesk.android.remote.RemoteKeys
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
+import com.ghostdesk.android.tv.LocalTv
+import com.ghostdesk.android.tv.isTv
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -47,6 +50,7 @@ class MainActivity : ComponentActivity() {
         if (waits && viewModel.share.value == null) handleIncomingIntent(intent)
         autoConnectDone = savedInstanceState != null
 
+        val tv = isTv(this)
         setContent {
             val settings by viewModel.settings.collectAsState()
             val machines by viewModel.machines.collectAsState()
@@ -70,13 +74,15 @@ class MainActivity : ComponentActivity() {
             }
 
             GhostDeskTheme(themeMode = settings.themeMode) {
-                AppNav(
-                    viewModel = viewModel,
-                    onLaunchViewer = { machine ->
-                        launchViewerActivity(this@MainActivity, viewModel, machine)
-                    },
-                    onSendFiles = ::sendFiles
-                )
+                CompositionLocalProvider(LocalTv provides tv) {
+                    AppNav(
+                        viewModel = viewModel,
+                        onLaunchViewer = { machine ->
+                            launchViewerActivity(this@MainActivity, viewModel, machine)
+                        },
+                        onSendFiles = ::sendFiles
+                    )
+                }
             }
         }
     }

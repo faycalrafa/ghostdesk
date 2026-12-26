@@ -89,3 +89,11 @@
   `web/i18n.js`, `web/i18n/hub/*.json`.
 - Tests: `linux/tests/test_mdns_browse.c` (`form=tv`, `form=x`); tests deferred to slice 17.
 - Deviations: the moved block includes `tr_nearby_state_t`, which the transfer struct needs.
+
+## Slice 11 — TV start screen
+
+- Files: `ui/tv/{TvHome,TvParts}.kt`, `AppNav.kt`, `MainActivity.kt`, `ui/account/AccountScreen.kt`,
+  `ui/cast/CastScreen.kt`.
+- Tests: none listed.
+- Deviations: `TvHome` also takes the focus key (held in `AppNav`, which outlives the screen) and the message line.
+  `CastScreen.kt` (not listed) no longer crashes on a TV without a file picker. Strangers have no row, as specified.

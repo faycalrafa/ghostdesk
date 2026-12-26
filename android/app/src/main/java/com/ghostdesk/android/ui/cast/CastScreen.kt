@@ -111,7 +111,7 @@ private fun Choose(id: String) {
         }
     }
 
-    OutlinedButton(onClick = { picker.launch(arrayOf("video/*", "audio/*", "image/*")) }) { Text("Choose a file") }
+    OutlinedButton(onClick = { runCatching { picker.launch(arrayOf("video/*", "audio/*", "image/*")) } }) { Text("Choose a file") }
     if (uri.isNotEmpty()) Text(nearbyPlain(name))
     OutlinedTextField(
         link, { link = it; uri = "" }, Modifier.fillMaxWidth(), label = { Text("Link to a video, sound or picture") },
