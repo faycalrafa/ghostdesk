@@ -2,11 +2,11 @@
 
 Planned features intentionally deferred from v1.0.0 so the core Linux/Windows host, 720p30/60 game streaming, screen-off virtual sessions, and Win+L remote unlock ship lean and stable first.
 
-## Next — 2.1.0: devices without a shared network
+## Done, unreleased — 2.1.0: devices without a shared network
 
-Plan: [`no-network-plan.md`](no-network-plan.md). Bluetooth for small things, a direct Wi-Fi network for large ones.
+Built ([`no-network-plan.md`](no-network-plan.md)); its tests and the real-device checks wait for the end of 2.2.0.
 
-## Then — 2.2.0: casting and Android TV
+## Next — 2.2.0: casting and Android TV
 
 Plan: [`cast-and-tv-plan.md`](cast-and-tv-plan.md). Casting from the hub and from Android, and Android TV.
 

@@ -34,6 +34,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Remote File Browser Drawer | `linux/`, `web/` | Browse and manage host directories (`$HOME`, `Desktop`, `Downloads`) directly inside the viewer. | Planned viewer drawer | `planned` |
 | KDE Dolphin D-Bus Drop Probe | `linux/` | Drop dragged files directly into the open Dolphin folder under the cursor on KDE Plasma Wayland. | `tr_drop_target_probe()` | `planned` |
 | Nearby Devices & Direct Sharing | `linux/`, `android/` | Find GhostDesk devices on the same Wi-Fi, wired or Tailscale network and send them files; the receiver accepts or refuses, and your own devices, with the same username and passkey, pair by themselves. | Panel and app lists, file manager menu, Android Share menu, `ghostdesk nearby`, `ghostdesk send` | `beta` |
+| Devices Without a Shared Network | `linux/`, `android/`, `web/` | Find and reach a device over Bluetooth when there is no common Wi-Fi or Tailscale, and open a direct Wi-Fi network for large things. | Device lists, `Find devices without Wi-Fi`, hub Bluetooth switch, service `link` | `beta` |
 | Friends | `linux/`, `android/` | Let another person's device use chat, walkie-talkie and, after a question, more, without your account. | Panel `⋯`, Android app | `beta` |
 | Chat | `linux/`, `android/`, `web/` | Text messages between devices nearby, with history and delivered marks. | Local hub page, Android app | `beta` |
 | Remote Control | `linux/`, `android/`, `web/` | Use a device as remote, trackpad, keyboard or gamepad for another without its screen. | Local hub page, Android app | `beta` |
@@ -265,7 +266,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Safety:** Transfers are encrypted, and each device has its own lasting key. A name proves nothing, since anyone can choose any name: only a device code that matches the one on the other person's screen shows who is asking. Usernames are claims too. The panel, the app and `ghostdesk nearby` show this device's own code. A run in a name that looks like a device code is shown as `…`; a rough imitation, such as `O` for `0`, stays visible, but the real code is always shown with the word "Code". On Android, Accept, the settings buttons and the choice of a target do nothing for 0.7 s after they appear, or while another app covers the dialog. Accepting files never gives access to the screen, input or clipboard. A weak passkey now opens more than files: choose a long one. A computer accepts a connection from a Tailscale address only when it arrives through the network interface that holds its own Tailscale address, so a neighbour on Wi-Fi cannot use such an address. A Tailscale address that works is replaced only after it failed to answer once, so a device that passes connections on cannot put itself in between; what it would pass on stays encrypted for the real device. Repeated refused requests are blocked for ten minutes; a paired device is never blocked by its address. Of the eight connections at a time, at most three per address, the oldest one that has not said anything yet gives way to a new one, so silent strangers do not keep others out.
 - **Firewall:** A firewall on the computer must allow TCP 7445 and UDP 5353 from the local network, and TCP 7445 from Tailscale. The access rules of the Tailscale network must allow port 7445 too, or the device does not appear. GhostDesk cannot tell when one blocks them. If 7445 is already in use, another free port is taken; other devices then cannot find this one by asking over Tailscale, which always uses 7445.
 - **Limits:**
-  - Linux and Android only, on the same Wi-Fi, wired or Tailscale network. Not over other VPNs or the open internet. Guest networks that keep devices apart need Tailscale on both.
+  - Linux and Android only, on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth (see Devices Without a Shared Network). Not over other VPNs or the open internet. Guest networks that keep devices apart need Tailscale on both.
   - Over Tailscale both devices need 1.8.0. Phones do not find other phones there. IPv6-only networks and Tailscale without a network interface (userspace mode) are not supported. A phone knows Tailscale by its two addresses, IPv4 and IPv6, so with IPv6 turned off in Tailscale it does not use it for sharing.
   - When Tailscale can connect two devices only through its relay, transfers work but are slower.
   - The file manager menu takes files, not folders or links. After a crash of the host it shows the last devices until the next start.
@@ -289,6 +290,19 @@ Update this file in the same change whenever a feature is added, changed, rename
 - **Entry points:** Panel list, drop and account sheets, file manager menu `Send to GhostDesk`, the app's Hub, first-start screen and settings, Android Share menu, notifications, `ghostdesk account`, `ghostdesk connect`, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
 - **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_{nearby*,access,grants}.c`, `linux/src/cli_{nearby*,account}.c`, `linux/src/panel/tr_panel_{nearby*,rows*,account*,drop}.c`, `android/app/src/main/java/com/ghostdesk/android/{nearby,ui/hub,ui/account,ui/nearby,ui/share}/`.
 - **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](nearby-sharing-draft.md).
+
+### Devices Without a Shared Network
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Two devices with no common Wi-Fi and no Tailscale still find each other and work together.
+- **Over Bluetooth alone:** Pairing, friends, chat, remote control with gamepad, walkie-talkie (Opus), files up to 1 MiB together and listing shared folders. A device reached this way is marked `Bluetooth`.
+- **Direct Wi-Fi:** Larger files, folder transfers and changes, speaker, microphone, webcam, casting and the screen make one side open a temporary Wi-Fi network (`Direct Wi-Fi` on the card). A computer hosts before a phone; a computer that would leave the Wi-Fi it uses asks first. A banner shows progress with `Cancel`; the network ends 60 s after its last use and the earlier Wi-Fi returns, also after a crash.
+- **Switches:** Android: `Find devices without Wi-Fi` (under an empty list) and a setting, off until agreed; it asks for the nearby-devices and Wi-Fi (or location) permissions and to turn Bluetooth on. Linux: a switch on the local hub page, on until switched off, with `Turn on Bluetooth`; GhostDesk never powers an adapter by itself.
+- **Limits:** Android 10 or newer; BlueZ on Linux, NetworkManager for the direct network. Windows has neither. Protocol in [`nearby-services.md`](nearby-services.md), B1 to B6.
+- **Tested:** Builds only for the Wi-Fi path and the screens; CTest and Android unit tests of the later parts are deferred to the end of 2.2.0. Not tried on real devices.
+- **Entry points:** Device lists, the app's Hub and Settings, `/api/hub/link/{cancel,bluetooth,bluetooth-on}`, the service `link`.
+- **Owning files:** `linux/src/nearby/tr_ble*`, `tr_nearby_direct.*`, `linux/src/services/gd_link*`, `linux/src/util/gd_hotspot.*`, `android/.../nearby/{Ble*,Link*}.kt`, `android/.../ui/nearby/{BluetoothFind,LinkBanner}.kt`, `web/hub/link*.js`.
+- **Status:** `beta`.
 
 ### Friends
 

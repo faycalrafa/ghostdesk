@@ -2,6 +2,7 @@
 
 Newest first.
 
+- **2026-12-26 — GhostDesk 2.1.0 (not yet released):** Devices without a shared network: Bluetooth LE finding and L2CAP with mutual TLS on Linux and Android, rules and limits for services over Bluetooth, and a temporary direct Wi-Fi network (service `link`). Builds pass; CTest and Android unit tests of the later slices are deferred to the end of 2.2.0; not tried on real devices.
 - **2026-12-26 — Plan-first rule (`icm/_rules/02-auto-plan.md` §6):** Added explicit plan-request rule (synced with `icm-template`): when the user asks to plan (`"plan"`, `"start by planning"`, or similar), write both `spec.md` and a fine-grained `master-plan.md` split into proper slices, stop, and remind the user to switch to a cheaper execute model to save tokens during slice execution (`icm/_rules/02-auto-plan.md`, `icm/_rules/01-change-pipeline.md`, `icm/specs/01-spec/CONTEXT.md`, `icm/specs/02-plan/CONTEXT.md`, `AGENTS.md`).
 - **2026-12-26 — GhostDesk 2.0.0 (not yet released):** Friends, chat, remote control, a Bluetooth controller, walkie-talkie, shared folders, speaker, microphone and webcam, casting to a browser from Linux (by command), a ghost mascot; QR codes removed from Linux and Android; one KDE permission, one card for each computer, a steadier picture and voice. Tested with automated tests; not tried on real devices.
 - **2026-12-25 — GhostDesk v1.10.0 released:** One account and one device list; site moved to 1.10.0.

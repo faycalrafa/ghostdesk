@@ -65,15 +65,21 @@
 
   <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
     <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
-    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">These features are coming in the next release, as beta. They have automated tests and have not been tried on real devices yet. They work between Linux computers and Android phones on the same Wi-Fi, wired or Tailscale network, with no central server.</p>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">These features are coming in the next release, as beta. They have automated tests and have not been tried on real devices yet. They work between Linux computers and Android phones on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth, with no central server.</p>
 
     <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
     <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
-      <li>Install GhostDesk on both devices and put them on the same network.</li>
+      <li>Install GhostDesk on both devices and put them on the same network, or turn Bluetooth on.</li>
       <li>For your own devices, set the same username and passkey on each. They pair by themselves.</li>
       <li>For somebody else, choose <span class="text-ink">Ask to be friends</span> on their device. They answer once.</li>
       <li>On Linux, press <span class="text-ink">⋯</span> on a device in the panel. On Android, tap the device.</li>
     </ol>
+
+    <section id="no-network" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">No shared Wi-Fi</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Devices find each other over Bluetooth, without Bluetooth pairing. Pairing, chat, remote control, walkie-talkie and small files work over it. For large files, folders, sound, camera or the screen, one device opens a temporary direct Wi-Fi network. On Android, choose <span class="text-ink">Find devices without Wi-Fi</span>.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Linux and Android 10 or newer. Files over Bluetooth up to 1 MiB together. A computer with one Wi-Fi card asks before it leaves its network. The direct network needs NetworkManager on Linux.</p>
+    </section>
 
     <section id="friends" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Friends</h2>

@@ -146,7 +146,7 @@ fun ShareTargetDialog(
                     GhostState(
                         GhostMood.SEARCHING,
                         "No devices found nearby",
-                        "Devices must be on the same Wi-Fi or Tailscale network."
+                        "Devices need the same Wi-Fi or Tailscale network, or Bluetooth."
                     )
                 }
             }

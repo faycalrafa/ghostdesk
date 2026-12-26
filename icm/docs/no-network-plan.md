@@ -1,8 +1,8 @@
 # No shared network — plan for 2.1.0
 
-Status: draft. It runs after 2.0.0 is released and before casting and Android TV (2.2.0,
-[`cast-and-tv-plan.md`](cast-and-tv-plan.md)). When it starts, its slices move to `icm/specs/` and get their
-line-exact form there: 2.0.0 still changes some of these files.
+Status: historical. Built as 2.1.0 (not yet released); the contracts as implemented are B1 to B6 in
+[`nearby-services.md`](nearby-services.md), and the run is archived in
+[`../_archive/runs/2026-12-26-no-network/`](../_archive/runs/2026-12-26-no-network/02-plan/master-plan.md).
 
 ## Goal
 

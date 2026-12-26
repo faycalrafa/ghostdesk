@@ -150,7 +150,7 @@ static void print_list(const tr_jv_t *root) {
     printf("\n\n");
     gd_nearby_print_paired(root);
     if (!tr_jv_len(devices)) {
-        puts("No devices found nearby.\nDevices must be on the same Wi-Fi or Tailscale network.");
+        puts("No devices found nearby.\nDevices need the same Wi-Fi or Tailscale network, or Bluetooth.");
     }
     bool others = false;
     for (size_t i = 0; i < tr_jv_len(devices); ++i) {

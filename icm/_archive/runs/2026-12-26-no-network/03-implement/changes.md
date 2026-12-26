@@ -52,3 +52,10 @@
 - Linux: state `ble` {state, on} and device `route`; actions `link/bluetooth-on` and `link/bluetooth` {on}; switch stored as `nearby-bluetooth-off`; `/api/nearby` `via` also says `bluetooth`/`direct`; panel rows name the route; B5 notification text.
 - Tests updated: `HubDevicesTest`, `BleHintTest`, `tests/hub.test.mjs`.
 - Deviations: CTest and Android unit tests not run (deferred by the owner); on a computer the Bluetooth switch is on until switched off (Android: off until agreed), so N3 behaviour is kept; no change to the folder actions, since `tailhttp` serves each request on its own thread and only that action waits (state and Cancel keep working); extra files edited (`tr_nearby_trust.{h,c}`, `tr_ble_bridge.c`, `tr_nearby_notify_access.c`, `tr_host_nearby.c`, `tr_panel_nearby.c`, `tr_panel_state.h`, `AppNav.kt`, `NearbyNeeds.kt`, `NearbyHub.kt`, `NearbySection.kt`, `BleHintTest.kt`); the CLI and share-dialog "no devices" sentences were not reworded.
+
+## Slice N9 — Catalog, site, docs, contexts, history
+
+- Files: `icm/docs/{nearby-services,features,history,roadmap-todos,no-network-plan,cast-and-tv-plan}.md`, `icm/docs/site-coverage.json`, `site/{index,features}.html`, `linux/`, `android/`, `web/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- The CLI and Android share-dialog "no devices" sentences now name Bluetooth (`cli_nearby.c`, `ShareTargetDialog.kt`; neither surface has translations).
+- B1 to B6 were written as implemented (N6 to N8 deviations included), not copied from the spec.
+- Deviations: `features.html` and two code strings edited beyond the slice's list; full verification deferred.

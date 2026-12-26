@@ -17,7 +17,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
   either side closes with `quiet`. Only `chat` does (15 s).
 - Ending: `{"t":"bye","reason":R}`, then close. A queue holds 512 packets and 4 MiB; droppable packets push out
   the oldest droppable one. At most 12 droppable packets wait (240 ms of sound): a new one pushes out the oldest of
-  them. At most 32 channels, 6 per device.
+  them. At most 32 channels, 6 per device; at most 12 services. Over Bluetooth other limits apply (B3).
 
 ## C2 — `friend`, and who may do what
 
@@ -143,13 +143,80 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 |---|---|
 | Nearby sharing | DNS-SD `_ghostdesk-share._tcp`, instance `GhostDesk <id>`, TXT `v`, `id`, `name`, `type`, `user` (only with an account and `who` = `everyone`); TLS 1.2+ with a P-256 key on both sides; `id` = first 32 hex digits of the key's SHA-256, device code = first 16 as `XXXX-XXXX-XXXX-XXXX` |
 | Nearby hello | After the TLS handshake, instead of an offer: `{"v":1,"type":"hello","name","device":"desktop"\|"phone","port","user"}`; a hidden asker leaves out all but `v` and `type`. Answer `{"type":"hello","name","device","user"}`, or `refuse` (`hidden`, `limit`; 1.7 says `invalid`), 10 s in all. Finds devices on Tailscale, which carries no mDNS; always asked on port `7445` |
-| Nearby routes | `lan` first, for 2 s when a `tailnet` route remains, then `tailnet`; the `id` must match on each. `GET /api/nearby` gives `"via"`: `lan` or `tailscale` |
+| Nearby routes | `lan`, `direct`, `tailnet`, `bluetooth`, in that order (B6); `lan` gets 2 s when another route remains; the `id` must match on each. `GET /api/nearby` gives `"via"`: `lan`, `direct`, `tailscale` or `bluetooth` |
 | Nearby account | Username 2 to 32 code points and at most 63 bytes, spaces trimmed, no control characters or U+0300–U+036F; compared with ASCII letters lowered. Passkey 8 to 64 code points, easy ones refused. Secret = hex PBKDF2-HMAC-SHA256(NFC passkey, `ghostdesk-account\|<folded username>`, 600000 rounds, 32 bytes). `user` is optional in mDNS, `hello`, `offer`, `pair` and `connect`; an invalid one counts as absent |
 | Nearby pairing | `{"v":1,"type":"pair","method":"account","name","device","user","a"}`, then `challenge`, `proof`, `paired`: SRP-6a, 3072-bit group of RFC 5054, SHA-256, with the secret as passkey and a random 16-byte salt for the verifier. Refusals `nopasskey`, `passkey`, `limit`, `busy`, `hidden` (also a removed device). The 1.9 methods `compare` and `passkey` get `hidden`; `invalid` means `version`. `{"v":1,"type":"unpair"}` drops the sender, answer `done` |
 | Nearby automatic pairing | Listed, unpaired, not removed devices with the same username, one at a time; checked on changes and every 5 s. The smaller id asks at once, the other after 15 s. `busy`: after 5 s; `unreachable`, `hidden`, or `connection`/`timeout` before the proof: 60 s doubling to 15 min; otherwise not again until the account changes or a restart |
 | Nearby connect | `{"v":1,"type":"connect","name","device","user"}`. A computer answers `{"type":"access","port","token","url"}` or `refuse` (`declined`, `timeout`, `busy`, `limit`, `hidden`, `unavailable`, `invalid`). Locally `port` and 64-hex `token`, `url` only with Tailscale Serve; over Tailscale only `url` (`https://<labels>.ts.net[:port]`). Opened as `http://<address>:<port>/t/<token>`. Paired: at once; others: after `Allow`, 60 s. Phones refuse |
 | Access grants | Memory only, bound to device id and IPv4 address, compared in constant time. Paired: end 24 h after last use; others: 120 s idle without an open session, 12 h in all; at most 64. Ended by removal, account change, shutdown. While the direct port is open only for grants, the QR token is refused |
 | Nearby pairing limits | 10 s per step, 60 s for people; 64 paired and 64 removed devices. Five wrong passkeys in 10 min over all devices pause pairing for 10 min, doubled within a day up to 24 h |
-| Nearby files | `who` (`everyone`, `paired`, `nobody`; damaged means `nobody`) and `setupDone` in `nearby.json`, Android in `settings.json`; `nearby-account.json` and `nearby-devices.json`, Android `account.json` and `devices.json` in `noBackupFilesDir/nearby`; 0600, atomic. The 1.9 files are never read and are deleted once an account is saved |
+| Nearby files | `who` (`everyone`, `paired`, `nobody`; damaged means `nobody`) and `setupDone` in `nearby.json`, Android in `settings.json`; `nearby-bluetooth-off` (Linux: present while the owner has Bluetooth switched off); `nearby-account.json` and `nearby-devices.json`, Android `account.json` and `devices.json` in `noBackupFilesDir/nearby`; 0600, atomic. The 1.9 files are never read and are deleted once an account is saved |
 | Nearby limits | 256 files, 64 KiB of file list; answer 60 s; 1 KiB per 30 s; 64 MiB spare space; 8 connections (3 per address), 3 waiting requests (1 per device and address), 64 listed devices (8 per address); 3 refusals or timeouts in 10 min block the address for 10 min |
 | Nearby peers | Only private or link-local addresses inside a subnet of an own Wi-Fi or Ethernet interface, plus loopback; and Tailscale: a peer inside `100.64.0.0/10` whose connection uses this device's own Tailscale address, any other use of that range being refused. They can only ask who this is, ask to pair, ask to send files and ask to control; with `paired`, strangers get none of these. Files of paired devices start without asking, and paired devices get an access grant without asking; strangers get one only after `Allow` |
+
+## B1 — Bluetooth advertisement
+
+- Service UUID `000b8e9e-40eb-476e-93cd-23d27e4d3d17`, 10 bytes of service data:
+  `[1 version=1][2 PSM, big-endian][1 flags][6 hint]`. Flags: `0x01` computer, `0x02` open to strangers (`who` =
+  `everyone`), `0x04` can open a Wi-Fi network.
+- Hint: the first 6 bytes of HMAC-SHA-256(key, big-endian u64 of Unix seconds / 3600) with
+  key = HKDF-SHA-256(account secret, no salt, info `ghostdesk-ble-v1`, 32 bytes). Without an account: 6 random bytes,
+  new every hour. Name and id are told only inside TLS. Vectors: `tests/fixtures/ble-hints.json`.
+
+## B2 — Bluetooth connection
+
+- L2CAP LE connection-oriented channel, security low, receive size 4096. The TLS of nearby sharing on top, both keys
+  proved; no Bluetooth pairing and no system window. Android 10 or newer.
+- A device connects when the hint matches the hour before, this one or the next, or while its owner has the device
+  list open and flag `0x02` is set.
+- Linux never powers an adapter on by itself. Android searches only while `Find devices without Wi-Fi` is agreed,
+  and pauses searching while it is a Bluetooth controller.
+- Unpaired devices over Bluetooth share one strike bucket (phones change their address): 10 strikes in 10 minutes
+  block them for 10 minutes.
+
+## B3 — What runs over Bluetooth
+
+- Alone: pairing, `friend`, `chat`, `remote` with gamepad, `walkie` with Opus only, files up to 1 MiB together,
+  `folder` `list`, and `link`.
+- Needs a faster route (the caller opens `link`; a receiver over Bluetooth refuses with `slow`): larger files, the
+  other `folder` operations, `av`, `cast`, and walkie-talkie without Opus.
+- A request to view the screen is never accepted over Bluetooth (`unavailable`; grants are bound to an address): the
+  asker opens `link` first.
+- Limits: 64 KiB queued for each channel (not 4 MiB), file chunks of 4 KiB (not 256 KiB), one channel for each device
+  and service, 4 devices.
+
+## B4 — The service `link` (direct Wi-Fi)
+
+- Own devices and friends; a stranger gets `unpaired`. A computer without Wi-Fi or `nmcli` answers `radio`, one that
+  is already busy with another device `busy`.
+- `args` `{"op":"wifi","can":["host","join"],"inuse":bool}` (`inuse`: the asker is a computer whose one Wi-Fi card
+  is connected). `accept` args `{"role":"host","ssid","pass","port"}` when the asked device hosts, or
+  `{"role":"join"}`. A computer hosts before a phone; between two computers the one without Wi-Fi in use.
+- Whoever hosts sends `{"t":"net","ssid","pass","port"}` once the network is up. The other joins, reaches it and
+  sends `{"t":"up","ip","port"}`; the host answers `{"t":"up"}`. Failure: `{"t":"fail","why"}` with `busy`,
+  `denied`, `radio` or `timeout` (30 s).
+- A computer's network is `GhostDesk-` and 4 characters with 16 random characters as passphrase; a phone uses the
+  name and passphrase Android gives its local-only hotspot. A passphrase is never on a command line or in a log.
+- The network ends 60 s after its last transfer, folder, `av`, `cast` or screen use, or with the `link` channel.
+- Linux: `nmcli` (`GHOSTDESK_NMCLI` replaces it in tests), connections `GhostDesk-Direct` (hosting) and
+  `GhostDesk-Join`; `link-restore.json` puts the old network back after a crash. A phone without the permission to
+  open a hotspot only joins.
+
+## B5 — Leaving the own Wi-Fi
+
+A computer that is asked and would host with its one, connected Wi-Fi card asks its owner first, as a prompt with
+`service` `link`: "To reach <name>, this computer leaves its Wi-Fi for a while." Starting the action is the consent
+on the asking side. Wired computers and idle Wi-Fi are not asked.
+
+## B6 — Routes
+
+`lan`, then `direct`, then `tailscale`, then `bluetooth`. Device cards say `Bluetooth` or `Direct Wi-Fi`.
+
+## Local hub state for Bluetooth and `link` (C3)
+
+- `ble` `{"state":"unavailable"|"off"|"on","on":bool}`: the adapter and the owner's switch. Each device has `route`:
+  `bluetooth`, `direct` or `""`.
+- `services.link` `{"state":"off"|"asking"|"starting"|"up"|"ending","device","name","hosting","why"}`; `why` is empty,
+  `busy`, `denied`, `radio`, `timeout` or `ended`.
+- Actions: `link/cancel`, `link/bluetooth` `{"on":bool}` (stored), `link/bluetooth-on` (powers the adapter). On a
+  computer the switch is on until switched off; on Android it is off until agreed.

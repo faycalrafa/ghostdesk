@@ -74,6 +74,9 @@
   "Nearby Devices & Direct Sharing": {
     "site": "nearby"
   },
+  "Devices Without a Shared Network": {
+    "site": "no-network"
+  },
   "Friends": {
     "site": "friends"
   },

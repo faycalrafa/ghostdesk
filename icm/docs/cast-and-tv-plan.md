@@ -1,6 +1,6 @@
 # Casting and Android TV — plan for 2.2.0
 
-Status: deferred by the owner on 2026-12-26. It runs after 2.1.0 ([`no-network-plan.md`](no-network-plan.md)).
+Status: deferred by the owner on 2026-12-26. It runs after 2.1.0 ([`no-network-plan.md`](no-network-plan.md), built).
 Taken unchanged from the plan of 2.0.0, where these were slices 39 to 43. "Slice 37" and "slice 38" are the finished
 cast slices of that run, and C1 to C9 are in [`nearby-services.md`](nearby-services.md). Read the named files again
 before starting: 2.0.0 and 2.1.0 change some of them.

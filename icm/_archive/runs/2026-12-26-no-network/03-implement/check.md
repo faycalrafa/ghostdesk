@@ -7,3 +7,4 @@ slice N5: pass (build only) — linux full/headless build, android assembleDebug
 slice N6: pass (build only, tests deferred) — linux full/headless build (incl. test_hotspot, test_link), check_caps.py & links.py exit 0
 slice N7: pass (build only, tests deferred) — android assembleDebug, unit/androidTest Kotlin compile, lintDebug, minifyReleaseWithR8, check_caps.py & links.py exit 0
 slice N8: pass (build only, tests deferred) — linux full/headless build, android assembleDebug + unit/androidTest Kotlin compile + lintDebug, node web tests 145/145, minify-web.py --check, check_caps.py & links.py exit 0
+slice N9: pass (build and cheap checks only) — linux full/headless build, android assembleDebug, node tests 145/145, check_caps.py 0 violations, links.py and check_icm.py after archiving
