@@ -3,9 +3,7 @@ package com.ghostdesk.android.nearby
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
-import android.provider.Settings
 import com.ghostdesk.android.av.AV_SERVICE
 import com.ghostdesk.android.av.AndroidAvDevices
 import com.ghostdesk.android.av.AvAsks
@@ -56,7 +54,7 @@ object NearbyHub {
         setKeepAliveTime(10, TimeUnit.SECONDS)
         allowCoreThreadTimeOut(true)
     }
-    private val guard = NearbyGuard({ ownTailnetAddress(context) }) { nearbySubnets(context) }
+    private val guard = NearbyGuard({ ownTailnetAddress(context) }) { nearbySubnets(context) + DirectNetwork.subnets }
     private val kept = NearbyTransfers { notifications.show(it) }
     private val accesses = NearbyAccesses()
     private val listener = NearbyListener({ socket -> socket.inetAddress?.let { guard.enter(it, socket.localAddress, socket::closeQuietly) } }, ::serve)
@@ -98,6 +96,10 @@ object NearbyHub {
 
     /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
     lateinit var av: AvService
+        private set
+
+    /** The temporary direct network. Only after [settings]. */
+    lateinit var link: LinkService
         private set
 
     /** Also the absent ones. Only after [settings]. */
@@ -147,7 +149,10 @@ object NearbyHub {
             friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"))
             services = NearbyServices(::ownName, { pairer.user() }, ::dial, trust::find, trust::removed,
                 { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && friendStore.find(it) != null },
-                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null })
+                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null },
+                ensureFast = { link.ensureFast(it) }, current = ::current)
+            link = createLinkService(this.context, { services }, { identity }, { listener.port ?: 0 }, ::current, { transfers.value }, { access.value }) { worker.execute { mergeDevices() } }
+            services.register(link)
             services.register(NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice))
             chat = ChatService(
                 File(this.context.noBackupFilesDir, "chat"), services,
@@ -165,7 +170,8 @@ object NearbyHub {
             folders = FolderHost(
                 services, ShareStore(File(this.context.noBackupFilesDir, "folders")),
                 { DocumentsTree(this.context, it) }, { trust.find(it) != null || friendStore.find(it) != null },
-                NearbyStorage(this.context), release = { DocumentsTree.release(this.context, it) }
+                NearbyStorage(this.context), release = { DocumentsTree.release(this.context, it) },
+                upgrade = { if (link.ensureFast(it)) current(it) else null }
             )
             services.register(folders)
             avAsks = AvAsks(this.context)
@@ -273,7 +279,6 @@ object NearbyHub {
 
     /** Triggers a 20-second BLE scan while something waits to be sent. */
     fun bleScanBrief() = worker.execute { if (::ble.isInitialized) ble.scanBrief(needs) }
-
     /** Pauses BLE scanning while the Bluetooth HID controller is connected. */
     fun setBluetoothHidConnected(connected: Boolean) = worker.execute { if (::ble.isInitialized) ble.setHidConnected(connected) }
 
@@ -294,10 +299,12 @@ object NearbyHub {
 
     private fun mergeDevices() {
         deviceList.value = mergedDevices(onNetwork, onTailnet, trust.devices.value, trust.removedDevices.value,
-            pairer::mismatched, bluetooth = ble.devices.value)
+            pairer::mismatched, direct = listOfNotNull(link.direct), bluetooth = ble.devices.value)
         chat.devicesChanged(deviceList.value)
         look()
     }
+
+    private fun current(id: String): NearbyDevice? = withDirect(deviceList.value.find { it.id == id }, link.direct, id)
 
     /** Pairs the devices of the account by themselves, and again shortly while one is left. Only on the worker. */
     private fun look() {
@@ -324,9 +331,7 @@ object NearbyHub {
         return askHelloIfPaired(host, port, identity, hello, pairer::trusts, allowed)
     }
 
-    /** What the owner called this phone, or else its model. */
-    private fun ownName(): String =
-        nearbyName(Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL.orEmpty())
+    private fun ownName(): String = phoneName(context)
 
     /* ---- receiving ---- */
 
@@ -358,7 +363,8 @@ object NearbyHub {
                 val sources = nearbySources(this.context, uris)
                 kept.edit(id) { it.copy(files = sources.map { file -> NearbyFile(file.name, file.size) }) }
                 sendFiles(device, { ownTailnetAddress(this.context) }, identity, ownName(), sources, ticket, events,
-                    SystemClock::elapsedRealtime, user = pairer.user(), dialBluetooth = ble::connectBluetooth)
+                    SystemClock::elapsedRealtime, user = pairer.user(), dialBluetooth = ble::connectBluetooth,
+                    ensureFast = link::ensureFast, current = ::current)
             } catch (e: Exception) {
                 AppLog.w(TAG, "Sending failed: $e")
                 // "identity" would blame the other device for this phone's own key.
@@ -394,7 +400,6 @@ object NearbyHub {
 
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = kept.dismiss(id)
-
     /* ---- the account and pairing ---- */
 
     /** Sets or changes the username and passkey. [done] gets what is wrong, or null, on another thread: this takes a moment. */
@@ -468,7 +473,8 @@ object NearbyHub {
     fun connect(device: NearbyDevice): String? {
         val (entry, ticket) = accesses.add(device) ?: return null
         thread(name = "nearby-connect", isDaemon = true) {
-            val result = runCatching { requestAccess(entry, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime) }
+            val asked = link.forScreen(entry, ::current) // the screen needs a fast route
+            val result = runCatching { requestAccess(asked, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime) }
                 .getOrElse { entry.copy(state = NearbyAccessState.FAILED) }
             accesses.end(result)
         }

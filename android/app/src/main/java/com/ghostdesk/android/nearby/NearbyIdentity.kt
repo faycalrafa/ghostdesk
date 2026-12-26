@@ -245,9 +245,11 @@ fun nearbyConnect(
     identity: NearbyIdentity,
     clock: () -> Long = ::nearbyClock,
     handshakeMs: Long = HANDSHAKE_MS,
+    /** Of the network the address is on. */
+    newSocket: () -> Socket = { Socket() },
     onSocket: (Socket) -> Unit = {}
 ): NearbyLink {
-    val plain = Socket()
+    val plain = newSocket()
     onSocket(plain)
     try {
         plain.connect(InetSocketAddress(address, port), CONNECT_MS)

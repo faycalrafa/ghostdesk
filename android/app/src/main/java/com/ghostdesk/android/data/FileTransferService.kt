@@ -1,5 +1,6 @@
 package com.ghostdesk.android.data
 
+import com.ghostdesk.android.nearby.DirectNetwork
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -120,7 +121,12 @@ class FileTransferService : Service() {
                     startForeground(NOTIF_PROGRESS_ID, initialNotif)
                 }
                 scope.launch {
-                    runBatch(baseUrl, token, machineName, uris)
+                    DirectNetwork.holds.incrementAndGet() // a direct network stays while files go over it
+                    try {
+                        runBatch(baseUrl, token, machineName, uris)
+                    } finally {
+                        DirectNetwork.holds.decrementAndGet()
+                    }
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(startId)
                 }

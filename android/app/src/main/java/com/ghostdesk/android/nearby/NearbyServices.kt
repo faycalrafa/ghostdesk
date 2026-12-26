@@ -81,7 +81,9 @@ class NearbyServices(
     private val idleMs: Long = NEARBY_IDLE_MS,
     private val friend: (String) -> Boolean = { false },
     /** Optional hook to upgrade a Bluetooth-only peer to a fast route (LAN/Direct/Tailnet). */
-    private val ensureFast: ((String) -> Boolean)? = null
+    private val ensureFast: ((String) -> Boolean)? = null,
+    /** The device as it is listed now, with the route [ensureFast] added. */
+    private val current: (String) -> NearbyDevice? = { null }
 ) {
     /** A place among the channels, from before the connection stands. */
     private class Slot(
@@ -139,6 +141,11 @@ class NearbyServices(
         w.answer = accept
         publish()
         true
+    }
+
+    /** Whether a channel of one of these services to [device] runs on a route that is not Bluetooth. */
+    internal fun usesFast(device: String, services: Set<String>): Boolean = synchronized(slots) {
+        slots.any { it.device == device && !it.overBluetooth && it.service in services }
     }
 
     /** Ends every channel and request of this device with `unpaired`. */
@@ -372,13 +379,15 @@ class NearbyServices(
             var answered = false
             try {
                 var triedFast = false
+                var target = device
                 if (handler.requiresFast && btOnly) {
                     triedFast = true
                     if (ensureFast?.invoke(device.id) != true) throw NearbyException("slow")
+                    target = current(device.id) ?: device
                 }
                 var tailnet = false
-                var overBt = btOnly
-                val reached = connect(device, ticket) {
+                var overBt = btOnly && target === device
+                val reached = connect(target, ticket) {
                     tailnet = it.tailnet
                     overBt = it.bluetooth
                 }

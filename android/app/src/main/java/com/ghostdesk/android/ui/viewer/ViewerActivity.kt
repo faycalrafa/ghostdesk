@@ -46,6 +46,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.ThemeMode
+import com.ghostdesk.android.nearby.DirectNetwork
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.applyThemedSystemBars
 
@@ -81,6 +82,7 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private var webView: WebView? = null
+    private var direct = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var lastBackMs = 0L
     private var autoSyncClipboard = true
@@ -140,6 +142,13 @@ class ViewerActivity : ComponentActivity() {
             return
         }
         AppLog.i("Viewer", "Opening $machineName ($baseUrl)")
+
+        // Over a direct network the page has no way of its own to choose it.
+        if (DirectNetwork.reaches(Uri.parse(baseUrl).host.orEmpty())) {
+            DirectNetwork.bind(this, true)
+            DirectNetwork.holds.incrementAndGet()
+            direct = true
+        }
 
         controller = ViewerController(this) { script, done ->
             webView?.evaluateJavascript(script) { done() } ?: done()
@@ -411,6 +420,11 @@ class ViewerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (direct) {
+            DirectNetwork.holds.decrementAndGet()
+            DirectNetwork.bind(this, false)
+            direct = false
+        }
         controller?.stop()
         controller = null
         mainHandler.removeCallbacksAndMessages(null)

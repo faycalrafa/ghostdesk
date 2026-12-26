@@ -36,3 +36,11 @@
 - For N8: state `services.link` = `{state: off|asking|starting|up|ending, device, name, hosting, why: busy|denied|radio|timeout|ended}`; action `link`/`cancel`; the B5 question is a prompt with `service: "link"`.
 - Tests added: `test_hotspot`, `test_link` (compiled, not run).
 - Deviations: tests deferred to the end of the programme; whoever hosts always sends `{"t":"net"}` once the network is up (the joiner waits for it; a computer's answer also carries `ssid`, `pass`, `port`); the asker adds `"inuse"`; the joiner's `{"t":"up"}` carries `ip` and `port`, the host answers `{"t":"up"}`; B5 asks only when the computer is the asked one (starting the action counts as consent on the asking side); no hook in `tr_nearby_guard` (the hotspot's Wi-Fi interface already counts as a local network); any screen session keeps the network up (sessions do not name their device); only `folder`, `av`, `cast` channels, transfers and access requests count as use; extra files for the 500-line cap; `test_link` covers the asked side only.
+
+## Slice N7 — Wi-Fi path on Android
+
+- Created: `android/.../nearby/LinkNetwork.kt` (`LinkRadio`, `DirectNetwork`, `WifiNetworkSpecifier` / `LocalOnlyHotspot`), `LinkService.kt`, `LinkHub.kt`, `test/.../LinkTest.kt`.
+- Edited: `NearbyHub.kt`, `NearbyServices.kt`, `NearbyTransfer.kt`, `NearbyIdentity.kt` (socket of the joined network), `folders/FolderHost.kt`, `FolderVisit.kt` (other than list opens a direct network first), `ui/viewer/ViewerActivity.kt` (bind on a direct address), `data/FileTransferService.kt`, `data/HostApiClient.kt`, `AndroidManifest.xml` (`CHANGE_WIFI_STATE`, `CHANGE_NETWORK_STATE`, `NEARBY_WIFI_DEVICES`, location up to API 32).
+- For N8: `NearbyHub.link.status` (`OFF|ASKING|STARTING|UP`, device, name, hosting, why) and `link.cancel()`. Hosting needs the runtime permission `NEARBY_WIFI_DEVICES` (API 33+) or `ACCESS_FINE_LOCATION` with location on (26-32), which nothing asks for yet; without it the phone only joins.
+- Tests added: `LinkTest` (compiled, not run).
+- Deviations: tests deferred to the end of the programme; `NearbyService.kt` not changed (the open `link` channel already holds the service); `LinkHub.kt` added for the cap; extra files edited (`NearbyServices`, `NearbyTransfer`, `NearbyIdentity`, folders, `HostApiClient`); the hotspot's subnet is added to the guard.

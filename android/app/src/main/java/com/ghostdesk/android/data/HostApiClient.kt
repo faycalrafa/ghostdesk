@@ -1,5 +1,6 @@
 package com.ghostdesk.android.data
 
+import com.ghostdesk.android.nearby.DirectNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -33,7 +34,7 @@ class HostApiClient {
             var conn: HttpURLConnection? = null
             try {
                 val url = URL("${baseUrl.trimEnd('/')}/api/auth")
-                conn = (url.openConnection() as HttpURLConnection).apply {
+                conn = (DirectNetwork.open(url) as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 5000
                     readTimeout = 5000
@@ -68,7 +69,7 @@ class HostApiClient {
             var conn: HttpURLConnection? = null
             try {
                 val url = URL("${baseUrl.trimEnd('/')}/api/status")
-                conn = (url.openConnection() as HttpURLConnection).apply {
+                conn = (DirectNetwork.open(url) as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 3500
                     readTimeout = 3500
@@ -123,7 +124,7 @@ class HostApiClient {
             val url = URL("${baseUrl.trimEnd('/')}/api/files/upload")
             val encodedName = URLEncoder.encode(filename, StandardCharsets.UTF_8.name())
                 .replace("+", "%20")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (DirectNetwork.open(url) as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 8000
                 readTimeout = 30000
@@ -179,7 +180,7 @@ class HostApiClient {
         var conn: HttpURLConnection? = null
         try {
             val url = URL("${baseUrl.trimEnd('/')}/api/clipboard")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (DirectNetwork.open(url) as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 5000
                 readTimeout = 5000
@@ -220,7 +221,7 @@ class HostApiClient {
         var conn: HttpURLConnection? = null
         try {
             val url = URL("${baseUrl.trimEnd('/')}/api/clipboard/image")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (DirectNetwork.open(url) as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 8000
                 readTimeout = 15000

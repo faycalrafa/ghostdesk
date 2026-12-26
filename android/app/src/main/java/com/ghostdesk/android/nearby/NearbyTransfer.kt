@@ -150,19 +150,23 @@ fun sendFiles(
     name: String, sources: List<NearbySource>, ticket: NearbyTicket, events: NearbyEvents,
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), user: String = "",
     dialBluetooth: NearbyBluetoothDialer? = null,
-    ensureFast: ((String) -> Boolean)? = null
+    ensureFast: ((String) -> Boolean)? = null,
+    /** The device as it is listed now, with the route [ensureFast] added. */
+    current: (String) -> NearbyDevice? = { null }
 ): NearbyResult {
     val result = try {
         val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user).encode()
         val total = sources.sumOf { it.size }
         val btOnly = device.routes.isNotEmpty() && device.routes.all { it.bluetooth }
         var triedFast = false
+        var target = device
         if (btOnly && total > BT_FILES_MAX) {
             triedFast = true
             if (ensureFast?.invoke(device.id) != true) throw NearbyException("slow")
+            target = current(device.id) ?: device
         }
         var usedRoute: NearbyRoute? = null
-        val link = reach(device, ownTailnet, identity, ticket, clock, waits, dialBluetooth = dialBluetooth) { usedRoute = it }
+        val link = reach(target, ownTailnet, identity, ticket, clock, waits, dialBluetooth = dialBluetooth) { usedRoute = it }
         val overBt = usedRoute?.bluetooth == true
         if (overBt && total > BT_FILES_MAX) {
             link.abort()
@@ -220,7 +224,8 @@ private fun reach(
     lateinit var socket: Socket
     var limit: NearbyWatchdog? = null
     try {
-        val link = nearbyConnect(route.address, route.port, id, identity, clock, waits.handshake) {
+        val newSocket = { if (route.direct) DirectNetwork.socket() else Socket() }
+        val link = nearbyConnect(route.address, route.port, id, identity, clock, waits.handshake, newSocket) {
             socket = it
             ticket.attach(it, orderly = false)
             if (!last) limit = NearbyWatchdog(it, clock).apply { allow(FIRST_ROUTE_MS - NEARBY_GRACE_MS) }

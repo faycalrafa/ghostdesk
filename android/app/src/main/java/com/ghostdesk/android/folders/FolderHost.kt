@@ -3,6 +3,7 @@ package com.ghostdesk.android.folders
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.NEARBY_SIZE_MAX
 import com.ghostdesk.android.nearby.NearbyChannel
+import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyPacket
 import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.NearbyServiceAsk
@@ -60,12 +61,14 @@ data class FolderShare(val share: Share, val available: Boolean)
 class FolderHost(
     services: NearbyServices, private val store: ShareStore, private val trees: (String) -> ShareTree,
     private val known: (String) -> Boolean, saves: NearbyStore, private val release: (String) -> Unit = {},
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val idleMs: Long = FOLDER_IDLE_MS
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val idleMs: Long = FOLDER_IDLE_MS,
+    /** Brings up a fast route and returns the device with it. */
+    upgrade: ((String) -> NearbyDevice?)? = null
 ) : NearbyServiceHandler {
     override val name = FOLDER_SERVICE
 
     /** Looking into the folders of another device. */
-    val visit = FolderVisit(services, saves, clock, idleMs)
+    val visit = FolderVisit(services, saves, clock, idleMs, upgrade)
 
     private class Transfer(
         val r: Long, val share: String, val path: String, val replace: Boolean,

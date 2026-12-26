@@ -59,7 +59,9 @@ data class FolderView(
 /** The one device whose folders this phone looks into. Every function is safe from any thread. */
 class FolderVisit(
     private val services: NearbyServices, private val saves: NearbyStore, private val clock: () -> Long,
-    private val idleMs: Long
+    private val idleMs: Long,
+    /** Brings up a fast route and returns the device with it; blocks. */
+    private val upgrade: ((String) -> NearbyDevice?)? = null
 ) {
     private val now = MutableStateFlow(FolderView())
     val state: StateFlow<FolderView> = now.asStateFlow()
@@ -142,6 +144,7 @@ class FolderVisit(
     /** Downloads a file to Downloads. False while a transfer runs or nothing is open. */
     @Synchronized
     fun get(share: String, path: String): Boolean {
+        if (overFast(share) { get(share, path) }) return true
         val open = channel ?: return false
         if (move != null) return false
         val m = Move(number(), share, path)
@@ -154,6 +157,7 @@ class FolderVisit(
     /** Uploads [files] into the folder [path], one after the other. */
     @Synchronized
     fun put(share: String, path: String, files: List<NearbySource>): Boolean {
+        if (files.isNotEmpty() && overFast(share) { put(share, path, files) }) return true
         if (channel == null || move != null || files.isEmpty() || files.size > PUTS_MAX) return false
         queue.clear()
         queue.addAll(files)
@@ -170,6 +174,7 @@ class FolderVisit(
 
     @Synchronized
     private fun change(t: String, share: String, path: String, more: Map<String, JsonPrimitive> = emptyMap()): Boolean {
+        if (overFast(share) { change(t, share, path, more) }) return true
         val open = channel ?: return false
         if (changing != 0L) return false
         changing = number()
@@ -179,6 +184,43 @@ class FolderVisit(
 
     @Synchronized
     fun cancel() = abandon(FolderMove.CANCELLED)
+
+    /**
+     * Only listing works over Bluetooth. A direct network is asked for, the folders are opened again over it and [again]
+     * runs there; without one, [again] runs here and the other device answers "slow". False when nothing is to do.
+     */
+    private fun overFast(share: String, again: () -> Unit): Boolean {
+        val bring = upgrade ?: return false
+        val open = channel?.takeIf { it.overBluetooth && it !== refused } ?: return false
+        val device = view.device
+        val folder = if (view.share == share) view.path else ""
+        view = view.copy(busy = true, note = "")
+        thread(name = "folder-fast", isDaemon = true) {
+            val target = bring(device)
+            val opened = synchronized(this) {
+                if (channel !== open) return@thread // the owner went elsewhere
+                if (target == null) {
+                    refused = open
+                    view = view.copy(busy = false)
+                    again()
+                    return@thread
+                }
+                browse(target)
+                tries
+            }
+            var waited = 0
+            while (waited++ < 150 && synchronized(this) { tries == opened && view.state == FolderVisitState.OPENING }) Thread.sleep(100)
+            synchronized(this) {
+                if (tries != opened || view.state != FolderVisitState.OPEN) return@thread
+                list(share, folder)
+                again()
+            }
+        }
+        return true
+    }
+
+    /** The channel for which no fast route could be made. */
+    private var refused: NearbyChannel? = null
 
     /* ---- the channel ---- */
 
