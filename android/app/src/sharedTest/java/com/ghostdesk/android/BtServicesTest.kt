@@ -321,10 +321,18 @@ class BtServicesTest {
         assertEquals("slow", pcmWhy)
 
         val wOpusRes = LinkedBlockingQueue<Pair<NearbyChannel?, String>>()
-        assertNull(asker.open(btDevice(), "walkie", buildJsonObject {
+        // The refused request gives its place back a moment after it told so.
+        fun joinWithOpus() = asker.open(btDevice(), "walkie", buildJsonObject {
             put("op", "join"); put("channel", roomId); put("callsign", "P0")
             put("codecs", buildJsonArray { add(JsonPrimitive("opus")) })
-        }) { ch, why -> wOpusRes.add(ch to why) })
+        }) { ch, why -> wOpusRes.add(ch to why) }
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        var refused = joinWithOpus()
+        while (refused != null && System.nanoTime() < end) {
+            Thread.sleep(20)
+            refused = joinWithOpus()
+        }
+        assertNull(refused)
         val (opusCh, opusWhy) = wOpusRes.poll(10, TimeUnit.SECONDS)!!
         assertNotNull("Opus walkie join should work over BT (why=$opusWhy)", opusCh)
         opusCh!!.send(buildJsonObject { put("t", "codecs"); put("list", buildJsonArray { }) })
