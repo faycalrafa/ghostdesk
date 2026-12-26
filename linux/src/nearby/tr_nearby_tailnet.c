@@ -52,6 +52,7 @@ void tr_nearby_looking(tr_nearby_t *n) {
     n->looked_ms = tr_nearby_tailnet_ms(n);
     pthread_mutex_unlock(&n->mu);
     if (news) (void)eventfd_write(n->tailnet_wake_fd, 1);
+    tr_nearby_ble_wake(n);
 }
 
 bool tr_nearby_through_tailnet(tr_nearby_t *n, int fd, uint32_t peer, uint32_t *local) {

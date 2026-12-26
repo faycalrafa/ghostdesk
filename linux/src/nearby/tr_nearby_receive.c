@@ -454,13 +454,16 @@ void *tr_nearby_listen_main(void *arg) {
             if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED) (void)poll(p, 1, 200);
             continue;
         }
-        tr_nearby_conn_t *c = may_connect(n, peer.sin_addr.s_addr, fd)
-                                  ? claim_conn(n, fd, peer.sin_addr.s_addr)
-                                  : NULL;
-        if (c && tr_nearby_spawn(n, conn_main, c)) continue;
-        if (c) release_conn(n, c);
-        close(fd);
+        if (!tr_nearby_accept_conn(n, fd, peer.sin_addr.s_addr)) close(fd);
     }
     tr_nearby_worker_done(n);
     return NULL;
+}
+
+bool tr_nearby_accept_conn(tr_nearby_t *n, int fd, uint32_t addr) {
+    if (!tr_nearby_key_is_bluetooth(addr) && !may_connect(n, addr, fd)) return false;
+    tr_nearby_conn_t *c = claim_conn(n, fd, addr);
+    if (c && tr_nearby_spawn(n, conn_main, c)) return true;
+    if (c) release_conn(n, c);
+    return false;
 }

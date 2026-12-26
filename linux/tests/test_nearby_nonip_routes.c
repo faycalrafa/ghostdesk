@@ -10,11 +10,11 @@
 
 #define MIN_MS (60 * 1000)
 
-/* Override weak tr_ble_connect() to verify Bluetooth routes dispatch without TCP connect(). */
+/* Wrap tr_ble_connect() to verify Bluetooth routes dispatch without TCP connect(). */
 static int g_ble_calls;
 static tr_nearby_bt_addr_t g_last_bt;
 
-tr_nearby_io_t tr_ble_connect(tr_nearby_tls_t *out, const tr_nearby_bt_addr_t *bt, int64_t deadline) {
+tr_nearby_io_t __wrap_tr_ble_connect(tr_nearby_tls_t *out, const tr_nearby_bt_addr_t *bt, int64_t deadline) {
     (void)deadline;
     g_ble_calls++;
     if (bt) g_last_bt = *bt;

@@ -144,6 +144,11 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_trust.c
   src/nearby/tr_nearby_account.c
   src/nearby/tr_nearby_tls.c
+  src/nearby/tr_ble_hint.c
+  src/nearby/tr_ble_l2cap.c
+  src/nearby/tr_ble_state.c
+  src/nearby/tr_ble_bluez.c
+  src/nearby/tr_ble_bridge.c
   src/nearby/tr_nearby_guard.c
   src/nearby/tr_nearby.c
   src/nearby/tr_nearby_auto.c
@@ -956,6 +961,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_pair_asked.c
     src/nearby/tr_nearby_text.c
     src/nearby/tr_nearby_tls.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
     src/nearby/tr_nearby_wire_pair.c
@@ -1003,6 +1013,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     ${NEARBY_SOURCES})
   add_executable(test_nearby_friends tests/test_nearby_friends.c ${NEARBY_SOURCES})
   add_executable(test_nearby_routes tests/test_nearby_nonip_routes.c ${NEARBY_SOURCES})
+  target_compile_definitions(test_nearby_routes PRIVATE TR_NEARBY_TLS_NO_WEAK_BLE=1)
+  target_link_options(test_nearby_routes PRIVATE -Wl,--wrap=tr_ble_connect)
   foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -1271,6 +1283,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_pair_asked.c
     src/nearby/tr_nearby_text.c
     src/nearby/tr_nearby_tls.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
     src/nearby/tr_nearby_wire_pair.c
@@ -1323,6 +1340,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_pair_asked.c
     src/nearby/tr_nearby_text.c
     src/nearby/tr_nearby_tls.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
     src/nearby/tr_nearby_wire_pair.c
@@ -1372,6 +1394,36 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   )
   target_link_libraries(test_nearby_notify PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_nearby_notify COMMAND test_nearby_notify)
+
+  add_executable(test_ble
+    tests/test_ble.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_nearby_tls.c
+    src/nearby/tr_nearby_identity.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_ble PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_ble PRIVATE
+    _GNU_SOURCE
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures"
+  )
+  target_compile_options(test_ble PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_ble PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
+  if(SYSTEMD_FOUND)
+    target_compile_definitions(test_ble PRIVATE GHOSTDESK_HAS_SDBUS=1)
+    target_link_libraries(test_ble PRIVATE PkgConfig::SYSTEMD)
+  endif()
+  add_test(NAME test_ble COMMAND test_ble)
 
   add_executable(test_nearby_arrival
     tests/test_nearby_arrival.c
@@ -1470,6 +1522,11 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_pair_asked.c
     src/nearby/tr_nearby_text.c
     src/nearby/tr_nearby_tls.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
     src/nearby/tr_nearby_wire_pair.c

@@ -1,0 +1,99 @@
+{
+  "service_uuid": "000b8e9e-40eb-476e-93cd-23d27e4d3d17",
+  "version": 1,
+  "info": "ghostdesk-ble-v1",
+  "hints": [
+    {
+      "name": "hex64_epoch",
+      "secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "unix_sec": 0,
+      "hour": 0,
+      "key": "eacf6d5d6dabef9b4adf4c7f5d05482f0f977ec9791dfc125a81a016839e36b5",
+      "hint": "f0dfb627a126"
+    },
+    {
+      "name": "hex64_boundary_before",
+      "secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "unix_sec": 3599,
+      "hour": 0,
+      "key": "eacf6d5d6dabef9b4adf4c7f5d05482f0f977ec9791dfc125a81a016839e36b5",
+      "hint": "f0dfb627a126"
+    },
+    {
+      "name": "hex64_boundary_after",
+      "secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "unix_sec": 3600,
+      "hour": 1,
+      "key": "eacf6d5d6dabef9b4adf4c7f5d05482f0f977ec9791dfc125a81a016839e36b5",
+      "hint": "e45c739bff39"
+    },
+    {
+      "name": "ascii_2026",
+      "secret": "correct-horse-battery-staple",
+      "unix_sec": 1798243200,
+      "hour": 499512,
+      "key": "575b492dd8d790e3eb65bfd43c560a2c2308b1969252e2a50119f124f7986702",
+      "hint": "2d158b3fd66b"
+    },
+    {
+      "name": "utf8_non_ascii",
+      "secret": "café-büro-鬼",
+      "unix_sec": 1798246799,
+      "hour": 499512,
+      "key": "455a3456ec6481db39a77cfa349bba18e59173967c19eae5e523de93446de4fc",
+      "hint": "64c28c7e8bb5"
+    },
+    {
+      "name": "utf8_next_hour",
+      "secret": "café-büro-鬼",
+      "unix_sec": 1798246800,
+      "hour": 499513,
+      "key": "455a3456ec6481db39a77cfa349bba18e59173967c19eae5e523de93446de4fc",
+      "hint": "e4d7073320db"
+    }
+  ],
+  "ads": [
+    {
+      "name": "desktop_strangers_host",
+      "valid": true,
+      "version": 1,
+      "psm": 129,
+      "flags": 7,
+      "hint": "f0dfb627a126",
+      "bytes": "01008107f0dfb627a126"
+    },
+    {
+      "name": "phone_paired",
+      "valid": true,
+      "version": 1,
+      "psm": 192,
+      "flags": 0,
+      "hint": "2d158b3fd66b",
+      "bytes": "0100c0002d158b3fd66b"
+    },
+    {
+      "name": "desktop_paired_host",
+      "valid": true,
+      "version": 1,
+      "psm": 4096,
+      "flags": 5,
+      "hint": "64c28c7e8bb5",
+      "bytes": "0110000564c28c7e8bb5"
+    },
+    {
+      "name": "invalid_version",
+      "valid": false,
+      "bytes": "02008101f0dfb627a126"
+    },
+    {
+      "name": "invalid_length_short",
+      "valid": false,
+      "bytes": "01008101f0dfb627a1"
+    },
+    {
+      "name": "invalid_length_long",
+      "valid": false,
+      "bytes": "01008101f0dfb627a12600"
+    }
+  ]
+}

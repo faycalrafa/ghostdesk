@@ -112,6 +112,7 @@ tr_nearby_io_t tr_nearby_tcp_connect(tr_nearby_tls_t *out, const char *ip, uint1
     return io;
 }
 
+#ifndef TR_NEARBY_TLS_NO_WEAK_BLE
 __attribute__((weak)) tr_nearby_io_t tr_ble_connect(tr_nearby_tls_t *out,
                                                     const tr_nearby_bt_addr_t *bt,
                                                     int64_t deadline) {
@@ -124,6 +125,7 @@ __attribute__((weak)) tr_nearby_io_t tr_ble_connect(tr_nearby_tls_t *out,
     }
     return TR_NEARBY_IO_LOST;
 }
+#endif
 
 tr_nearby_io_t tr_nearby_dial(tr_nearby_tls_t *out, int kind, const tr_nearby_route_t *route,
                               int64_t deadline) {

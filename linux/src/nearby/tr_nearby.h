@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transfer/tr_transfer.h"
+#include "tr_ble.h"
 #include "tr_nearby_channel.h"
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
@@ -152,6 +153,10 @@ size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap);
 size_t tr_nearby_transfers(tr_nearby_t *n, tr_nearby_transfer_t *out, size_t cap);
 /* Somebody looks at the list: for 30 seconds, Tailscale is searched more often. */
 void tr_nearby_looking(tr_nearby_t *n);
+/* Bluetooth LE adapter state, explicit power control, and 20s scan trigger. */
+tr_ble_state_t tr_nearby_ble_state(tr_nearby_t *n);
+bool tr_nearby_ble_set_powered(tr_nearby_t *n, bool on);
+void tr_nearby_ble_scan_brief(tr_nearby_t *n);
 
 /* Starts sending. On failure nothing was sent and `err` holds a sentence to show
  * (300 bytes always suffice). */
@@ -371,6 +376,8 @@ struct tr_nearby {
     size_t service_count;
     tr_nearby_channel_t *channels[TR_NEARBY_CHANNELS_MAX];
     tr_nearby_waiting_t prompts[TR_NEARBY_PROMPTS_MAX];
+    struct tr_ble_bridge *ble;
+    int64_t ble_scan_until_ms;
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */
@@ -481,4 +488,10 @@ void tr_nearby_channel_run(tr_nearby_t *n, tr_nearby_channel_t *c, tr_nearby_tls
                            const tr_nearby_accepted_t *accepted);
 int tr_nearby_channel_wake_fd(const tr_nearby_channel_t *c);
 void tr_nearby_channel_reason(tr_nearby_channel_t *c, char out[16]);
+bool tr_nearby_accept_conn(tr_nearby_t *n, int fd, uint32_t addr);
+void tr_nearby_ble_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *hello,
+                         const tr_nearby_bt_addr_t *bt);
+bool tr_nearby_ble_start(tr_nearby_t *n);
+void tr_nearby_ble_destroy(tr_nearby_t *n);
+void tr_nearby_ble_wake(tr_nearby_t *n);
 #endif

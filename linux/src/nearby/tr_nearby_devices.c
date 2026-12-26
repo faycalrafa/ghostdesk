@@ -292,6 +292,30 @@ void tr_nearby_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *he
     unlock_and_tell(n, &names);
 }
 
+void tr_nearby_ble_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *hello,
+                         const tr_nearby_bt_addr_t *bt) {
+    if (!id || !hello || !bt || bt->psm == 0 || strcmp(id, n->identity.id) == 0) return;
+    names_t names;
+    read_names(n, &names);
+    pthread_mutex_lock(&n->mu);
+    size_t i = device_index_locked(n, id);
+    if (i < TR_NEARBY_DEVICES_MAX) {
+        tr_nearby_seen_t *d = &n->devices[i];
+        if (i == n->device_count) {
+            n->device_count++;
+            *d = (tr_nearby_seen_t){0};
+            snprintf(d->found.id, sizeof(d->found.id), "%s", id);
+        }
+        if (!d->routes[TR_NEARBY_LAN].port && !d->routes[TR_NEARBY_TAILNET].port) {
+            snprintf(d->found.name, sizeof(d->found.name), "%s", hello->name);
+            snprintf(d->found.type, sizeof(d->found.type), "%s", hello->device);
+            memcpy(d->found.user, hello->user, sizeof(d->found.user));
+        }
+        d->routes[TR_NEARBY_BLUETOOTH] = (tr_nearby_route_t){.bt = *bt, .seen_ms = tr_nearby_now_ms()};
+    }
+    unlock_and_tell(n, &names);
+}
+
 void tr_nearby_missed(tr_nearby_t *n, uint32_t addr, uint16_t port, int64_t asked_ms) {
     char ip[INET_ADDRSTRLEN] = "";
     struct in_addr in = {.s_addr = addr};

@@ -235,6 +235,7 @@ void tr_nearby_set_visible(tr_nearby_t *n, bool visible) {
     pthread_mutex_unlock(&n->mu);
     ring(n->listen_wake_fd);
     ring(n->wake_fd);
+    tr_nearby_ble_wake(n);
 }
 
 bool tr_nearby_visible(tr_nearby_t *n) {
@@ -284,6 +285,7 @@ uint16_t tr_nearby_port(tr_nearby_t *n) {
 }
 
 static void destroy(tr_nearby_t *n) {
+    tr_nearby_ble_destroy(n);
     tr_nearby_friends_close(n->friends);
     if (n->listen_fd >= 0) close(n->listen_fd);
     if (n->stop_fd >= 0) close(n->stop_fd);
@@ -352,7 +354,8 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     } else if (!tr_nearby_spawn(n, tr_nearby_listen_main, n) ||
                (n->trust && !tr_nearby_spawn(n, tr_nearby_auto_main, n)) ||
                (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n)) ||
-               (cfg->discovery && n->tailnet && !tr_nearby_spawn(n, tr_nearby_tailnet_main, n))) {
+               (cfg->discovery && n->tailnet && !tr_nearby_spawn(n, tr_nearby_tailnet_main, n)) ||
+               (cfg->discovery && !tr_nearby_ble_start(n))) {
         why = "a thread cannot be started";
     }
     if (!why) return n;

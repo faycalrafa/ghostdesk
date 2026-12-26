@@ -186,6 +186,7 @@ bool tr_nearby_set_account(tr_nearby_t *n, const tr_nearby_account_t *account) {
     tr_nearby_devices_changed(n);
     tr_nearby_auto_wake(n);
     (void)eventfd_write(n->wake_fd, 1); /* the announcement carries the username */
+    tr_nearby_ble_wake(n);
     return true;
 }
 
