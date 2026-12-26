@@ -80,6 +80,7 @@ jobs:
           ctest --test-dir tailrtc/build --output-on-failure -j9
 
   windows-x64:
+    if: false # Paused by owner request (2026-12-26) until Windows parity work resumes
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

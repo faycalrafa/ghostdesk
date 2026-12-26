@@ -89,6 +89,7 @@ jobs:
           path: dist/*
 
   windows-x64:
+    if: false # Paused by owner request (2026-12-26) until Windows parity work resumes
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +192,7 @@ jobs:
           path: dist/*
 
   publish-release:
-    needs: [linux-deb, windows-x64, android-apk]
+    needs: [linux-deb, android-apk]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

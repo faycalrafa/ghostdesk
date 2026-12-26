@@ -42,7 +42,7 @@ Canonical source for every project-specific fact.
 | Build (Linux Full) | `cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full` |
 | Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
 | Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
-| Build (Windows x64) | `pwsh windows/build.ps1 -Architecture x64` |
+| Build (Windows x64, paused) | `pwsh windows/build.ps1 -Architecture x64` (CI/release paused by owner request 2026-12-26) |
 | Test (Windows, after a `-Tests -Cache windows` build) | `ctest --test-dir windows/build-x64 -C Release --output-on-failure` |
 | Test (TailRTC) | `cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl && cmake --build tailrtc/build && ctest --test-dir tailrtc/build --output-on-failure -j9` |
 | Lint & shrink (Android, as CI) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8` |
@@ -107,6 +107,6 @@ Canonical source for every project-specific fact.
 | Version source | `VERSION` file at repo root; same value in `linux/CMakeLists.txt` and `android/app/build.gradle.kts` (`versionName`, plus a higher `versionCode`) |
 | Host sync rule | Once a release/change is verified, always update this local host machine (`ghostdesk update` + restart daemon + icon sync, or `.deb` install) and confirm `ghostdesk status` shows the new version |
 | Push policy | Local commits only unless owner explicitly asks to push |
-| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, Windows `.zip`, `SHA256SUMS.txt` on `v*` tag; deploys `site/` to GitHub Pages) |
+| CI / Releases | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/workflows/pages.yml` (publishes `.deb`, `install.sh`, Android `.apk`, `SHA256SUMS.txt` on `v*` tag; Windows `x64` CI/release jobs paused by owner request 2026-12-26; deploys `site/` to GitHub Pages) |
 | Release watch | `gh run list --repo faycalrafa/ghostdesk -L 5` & `gh run watch <id> --repo faycalrafa/ghostdesk --exit-status` (on failure: `gh run view <id> --log-failed`, fix, re-verify, push again) |
 | Crash / error alert bot | **Skipped by owner request** (do not wire Telegram bot) |
