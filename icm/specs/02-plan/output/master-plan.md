@@ -1,14 +1,26 @@
-# Master plan — Together: one app for every device in the room (2.0.0)
+# Master plan — Together: one app for every device in the room (2.0.0, Revised Scope & Hardening)
 
 - Run slug: `together` (the archive folder becomes `icm/_archive/runs/YYYY-MM-DD-together/`)
 - Spec: `icm/specs/01-spec/output/spec.md`
-- Status: auto-approved 2026-12-25 (auto-proceed)
+- Status: approved 2026-12-26 by Faycal Rafa (slices 39 to 55; push and release are asked again)
 
 ## Goal
 
-Add friends, chat, remote control, gamepad, walkie-talkie, shared folders, speaker, microphone,
-webcam, casting and Android TV on top of the encrypted connection GhostDesk already has; remove QR
-codes; bring in the ghost mascot; and make our own rules faster. 44 slices, one version (2.0.0), one release.
+Finish 2.0.0 with what slices 1 to 38 built, repaired and safe to use every day: a steady picture on the LAN, one KDE permission, one card for each computer, short and honest connections, clear voice. Casting from the hub and from Android, and Android TV (the former slices 39 to 43) move unchanged to `icm/docs/cast-and-tv-plan.md` for 2.2.0. Before that comes 2.1.0, devices without a shared network: `icm/docs/no-network-plan.md`.
+
+## Corrections to the audit of 2026-12-25
+
+Checked against the code, this computer and fresh builds on 2026-12-26:
+
+| Audit | Checked |
+|---|---|
+| Set the browser's buffer to 0 on the LAN | Wrong way round. It is 0 below 3 ms already, and that is the likely fault (slice 40) |
+| Restrict clear text to private addresses | Android's rules hold names, not address ranges. Dropped; tokens leave the backup instead (slice 48) |
+| Turn the webcam picture by its angle | A turned picture has a size that the Linux webcam refuses. It is turned inside the same size (slice 48) |
+| `plain()` leaks a scope | It ends by itself. No change |
+| Pairing order in `tr_nearby_pair_asked.c` | `n->pair` is cleared in time. Only the test races (slice 54) |
+| The release build was never tried with R8 | It passes. Lint hides 12 errors (slice 54) |
+| KDE: name of the service | Confirmed in the portal's binary. The switch in the panel is what starts the host outside the service (slices 43 to 45) |
 
 ## How it fits together
 
@@ -22,7 +34,7 @@ codes; bring in the ghost mascot; and make our own rules faster. 44 slices, one 
 - **Execution.** One fresh subagent per slice, in order, never two at once
   (`icm/_rules/01-change-pipeline.md` §4). A failed slice stops the run.
 - **Two repositories.** Slices 2 and 3 are in `/home/faycal/Documents/icm-template`, all others here.
-- **Windows** gets nothing in this run, except that it must still build.
+- **Windows** gets nothing in this run, except that it must still build and its tests run in CI.
 
 ## Inputs read
 
@@ -100,23 +112,45 @@ verification passes.
 - [x] Slice 35 — Speaker, microphone, webcam on Android
 - [x] Slice 36 — Sound and camera controls
 
-**Casting**
+**Casting (Linux CLI + Browser Receiver shipped in 2.0.0; Hub Cast UI & Android Cast deferred to 2.2.0)**
 
 - [x] Slice 37 — Cast source on Linux
-- [ ] Slice 38 — Cast control and browser player
-- [ ] Slice 39 — Cast page in the hub
-- [ ] Slice 40 — Cast source on Android
-- [ ] Slice 41 — Cast control and player on Android
+- [x] Slice 38 — Cast control and browser player
+- [ ] Slice 39 — Background tab keeps its cast
 
-**Android TV**
+**Stutter on the LAN**
 
-- [ ] Slice 42 — Android TV start and layout
-- [ ] Slice 43 — Every screen with a TV remote
+- [ ] Slice 40 — Viewer: LAN buffer and honest warning
+- [ ] Slice 41 — TailRTC: paced keyframes on a LAN
+- [ ] Slice 42 — Host: local path first, and its own id
 
-**Documentation**
+**KDE permission window**
 
-- [ ] Slice 44 — Site, catalog, contexts, history
+- [ ] Slice 43 — One service name
+- [ ] Slice 44 — Every start goes through the service
+- [ ] Slice 45 — KDE asks once
 
+**Android: computers and safety**
+
+- [ ] Slice 46 — Android: one card for one computer
+- [ ] Slice 47 — Android: fastest address opens
+- [ ] Slice 48 — Android: tokens, camera, service types
+
+**Connections and voice**
+
+- [ ] Slice 49 — Quiet chat connections close
+- [ ] Slice 50 — Voice: exact clock, no old sound
+- [ ] Slice 51 — Voice: Opus on Linux
+- [ ] Slice 52 — Voice: Opus on Android
+
+**Solid ground**
+
+- [ ] Slice 53 — Linux: no disk or camera work under the big lock
+- [ ] Slice 54 — Checks that cannot be missed
+
+**Finish**
+
+- [ ] Slice 55 — Site, catalog, contexts, history
 
 ## Contracts
 
@@ -1986,259 +2020,769 @@ Pass when: every command exits 0 and `ctest` reports 0 failed tests and at least
 - Sync: `linux/CONTEXT.md`, `web/CONTEXT.md`.
 - Rollback: `git checkout -- linux/src/services/gd_services.c linux/src/main.c linux/src/cli_commands.h scripts/minify-web.py linux/CMakeLists.txt`, then delete the created files.
 
-## Slice 39 — Cast page in the hub
+## Slice 39 — Background tab keeps its cast
+
+Closes slice 38, whose files are still uncommitted: they are committed together with this slice.
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `web/hub/cast.js` | create | `mountCast(root, api, device)` |
-| `web/hub/cast-model.js` | create | `castState`, `timeText` |
-| `web/hub/hub.js`, `web/hub/hub.css` | edit | tab, bar at the bottom while casting |
-| `linux/src/services/gd_cast.c` | edit | action `pick` (file choice as in `gd_share.c`) |
-| `web/i18n/*.json` | edit | `hub.cast.*` |
-| `tests/hub-cast.test.mjs` | create | the model |
-
-Read only: `linux/src/services/gd_cast.c`, `linux/tests/test_cast.c`; `web/hub/hub-api.js`, `web/tokens.css`.
+| `web/cast/cast.js` | edit | `poll`, new listeners at the end of `start` |
+| `linux/src/services/gd_cast_internal.h` | edit | `PAGE_HIDDEN_MS`, `recv_t.hidden` |
+| `linux/src/services/gd_cast_link.c` | edit | `seen`, `heard` |
+| `linux/tests/test_cast.c` | edit | `test_hidden_page` |
+| `tests/cast-player.test.mjs` | edit | the state body |
+| `icm/docs/nearby-services.md` | edit | C9 |
 
 **Edit instructions**
 
-1. "Choose a file" or a field for a link; then devices as switches, up to 5, own ones and friends; "Cast". While casting: title, place, play/pause, seek, 10 s back and forward, each receiver with its state, "Stop".
-2. Reasons as sentences: `drm` "This service protects its videos. They cannot be cast.", `format` "<name> cannot play this kind of file.", `off`, `full` "Five devices at most."
+1. `gd_cast_internal.h`: `#define PAGE_HIDDEN_MS 90000 /* browsers run a hidden tab's clock once a minute */`; `bool hidden;` in `recv_t`.
+2. `gd_cast_link.c`, `seen(r)`: `until = gd_cast_now() + (r->hidden ? PAGE_HIDDEN_MS : PAGE_GONE_MS)`. In `heard`, for `t = "state"`: `r->hidden = tr_jv_bool(tr_jv_get(root, "hidden"), false)` before anything returns, then set `until` again by the same rule.
+3. `heard`, new `t = "bye"`: `gd_cast_leave(c, r, "left", 0)` and return true. It is checked before the phase check's other messages, but still only while `CASTING`.
+4. `cast.js`: export `stateBody(at, pos, dur, hidden)` returning `{ t: 'state', at, pos, dur, hidden }` and use it in `poll`. On `visibilitychange` post it at once. On `pagehide` with `event.persisted === false`: `navigator.sendBeacon('state', JSON.stringify({ t: 'bye' }))`.
+5. Tests: C — a receiver that said `hidden:true` is still there after 11 s of the test clock and gone after 91 s; `bye` ends it at once with `left`. JS — `stateBody` holds the four values.
 
 **Do not touch**
 
-- playlists, queues
+- `web/cast/hls.light.min.js`, `gd_cast_http.c`; no cast page in the hub, no Android part (both are 2.2.0)
 
 **Verification**
 
 ```bash
-node --experimental-default-type=module --test tests/hub-cast.test.mjs tests/i18n.test.mjs
+node --experimental-default-type=module --test tests/cast-player.test.mjs
 cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
 cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_cast|test_cast_relay)$'
 ```
 
-Pass when: every command exits 0.
+Pass when: every command exits 0 and `ctest` reports 2 tests, 0 failed.
 
 **Line cap and boundaries**
 
-- `cast.js` ~230, `cast-model.js` ~90.
+- `cast.js` ~262, `gd_cast_link.c` ~310.
 
 **Context Sync and rollback**
 
-- Sync: none.
-- Rollback: `git checkout -- web/hub/hub.js web/hub/hub.css linux/src/services/gd_cast.c web/i18n/*.json`, then delete the created files.
+- Sync: C9 in `icm/docs/nearby-services.md`.
+- Rollback: revert this commit; slice 38 goes with it.
 
-## Slice 40 — Cast source on Android
+## Slice 40 — Viewer: LAN buffer and honest warning
+
+Why: below 3 ms of ping, thus only on a good LAN, the viewer asks for no buffer at all; on 4G it asks for 30 to 50 ms. Every late packet then costs a frame, and five lost frames in a second for four seconds show "Slow connection", although the network is fine. Stands on reading the code; slice 41 and the test with the Pixel 5 prove it.
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `android/app/src/main/java/com/ghostdesk/android/cast/CastCache.kt` | create | each part once |
-| `android/app/src/main/java/com/ghostdesk/android/cast/CastSource.kt` | create | file and address |
-| `android/app/src/main/java/com/ghostdesk/android/cast/CastHls.kt` | create | playlists |
-| `android/app/src/main/java/com/ghostdesk/android/cast/CastServer.kt` | create | the temporary server |
-| `android/app/build.gradle.kts` | edit | assets from `../../web/cast` |
-| `android/app/src/test/java/com/ghostdesk/android/CastRelayTest.kt` | create | the cases of slice 37 |
-
-Read only: `linux/src/services/gd_cast_*.c`, `linux/tests/test_cast_relay.c`.
+| `web/stream-health.js` | create | `nextBuffer`, `createWeakNetworkDetector` (moved) |
+| `web/codec.js` | edit | `createJitterBufferController` |
+| `web/overlay.js` | edit | import and re-export of the detector, `sampleHud` |
+| `web/panel-stream.js` | edit | `formatNetworkPath` |
+| `web/i18n.js`, `web/i18n/*.json` | edit | `net.deviceBehind`, `net.lowerQuality`, `read.lan` |
+| `tests/stream-health.test.mjs` | create | both functions |
+| `web/CONTEXT.md` | edit | the new file |
 
 **Edit instructions**
 
-1. The same rules, limits, paths and checks as slice 37, without yt-dlp. A page link gives "This is a web page, not a video. Cast it from a computer with yt-dlp."
-2. Files come as `content://` addresses with `openAssetFileDescriptor`; without random access the file is first copied into the cache folder, with progress. Online: `HttpURLConnection` with the address looked up and checked first and connected to exactly that address.
-3. `CastServer`: plain `ServerSocket`, at most 24 threads, only `GET`, `HEAD` and `POST /state`, request head at most 8 KiB, 10 s to send it. Bound to the address of the network the receivers are in.
-4. The page files come from the assets `index.html`, `cast.css`, `cast.js`, `hls.light.min.js`; `sourceSets["main"].assets.srcDir("../../web/cast")`.
+1. `nextBuffer({ rttMs, droppedDelta, extra = 0 })` returns `{ targetMs, extra }`. Base: `rttMs >= 80` → 50, `>= 20` → 30, else 20. `droppedDelta >= 3` → `extra = min(extra + 15, 45)`; `droppedDelta === 0` → `extra = max(extra - 5, 0)`; else unchanged. `targetMs = base + extra`. `rttMs` null → `{ targetMs: null, extra }`, and the caller changes nothing.
+2. `createJitterBufferController.probe`: read `framesDropped` of the `inbound-rtp` report with `kind === 'video'`, take the difference to the last probe (0 at the first one), call `nextBuffer`, keep `extra`, `apply(targetMs)`. Remove the four `apply` lines with 50, 30, 0 and `null`. After the start-up steps probe every 2000 ms instead of 5000.
+3. Move `createWeakNetworkDetector` to `stream-health.js` and re-export it from `overlay.js`. `sample` also returns `cause`: `'network'` for loss ≥ 5 % or ping ≥ 220 ms, `'device'` when only dropped frames speak. A change of cause starts the streak anew.
+4. `sampleHud`, at a trigger: `device` → `t('net.deviceBehind')` with the button `t('net.lowerQuality')` that calls `setQuality('saver')`; with `saver` already on, no button. `network` → as now, but `net.slowHintCheckRelay` only when `hudPath.startsWith('relay:')`, else `net.slowHint`.
+5. `formatNetworkPath('lan')` returns `t('read.lan')`. In `parts` of `sampleHud` show `formatNetworkPath(hudPath)` always, not only for a relay.
+6. Strings with `.blocks/i18n-add.py`, all nine languages: "This device cannot keep up with the picture", "Lower quality", "Local network".
 
 **Do not touch**
 
-- `web/cast/**` — used as it is
+- `web/session.js`, `web/quality.js`; no change to bitrates or resolutions
 
 **Verification**
 
 ```bash
-(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.CastRelayTest' :app:assembleDebug)
+node --experimental-default-type=module --test tests/stream-health.test.mjs tests/hud.test.mjs tests/i18n.test.mjs tests/codec-sdp.test.mjs
+python3 scripts/minify-web.py --check
 ```
 
-Pass when: every command exits 0.
+Pass when: both exit 0. The tests assert: ping 1, 8 and 16 ms → 20; 45 → 30; 90 → 50; three probes with 5 drops → 65, never above 95; loss 6 % for 9 samples → `network`; 6 dropped frames without loss → `device`.
 
 **Line cap and boundaries**
 
-- `CastServer.kt` ~300, `CastCache.kt` ~210, `CastSource.kt` ~240, `CastHls.kt` ~170.
+- `stream-health.js` ~90; `codec.js` ≤ 485; `overlay.js` shrinks. `stream-health.js` imports nothing.
 
 **Context Sync and rollback**
 
-- Sync: `android/CONTEXT.md` (`cast/`).
-- Rollback: `git checkout -- android/app/build.gradle.kts`, then delete the created files.
+- Sync: `web/CONTEXT.md`.
+- Rollback: revert this commit.
 
-## Slice 41 — Cast control and player on Android
+## Slice 41 — TailRTC: paced keyframes on a LAN
+
+Why: with less than 15 ms of ping the sender may send 256 KiB at once and never pauses inside a frame, so a whole keyframe hits the Wi-Fi in one burst. On 4G it is paced. Baseline on 2026-12-26: 9 of 9 TailRTC tests pass with OpenSSL.
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `android/app/src/main/java/com/ghostdesk/android/cast/CastService.kt` | create | handler for `cast`, both directions, clock |
-| `android/app/src/main/java/com/ghostdesk/android/ui/cast/PlayerActivity.kt` | create | the player |
-| `android/app/src/main/java/com/ghostdesk/android/ui/cast/CastScreen.kt` | create | choose and control |
-| `android/app/src/main/java/com/ghostdesk/android/ui/cast/CastBar.kt` | create | small bar in the hub |
-| `android/gradle/libs.versions.toml`, `android/app/build.gradle.kts` | edit | Media3 1.8.0: `exoplayer`, `exoplayer-hls`, `ui` |
-| `android/app/src/main/AndroidManifest.xml` | edit | the activity, `VIEW` for `http(s)` video types, foreground type `mediaPlayback` |
-| `android/app/src/main/java/com/ghostdesk/android/MainActivity.kt` | edit | shared links and videos offer "Cast" |
-| `android/app/src/main/java/com/ghostdesk/android/ui/hub/DeviceCard.kt`, `android/app/src/main/java/com/ghostdesk/android/AppRoutes.kt` | edit | menu "Cast", route |
-| `android/app/src/test/java/com/ghostdesk/android/CastClockTest.kt` | create | the clock |
-
-Read only: `icm/docs/nearby-services.md`; `linux/src/services/gd_cast.c`, `linux/tests/test_cast.c`.
+| `tailrtc/src/tailrtc_media.c` | edit | `compute_pacer_params`, `tailrtc_drain_tx_slab`, `tailrtc_update_playout_delay` |
+| `tailrtc/src/rtp_rtcp.c` | edit | `tailrtc_rtp_sender_update_playout_delay` |
+| `tailrtc/src/tailrtc_internal.h` | edit | three constants |
+| `tailrtc/tests/test_rtp_packetizer.c` | edit | `test_lan_keyframe_is_paced`, `test_playout_delay_rtt_wire_extension` |
+| `tailrtc/CONTEXT.md` | edit | pacing |
 
 **Edit instructions**
 
-1. C9 with the clock of slice 38; both tests use the same numbers.
-2. `PlayerActivity`: Media3 with the address built from the peer's own address, the port and the token. Pictures are shown fitted, sound with title and ghost `CASTING`. Full screen, screen on, controls for touch and for the keys of a remote (OK play/pause, left and right 10 s, back ends).
-3. Starting from the background: allowed while the app is on screen or the accessibility service is on; else a notification "<name> casts <title>" with "Play". Own devices start without a question, friends are asked.
-4. Sharing a video or a link to GhostDesk from another app offers "Send" and "Cast". Nothing starts without a tap on a device.
-5. A format the device cannot decode ends with `format`. While casting, a foreground service keeps the phone serving, with "Stop" in its notification.
+1. `tailrtc_internal.h`: `TAILRTC_LAN_PACE_BPS 120000000.0`, `TAILRTC_LAN_BURST_BYTES 65536.0`, `TAILRTC_LAN_RESUME_BYTES 16384.0`.
+2. `compute_pacer_params`, clean LAN: `pacing_bps = max(target_bps * 2.5, TAILRTC_LAN_PACE_BPS)` and `max_burst_bytes = TAILRTC_LAN_BURST_BYTES`. The other two branches stay as they are.
+3. `tailrtc_drain_tx_slab`: remove the condition `if (!(clean_lan && rtc->tx_mid_frame))`, so that a frame can pause in the middle. Wait time there: `(deficit_bytes + (clean_lan ? TAILRTC_LAN_RESUME_BYTES : 0)) / bytes_per_us + 1`, with the limits 50 and 15000 µs as now. One wake-up then sends about 14 packets.
+4. Playout delay in the packets, in both functions: ping below 20 ms → maximum 40 ms (`4u`), else 100 ms (`10u`). No value may leave the old one standing. An impaired path keeps 100 to 350 ms.
+5. Test: `test_lan_keyframe_is_paced` with two UDP sockets on 127.0.0.1, a real SRTP context as in `test_dtls_srtp.c`, `bwe.min_rtt_ms = 2`, `bwe.target_bps = 20000000` and one frame of 300 packets: the first call returns 3 and sent between 60000 and 68000 bytes; calls after the time it asks for send all 300 in order within 60 ms. The table in the playout test becomes `{1.5, 8.0, 17.0, 45.0}` → `{4, 4, 4, 10}`.
 
 **Do not touch**
 
-- Google Cast, DLNA
+- `bwe.c`, the retransmission limits, `windows/**`; no FEC
 
 **Verification**
 
 ```bash
-(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.CastClockTest' --tests 'com.ghostdesk.android.CastRelayTest' :app:assembleDebug)
+cmake -S tailrtc -B tailrtc/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILRTC_CRYPTO_BACKEND=openssl && cmake --build tailrtc/build && ctest --test-dir tailrtc/build --output-on-failure -j9
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
 ```
 
-Pass when: every command exits 0.
+Pass when: every command exits 0 and `ctest` reports 9 tests, 0 failed.
 
 **Line cap and boundaries**
 
-- `CastService.kt` ~330, `PlayerActivity.kt` ~280, `CastScreen.kt` ~280, `CastBar.kt` ~100.
+- `tailrtc_media.c` ~752 (has a cap exception). If `tailrtc/build` is not ignored by git, add it to `.gitignore`.
 
 **Context Sync and rollback**
 
-- Sync: `android/CONTEXT.md`; `android/app/proguard-rules.pro` needs nothing for Media3.
-- Rollback: `git checkout -- android/gradle/libs.versions.toml android/app/build.gradle.kts android/app/src/main/AndroidManifest.xml android/app/src/main/java/com/ghostdesk/android/MainActivity.kt android/app/src/main/java/com/ghostdesk/android/ui/hub/DeviceCard.kt android/app/src/main/java/com/ghostdesk/android/AppRoutes.kt`, then delete the created files.
+- Sync: `tailrtc/CONTEXT.md`.
+- Rollback: revert this commit; slice 40 works without it.
 
-## Slice 42 — Android TV start and layout
+## Slice 42 — Host: local path first, and its own id
+
+Why: a viewer that opened the computer by its Tailscale address gets only the Tailscale address for the picture, also on the same Wi-Fi. A viewer on the LAN gets the Tailscale address first.
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `android/app/src/main/AndroidManifest.xml` | edit | `LEANBACK_LAUNCHER`, banner, features not required |
-| `android/app/src/main/res/drawable/tv_banner.xml` | create | 320×180 with ghost and name |
-| `android/app/build.gradle.kts` | edit | `abiFilters` with `armeabi-v7a` |
-| `android/app/src/main/java/com/ghostdesk/android/tv/TvMode.kt` | create | `isTv(context)`, `LocalTv` |
-| `android/app/src/main/java/com/ghostdesk/android/ui/tv/TvHome.kt` | create | start screen |
-| `android/app/src/main/java/com/ghostdesk/android/ui/tv/TvParts.kt` | create | `TvCard`, `TvRow`, focus look |
-| `android/app/src/main/java/com/ghostdesk/android/AppNav.kt` | edit | `TvHome` instead of `HubScreen` |
-| `android/app/src/main/java/com/ghostdesk/android/data/SettingsRepository.kt` | edit | first start on a TV: `receiveInBackground = true` |
-| `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyDiscovery.kt`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/mdns/tr_mdns_browse.h` | edit | optional TXT `form=tv` |
-| `linux/tests/test_mdns_browse.c` | edit | `form` |
+| `linux/src/host/tr_host_route.h`, `linux/src/host/tr_host_route.c` | create | `gd_route_t`, `gd_route_pick`, `gd_route_local`, `gd_route_lan_of` |
+| `linux/src/host/tr_host_offer.c` | edit | "Collect host IPs for ICE answer" |
+| `linux/src/host/tr_host_internal.h` | edit | `tr_session_t.lan` |
+| `linux/src/host/tr_host_media.c` | edit | `tr_host_create_rtc` |
+| `linux/src/host/tr_host_status.c`, `linux/src/host/tr_host_sessions.c` | edit | `networkPath`, `nearbyId` |
+| `linux/tests/test_host_route.c` | create | the table below |
+| `linux/tests/test_host_media_wire.c`, `linux/CMakeLists.txt` | edit | source and test |
 
 **Edit instructions**
 
-1. Manifest: `android.software.leanback`, `android.hardware.touchscreen`, `camera`, `microphone`, `bluetooth` and `wifi` with `required="false"`; `android:banner`; `MainActivity` also gets the category `LEANBACK_LAUNCHER`.
-2. `isTv`: `UiModeManager.currentModeType == UI_MODE_TYPE_TELEVISION` or `FEATURE_LEANBACK`. The device type on the wire stays `phone`, so that 1.10 understands it; `form=tv` is new and only changes icon and words.
-3. `TvHome`: 5 % margin on all sides; on the left the ghost (`SLEEP` after 60 s without a key, else `CALM`), time and "Ready for casting as <name>"; on the right rows "My devices", "Friends", "On this TV" (Walkie-talkie, Folders, Chat, Settings). Text from 18 sp, titles 32 sp.
-4. `TvCard`: 220×140 dp; focused: action-coloured 3 dp edge and size 1.06, 150 ms, none with reduced motion. The first card has the focus at start, and focus returns to the card that was left. OK opens the device's actions as a list from the right side.
-5. Hidden on a TV: "Paste to clipboard", the share dialog, Bluetooth controller, "Receive in the background" (always on), everything that needs a camera or microphone that is not there.
-6. First start: the account screen offers "Later" first, as typing with a remote is slow, and says that a phone with the GhostDesk remote can type it.
+1. `gd_route_t { char ip[16]; uint32_t mask; int prio; }`, `prio` from `tr_tailscale_iface_priority`. `gd_route_local(gd_route_t *out, size_t max)` reads `getifaddrs`: IPv4, up, no loopback.
+2. `bool gd_route_lan_of(const char *peer, const gd_route_t *l, size_t n, char ip[16])`: the own address with `prio == 2` in whose subnet `peer` lies. `peer` may be `a.b.c.d:port`; anything else is false.
+3. `size_t gd_route_pick(const char *caller, const char *tailnet_ip, const char *peer_lan, const gd_route_t *l, size_t n, char out[8][64], bool *lan)`. Caller on a LAN of ours: that own address, other `prio 2`, then 0, then 1. Caller through Tailscale: with `peer_lan` on a LAN of ours, that own address and then `tailnet_ip`; else only `tailnet_ip`. `*lan` is true in the two LAN cases. Virtual bridges (3) only when nothing else exists; nothing at all gives `127.0.0.1`.
+4. `tr_host_handle_offer`: replace the block by these calls. `peer_lan` is `cur_addr` of the entry in `host->ts.peers` whose `ipv4` or `ipv6` is the caller. Is it empty or not on our LAN, ask `tr_tailscale_query` once into a local copy, without `host->mu`; a failure means no LAN path. Set `s->lan`; `tr_host_create_rtc` sets `tailscale_only` only when `!s->lan` as well. The DTLS fingerprint from the signed-in offer still decides who may connect.
+5. `networkPath` in the status and in `/stats`: `"lan"` when `s->lan`, else as now.
+6. `build_status_json`: `tr_jb_kv_str(&jb, "nearbyId", …)` from the new `void tr_host_nearby_own_id(struct tr_host_nearby *, char out[33])`, which takes the lock of that struct; empty without nearby sharing. The reduced answer for callers that are not signed in stays without it; `test_peers_auth` asserts that.
 
 **Do not touch**
 
-- a separate TV app or store listing
+- `tr_tailscale_local_ipv4s` and the share link order, `tailrtc/**`
 
 **Verification**
 
 ```bash
-(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.HubDevicesTest' --tests 'com.ghostdesk.android.NearbyTest' :app:assembleDebug)
 cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
 cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
-ctest --test-dir linux/build-full --output-on-failure -R '^(test_mdns_browse)$'
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_host_route|test_host_media_wire|test_tailscale|test_peers_auth|test_host_nearby)$'
 ```
 
-Pass when: every command exits 0 and `ctest` reports 0 failed tests and at least one run.
+Pass when: every command exits 0 and `ctest` reports 5 tests, 0 failed. `test_host_route` holds: LAN caller 192.168.0.165 → `192.168.0.174` first; caller 100.96.202.23 with `192.168.0.165:38881` → LAN, then Tailscale, `lan` true; the same with `203.0.113.5:41641` or empty → only Tailscale, `lan` false; an address inside `docker0` is no LAN.
 
 **Line cap and boundaries**
 
-- `TvHome.kt` ~290, `TvParts.kt` ~200, `NearbyDiscovery.kt` ≤ 360, `tr_mdns_browse.c` ≤ 350.
+- `tr_host_route.c` ~150; `tr_host_offer.c` shrinks.
 
 **Context Sync and rollback**
 
-- Sync: `android/CONTEXT.md` (`tv/`), `icm/docs/nearby-services.md` C1 (`form`).
-- Rollback: `git checkout -- android/app/src/main/AndroidManifest.xml android/app/build.gradle.kts android/app/src/main/java/com/ghostdesk/android/AppNav.kt android/app/src/main/java/com/ghostdesk/android/data/SettingsRepository.kt android/app/src/main/java/com/ghostdesk/android/nearby/NearbyDiscovery.kt linux/src/mdns/tr_mdns_browse.c linux/src/mdns/tr_mdns_browse.h linux/tests/test_mdns_browse.c`, then delete the created files.
+- Sync: `linux/CONTEXT.md`, status fields in `icm/_rules/11-stack-adapters.md`.
+- Rollback: revert this commit.
 
-## Slice 43 — Every screen with a TV remote
+## Slice 43 — One service name
+
+Why: KDE keeps the permission per application. The portal here (1.18.4) reads the application from the unit name with `^app-(?:[[:alnum:]]+\-)?(.+?)(?:@[[:alnum:]]*|\-autostart)?\.service$`, seen in its binary. `ghostdesk-host.service` does not match and counts as nobody; `app-ghostdesk.service` is `ghostdesk`.
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `android/app/src/main/java/com/ghostdesk/android/theme/Focus.kt` | create | `Modifier.tvFocus()`, `tvPadding()` |
-| `android/app/src/main/java/com/ghostdesk/android/ui/chat/ChatScreen.kt` | edit | focus, large text |
-| `android/app/src/main/java/com/ghostdesk/android/ui/walkie/WalkieScreen.kt` | edit | OK held is the talk key |
-| `android/app/src/main/java/com/ghostdesk/android/ui/folders/FolderScreen.kt` | edit | list, "Play" for media |
-| `android/app/src/main/java/com/ghostdesk/android/ui/cast/PlayerActivity.kt` | edit | controls by keys |
-| `android/app/src/main/java/com/ghostdesk/android/ui/remote/RemoteScreen.kt` | edit | keys go on to the target |
-| `android/app/src/main/java/com/ghostdesk/android/ui/nearby/PromptDialog.kt` | edit | focus on "Refuse" first |
-| `android/app/src/main/java/com/ghostdesk/android/ui/settings/SettingsSheet.kt` | edit | full screen on a TV |
-| `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerActivity.kt` | edit | arrows move the pointer |
+| `linux/packaging/ghostdesk-host.service` → `linux/packaging/app-ghostdesk.service` | rename | content unchanged |
+| `linux/packaging/deb/build-deb.sh` | edit | `SVC_NAME`, a link for the old name |
+| `linux/src/util/gd_service.h`, `linux/src/util/gd_service.c` | create | below |
+| `linux/src/host/tr_update.c` | edit | `tr_update_format_command_for_platform` |
+| `linux/tests/test_update_check.c` | edit | the unit name |
+| `linux/tests/test_service.c`, `linux/CMakeLists.txt` | create / edit | the new file |
+| `install.sh`, `README.md`, `linux/README.md` | edit | the unit name |
 
 **Edit instructions**
 
-1. Every element that can be tapped can be focused and shows it with `tvFocus()`; the order follows the picture; nothing traps the focus; Back always leads one step out.
-2. Walkie-talkie: holding OK talks. Without a microphone the screen says "This TV can only listen."
-3. Folders: videos, pictures and sound of a shared folder play on the TV with `PlayerActivity`, through a cast from the sharing device to this one. This uses the calls of slice 41 without changes.
-4. Viewer: arrows move the pointer with growing speed, OK clicks, Play/Pause opens the menu; a mouse, keyboard or controller at the TV works as on a phone.
-5. A width from 840 dp without a TV (tablets, unfolded phones) gets the two-column form of chat and folders, as the large layout exists now.
+1. `build-deb.sh`, full package: `SVC_NAME="app-ghostdesk.service"` and `ln -s app-ghostdesk.service "${STAGE_DIR}/usr/lib/systemd/user/ghostdesk-host.service"`, so that an enabled old name still starts the new unit. The headless package stays as it is.
+2. `gd_service.h`: `GD_SERVICE_UNIT "app-ghostdesk.service"`, `GD_SERVICE_OLD "ghostdesk-host.service"`, `void gd_service_unit_of(const char *cgroup, char *out, size_t cap)` (last path part of the line `0::`, empty when it is no `.service`), `bool gd_service_inside(void)`, `bool gd_service_usable(void)` (`systemctl` exists, `systemctl --user show-environment` works, `/usr/bin/ghostdesk` can be run), `bool gd_service_active(void)`, `bool gd_service_ensure(char *err, size_t cap)`, `bool gd_service_start(bool again, char *err, size_t cap)`, `bool gd_service_stop(void)`.
+3. `gd_service_ensure`: an update over the air brings no unit file. Without `/usr/lib/systemd/user/app-ghostdesk.service` write the same text to `$XDG_CONFIG_HOME/systemd/user/app-ghostdesk.service` (else `~/.config`), when it is missing or differs. With the packaged one, remove our copy, and only if its text is ours. Then: a link `ghostdesk-host.service` in `graphical-session.target.wants` or `default.target.wants` of the user is removed and the new unit enabled. `daemon-reload` after any change. No other file is touched.
+4. `gd_service_start`: `gd_service_ensure`, then `systemctl --user reset-failed` and `start` or `restart` of the unit, 5 s each. False with the last line of the output in `err`.
+5. `tr_update.c`: in both command texts `is-enabled`, `reenable` and `restart` use the new name; before them `systemctl --user disable --now ghostdesk-host.service 2>/dev/null;`.
+6. `test_service.c` in a temporary `XDG_CONFIG_HOME`: five cgroup texts (new unit, old unit, `app-org.kde.konsole-123.scope`, session scope, empty); the unit file is written once and not again; a file with foreign text stays.
 
 **Do not touch**
 
-- `web/**`
+- `main.c`, `cli_commands.c`, `tr_ota.c`, the panel — slice 44
 
 **Verification**
 
 ```bash
-(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.NearbyPromptTest' --tests 'com.ghostdesk.android.ChatTest' :app:assembleDebug)
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_service|test_update_check)$'
+bash -n install.sh linux/packaging/deb/build-deb.sh
+```
+
+Pass when: every command exits 0 and `ctest` reports 2 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `gd_service.c` ~230. It may use `tr_proc` and `tr_settings`, nothing from `host/` or `panel/`.
+
+**Context Sync and rollback**
+
+- Sync: `linux/CONTEXT.md`, unit name in `icm/_rules/11-stack-adapters.md` and `icm/docs/roadmap-todos.md`.
+- Rollback: revert this commit; the old link keeps working.
+
+## Slice 44 — Every start goes through the service
+
+Why: right now this computer runs `~/.local/share/ghostdesk/ota/v1.10.0/ghostdesk up`, started by the switch in the panel, while the service is stopped. KDE sees another application and asks again. The log also holds 45 failed starts because the port was taken by such a second host.
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/main.c` | edit | `cmd_up`, the log hint in `print_local_diagnostics` |
+| `linux/src/cli_commands.c` | edit | `gd_cmd_stop`, `gd_cmd_update` |
+| `linux/src/host/tr_ota.c`, `linux/src/host/tr_ota.h` | edit | `gd_ota_request_restart` |
+| `linux/src/panel/tr_panel_state.c` | edit | `k_systemd_service_name` |
+| `linux/src/util/gd_service.c`, `linux/src/util/gd_service.h` | edit | `gd_service_wants`, `gd_service_hand_over` |
+| `linux/tests/test_service.c`, `linux/tests/test_ota.c` | edit | the decision |
+
+**Edit instructions**
+
+1. `bool gd_service_wants(int argc, char **argv, const char *self, bool usable)`, pure: true when `usable`, `self` is `/usr/bin/ghostdesk` or lies in `/.local/share/ghostdesk/ota/`, and the arguments hold nothing but `--no-qr`. A build from the source tree, `--port`, `--headless` and `--foreground` keep the way they have.
+2. `cmd_up` without `--foreground`, when it wants the service: already answering and `gd_service_active()` → "already running", as now. Answering without it → `gd_cmd_stop`, then start. Then `gd_service_start(false)`, wait up to 5 s for the status, print the same lines; the log line is `journalctl --user -u app-ghostdesk.service`. On failure print the reason and go on with the old way.
+3. `cmd_up --foreground` inside the old unit (cgroup says `ghostdesk-host.service`): `gd_service_hand_over()` runs `systemd-run --user --collect --quiet sh -c 'systemctl --user stop ghostdesk-host.service; systemctl --user start app-ghostdesk.service'` after `gd_service_ensure`, waits for SIGTERM at most 15 s and exits with 0. This moves an installation that updated itself from 1.10. If `systemd-run` fails, it goes on in place.
+4. `gd_cmd_stop`: stops the new unit, the old one and the headless one, then strays as now. `gd_cmd_update`: after the stop, `gd_service_start(false)` when usable, else as now.
+5. `gd_ota_request_restart`: usable → `systemctl --user restart --no-block app-ghostdesk.service` after `gd_service_ensure`; else the shell line as now. The panel's switch calls `<self> up` and `<self> stop` and needs no change; its autostart uses `GD_SERVICE_UNIT`.
+6. Tests: the table of `gd_service_wants` with eight rows. No test calls the real `systemctl`: `test_service` puts a script of that name first in `PATH`.
+
+**Do not touch**
+
+- the headless service, the tray, `gd_session_env_*`
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_service|test_ota|test_session_env|test_panel_nearby)$'
+! grep -rn "ghostdesk-host" linux/src --include=*.c --include=*.h | grep -v gd_service
+```
+
+Pass when: every command exits 0 and `ctest` reports 4 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `gd_service.c` ~300, `main.c` ~965 and `tr_panel_state.c` (have exceptions), `cli_commands.c` ≤ 480.
+
+**Context Sync and rollback**
+
+- Sync: `linux/CONTEXT.md`.
+- Rollback: revert this commit.
+
+## Slice 45 — KDE asks once
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/capture/tr_portal_internal.h` | edit | `tr_portal_after_failure` |
+| `linux/src/capture/tr_portal_session.c` | edit | loop in `portal_session_open_impl` |
+| `linux/src/host/tr_host_portal.c` | create | `tr_host_handle_portal` |
+| `linux/src/host/tr_host_http.c`, `linux/src/host/tr_host_internal.h` | edit | route |
+| `linux/src/cli_authorize.c` | create | `gd_cmd_authorize` (moved), `ask_preapproval` |
+| `linux/src/cli_commands.c`, `linux/src/cli_commands.h` | edit | `gd_local_http_req_wait` |
+| `linux/tests/test_portal_pipewire.c`, `linux/tests/test_host_hub.c` | edit | below |
+| `install.sh`, `linux/CMakeLists.txt` | edit | `--preapprove-portal`; sources |
+
+**Edit instructions**
+
+1. `static inline tr_portal_next_t tr_portal_after_failure(bool had_token, bool started, bool done, uint32_t response)` with `{ bool retry, clear; }`. No token → neither. `Start` answered 2 → both. `Start` answered 1, the person said no → neither. `Start` without an answer → neither. A failure before `Start` → retry without the token, and keep the file. The loop uses only this; a token is replaced only by a new one.
+2. `POST /api/portal/authorize`, only for this computer (`local && !is_direct_req`, else 403 "Local access required."): body `{"virtual":bool}`. Calls `tr_portal_phys_acquire(true)`, with `virtual` also `tr_portal_session_open_virtual(true)` when no virtual stream came along. Answer `{"ok":true,"saved":bool,"virtual":bool}` or 409 "The permission was not given.". One at a time; a second one gets 409 "A permission window is already open.". The session stays open for the next viewer.
+3. `gd_local_http_req_wait(port, method, path, body, seconds)`; `gd_local_http_req` calls it with 2.
+4. `gd_cmd_authorize`: service usable → start it if it is not active, then this request with 75 s. Otherwise the portal in this process, as now. Options `--physical-only`, `--force` as now, new `--preapprove`.
+5. `ask_preapproval`, only with `KDE` in `XDG_CURRENT_DESKTOP` and `flatpak` in the path, and when `flatpak permissions kde-authorized` has no line with `remote-desktop` and `ghostdesk`. At a terminal: "Let GhostDesk see and control this desktop without KDE asking again? Any program that runs as GhostDesk gets this right. [Y/n]". Yes, or `--preapprove` → `flatpak permission-set kde-authorized remote-desktop ghostdesk yes`, then print how to undo it: `flatpak permission-remove kde-authorized remote-desktop ghostdesk`. No terminal and no option → nothing.
+6. `install.sh`: `--preapprove-portal` hands `--preapprove` to `ghostdesk authorize`; the question itself exists only in the program. Tests: six rows of `tr_portal_after_failure`; the route refuses a caller without the local key.
+
+**Do not touch**
+
+- `tr_portal_eis.c`, `tr_portal_monitor.c`; old entries in the permission store stay
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_portal_pipewire|test_host_hub|test_local_auth|test_service)$'
+bash -n install.sh
+```
+
+Pass when: every command exits 0 and `ctest` reports 4 tests, 0 failed. No test opens a real permission window.
+
+**Line cap and boundaries**
+
+- `cli_authorize.c` ~150, `tr_host_portal.c` ~90, `cli_commands.c` shrinks.
+
+**Context Sync and rollback**
+
+- Sync: `linux/CONTEXT.md`, route in `icm/_rules/11-stack-adapters.md`.
+- Rollback: revert this commit; `flatpak permission-remove kde-authorized remote-desktop ghostdesk`.
+
+## Slice 46 — Android: one card for one computer
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `android/app/src/main/java/com/ghostdesk/android/data/Models.kt` | edit | `MachineAddress`, `SavedMachine.addresses`, `MachineStatus.Online.deviceId` |
+| `android/app/src/main/java/com/ghostdesk/android/data/MachineMerge.kt` | create | `mergeMachines` |
+| `android/app/src/main/java/com/ghostdesk/android/data/MachineRepository.kt` | edit | `upsert`, `link`, `load` |
+| `android/app/src/main/java/com/ghostdesk/android/data/HostApiClient.kt` | edit | `probeStatus` |
+| `android/app/src/main/java/com/ghostdesk/android/ui/hub/HubViewModel.kt` | edit | `refreshAllStatuses`, `saveFromInput` |
+| `android/app/src/main/java/com/ghostdesk/android/ui/hub/HubDevices.kt` | edit | `nearbyWithoutSaved` |
+| `android/app/src/test/java/com/ghostdesk/android/MachineMergeTest.kt` | create | below |
+
+**Edit instructions**
+
+1. `@Serializable data class MachineAddress(val url: String, val token: String = "")`; `SavedMachine.addresses: List<MachineAddress> = emptyList()` holds every known address except `baseUrl`. Older versions ignore the field and still open `baseUrl`.
+2. `mergeMachines(list)`: entries with the same non-empty `deviceId` become one. The one connected last gives `id`, `name`, `baseUrl` and `token`. `addresses` is all other addresses, one per URL without regard to case; of two equal ones the one with a token stays, of two tokens that of the entry connected last. `lastConnectedMs` is the largest, `addedAtMs` the smallest, `tailnetUrl` the first that is not empty. Entries without `deviceId` stay as they are. Order as in `load`.
+3. `load`, `link` and `upsert` pass their result through `mergeMachines` before saving. `upsert` without `existingId` also finds an entry by one of its `addresses`, and then changes only that address's token.
+4. `probeStatus` reads `nearbyId` when it is 32 characters of `0-9a-f`, else "". `refreshAllStatuses` and `saveFromInput` call `link` with it. Has the entry another `deviceId` already, nothing is linked: that address now belongs to another computer, and the card shows it as offline.
+5. `nearbyWithoutSaved` compares with `baseUrl` and all `addresses`.
+6. Tests: LAN and Tailscale entry of one computer → one, both tokens there; three entries; equal URL with and without token; two computers without id stay two; JSON of 1.10 loads; saving twice changes nothing.
+
+**Do not touch**
+
+- `hubGroups`, `NearbyHub`; the file stays `machines.json`
+
+**Verification**
+
+```bash
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.MachineMergeTest' --tests 'com.ghostdesk.android.HubDevicesTest' --tests 'com.ghostdesk.android.HubConnectTest' :app:assembleDebug)
+```
+
+Pass when: exit 0.
+
+**Line cap and boundaries**
+
+- `MachineMerge.kt` ~60, no Android import. `HubViewModel.kt` ≤ 320.
+
+**Context Sync and rollback**
+
+- Sync: `android/CONTEXT.md`.
+- Rollback: revert this commit. Merged cards stay merged; no token is lost.
+
+## Slice 47 — Android: fastest address opens
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `android/app/src/main/java/com/ghostdesk/android/data/MachineRoute.kt` | create | `isLanAddress`, `pickAddress` |
+| `android/app/src/main/java/com/ghostdesk/android/ui/hub/HubViewModel.kt` | edit | `open`, `opening` |
+| `android/app/src/main/java/com/ghostdesk/android/ui/hub/HubConnect.kt` | edit | `end` |
+| `android/app/src/main/java/com/ghostdesk/android/AppNav.kt` | edit | `onOpen`, after "Add computer" |
+| `android/app/src/main/java/com/ghostdesk/android/MainActivity.kt` | edit | automatic reconnect, `onLaunchViewer` |
+| `android/app/src/test/java/com/ghostdesk/android/MachineRouteTest.kt` | create | below |
+| `android/app/src/test/java/com/ghostdesk/android/HubConnectTest.kt` | edit | fallback |
+
+**Edit instructions**
+
+1. `isLanAddress(url)`: the host is a literal IPv4 address in 10/8, 172.16/12, 192.168/16 or 169.254/16. 100.64/10 and names are not. No name is looked up.
+2. `suspend fun pickAddress(machine, probe: suspend (MachineAddress) -> MachineStatus, lanFirstMs: Long = 1200): MachineAddress?` asks all addresses at once, each with its own token only. An answer counts when it is `Online` and its `deviceId` is empty or the machine's. A LAN answer wins at once. After `lanFirstMs`, or once every LAN address has failed, the first other answer wins. Nobody → null. One address only → returned without asking.
+3. `HubViewModel.open(machine, onReady: (SavedMachine) -> Unit)`: calls `pickAddress`, then `onReady(machine.copy(baseUrl, token))`; null → `machine` as it is, so that the viewer shows its own error. `opening: StateFlow<String?>` is the machine's id meanwhile: the card shows its busy look, and a second tap does nothing. Nothing is saved.
+4. All three places that open a saved computer go through `open`: a tap, "Add computer", the automatic reconnect.
+5. `HubConnect.end`: a request that ended with `unreachable`, `connection`, `timeout` or `unavailable` for an item with a saved `machine` and the purpose `View` calls the new parameter `fallback(machine)` instead of the message; the view model passes `open`.
+6. Tests with virtual time: LAN in 300 ms and Tailscale in 50 ms → LAN; LAN dead and Tailscale in 50 ms → Tailscale as soon as LAN failed, at most 1200 ms; another `deviceId` at the LAN address → Tailscale; `declined` has no fallback.
+
+**Do not touch**
+
+- `NearbyTransfer.kt` (`reach` already prefers the LAN), `ViewerActivity.kt`
+
+**Verification**
+
+```bash
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.MachineRouteTest' --tests 'com.ghostdesk.android.HubConnectTest' :app:assembleDebug)
+```
+
+Pass when: exit 0.
+
+**Line cap and boundaries**
+
+- `MachineRoute.kt` ~80, `HubViewModel.kt` ≤ 345, `AppNav.kt` ≤ 330.
+
+**Context Sync and rollback**
+
+- Sync: `android/CONTEXT.md`.
+- Rollback: revert this commit.
+
+## Slice 48 — Android: tokens, camera, service types
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `android/app/src/main/AndroidManifest.xml` | edit | `allowBackup`, `dataExtractionRules` |
+| `android/app/src/main/res/xml/data_extraction_rules.xml` | create | excludes everything |
+| `android/app/src/main/java/com/ghostdesk/android/av/AvForegroundService.kt` | edit | `onStartCommand`, `show`, the collector |
+| `android/app/src/main/java/com/ghostdesk/android/av/AvPicture.kt` | create | `avNv21` (moved), `avUpright` |
+| `android/app/src/main/java/com/ghostdesk/android/av/AvCamera.kt` | edit | `frame`, `bind`, `close` |
+| `android/app/src/test/java/com/ghostdesk/android/AvTest.kt` | edit | below |
+
+**Edit instructions**
+
+1. Manifest: `android:allowBackup="false"`, `android:dataExtractionRules="@xml/data_extraction_rules"`. The file excludes the domains `root`, `file`, `database`, `sharedpref` and `external` in `cloud-backup` and in `device-transfer`. `machines.json` stays where it is. Clear text stays allowed: Android's rules know names, no address ranges, and computers are opened by address.
+2. `internal fun avTypes(shown: List<AvShown>, sharing: Boolean): Int`: only what is in use now, plus `MEDIA_PROJECTION` when `sharing`. `onStartCommand` uses it instead of `fold(types)`.
+3. The collector: when `avTypes(now, false)` lacks a type of `types`, call `show` with the smaller value. If Android refuses this, keep the running service and only change the notice: `show` gets a parameter `must`, and only `must = true` leads to `stopAll`.
+4. `avUpright(nv21, width, height, degrees, out)`: 0 → the input; 180 → turned; 90 and 270 → the upright picture, scaled to the full height and centred between black bars (Y 16, UV 128), in the same width and height. The Linux webcam takes only 1280×720 and 640×480, so the size must not turn. For a target pixel in the content, `ux = cx * height / cw`, `uy = y * width / height`; 90: source `(uy, height - 1 - ux)`; 270: source `(width - 1 - uy, ux)`. `cw = height * height / width`, made even.
+5. `AvCamera`: an `OrientationEventListener` sets `use.targetRotation` (0, 90, 180, 270 at 45° limits), started in `bind`, ended in `close`; `frame` turns by `imageInfo.rotationDegrees`. The NV21 arrays, the result and the `ByteArrayOutputStream` are fields and used again, on the worker thread only.
+6. Tests: projection ended while a speaker plays → only `MEDIA_PLAYBACK`; a 4×2 picture turned by 0, 90, 180, 270, against values written out; the size of the result never changes.
+
+**Do not touch**
+
+- `ConsentActivity.kt`, `AvService.kt`, `gd_vcam.c`; `plain()` ends by itself, contrary to the first finding
+
+**Verification**
+
+```bash
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.AvTest' :app:assembleDebug)
+```
+
+Pass when: exit 0.
+
+**Line cap and boundaries**
+
+- `AvPicture.kt` ~90, `AvCamera.kt` ~190.
+
+**Context Sync and rollback**
+
+- Sync: `android/CONTEXT.md`.
+- Rollback: revert this commit.
+
+## Slice 49 — Quiet chat connections close
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/nearby/tr_nearby_channel.h`, `linux/src/nearby/tr_nearby_channel.c` | edit | `tr_nearby_service_t.quiet_ms`, `pump`, `take_in`, `tr_nearby_channel_send` |
+| `linux/src/services/gd_chat.c` | edit | `gd_chat_serve`, `on_close` |
+| `linux/tests/test_nearby_channel.c`, `linux/tests/test_chat.c` | edit | below |
+| `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyChannel.kt`, `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyServices.kt` | edit | `quietMs` |
+| `android/app/src/main/java/com/ghostdesk/android/chat/ChatService.kt` | edit | `quietMs`, `onClose` |
+| `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyService.kt`, `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyNotifications.kt` | edit | `Role.LINK`, `service` |
+| `android/app/src/sharedTest/java/com/ghostdesk/android/NearbyChannelTest.kt`, `android/app/src/test/java/com/ghostdesk/android/ChatTest.kt` | edit | below |
+| `icm/docs/nearby-services.md` | edit | C1, chat |
+
+**Edit instructions**
+
+1. A service may name a quiet time in milliseconds, 0 for never. Each side notes when a packet other than a ping last went out or came in. After the quiet time it closes the channel with the reason `quiet`. Linux checks it in `pump` together with `check`; Android in `look`.
+2. Chat uses 15000. No other service sets it: a walkie-talkie or a remote stays open while nobody touches it.
+3. A message sent in the moment of closing must not wait: `on_close` with the reason `quiet` calls `gd_chat_deliver` for this thread, or `deliver(id)`, when something waits. Other reasons do not, or two devices could reconnect without end.
+4. `NearbyService.role`: walkie-talkie, then ready, then a running transfer → `TRANSFER`, then an open channel → `LINK`, else `NONE`. `service(...)` takes the role; `LINK` says "Connected to a nearby device". "Transferring files" only appears for files.
+5. Tests: with 200 ms, a channel with pings only closes with `quiet` on both systems, one with a packet every 100 ms stays for 1 s; a message right after the closing arrives over a new channel; the role table with six rows.
+
+**Do not touch**
+
+- the ping, the 30 s limit for a silent peer, other services
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_nearby_channel|test_chat)$'
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.NearbyChannelTest' --tests 'com.ghostdesk.android.ChatTest' :app:assembleDebug)
+```
+
+Pass when: every command exits 0 and `ctest` reports 2 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `tr_nearby_channel.c` is at 485: if it would pass 500, move `packet`, `append_locked`, `full_locked` and `drop_oldest_locked` to `tr_nearby_channel_queue.c` with an internal header.
+
+**Context Sync and rollback**
+
+- Sync: `icm/docs/nearby-services.md`.
+- Rollback: revert this commit. An older peer takes `quiet` as any other ending.
+
+## Slice 50 — Voice: exact clock, no old sound
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/services/gd_tick.h` | create | `gd_tick_next` |
+| `linux/src/services/gd_walkie.c` | edit | `tick_main` |
+| `linux/src/nearby/tr_nearby_channel.h`, `linux/src/nearby/tr_nearby_channel.c` | edit | `TR_NEARBY_QUEUE_DROPPABLE`, `tr_nearby_channel_send` |
+| `linux/tests/test_walkie_room.c`, `linux/tests/test_nearby_channel.c` | edit | below |
+| `android/app/src/main/java/com/ghostdesk/android/walkie/WalkieService.kt`, `android/app/src/main/java/com/ghostdesk/android/walkie/WalkieWords.kt` | edit | `wake`, `tick`, `walkieNextTick` |
+| `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyChannel.kt` | edit | `send` |
+| `android/app/src/test/java/com/ghostdesk/android/WalkieTest.kt`, `android/app/src/sharedTest/java/com/ghostdesk/android/NearbyChannelTest.kt` | edit | below |
+
+**Edit instructions**
+
+1. One rule on both sides, in microseconds: `next = previous + 20000`; if `now - next > 40000`, then `next = now`. So at most two steps are caught up, and a long stop is forgotten.
+2. Linux: `tick_main` keeps `next` and sleeps with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, …)`, again after `EINTR`. After `pthread_cond_wait` it starts anew from now.
+3. Android: `wake` schedules one `tick`; every `tick` plans the next one with `timer.schedule(…, NANOSECONDS)` from `walkieNextTick`, in a `finally`, unless the service went idle. `ticking` stays the handle.
+4. Channel, both systems: at most 12 droppable packets wait (240 ms of sound). A new one pushes out the oldest droppable one, besides the limits of today. This also holds for sound, pictures and pointer movements, where old ones are worth nothing either.
+5. Tests: 3000 steps that each take 3 ms of a test clock end within 40 ms of 60 s; after a stop of 1 s exactly one step follows at once. With a peer that does not read, 200 droppable packets leave 12, the newest ones, and a packet that must arrive is still there.
+
+**Do not touch**
+
+- the jitter buffers, the floor rules, the sound formats
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_walkie_room|test_walkie|test_nearby_channel|test_av|test_remote_wire)$'
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.WalkieTest' --tests 'com.ghostdesk.android.NearbyChannelTest' :app:assembleDebug)
+```
+
+Pass when: every command exits 0 and `ctest` reports 5 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `gd_tick.h` ~20, `gd_walkie.c` ~340, `WalkieService.kt` ≤ 450.
+
+**Context Sync and rollback**
+
+- Sync: queue limit in C1 of `icm/docs/nearby-services.md`.
+- Rollback: revert this commit.
+
+## Slice 51 — Voice: Opus on Linux
+
+Sound goes from 256 to about 24 kbit/s. 2.0.0 is not released yet, so uncompressed sound is only needed for a device without an Opus encoder.
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/services/gd_voice.h`, `linux/src/services/gd_voice.c` | create | below |
+| `linux/src/services/gd_walkie_internal.h` | edit | `VOICE`, `peer_t.opus`, codec state |
+| `linux/src/services/gd_walkie.c` | edit | `judge`, `admit`, `accepted`, `from_member`, `from_owner`, `send_recorded` |
+| `linux/src/services/gd_walkie_channel.c` | edit | `gd_walkie_take`, `gd_walkie_drop`, `gd_walkie_set_floor`, `gd_walkie_invite` |
+| `linux/src/services/gd_walkie_page.c` | edit | arguments of `join` |
+| `linux/tests/test_voice.c`, `linux/tests/test_walkie.c`, `linux/CMakeLists.txt` | create / edit | below |
+| `linux/packaging/deb/build-deb.sh`, `icm/docs/nearby-services.md` | edit | `Recommends: libopus0`; walkie-talkie |
+
+**Edit instructions**
+
+1. `gd_voice`: `dlopen("libopus.so.0")` once; `bool gd_voice_available(void)`; encoder and decoder for 16 kHz, mono, 320 samples, application `VOIP` (2048), bitrate 24000 through `opus_encoder_ctl` with request 4002, called through a variadic function pointer. `int gd_voice_encode(enc, block, out, 400)`, `bool gd_voice_decode(dec, data, len, block)`; both false or 0 on error. `gd_voice_test_off(bool)` for tests.
+2. Wire: kind `0x31`, `[2 bytes number][1 to 400 bytes Opus]`, the same count as `0x30`. `"codecs":["opus"]` in the arguments of `join` and `invite` and in the answers to them; absent means PCM only.
+3. The owner tells every member `{"t":"codec","name":"opus"}` or `"pcm"` whenever it changes and to each new member right after `members`. `opus` only while every member and the owner itself have it. A member whose ability changes says `{"t":"codecs","list":["opus"]}` or an empty list, and the owner decides anew. Speakers send what was said last, `pcm` before that.
+4. Everybody takes both kinds at any time. A new speaker gets a fresh decoder, in `gd_walkie_set_floor`. A packet that cannot be decoded is dropped, and the jitter buffer fills the gap. The owner passes packets on as they are, but `0x31` never to a member without Opus.
+5. If encoding fails in the middle of a talk, this block goes out as `0x30`.
+6. Tests: 1 s of a 440 Hz tone comes back with at least half its loudness and packets under 120 bytes on average, skipped with a message when the library is missing; three members with Opus talk with `0x31`; one without joins → `pcm` for all, it leaves → `opus` again; an empty `codecs` → `pcm`; packets of 401 and 0 bytes are ignored.
+
+**Do not touch**
+
+- `shared/TailOpus.*` (can only encode), `gd_av*.c`
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_voice|test_walkie|test_walkie_room)$'
+! ldd linux/build-headless/ghostdesk-cli | grep opus
+```
+
+Pass when: every command exits 0 and `ctest` reports 3 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `gd_voice.c` ~140, `gd_walkie.c` ~400, `gd_walkie_channel.c` ~330.
+
+**Context Sync and rollback**
+
+- Sync: `icm/docs/nearby-services.md`, `linux/CONTEXT.md`.
+- Rollback: revert this commit.
+
+## Slice 52 — Voice: Opus on Android
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `android/app/src/main/java/com/ghostdesk/android/walkie/WalkieCodec.kt` | create | `WalkieCodec`, `AndroidWalkieCodec`, `opusHead`, `third` |
+| `android/app/src/main/java/com/ghostdesk/android/walkie/WalkieService.kt`, `android/app/src/main/java/com/ghostdesk/android/walkie/WalkieLine.kt` | edit | as slice 51 |
+| `android/app/src/main/java/com/ghostdesk/android/nearby/NearbyHub.kt` | edit | passes the codec |
+| `android/app/src/test/java/com/ghostdesk/android/WalkieTest.kt` | edit | with a test codec |
+| `android/app/src/androidTest/java/com/ghostdesk/android/WalkieCodecTest.kt` | create | the real one |
+
+Read only: `linux/src/services/gd_voice.h`, `icm/docs/nearby-services.md`.
+
+**Edit instructions**
+
+1. `interface WalkieCodec { val available: Boolean; fun encode(seq: Int, block: ShortArray): List<Pair<Int, ByteArray>>; fun decode(seq: Int, data: ByteArray): List<Pair<Int, ShortArray>>; fun fresh(); fun close() }`. A call may return nothing or several: `MediaCodec` answers later. The number travels as time, `seq * 20000` µs.
+2. `available`: Android 10 or newer and `MediaCodecList` has an encoder for `audio/opus`. Encoder: 16000 Hz, mono, 24000 bit/s, input 640 bytes. Buffers with `BUFFER_FLAG_CODEC_CONFIG` are skipped.
+3. Decoder: `csd-0` is `OpusHead`, version 1, 1 channel, pre-skip 0, 16000, gain 0, family 0 (19 bytes, little-endian); `csd-1` eight bytes 0; `csd-2` 80000000 ns as eight bytes. It gives 48 kHz, on some phones in stereo: read both from the output format, mix to mono, take the mean of every three samples, and cut into blocks of 320.
+4. Both work without waiting (`dequeue…(0)`), on the clock's thread. Created at the first talk or packet, closed when the channel is left. An exception closes the codec, logs its class name, and sound goes on as `0x30`; `available` stays false until the app starts again, and the owner is told by `{"t":"codecs","list":[]}`.
+5. The rest as steps 2 to 5 of slice 51, with the same words and limits.
+6. Tests: `opusHead` against 19 written bytes; `third` for mono and stereo; the three member cases of slice 51 with a test codec; on a device, 1 s of tone there and back.
+
+**Do not touch**
+
+- recording, focus and tones in `WalkieSound.kt`; no native library
+
+**Verification**
+
+```bash
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest --tests 'com.ghostdesk.android.WalkieTest' :app:assembleDebug :app:compileDebugAndroidTestKotlin)
+```
+
+Pass when: exit 0. `WalkieCodecTest` runs on the Pixel 5 at the very end.
+
+**Line cap and boundaries**
+
+- `WalkieCodec.kt` ~210, `WalkieService.kt` ≤ 495; if more, `fromMember` and `fromOwner` move to `WalkiePackets.kt`.
+
+**Context Sync and rollback**
+
+- Sync: `android/CONTEXT.md`.
+- Rollback: revert this commit; Linux then falls back to PCM with this phone.
+
+## Slice 53 — Linux: no disk or camera work under the big lock
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/src/services/gd_share_internal.h` | edit | `link_t.io` |
+| `linux/src/services/gd_share.c` | edit | `serve`, `list`, `start_get`, `start_put`, `from_visitor`, `on_packet`, `on_close`, `tick_main`, `gd_share_new`, `destroy` |
+| `linux/src/services/gd_share_serve.c` | create | the sharing side, moved |
+| `linux/src/services/gd_share_fs.h`, `linux/src/services/gd_share_fs.c` | edit | `gd_share_delete`, `walk` |
+| `linux/src/services/gd_av_internal.h`, `linux/src/services/gd_av.c` | edit | `session_t.resizing`, `message`, `on_packet` |
+| `linux/tests/test_share.c`, `linux/tests/test_share_fs.c`, `linux/tests/test_av.c`, `linux/CMakeLists.txt` | edit | below |
+
+**Edit instructions**
+
+1. Every `link_t` gets `pthread_mutex_t io`, which guards `r`, `upload`, `replace`, `share`, `out`, `put` and `moved_ms` and is held during its disk work. `f->mu` guards the shares, the places (`ch`, `device`, `offer`) and the visit. Order: `io` before `f->mu`, never the other way round, and `f->mu` never during disk work of a link.
+2. `on_packet` for a visitor: find the link under `f->mu`, release it, take `io`, work. A channel has one thread, so its link cannot go meanwhile. `serve` checks the permission under `f->mu` and copies `s->path` and `s->id`; opens, lists, deletes without it; then checks the permission again before it answers with content, else `permission`.
+3. `gd_share_delete(root, rel, recursive, stop, user)`: `walk` asks `stop` at every 64th entry and ends with `permission`. `stop` checks the permission under `f->mu` and `f->stopping`.
+4. `tick_main`: for each link `pthread_mutex_trylock(&l->io)`; busy ones are skipped in this round. `still` under `f->mu`, `gd_share_flow` without it. `on_close` takes `io`, then `f->mu`, then `forget`.
+5. `gd_av`: at `size`, take the camera out of the session under the lock, set `resizing`, close and open without the lock, then put the new one in if the session still runs, else close it. Pictures that arrive meanwhile are dropped.
+6. Tests with a hook that stops inside `gd_share_list` and `walk`: while one device waits there, another one lists, downloads and `gd_share_state` answers, each within 200 ms; a share taken away stops a running delete within 1 s; ten devices at once under ThreadSanitizer without a report. `test_av`: sound goes on during a slow camera change.
+
+**Do not touch**
+
+- `gd_share_visit.c`: this computer's own look into other folders keeps `f->mu`, for one 64 KiB block at most; the wire format
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless
+ctest --test-dir linux/build-full --output-on-failure -j4 -R '^(test_share|test_share_fs|test_av)$'
+cmake -S linux -B linux/build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGHOSTDESK_ENABLE_HUB_UI=OFF -DCMAKE_C_FLAGS=-fsanitize=thread && cmake --build linux/build-tsan --target test_share test_av && ctest --test-dir linux/build-tsan --output-on-failure -j2 -R '^(test_share|test_av)$'
+```
+
+Pass when: every command exits 0; 3 and 2 tests, 0 failed.
+
+**Line cap and boundaries**
+
+- `gd_share.c` ~280, `gd_share_serve.c` ~260. `linux/build-tsan` is ignored by git, else add it to `.gitignore`.
+
+**Context Sync and rollback**
+
+- Sync: `linux/CONTEXT.md`.
+- Rollback: revert this commit.
+
+## Slice 54 — Checks that cannot be missed
+
+Facts of 2026-12-26: `minifyReleaseWithR8` passes. Lint has 12 errors that nobody sees, as `abortOnError` is off: 4 `NewApi` in `BluetoothPane.kt` (lines 100, 111, 141) and `RemoteScreen.kt` (100), 8 `RestrictedApi` for `dispatchKeyEvent` in `MainActivity.kt` and `ViewerActivity.kt`. `test_nearby_pairing` passed 12 of 12 runs, four at a time; the failure is rare.
+
+**Files and symbols**
+
+| Path | Action | Symbols / sections touched |
+|---|---|---|
+| `linux/tests/test_nearby_pairing.c` | edit | `test_crossing` |
+| `.github/workflows/ci.yml` | edit | jobs `android`, `tailrtc`; Windows tests |
+| `android/app/build.gradle.kts` | edit | `lint` |
+| `android/app/src/main/java/com/ghostdesk/android/ui/remote/BluetoothPane.kt`, `android/app/src/main/java/com/ghostdesk/android/ui/remote/RemoteScreen.kt` | edit | version checks |
+| `android/app/src/main/java/com/ghostdesk/android/MainActivity.kt`, `android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerActivity.kt` | edit | `@SuppressLint("RestrictedApi")` |
+| `icm/_rules/11-stack-adapters.md` | edit | commands |
+
+**Edit instructions**
+
+1. `test_crossing`: the request of the other device may arrive between "nothing runs" and our own start, and the answer "Another pairing is running" is then right. So the first one also starts with `tr_nearby_pair_account` directly, and its refusal is accepted, when the pairing then ends as before. All assertions after it stay. The product code stays: it already clears `n->pair` in `tr_pairing_set_state`.
+2. The Bluetooth controller needs Android 9. Give the functions in question `@RequiresApi(28)`, and call them only behind `Build.VERSION.SDK_INT >= 28`; below that the pane says "This needs Android 9 or newer."
+3. `dispatchKeyEvent` is Android's own public function, restricted only in the library's class: suppress at these functions with that reason in a comment. Then `abortOnError = true`.
+4. CI job `android`: Java 17, `./gradlew :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8 --no-daemon`. No signing key there: these tasks sign nothing. If Gradle still asks for the key file, the check in `verifySigningKey` moves into its `doLast`; the key and its fingerprint are not touched.
+5. CI job `tailrtc`: `libssl-dev`, `ninja-build`, the command of slice 41. Windows: configure with `-DGHOSTDESK_BUILD_TESTS=ON`, then `ctest --test-dir windows/build-x64 -C Release --output-on-failure`. A Windows test that already fails on `main` is listed in the verdict, and the step gets `continue-on-error: true` with that name in a comment, not a silent skip.
+
+**Do not touch**
+
+- `release.yml`, the keystore, any assertion of a pairing test
+
+**Verification**
+
+```bash
+cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full
+ctest --test-dir linux/build-full --output-on-failure -j4 --repeat until-fail:3 -R '^test_nearby_pairing$'
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:lintDebug :app:minifyReleaseWithR8)
+python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"
 ```
 
 Pass when: every command exits 0.
 
 **Line cap and boundaries**
 
-- All files stay ≤ 500; `ViewerActivity.kt` is close to it: keys go into `ui/viewer/ViewerTvKeys.kt`.
+- `ci.yml` ~125.
 
 **Context Sync and rollback**
 
-- Sync: none.
-- Rollback: `git checkout -- android/app/src/main/java/com/ghostdesk/android/ui/chat/ChatScreen.kt android/app/src/main/java/com/ghostdesk/android/ui/walkie/WalkieScreen.kt android/app/src/main/java/com/ghostdesk/android/ui/folders/FolderScreen.kt android/app/src/main/java/com/ghostdesk/android/ui/cast/PlayerActivity.kt android/app/src/main/java/com/ghostdesk/android/ui/remote/RemoteScreen.kt android/app/src/main/java/com/ghostdesk/android/ui/nearby/PromptDialog.kt android/app/src/main/java/com/ghostdesk/android/ui/settings/SettingsSheet.kt android/app/src/main/java/com/ghostdesk/android/ui/viewer/ViewerActivity.kt`, then delete the created files.
+- Sync: `icm/_rules/11-stack-adapters.md`.
+- Rollback: revert this commit.
 
-## Slice 44 — Site, catalog, contexts, history
+## Slice 55 — Site, catalog, contexts, history
 
 **Files and symbols**
 
 | Path | Action | Symbols / sections touched |
 |---|---|---|
-| `icm/docs/features.md` | edit | nine new entries, changed ones, QR removed |
-| `icm/docs/site-coverage.json` | edit | the same names |
-| `site/index.html` | edit | `#next` section, texts about QR |
-| `site/features.html` | create | the new features in detail |
-| `icm/docs/history.md`, `icm/docs/roadmap-todos.md` | edit | one line; TODO 1 and 3 |
+| `icm/docs/features.md`, `icm/docs/site-coverage.json` | edit | eight new entries, changed ones, QR removed |
+| `site/index.html`, `site/features.html` | edit / create | `#next`; the details |
+| `icm/docs/history.md`, `icm/docs/roadmap-todos.md` | edit | one line; 2.1.0, 2.2.0, later speed work |
 | `linux/CONTEXT.md`, `android/CONTEXT.md`, `web/CONTEXT.md`, `tests/CONTEXT.md`, `AGENTS.md` | edit | final state |
-| `icm/_rules/11-stack-adapters.md` | edit | routes, files, limits, Android permissions |
+| `icm/_rules/11-stack-adapters.md`, `README.md`, `icm/docs/nearby-sharing-draft.md` | edit | routes, files, limits; first steps |
 | `.blocks/nearby-e2e.py`, `.blocks/live-fps.py` | edit | drop `--no-qr` |
-| `README.md` | edit | features and first steps |
-| `icm/docs/nearby-sharing-draft.md` | edit | what was built |
 
-Read only: `icm/docs/nearby-services.md`.
+Read only: `icm/docs/nearby-services.md`, `icm/docs/no-network-plan.md`, `icm/docs/cast-and-tv-plan.md`.
 
 **Edit instructions**
 
-1. New entries, each with all six fields of `icm/_rules/12-feature-catalog.md`, status `beta`: Friends, Chat, Remote Control, Bluetooth Controller, Walkie-Talkie, Shared Folders, Speaker Microphone and Webcam, Casting, Android TV. Changed: Virtual Gamepad, Direct Network & Tailscale Access, Headless CLI Daemon, Native Android Companion App, Nearby Devices & Direct Sharing. If the file passes 500 lines, split it into `icm/docs/features/` as that rule says and update the links.
-2. State under "Tested" only what a command in this run proved. Everything with Bluetooth, accessibility, microphones, cameras, TVs or two real devices is "not tried on real devices yet".
-3. Site: put the features into "Coming in the next release" (`#next`), link `features.html`, remove every sentence about scanning. `site/index.html` stays under 500 lines, which is why the details have a page of their own.
-4. `AGENTS.md` stays under 60 lines; `11-stack-adapters.md` under 200: move the nearby rows into `icm/docs/nearby-services.md` and link them.
+1. New entries with all six fields of `icm/_rules/12-feature-catalog.md`, status `beta`: Friends, Chat, Remote Control, Bluetooth Controller, Walkie-Talkie, Shared Folders, Speaker Microphone and Webcam, Casting to a Browser (from Linux, by command only). Android TV and casting from a phone are not named as existing. Changed: Virtual Gamepad, Direct Network & Tailscale Access, Headless CLI Daemon, Native Android Companion App, Nearby Devices & Direct Sharing.
+2. "Tested" names only what a command in this run proved. Everything with Bluetooth, microphones, cameras or two real devices is "not tried on real devices yet".
+3. Site: features into `#next`, link to `features.html`, no sentence about scanning. `index.html` is at 481 of 500 lines, which is why the details have their own page.
+4. `roadmap-todos.md`: 2.1.0 without a shared network, then 2.2.0 casting and Android TV, then "Streaming speed": measure from screen to screen, then forward error correction and shorter buffers. Remove what is done.
+5. `AGENTS.md` stays under 60 lines, `11-stack-adapters.md` under 200: nearby rows move to `icm/docs/nearby-services.md`.
 
 **Do not touch**
 
@@ -2252,58 +2796,58 @@ python3 -I icm/_tools/links.py && python3 -I icm/_tools/check_caps.py && python3
 ! grep -rniE "scan (the|a) qr|qr code" site README.md AGENTS.md android/CONTEXT.md linux/CONTEXT.md
 ```
 
-Pass when: every command exits 0.
+Pass when: every command exits 0. The site version test fails today, as the last release is not on the site yet; this slice makes it pass.
 
 **Line cap and boundaries**
 
-- `features.html` ~350 lines, HTML with the same styles as `index.html`.
+- `features.html` ~320 lines, same styles as `index.html`.
 
 **Context Sync and rollback**
 
 - Sync: this slice is the Context Sync.
-- Rollback: `git checkout -- icm/docs/features.md icm/docs/site-coverage.json site/index.html icm/docs/history.md icm/docs/roadmap-todos.md linux/CONTEXT.md android/CONTEXT.md web/CONTEXT.md tests/CONTEXT.md AGENTS.md icm/_rules/11-stack-adapters.md .blocks/nearby-e2e.py .blocks/live-fps.py README.md icm/docs/nearby-sharing-draft.md`, then delete the created files.
+- Rollback: revert this commit.
 
 ## Full check — once, in `04-verify`
 
-Not a slice. After the last one, a fresh subagent runs `icm/specs/04-verify/CONTEXT.md`: every suite of
-`icm/_rules/11-stack-adapters.md` once (web, Linux full and headless, mDNS isolated, Android with a release
-build), one list of findings, Context Sync, archive.
+Not a slice. After slice 55 a fresh subagent runs `icm/specs/04-verify/CONTEXT.md`: every suite of
+`icm/_rules/11-stack-adapters.md` once (web, Linux full and headless, mDNS isolated, TailRTC, Android with a release
+build), suites that do not depend on each other at the same time, one list of findings, Context Sync, archive.
 
-## Final gated step (irreversible)
+## Final gated step (irreversible — asked again before step 1)
 
-Approved ahead by the owner on 2026-12-25: "once you're done with planning auto proceed, and don't stop until
-you ship it to main auto decide on any blocker, and report to me the decision made at the end". It covers the
-five steps below once. Force-push, deleting data and anything outside this list stay out.
+The approval of 2026-12-25 to ship without a stop was for the plan before this revision. The owner has since asked
+to stop after planning, so this step needs a new yes.
 
 - [ ] 1. Commit and push `/home/faycal/Documents/icm-template` to `main`.
 - [ ] 2. Commit and push GhostDesk to `main`; wait until CI is green, Windows build included.
-- [ ] 3. Site to 2.0.0 (`#next` moves into "What's new"), tag `v2.0.0`, one release; wait until Release and Pages are green.
-- [ ] 4. Update GhostDesk on this computer; `ghostdesk status` shows 2.0.0.
-- [ ] 5. Only now: list the new features, one line each with how to reach it, and ask once whether the owner wants to test them.
+- [ ] 3. Pixel 5 connected: the list below with a debug build and a local `.deb`. A finding is repaired and checked before step 4.
+- [ ] 4. Site to 2.0.0 (`#next` moves into "What's new"), tag `v2.0.0`, one release; wait until Release and Pages are green.
+- [ ] 5. Update GhostDesk on this computer; `ghostdesk status` shows 2.0.0, and `systemctl --user status app-ghostdesk.service` is active.
 
-What only the owner can test, with real devices:
+The physical test comes last, but before the tag: a released version cannot be taken back.
 
-1. Phone to computer and phone to TV: remote, trackpad, typing, gamepad in a game.
-2. Phone as Bluetooth controller at a TV and another phone.
-3. Walkie-talkie with three devices; one of them a friend's.
-4. Phone as webcam and microphone in a video call; computer sound on the phone.
-5. A shared folder at each level, from an own device and a friend's.
-6. One online video on several screens at once.
-7. The app on a real Android TV, with its remote only.
+**With the Pixel 5 and this computer, about 20 minutes**
+
+1. Stutter, first the cause: 1.10.0 on this computer, same Wi-Fi, 2 minutes of a moving picture; note path, ping, loss, dropped frames. Then 2.0.0 the same way. Pass: path "Local network", under 1 % dropped frames, no "Slow connection". If 2.0.0 still stutters, switch slice 40 and slice 41 back one at a time and report which one matters.
+2. The same with Tailscale on at both ends, then on 4G with Wi-Fi off.
+3. KDE: allow once; then restart the service, switch off and on in the panel, `ghostdesk up` in Konsole, log out and in. No further window.
+4. One card for this computer; a tap opens the local address at home and Tailscale on 4G.
+5. Chat both ways; after 15 s no notification stays. Files both ways.
+6. Remote, trackpad, typing, gamepad; the phone as Bluetooth controller.
+7. Walkie-talkie for a minute with the screen off, on Wi-Fi and on 4G; `WalkieCodecTest` on the phone.
+8. A shared folder at each level. Phone as webcam upright and sideways, as microphone, as speaker.
+9. `ghostdesk cast` of a file to a browser, with the tab in the background for 2 minutes.
 
 ## Risks
 
-- **Size.** This is about as much again as nearby sharing, pairing and accounts together. The order allows
-  stopping after any group in the checklist with a complete, releasable app; a later run takes the rest.
-- **No real devices during the run.** Bluetooth, accessibility, cameras and TVs are built against their
-  documentation and pure tests. Expect repairs after the first real test, as a 2.0.1.
-- **Security surface.** Devices can now type, read folders and use microphones. Hence: rights are decided at the
-  device that is used, each feature by relation (C2), a notice while in use, and tests for every refusal.
-- **Android restrictions.** The accessibility switch may be blocked for apps installed from a file until
-  the owner allows it; some makers remove the Bluetooth role. Both are explained in the app.
+- **The cause of the stutter is not proven yet.** Picture code changed last in 1.5.1. The plan repairs four faults found by
+  reading that fit "good on 4G, bad on the LAN". Test 1 compares before and after and names the part that matters.
+- **Moving the service.** A computer that updates itself from 1.10 changes units while running (slice 44, step 3). If that
+  fails, the old unit goes on; the next `ghostdesk up` repairs it. KDE asks one last time under the new name.
+- **Pre-approval in KDE** gives the right to every program that runs under the name `ghostdesk`. Hence a question, never a default without a terminal.
+- **LAN path for Tailscale viewers** opens one UDP port per session to the local network. Keys from the signed-in offer still decide.
+- **Voice codec on phones** differs between makers. Any failure falls back to uncompressed sound.
+- **Security surface.** Devices can type, read folders and use microphones. Rights are decided at the device that is used,
+  by relation (C2), with a notice while in use and tests for every refusal.
 - **Compatibility.** 1.10 devices keep pairing, files and control with 2.0; new services tell them to update.
-  A script that calls `ghostdesk qr` gets a link instead of a picture.
-- **New third-party code.** Media3 (Apache-2.0, through Gradle) and hls.js (Apache-2.0, one file). Both fit AGPL-3.0.
-  yt-dlp is never shipped, only called when the owner has it.
-- **Rollback.** Before the push: `git checkout` per slice. After the release: install 1.10.0 again; its files are
-  not changed, the new ones (`nearby-friends.json`, `chat/`, `shares.json`, `walkie.json`) are ignored by it.
+- **Rollback.** One commit per slice. After the release: install 1.10.0 again; `systemctl --user disable app-ghostdesk.service` first.

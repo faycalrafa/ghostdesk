@@ -39,3 +39,48 @@ Verbatim:
 Later the same day, during planning:
 
 > once you're done with planning auto proceed, and don't stop until you ship it to main auto decide on any blocker , and report to me the decision made at the end
+
+
+---
+
+## Revision, Audit, and Scope Cut Request — 2026-12-25
+
+Verbatim follow-up requests:
+
+> read in the folder perso there is a copy of /home/faycal/perso/Sunshine/ and sunshine translator layer to webrtc /home/faycal/perso/moonlight-web-stream/, for gaming speed , is it advisable to intergrate it's core technology into our project , also do make a plan impliment our version of /home/faycal/perso/open-quickshare/ for pairing file sharing and the rest if no local network is availlible .
+>
+> check this earlier audit take from it what you can and leave the rest :
+>
+> GhostDesk (~/perso/ghostdesk): the 2.0.0 "Together" run should be finished. First confirm that: all slices, 04-verify, the release, and the run archived. If not, tell me what is left and stop.
+>
+> Then revise that work. An earlier review covered the main code up to slice 34 and found the points below. Check each against the current code, say whether it is confirmed, already fixed or wrong, and review slices 35-44 the same way. Then write a spec and master plan and WAIT FOR MY APPROVAL. No source edits before that. This overrides auto-proceed.
+>
+> A. PROBLEMS FOUND
+> 1. Walkie-talkie drops sound (playback clock slow: `usleep(20 ms)` in `gd_walkie.c`, `scheduleWithFixedDelay` in `WalkieService.kt`).
+> 2. Walkie-talkie sound is uncompressed (256 kbit/s) and queues up to 512 packets (~10 s). Drop old voice by age and add negotiated Opus (`2.0.0` PCM compatibility).
+> 3. Chat connections never close after delivery; Android keeps `"Transferring files"` notification and 10 s ping alive.
+> 4. One computer can still show as two cards (`MachineRepository.upsert` matches by address, `hubGroups` joins one entry). Keep one entry per device ID with several addresses, expose host ID to signed-in clients, merge duplicates without losing tokens, and pick fastest address automatically.
+> 5. Android backup: `allowBackup` is true with no exclusion rules and `machines.json` holds access tokens.
+> 6. Shared folders on Linux do disk work under one global lock (`gd_share.c`).
+> 7. `test_nearby_pairing` failed once under load (`"Another pairing is running"`).
+>
+> B. MY TWO MAIN PROBLEMS
+> 8. The KDE permission popup returns for paired devices (multiple app identities / portal 1.18.4 lacks `Registry.Register` / `ghostdesk-host.service` name). Make every start go through one correctly named service, and let the installer ask before pre-approving (`flatpak permission-set kde-authorized remote-desktop ghostdesk yes`).
+> 9. Speed has never been measured. Ask whether connecting, input lag or choppy video is the problem, then plan before any fix.
+>
+> C. REAL-DEVICE TEST
+> 10. Short checklist for phone and computer: pairing, chat, files, remote both ways, walkie-talkie with screen off, shared folders, webcam/mic, casting, on Wi-Fi and on Tailscale over mobile data.
+>
+> D. AFTER THAT, as separate later runs
+> 11. With no shared network: Bluetooth for chat, voice, control and small files, then Wi-Fi Direct or a hotspot for large files (`~/perso/open-quickshare` lessons, own pairing & encryption, no Rust).
+>
+> read the current status of the project it has stopped it's run and based on what i told you make a very granular fine plan to finish what's left and to do the above chages also fix the kde perrmission popup , if you have quastion ask them before writing the final masterplan specs and slices..
+
+## Owner Answers on 2026-12-25 (Revision Gate)
+
+| Question | Answer |
+|---|---|
+| 1. What is the streaming speed symptom (connecting, input lag, or choppy video), and when do physical Pixel 5 tests happen? | Choppy stuttering — used to be very low ms even on 4G, now slow and shows `"Slow connection"` / `"Check relay"` even on the same LAN. Fix it; Pixel 5 will be connected for physical testing, **keep physical tests at the very end**. |
+| 2. Should `v2.0.0` finish Slices 39–43 (Hub Cast UI, Android Cast, Android TV) or cut `v2.0.0` now and defer them? | **Option B:** fix what is already built and ship `v2.0.0`; leave Android TV and unfinished cast slices (39–43) for a future version. |
+| 3. How should the No-Shared-Network (`open-quickshare`-inspired) mode be planned and ordered? | Write the detailed plan for it now; implement **No-Shared-Network (`2.1.0`) BEFORE Android TV (`2.2.0`)**. |
+| 4. Should `install.sh` and `ghostdesk authorize` interactively ask `[Y/n]` before running `flatpak permission-set kde-authorized remote-desktop ghostdesk yes` on KDE? | **Yes.** |

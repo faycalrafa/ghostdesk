@@ -13,6 +13,8 @@ One job: route to the detailed documentation packs and the change ledger.
 | `linux-portability-feasibility.md` | Feasibility study for installing on any Wayland Linux distribution |
 | `nearby-services.md` | Protocol of the nearby services: opening, packets, payloads and who may do what |
 | `nearby-sharing-draft.md` | Draft requirements for nearby discovery, pairing and direct file sharing |
+| `no-network-plan.md` | Plan for 2.1.0: Bluetooth and direct Wi-Fi when there is no shared network |
+| `cast-and-tv-plan.md` | Plan for 2.2.0: casting from the hub and Android, Android TV |
 | `history.md` | Change ledger, newest first |
 
 ## Rules

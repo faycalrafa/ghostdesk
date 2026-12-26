@@ -1,45 +1,33 @@
-# Specification — Together: one app for every device in the room (2.0.0)
+# Specification — Together: one app for every device in the room (2.0.0, Revised Scope & Hardening)
 
-Status: auto-approved 2026-12-25 (auto-proceed)
+Status: approved 2026-12-26 by Faycal Rafa
 
 ## Goal
 
-GhostDesk already finds devices, pairs your own ones, moves files and controls computers. This run
-turns those links into everything else people do between devices in one place: chat, remote control
-without a picture, game controller, walkie-talkie, shared folders, speaker, microphone, webcam and
-casting, also on Android TV. It removes QR codes, gives the apps the ghost mascot, and makes our own
-rules faster: few checks while building, one full check and one release at the end.
+Finish and harden GhostDesk `2.0.0` ("Together") from its paused post-Slice-38 state under **Owner Option B**: ship everything built through Slice 38 (ghost mascot, QR removal, service channels, friends, local hub page, chat, remote/trackpad/keyboard/gamepad, Bluetooth HID controller, walkie-talkie, shared folders, speaker/microphone/webcam, and Linux CLI cast source + browser cast player), defer unfinished Hub Cast UI, Android Cast, and Android TV (former Slices 39–43) to `2.2.0` **after** a dedicated `2.1.0` No-Shared-Network release, and fix every confirmed streaming, portal-permission, security, concurrency, and audio/network defect uncovered by the `2.0.0` audit.
 
 ## Requirements
 
 ### A. Way of working
 
-1. A slice runs only its build and the tests of what it changed. The full suites run once per run, in
-   `04-verify`. Emulator, screenshot, frame-rate and end-to-end scripts run only when the owner asks.
-2. Tests are required for security, wire formats, parsers, storage and permissions, not for screens
-   and option combinations. No existing test is deleted, except those of removed features.
-3. One run raises the version once and makes one release.
-4. Only after everything is done and pushed to `main` does the agent list the new features and ask
-   whether the owner wants to test them. It never asks earlier.
+1. **Approval gate active:** No source code is edited before the owner explicitly approves this specification and `icm/specs/02-plan/output/master-plan.md`.
+2. Each slice executes in one fresh isolated subagent (`icm/_rules/01-change-pipeline.md` §4), runs only its build and the tests of the code it changed, and is committed locally once green. The full suites run once in `04-verify`.
+3. One run raises the version once (`2.0.0`, already set in `VERSION`) and makes one release.
+4. Physical device tests with the owner's Pixel 5 and KDE desktop stay **at the very end**: after all slices, all automated checks, and the push, and before the release tag, since a release cannot be taken back.
 
-### B. Mascot
+### B. Mascot (completed in Slices 1–6)
 
-5. The GhostAssist ghost appears in loading, searching, empty, offline and success screens of the
-   viewer, the Linux panel, the new pages and the Android app. It never flies around.
-6. The ICM template holds the mascot's one description: every mood with meaning, use, timing,
-   reduced-motion form and an animated SVG. A rule there and here demands that a new mood is
-   documented in the template before an app uses it.
+5. The GhostAssist ghost appears in loading, searching, empty, offline, and success screens of the viewer, the Linux panel, the local hub/cast web pages, and the Android app. It never flies around.
+6. `/home/faycal/Documents/icm-template` holds the canonical mascot pack: every mood with meaning, use, timing, reduced-motion form, and animated SVG. Any new mood must be documented there first.
 
-### C. No QR
+### C. No QR (completed in Slices 7–8)
 
-7. Linux and Android show no QR code and scan none. The share link stays, can be copied, and opens in
-   a browser. Android can still add a computer by pasting its link or address.
+7. Linux and Android show no QR code and scan none. The share link stays, can be copied, and opens in a browser; `ghostdesk qr` prints the share link and `--no-qr` is accepted as a no-op. Android adds computers by auto-discovery or by pasting a link/address.
 
-### D. Friends
+### D. Friends & Service Permissions (completed in Slices 9–15)
 
-8. "Add friend" on a device of another person asks there once, showing name, username and device code.
-   After both agree, chat, walkie-talkie and casting work as in the table. Either side can end it.
-9. Friendship never gives remote control, file auto-accept or folder access by itself.
+8. "Add friend" on another person's device asks once, showing name, username, and device code. Either side can end friendship at any time.
+9. Friendship never grants screen viewing, input control, file auto-accept, or folder access by itself.
 
 | Service | My devices | Friend | Anybody else nearby |
 |---|---|---|---|
@@ -49,83 +37,58 @@ rules faster: few checks while building, one full check and one release at the e
 | Shared folder | only devices ticked for that folder | only when ticked | refused |
 | Use as speaker | at once | asks each time | refused |
 | Use as microphone or webcam | asks each time | asks each time | refused |
-| Cast to it | at once | asks each time | refused |
+| Cast to computer browser | at once | asks each time | refused |
 
-### E. Features
+### E. Shipped 2.0.0 Features (completed in Slices 16–38)
 
-10. **Chat:** text between two devices, with delivered marks, history on both, unread counts and
-    notifications. Text only; files use the existing sending.
-11. **Remote:** `⋯` on a device opens a remote first: volume, mute, play/pause, next, previous, arrows,
-    OK, back, home. Tabs switch to trackpad, keyboard and gamepad. The target needs no screen sharing.
-12. **Targets:** Linux acts as if a keyboard, mouse and Xbox or PlayStation pad were plugged in.
-    Android media and volume keys work at once; arrows, back, home, trackpad and typing need the
-    GhostDesk accessibility service, switched on once by its owner.
-13. **Bluetooth:** a phone with Android 9 or later can also act as a real Bluetooth remote, keyboard,
-    mouse and gamepad for any phone, TV or computer, even without GhostDesk there.
-14. **Walkie-talkie:** a switch turns it on. While on, paired devices and friends see that and their
-    open channels. Up to 16 devices share a channel; one speaks at a time; voice leaves the device
-    only while the button is held, for at most 60 s, and plays at once elsewhere. Members can
-    invite others. The look is matte olive on dark, stencil labels, a big push-to-talk key.
-15. **Shared folders:** each folder has a list of allowed devices and one level: `Download only`,
-    `Download and upload` (never replaces or removes) or `Full` (also rename, replace and delete).
-16. **Speaker, microphone, webcam:** play this device's sound on another one; use an Android phone as
-    microphone or webcam of a Linux computer. A visible notice shows while a microphone or camera is used.
-17. **Cast:** a local video, song or picture, or an online video, goes to up to 5 devices at once.
-    Computers open it in the browser, Android in the app. Only the casting device downloads from
-    the internet, each part once. Play, pause, seek and stop work from both ends.
-18. **Android TV:** the same APK installs on Android TV, has a launcher banner, works fully with the
-    TV remote and has a large layout.
-19. Linux gives all of this in the panel through `⋯` and a local page in the browser. The headless
-    build has the services and `ghostdesk-cli cast`.
+10. **Chat:** two-device text chat with delivered marks, persistent history, unread counts, and notifications.
+11. **Remote & Gamepad:** remote media/navigation keys, trackpad, keyboard, and virtual Xbox/PlayStation gamepad without screen streaming (Linux `/dev/uinput`; Android media/volume + opt-in AccessibilityService).
+12. **Bluetooth HID:** Android 9+ phones can act as a standard Bluetooth HID remote, keyboard, mouse, and gamepad (`GhostDesk Remote`) for any computer, phone, or TV without GhostDesk installed there.
+13. **Walkie-talkie:** opt-in multi-device push-to-talk channel (up to 16 peers, one speaker at a time, max 60 s transmit, matte olive military-stencil theme, member invites).
+14. **Shared folders:** per-folder device allowlist with three access levels (`Download only`, `Download and upload`, `Full`).
+15. **Speaker, microphone, webcam:** stream audio to another device's speaker; use an Android phone as a Linux microphone or PipeWire/`v4l2loopback` webcam with an active privacy indicator.
+16. **Linux CLI Cast & Browser Player:** `ghostdesk cast <device> <file-or-url>` and `ghostdesk cast stop` relay local media, HTTP(S)/HLS streams, or owner-installed `yt-dlp` streams from Linux to up to 5 desktop browser receivers (`/c/<token>/`) with synchronized clock control. (Hub cast tab, Android cast source/player, and Android TV are deferred to `2.2.0`.)
 
-## Decisions taken without asking
+### F. Repairs before the release (slices 39 to 55)
 
-- **Windows waits entirely**, as asked: it gets none of this and keeps its QR code, because it has no
-  nearby sharing to build on. `shared/MiniQr.c` stays for it.
-- Everything runs through the existing encrypted connection on port 7445. Nothing new is opened,
-  except a temporary port on the casting device.
-- A walkie-talkie channel lives on the device that opened it and ends with it.
-- Voice and sound travel uncompressed (0.26 and 1.5 Mbit/s), which a local network carries easily.
-- The new Linux screens are web pages of the own host, not hand-drawn panel screens.
-- `ghostdesk qr` prints the link instead, so scripts do not break. `--no-qr` is accepted and ignored.
+17. **Steady picture on the LAN.** The viewer always keeps a small buffer (20 ms on a LAN, more after lost frames). Keyframes are sent in small steps on a LAN too. On the same Wi-Fi the picture takes the local way, also when the computer was opened by its Tailscale address. "Slow connection" appears only for loss or a long ping; a device that is too slow gets "This device cannot keep up with the picture". The path is shown by name. Measuring and shortening the delay further is later work, as the owner said.
+18. **One KDE permission.** The host always runs as `app-ghostdesk.service`, however it is started: panel, terminal, update, login. Permission is asked by that service. A failed attempt never deletes the stored permission, and after "no" no second window follows. The installer asks before it approves in advance, and says how to undo it.
+19. **One card for one computer.** All addresses of a computer are in one entry, no token is lost, and an address gets only its own token. A tap opens the local address when it answers within 1.2 s, else the fastest other one. The host tells its nearby id only to callers that are signed in.
+20. **Android safety.** Access tokens are in no backup and no device transfer. A foreground service has only the types in use now. The webcam picture is upright in every position of the phone, at 1280×720 or 640×480.
+21. **Short, honest connections.** A chat connection closes after 15 s without a message and opens again by itself; no message waits because of it. "Transferring files" is shown only while files are transferred.
+22. **Clear voice.** Playing and recording follow a clock that does not drift: under 40 ms in a minute. At most 240 ms of sound wait to be sent. Sound is Opus with about 24 kbit/s when all in the channel have it, else uncompressed.
+23. **Nothing waits for a disk or a camera.** A slow folder or a large deletion of one device holds up no other device and no page. A share taken away stops within 1 s.
+24. **A cast in a background tab goes on** for up to 90 s without a sign of the tab; a closed tab ends at once.
+25. **Checks run by themselves.** CI also builds and tests Android (with lint and R8) and TailRTC, and runs the Windows tests.
+
+### G. What comes next (planned now, built later)
+
+26. `icm/docs/no-network-plan.md`: 2.1.0, Bluetooth for small things and a direct Wi-Fi network for large ones.
+27. `icm/docs/cast-and-tv-plan.md`: 2.2.0, casting from the hub and Android, and Android TV.
 
 ## Edge cases
 
-- **Old versions:** 1.10 refuses a new request with `invalid`; the app says "Update GhostDesk there".
-- **Connection lost:** chat keeps unsent messages and sends them on return; remote releases every
-  key and button; a talk ends; a cast shows the offline ghost and tries again for 30 s.
-- **Two people press talk at once:** the channel's owner decides, the other one hears a refusal tone.
-- **Rights withdrawn while in use:** unticked folder, ended friendship or removed device ends its
-  connections within a second.
-- **Folder safety:** `..`, links that lead outside, device files and hidden temporary files are refused.
-- **Phone asleep:** without `Receive in the background` a phone is reachable only while the app is open.
-- **No `/dev/uinput`:** remote and gamepad say so and offer the command to copy, as today.
-- **DRM services** such as Netflix cannot be cast. A site yt-dlp does not know gives a clear message.
-- **TV without microphone or camera:** those choices are not shown.
+- **Update from 1.10 while running:** the old service starts the new one and ends; without systemd everything starts as before.
+- **Tailscale off, slow or relayed:** no LAN path is assumed; the viewer connects as in 1.10.
+- **A LAN address now belongs to another computer:** its id differs, so it is not opened, and no other token is sent to it.
+- **A member without Opus joins or leaves:** the channel changes to uncompressed sound and back, without a break in the talk.
+- **A chat message in the moment of closing:** it goes out over a new connection.
+- **A share taken away during a transfer or deletion:** both end with `permission`.
+- **Phone turned during a video call:** the picture stays upright, with black bars at the sides.
+- **KDE without flatpak, GNOME, or no terminal:** no question, and the normal permission window once.
 
-## Limits of the platforms
+## Out of scope for 2.0.0
 
-- Android gives no app a system-wide network gamepad, so there it is Bluetooth only. Some phone makers
-  switch the Bluetooth role off; the app says when that is so.
-- Android has no virtual microphone or webcam: a phone can be one, but cannot use one.
-- The virtual webcam reaches apps that use PipeWire. Others need the `v4l2loopback` module, which only
-  the owner can install.
-- An Android phone sends other apps' sound only from Android 10 on, after its own question, and not
-  from apps that forbid it.
-
-## Out of scope
-
-- Windows, iOS and macOS; internet use without Tailscale; group chat; voice messages to listen to
-  later; recording; DRM; subtitles; syncing folders; store publication.
+- Hub browser cast controller tab, Android cast source, Android cast receiver/player, and Android TV layout/remote navigation (former Slices 39–43 — deferred to `2.2.0`, **after** `2.1.0` No-Shared-Network).
+- Implementing `2.1.0` No-Shared-Network code in this `2.0.0` run (planned in full detail now; executed in the `2.1.0` run immediately following `2.0.0` release).
+- Integrating Sunshine's C++ host or `moonlight-web-stream`'s Rust proxy, KMS/DRM root capture, two-way full-duplex voice calls, Windows nearby/WebView2 rewrite, iOS/macOS, and Telegram crash-alert bot.
 
 ## Affected layers
 
-Wire protocol, trust storage, local HTTP API, Linux services and panel, web pages, Android app and
-permissions, packaging, site, docs, rules, and a second repository: `/home/faycal/Documents/icm-template`.
+TailRTC UDP pacer/playout (`tailrtc/`), Linux Wayland portal/systemd packaging/host HTTP/nearby services (`linux/`, `install.sh`), web viewer & cast player (`web/`), Android data/hub/nearby/chat/walkie/AV (`android/`), CI workflows (`.github/workflows/ci.yml`), docs/catalog/site (`icm/docs/`, `site/`, `README.md`), and `/home/faycal/Documents/icm-template` (already edited in Slices 2–3).
 
 ## Acceptance
 
-- Each slice's own command passes; then `04-verify` runs every suite of `icm/_rules/11-stack-adapters.md` once.
-- The rules, both mascot packs and the feature catalog agree with the code (`check_icm.py`, `site.test.mjs`).
-- By hand, by the owner after the push: the list in the final step of the master plan. Bluetooth,
-  accessibility, microphones, cameras and TVs cannot be proven on this computer alone.
+- Every slice's own build and targeted test command passes; `04-verify` runs all suites in `icm/_rules/11-stack-adapters.md` once (Web unit + smoke, Linux full + headless + isolated mDNS + `.deb`, TailRTC tests, Windows build/tests on CI, Android unit + lint + debug/release APK, `links.py`, `check_caps.py`, `check_icm.py`).
+- `flatpak permissions` / `systemctl --user status app-ghostdesk.service` on the KDE host confirms one `app-ghostdesk.service` identity and zero recurring portal popups across daemon restarts.
+- At the very end, before the tag: the list "With the Pixel 5 and this computer" in the master plan passes on Wi-Fi, on Tailscale and on 4G. Its first test compares the picture of 1.10.0 with 2.0.0 and names what caused the stutter.
