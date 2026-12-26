@@ -115,8 +115,11 @@ class NearbyAutoTest : NearbyPairingPeers() {
                 val device = NearbyDevice(other.id, "X", "desktop", here, server.localPort).copy(user = "karim")
                 a.forget()
                 a.pairer.autoStep(listOf(device))
-                ahead += 15_000
-                a.pairer.autoStep(listOf(device))
+                // It waits its turn when its id is the larger one. Once it pairs, the clock must not jump: its limits run on it too.
+                if (a.last() == null) {
+                    ahead += 15_000
+                    a.pairer.autoStep(listOf(device))
+                }
                 a.ended()
                 a.forget()
                 ahead += 15_000

@@ -346,18 +346,18 @@ static void test_droppable(void) {
     uint32_t seq = 0;
     do assert(seq < 1000 && send_seq(&SA, seq++, 65536, false));
     while (drains(SA.channel));
-    const uint32_t fillers = seq;
-    size_t want = tr_nearby_channel_backlog(SA.channel); /* the last filler */
+    const size_t filler = tr_nearby_channel_backlog(SA.channel); /* the last one */
     assert(send_seq(&SA, seq++, 32, false));
-    want += 5 + 32;
+    size_t want = 5 + 32;
     for (int i = 0; i < 200; ++i) { /* each of its own length, to tell them apart */
         assert(send_seq(&SA, seq++, 100 + (size_t)i, true));
         if (i >= 200 - TR_NEARBY_QUEUE_DROPPABLE) want += 5 + 100 + (size_t)i;
     }
-    assert(TR_NEARBY_QUEUE_DROPPABLE == 12 && tr_nearby_channel_backlog(SA.channel) == want);
+    const size_t waits = tr_nearby_channel_backlog(SA.channel); /* a slow writer may have begun with the filler by now */
+    assert(TR_NEARBY_QUEUE_DROPPABLE == 12 && (waits == want || waits == want + filler));
     SB.block = false;
     WAIT(SB.last == (long)seq - 1);
-    assert(SB.got == (int)fillers + 1 + TR_NEARBY_QUEUE_DROPPABLE && !SB.bad && !SA.closed);
+    assert(SB.got == (int)seq - 200 + TR_NEARBY_QUEUE_DROPPABLE && !SB.bad && !SA.closed);
     end_channels();
 }
 

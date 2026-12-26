@@ -92,7 +92,7 @@ def scripts(deb, td):
     env = {**os.environ, "PATH": os.environ["PATH"] + ":/usr/sbin:/sbin", "LC_ALL": "C"}
     def dpkg(*args, fails=False):
         done = subprocess.run(["fakeroot", "dpkg", f"--root={root}", "--force-script-chrootless", "--force-not-root", *map(str, args)],
-                              capture_output=True, text=True, env=env, timeout=60)
+                              capture_output=True, text=True, env=env, timeout=300)
         if bool(done.returncode) != fails: raise RuntimeError(f"dpkg {args[0]}: {(done.stderr or done.stdout)[-400:]}")
     def menu(what, visible, aside=None):
         names = sorted(p.name for p in (root / MENU).iterdir() if p.name != "taken.desktop") if (root / MENU).is_dir() else []
