@@ -13,8 +13,39 @@ export interface Prompt {
   id: string; service: string; device: string; code: string; name: string; user: string; type: string;
   form: string; relation: Relation; args: string;
 }
-export interface ChatMessage { id: string; out: boolean; text: string; at: number; state: string }
-export interface Thread { id: string; name: string; unread: number; blocked: boolean; last: ChatMessage | null }
+export type MessageState = 'waiting' | 'delivered' | 'seen' | 'new' | 'read';
+export type Talk = 'ask' | 'on' | 'off';
+export interface ChatFile {
+  name: string; mime: string; size: number; sha?: string; w?: number; h?: number; ms?: number; thumb?: string;
+  holder?: string;
+  /** Only in the open conversation. */
+  here?: boolean; saved?: boolean;
+}
+export interface ChatMessage {
+  id: string; out: boolean; text: string; at: number; state: MessageState;
+  /** Absent for a text. */
+  kind?: 'file' | 'voice' | 'react' | 'ask';
+  reply?: string; file?: ChatFile; gone?: boolean; lost?: boolean; held?: boolean;
+  /** The reactions to it, in the open conversation; "" for none. */
+  mine?: string; theirs?: string;
+}
+/** A person, or a device without a card; `devices` are those in reach. */
+export interface Thread {
+  id: string; name: string; unread: number; blocked: boolean; talk: Talk; online: boolean; devices: string[];
+  v2: boolean; last: ChatMessage | null;
+}
+export interface Fetch {
+  message: string; done: number; total: number; state: 'waiting' | 'running' | 'failed'; why: string;
+}
+export interface Chat {
+  threads: Thread[];
+  open: { id: string; more: boolean; messages: ChatMessage[] };
+  recording: { id: string; ms: number; level: number } | null;
+  playing: { message: string; ms: number } | null;
+  fetches: Fetch[];
+  /** False when this computer cannot record or play voice messages. */
+  voice: boolean;
+}
 export interface RemoteSession {
   id: string; state: 'opening' | 'open' | 'closed'; why: string; text: boolean; pointer: boolean; nav: boolean;
   gamepad: boolean; need: string; untyped: number;
@@ -34,6 +65,8 @@ export interface Member { n: number; callsign: string; you: boolean }
 export interface WalkieChannel {
   id: string; name: string; owner: boolean; joining: boolean; members: Member[]; floor: number; talking: boolean;
   level: number;
+  /** The contact of a live talk from a chat; "" for a channel. */
+  direct?: string;
 }
 export interface FoundChannel { device: string; channel: string; name: string; owner: string; count: number }
 export interface Walkie {
@@ -54,7 +87,7 @@ export interface Shot {
   width: number; height: number; done: number; bytes: number;
 }
 export interface Services {
-  chat?: { threads: Thread[]; open: { id: string; messages: ChatMessage[] } };
+  chat?: Chat;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };
   folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null };
   walkie?: Walkie;

@@ -289,3 +289,14 @@
 - Not tested: large files with the Android code, Bluetooth, two real devices.
 - Found, not changed: the plain run of `nearby-e2e.py` (no flag) fails at "announced without a name". Since commit `eaca2d3` the
   announced name `Lightsout` has 9 letters, so the expected length byte on that line is `\x0e`, not `\x0d`.
+
+## Slice 14 — Desktop: bridge and types
+
+- Files: `desktop/src/shared/{state,api}.ts`, `desktop/src/shared/hub/chat-model.js`, `desktop/src/main/{calls,host,main}.ts`,
+  `desktop/src/preload/preload.ts`, `desktop/src/ui/web.ts`, `desktop/test/{host.test.ts,sample-state.json}`, `tests/hub-chat.test.mjs`.
+  `system.ts` (`linkOf`) and `fakeHost.ts` needed no change.
+- Added: the K8 calls, `bridge().media` and `bridge().sendPhoto`, `FileInfo`, `PhotoInfo`, `tickOf`, `onlyEmoji`, `sizeText`,
+  `lengthText`, the chat types, `WalkieChannel.direct`.
+- Tests: the chat calls and their refused values, media by first bytes and size, the temporary photo file; ticks, emoji, sizes.
+- Fixed, in `host.ts`: an answer over its size limit could resolve with the part that had arrived; it now fails.
+- Deviation: `desktop/test/chat.test.tsx` (not listed) follows the sample's two new contacts (version 1 and blocked).

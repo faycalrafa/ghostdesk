@@ -1,6 +1,8 @@
 // Everything the window takes from the viewer and the hub page, with its types: one place to see it.
 
-import { linkParts as parts, groupByDay as days, unreadTotal as unread } from '../shared/hub/chat-model.js';
+import {
+  groupByDay as days, lengthText as length, linkParts as parts, onlyEmoji as emoji, sizeText as sized, tickOf as tick, unreadTotal as unread,
+} from '../shared/hub/chat-model.js';
 import { shownName as shown, sortDevices as sort } from '../shared/hub/hub-model.js';
 import { bluetoothKey as btKey, linkBanner as banner, routeKey as route } from '../shared/hub/link-model.js';
 import { setGhost as draw } from '../../../web/ghost.js';
@@ -34,6 +36,12 @@ import {
 } from '../shared/hub/folders-model.js';
 import type { Cast, Entry, Level } from '../shared/api.ts';
 export { COUNT_FROM, TEXT_MAX } from '../shared/hub/chat-model.js';
+
+export type Tick = 'waiting' | 'held' | 'delivered' | 'seen' | '';
+export const tickOf = tick as (message: ChatMessage) => Tick;
+export const onlyEmoji = emoji as (text: string) => boolean;
+export const sizeText = sized as (bytes: number, language?: string) => string;
+export const lengthText = length as (ms: number) => string;
 export { LEVELS } from '../shared/hub/folders-model.js';
 
 export const castState = castOf as (cast: Cast | undefined) => Pick<Cast, 'phase' | 'title' | 'playing' | 'pos' | 'dur' | 'live' | 'receivers'> & { here: Cast['playing_here'] };

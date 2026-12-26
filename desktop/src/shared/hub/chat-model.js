@@ -1,5 +1,9 @@
 // What the chat page shows, as pure functions: no DOM, no network.
 
+import { formatSize } from './folders-model.js';
+
+export { timeText as lengthText } from './cast-model.js'; // of a voice message, in ms: m:ss
+
 export const TEXT_MAX = 4000; // code points, as the host counts them
 export const COUNT_FROM = 3800;
 
@@ -63,4 +67,26 @@ export function withThreads(devices, threads) {
   const known = new Set((devices ?? []).map((device) => device.id));
   return [...(devices ?? []), ...(threads ?? []).filter((thread) => !known.has(thread.id))
     .map((thread) => ({ id: thread.id, name: thread.name, relation: 'stranger', online: false }))];
+}
+
+// The tick of an own message: 'waiting', 'held' (an own computer has it), 'delivered' or 'seen';
+// '' for a received one.
+export function tickOf(message) {
+  if (!message?.out) return '';
+  if (message.state === 'delivered' || message.state === 'seen') return message.state;
+  return message.held ? 'held' : 'waiting';
+}
+
+const EMOJI = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u;
+
+// One to three emoji and nothing else: such a message is shown large.
+export function onlyEmoji(text) {
+  const source = String(text ?? '');
+  if (!source || source.length > 64) return false; // longer than three of the longest
+  const parts = [...new Intl.Segmenter().segment(source)];
+  return parts.length <= 3 && parts.every(({ segment }) => EMOJI.test(segment));
+}
+
+export function sizeText(bytes, language) {
+  return formatSize(bytes, language);
 }

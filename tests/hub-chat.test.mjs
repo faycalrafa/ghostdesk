@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupByDay, linkParts, unreadTotal, withThreads } from '../desktop/src/shared/hub/chat-model.js';
+import { groupByDay, lengthText, linkParts, onlyEmoji, sizeText, tickOf, unreadTotal, withThreads } from '../desktop/src/shared/hub/chat-model.js';
+import { formatSize } from '../desktop/src/shared/hub/folders-model.js';
 
 test('messages are grouped by local day, in the order given', () => {
   const at = (day, hour) => new Date(2026, 0, day, hour).getTime();
@@ -43,4 +44,24 @@ test('the fields of a conversation pass through the list', () => {
   const thread = { id: 'p', name: 'Lea', unread: 2, blocked: false, talk: 'ask', online: true, devices: ['d'], v2: true, last: null };
   assert.deepEqual(withThreads([thread], [{ id: 'p', name: 'Lea' }]), [thread]);
   assert.equal(unreadTotal([thread]), 2);
+});
+
+test('an own message has a tick, a received one none', () => {
+  assert.equal(tickOf({ out: true, state: 'waiting' }), 'waiting');
+  assert.equal(tickOf({ out: true, state: 'waiting', held: true }), 'held');
+  assert.equal(tickOf({ out: true, state: 'delivered', held: true }), 'delivered');
+  assert.equal(tickOf({ out: true, state: 'seen' }), 'seen');
+  assert.equal(tickOf({ out: false, state: 'new' }), '');
+});
+
+test('one to three emoji and nothing else are shown large', () => {
+  for (const yes of ['😀', '👍🏽❤️😂', '👨‍👩‍👧‍👦', '🇵🇹🇲🇦']) assert.equal(onlyEmoji(yes), true, yes);
+  for (const no of ['', 'a', '1', '#', '😀😀😀😀', 'ok 👍', '👍 👍', '🇵', undefined]) assert.equal(onlyEmoji(no), false, String(no));
+});
+
+test('sizes and lengths are short texts', () => {
+  assert.equal(sizeText(2_500_000, 'en'), formatSize(2_500_000, 'en'));
+  assert.equal(lengthText(12_340), '0:12');
+  assert.equal(lengthText(300_000), '5:00');
+  assert.equal(lengthText(undefined), '0:00');
 });

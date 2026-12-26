@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 
-import { buildCall, hubState, peersState, pictureOf } from '../src/main/calls.ts';
-import { HostError, callHost, fetchPicture, keyPath } from '../src/main/host.ts';
+import { buildCall, hubState, mediaOf, peersState, pictureOf } from '../src/main/calls.ts';
+import { HostError, callHost, fetchMedia, fetchPicture, keyPath, sendPhoto } from '../src/main/host.ts';
 import { followState } from '../src/main/state.ts';
 import type { AppState } from '../src/shared/api.ts';
 import { fakeHost } from './fakeHost.ts';
@@ -172,4 +173,74 @@ test('expect with copy action delivers grant url once with copy action and polls
   expect(grants).toEqual([[access.url, 'copy']]);
   expect(seen.at(-1)?.peers).toEqual([peer]);
   expect(JSON.stringify(seen)).not.toContain('copysecret');
+});
+
+const MESSAGE = 'ab'.repeat(16);
+const JPEG = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2);
+
+test('the calls of a chat', () => {
+  const cases: [string, unknown[], string, Record<string, unknown>][] = [
+    ['chatOpen', [ID, 200], 'chat/open', { id: ID, limit: 200 }],
+    ['chatOpen', ['', undefined], 'chat/open', { id: '' }],
+    ['chatSend', [ID, 'x', MESSAGE], 'chat/send', { id: ID, text: 'x', reply: MESSAGE }],
+    ['chatFile', [ID, '/a/b.pdf', '', { photo: false }], 'chat/file', { id: ID, path: '/a/b.pdf', text: '', photo: false }],
+    ['chatReact', [ID, MESSAGE, ''], 'chat/react', { id: ID, message: MESSAGE, emoji: '' }],
+    ['chatRemove', [ID, MESSAGE], 'chat/remove', { id: ID, message: MESSAGE }],
+    ['chatFetch', [ID, MESSAGE], 'chat/fetch', { id: ID, message: MESSAGE }],
+    ['chatFetchStop', [ID, MESSAGE], 'chat/fetch-stop', { id: ID, message: MESSAGE }],
+    ['chatSave', [ID, MESSAGE], 'chat/save', { id: ID, message: MESSAGE }],
+    ['chatRecord', [ID, false, true], 'chat/record', { id: ID, on: false, send: true }],
+    ['chatPlay', [ID, MESSAGE, true], 'chat/play', { id: ID, message: MESSAGE, on: true }],
+    ['chatTalk', [ID, 'off'], 'chat/talk', { id: ID, talk: 'off' }],
+    ['walkieDirect', [ID], 'walkie/direct', { id: ID }],
+  ];
+  for (const [name, values, path, body] of cases) {
+    expect(buildCall(name, values), name).toEqual({ path: `/api/hub/${path}`, method: 'POST', body });
+  }
+  const bad: [string, unknown[]][] = [
+    ['chatOpen', [ID, 99]], ['chatOpen', [ID, 1001]], ['chatSend', [ID, 'x', 'no']], ['chatFile', [ID, 'a', '', { photo: false }]],
+    ['chatFile', [ID, '/a', 'x'.repeat(1001), { photo: false }]], ['chatFile', [ID, '/a', '', null]], ['chatFile', [ID, '/a', '', {}]],
+    ['chatFile', [ID, '/a', '', { photo: true, w: 0 }]], ['chatFile', [ID, '/a', '', { photo: true, thumb: 'iVBORw0K' }]],
+    ['chatFile', [ID, '/a', '', { photo: true, thumb: `/9j/${'A'.repeat(16_384)}` }]], ['chatFile', [ID, '/a', '', { photo: true, mime: 'A B' }]],
+    ['chatReact', [ID, MESSAGE, '😀'.repeat(9)]], ['chatRemove', [ID, '..']], ['chatRecord', [ID, true]], ['chatTalk', [ID, 'maybe']],
+    ['walkieDirect', ['']],
+  ];
+  for (const [name, values] of bad) expect(() => buildCall(name, values), name).toThrow('Invalid request.');
+  expect(() => mediaOf(ID, '../x')).toThrow('Invalid request.');
+});
+
+test('media of a chat is a picture of at most 1 MiB or nothing', async () => {
+  const ascii = (text: string) => new TextEncoder().encode(text);
+  for (const good of [JPEG, PNG, ascii('RIFF0000WEBPVP8 '), ascii('GIF89a..')]) {
+    answer = () => ({ type: 'image/jpeg', body: good });
+    expect(new Uint8Array(await fetchMedia(mediaOf(ID, MESSAGE), port()))).toEqual(good);
+  }
+  expect(host.requests[0]!.path).toBe(`/api/hub/chat/media/${ID}/${MESSAGE}`);
+  const large = new Uint8Array(1_048_577);
+  large.set(JPEG);
+  for (const bad of [ascii('<svg/>'), large]) {
+    answer = () => ({ type: 'image/jpeg', body: bad });
+    expect(await failure(fetchMedia(mediaOf(ID, MESSAGE), port()))).toBeInstanceOf(HostError);
+  }
+});
+
+test('a photo is a file only while the host takes it', async () => {
+  let path = '';
+  answer = (seen) => {
+    const body = JSON.parse(seen.body);
+    path = body.path;
+    expect(body).toEqual({ id: ID, path, text: 'hi', photo: true, w: 4, h: 3, mime: 'image/jpeg' });
+    expect(new Uint8Array(readFileSync(path))).toEqual(JPEG);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    return { body: '{}' };
+  };
+  await sendPhoto(host.dir, ID, JPEG, { text: 'hi', w: 4, h: 3 }, port());
+  expect(path).toMatch(/\/lightsout-[^/]+\/photo\.jpg$/);
+  expect(existsSync(path)).toBe(false);
+  answer = () => ({ status: 409, body: '{"error":"No."}' });
+  expect((await failure(sendPhoto(host.dir, ID, JPEG, {}, port()))).message).toBe('No.');
+  for (const bad of [PNG, new Uint8Array(1_048_577).fill(0xff), 'text']) {
+    expect((await failure(sendPhoto(host.dir, ID, bad, {}, port()))).message).toBe('Invalid request.');
+  }
+  expect(readdirSync(host.dir)).toEqual(['local.key']);
 });

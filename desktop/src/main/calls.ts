@@ -1,7 +1,7 @@
 // Every request that the window can cause, as one function each. A value that does not look right never
 // reaches the host, and no text of an error repeats a value: one of them is a passkey.
 
-import type { AvMode, CallName, HostCalls, Level, Who } from '../shared/api.ts';
+import type { AvMode, CallName, FileInfo, HostCalls, Level, Talk, Who } from '../shared/api.ts';
 
 export interface HostCall {
   path: string;
@@ -22,6 +22,10 @@ function need(ok: boolean): asserts ok {
 const ID = /^[0-9a-f]{16,32}$/;
 const SESSION = /^[0-9A-Za-z_-]{1,63}$/;
 const BASE64 = /^[A-Za-z0-9+/]{4,2048}={0,2}$/;
+const THUMB = /^\/9j\/[A-Za-z0-9+/]*={0,2}$/;
+const THUMB_MAX = 16_384; // of base64: 12 KiB of JPEG
+const MIME = /^[a-z0-9.+/-]{3,100}$/;
+const EMOJI_BYTES = 32;
 
 function id(value: unknown): string {
   need(typeof value === 'string' && ID.test(value));
@@ -64,6 +68,31 @@ function file(value: unknown): string {
   return path;
 }
 
+/** One emoji, or "" to take a reaction back; the host checks that it is one. */
+function emoji(value: unknown): string {
+  const one = text(value, EMOJI_BYTES, 0);
+  need(Buffer.byteLength(one) <= EMOJI_BYTES);
+  return one;
+}
+
+function fileInfo(value: unknown): Record<string, unknown> {
+  need(typeof value === 'object' && value !== null);
+  const { photo, w, h, thumb, mime } = value as Partial<FileInfo>;
+  const out: Record<string, unknown> = { photo: flag(photo) };
+  if (w !== undefined) out.w = whole(w, 1, 100_000);
+  if (h !== undefined) out.h = whole(h, 1, 100_000);
+  if (thumb !== undefined) {
+    need(typeof thumb === 'string' && thumb.length <= THUMB_MAX && thumb.length % 4 === 0 && THUMB.test(thumb));
+    out.thumb = thumb;
+  }
+  if (mime !== undefined) {
+    need(typeof mime === 'string' && MIME.test(mime));
+    out.mime = mime;
+  }
+  return out;
+}
+
+const TALKS: readonly Talk[] = ['ask', 'on', 'off'];
 const LEVELS: readonly Level[] = ['read', 'add', 'full'];
 const MODES: readonly AvMode[] = ['speaker', 'mic', 'camera'];
 const WHO: readonly Who[] = ['everyone', 'paired', 'nobody'];
@@ -72,6 +101,8 @@ const post = (path: string, body: Record<string, unknown> = {}, timeoutMs?: numb
   ({ path, method: 'POST', body, ...(timeoutMs ? { timeoutMs } : {}) });
 const hub = (path: string, body?: Record<string, unknown>) => post(`/api/hub/${path}`, body);
 const nearby = (path: string, body?: Record<string, unknown>) => post(`/api/nearby/${path}`, body);
+const ofMessage = (path: string, contact: unknown, message: unknown, more: Record<string, unknown> = {}) =>
+  hub(`chat/${path}`, { id: id(contact), message: id(message), ...more });
 
 type Builders = { [K in keyof HostCalls]: (...values: Parameters<HostCalls[K]>) => HostCall };
 
@@ -81,8 +112,22 @@ const BUILDERS: Builders = {
   friendEnd: (device) => hub('friend', { id: id(device), op: 'end' }),
   friendRemote: (device, on) => hub('friend', { id: id(device), op: 'remote', on: flag(on) }),
 
-  chatOpen: (device) => hub('chat/open', { id: device === '' ? '' : id(device) }),
-  chatSend: (device, words) => hub('chat/send', { id: id(device), text: text(words, 4000) }),
+  chatOpen: (contact, limit) => hub('chat/open', {
+    id: contact === '' ? '' : id(contact), ...(limit === undefined ? {} : { limit: whole(limit, 100, 1000) }),
+  }),
+  chatSend: (contact, words, reply) => hub('chat/send', {
+    id: id(contact), text: text(words, 4000), ...(reply === undefined ? {} : { reply: id(reply) }),
+  }),
+  chatFile: (contact, path, words, info) =>
+    hub('chat/file', { id: id(contact), path: file(path), text: text(words, 1000, 0), ...fileInfo(info) }),
+  chatReact: (contact, message, reaction) => ofMessage('react', contact, message, { emoji: emoji(reaction) }),
+  chatRemove: (contact, message) => ofMessage('remove', contact, message),
+  chatFetch: (contact, message) => ofMessage('fetch', contact, message),
+  chatFetchStop: (contact, message) => ofMessage('fetch-stop', contact, message),
+  chatSave: (contact, message) => ofMessage('save', contact, message),
+  chatRecord: (contact, on, send) => hub('chat/record', { id: id(contact), on: flag(on), send: flag(send) }),
+  chatPlay: (contact, message, on) => ofMessage('play', contact, message, { on: flag(on) }),
+  chatTalk: (contact, talk) => hub('chat/talk', { id: id(contact), talk: oneOf(talk, TALKS) }),
   chatClear: (device) => hub('chat/clear', { id: id(device) }),
   chatBlock: (device, on) => hub(flag(on) ? 'chat/block' : 'chat/unblock', { id: id(device) }),
 
@@ -140,6 +185,7 @@ const BUILDERS: Builders = {
   walkieKick: (member) => hub('walkie/kick', { member: whole(member, 1, 64) }),
   walkieLeave: () => hub('walkie/leave'),
   walkieTalk: (on) => hub('walkie/talk', { on: flag(on) }),
+  walkieDirect: (contact) => hub('walkie/direct', { id: id(contact) }),
 
   linkCancel: () => hub('link/cancel'),
   bluetooth: (on) => hub('link/bluetooth', { on: flag(on) }),
@@ -191,5 +237,7 @@ export const nearbyState = (looking: boolean): HostCall =>
   ({ path: looking ? '/api/nearby' : '/api/nearby?follow=1', method: 'GET' });
 export const statusState = (): HostCall => ({ path: '/api/status', method: 'GET' });
 export const peersState = (): HostCall => ({ path: '/api/peers', method: 'GET', timeoutMs: 10_000 });
+export const mediaOf = (contact: unknown, message: unknown): HostCall =>
+  ({ path: `/api/hub/chat/media/${id(contact)}/${id(message)}`, method: 'GET', timeoutMs: 20_000 });
 export const pictureOf = (channel: unknown): HostCall =>
   ({ path: `/api/hub/screen/picture/${id(channel)}`, method: 'GET', timeoutMs: 20_000 });

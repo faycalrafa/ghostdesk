@@ -1,11 +1,16 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, Level, Who } from './state.ts';
+import type { AppState, AvMode, Level, Talk, Who } from './state.ts';
 
 export type * from './state.ts';
 
 type Done = Record<string, never>;
+
+/** What the page knows of a file it sends in a chat; `thumb` is a small JPEG in base64. */
+export interface FileInfo { photo: boolean; w?: number; h?: number; thumb?: string; mime?: string }
+/** The same for a photo that the page made itself, with its caption. */
+export interface PhotoInfo { text?: string; w?: number; h?: number; thumb?: string }
 
 /** The functions of the host, with their values and what they answer. */
 export interface HostCalls {
@@ -14,8 +19,17 @@ export interface HostCalls {
   friendEnd: (id: string) => Done;
   friendRemote: (id: string, on: boolean) => Done;
 
-  chatOpen: (id: string) => Done;
-  chatSend: (id: string, text: string) => Done;
+  chatOpen: (id: string, limit?: number) => Done;
+  chatSend: (id: string, text: string, reply?: string) => Done;
+  chatFile: (id: string, path: string, text: string, info: FileInfo) => Done;
+  chatReact: (id: string, message: string, emoji: string) => Done;
+  chatRemove: (id: string, message: string) => Done;
+  chatFetch: (id: string, message: string) => Done;
+  chatFetchStop: (id: string, message: string) => Done;
+  chatSave: (id: string, message: string) => Done;
+  chatRecord: (id: string, on: boolean, send: boolean) => Done;
+  chatPlay: (id: string, message: string, on: boolean) => Done;
+  chatTalk: (id: string, talk: Talk) => Done;
   chatClear: (id: string) => Done;
   chatBlock: (id: string, on: boolean) => Done;
 
@@ -59,6 +73,7 @@ export interface HostCalls {
   walkieKick: (member: number) => Done;
   walkieLeave: () => Done;
   walkieTalk: (on: boolean) => Done;
+  walkieDirect: (id: string) => Done;
 
   linkCancel: () => Done;
   bluetooth: (on: boolean) => Done;
@@ -118,6 +133,10 @@ export interface Bridge {
   /** The path of a file that was dropped on the window; empty when it has none. */
   pathOf(file: File): string;
   copy(text: string): Promise<void>;
+  /** The bytes of a picture in a chat, at most 1 MiB. */
+  media(contact: string, message: string): Promise<Uint8Array>;
+  /** Sends a JPEG of at most 1 MiB that the page made. */
+  sendPhoto(contact: string, bytes: Uint8Array, info: PhotoInfo): Promise<void>;
   /** The bytes of a picture that the host has ready. */
   picture(channel: string): Promise<Uint8Array>;
   copyPicture(bytes: Uint8Array): Promise<void>;
@@ -132,4 +151,5 @@ export const CHANNEL = {
   call: 'ghostdesk:call', state: 'ghostdesk:state', ready: 'ghostdesk:ready', files: 'ghostdesk:files',
   folder: 'ghostdesk:folder', copy: 'ghostdesk:copy', picture: 'ghostdesk:picture',
   copyPicture: 'ghostdesk:copy-picture', savePicture: 'ghostdesk:save-picture',
+  media: 'ghostdesk:media', sendPhoto: 'ghostdesk:send-photo',
 } as const;

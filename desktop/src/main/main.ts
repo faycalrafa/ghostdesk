@@ -10,8 +10,8 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { CHANNEL } from '../shared/api.ts';
 import type { AppState, Reply, SystemState } from '../shared/api.ts';
 import { setStartAtLogin, startsAtLogin } from './autostart.ts';
-import { buildCall, isHostCall, pictureOf } from './calls.ts';
-import { HostError, PICTURE_MAX, callHost, fetchPicture } from './host.ts';
+import { buildCall, isHostCall, mediaOf, pictureOf } from './calls.ts';
+import { HostError, PICTURE_MAX, callHost, fetchMedia, fetchPicture, sendPhoto } from './host.ts';
 import { createLeaving } from './leaving.ts';
 import { followState } from './state.ts';
 import type { Follower } from './state.ts';
@@ -127,6 +127,11 @@ function answerWindow() {
   handle(CHANNEL.copy, (text) => {
     if (typeof text !== 'string' || text.length > 65_536) throw new Error('Invalid request.');
     return clipboard.writeText(text);
+  });
+  handle(CHANNEL.media, (contact, message) => fetchMedia(mediaOf(contact, message)));
+  handle(CHANNEL.sendPhoto, async (contact, bytes, info) => {
+    await sendPhoto(app.getPath('temp'), contact, bytes, info);
+    follower?.refresh();
   });
   handle(CHANNEL.picture, (channel) => fetchPicture(pictureOf(channel)));
   handle(CHANNEL.copyPicture, (bytes) => {

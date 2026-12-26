@@ -1,17 +1,21 @@
 // Requests to GhostDesk on this computer. This file alone reads the local key: it is read for each
 // request, goes to 127.0.0.1 only, and is never logged, put in an error or handed on.
 
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 
+import type { PhotoInfo } from '../shared/api.ts';
+import { InvalidCall, buildCall } from './calls.ts';
 import type { HostCall } from './calls.ts';
 
 export const DEFAULT_PORT = 7442;
 const TIMEOUT_MS = 10_000;
 const JSON_MAX = 8 * 1024 * 1024;
 export const PICTURE_MAX = 32 * 1024 * 1024;
+/** Of a picture in a chat, both ways: what the host keeps as small media. */
+export const MEDIA_MAX = 1024 * 1024;
 const KEY = /^[0-9a-f]{64}$/;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -67,8 +71,12 @@ function send(call: HostCall, port: number, key: string, max: number, signal?: A
       let size = 0;
       res.on('data', (part: Buffer) => {
         size += part.length;
-        if (size > max) req.destroy();
-        else parts.push(part);
+        if (size <= max) {
+          parts.push(part);
+          return;
+        }
+        fail(); // before the end: what came so far must not pass as the whole
+        req.destroy();
       });
       res.on('error', fail);
       res.on('close', () => (res.complete ? undefined : fail()));
@@ -111,4 +119,37 @@ export async function fetchPicture(call: HostCall, options: { port?: number } = 
   if (raw.status !== 200) throw failure(raw, key);
   if (!raw.type.startsWith('image/png') || !raw.body.subarray(0, PNG.length).equals(PNG)) throw new HostError(raw.status);
   return raw.body;
+}
+
+function isImage(bytes: Buffer): boolean {
+  const starts = (at: number, text: string) => bytes.toString('latin1', at, at + text.length) === text;
+  return starts(0, '\xff\xd8\xff') || starts(0, '\x89PNG\r\n\x1a\n') || (starts(0, 'RIFF') && starts(8, 'WEBP'))
+    || starts(0, 'GIF87a') || starts(0, 'GIF89a');
+}
+
+/** The bytes of a picture in a chat; anything but JPEG, PNG, WebP or GIF of at most 1 MiB is refused. */
+export async function fetchMedia(call: HostCall, options: { port?: number } = {}): Promise<Buffer> {
+  const key = await readKey();
+  const raw = await send(call, options.port ?? hostPort(), key, MEDIA_MAX);
+  if (raw.status !== 200) throw failure(raw, key);
+  if (!isImage(raw.body)) throw new HostError(raw.status);
+  return raw.body;
+}
+
+/** The host takes a file by its path: the photo is one in a new folder under `temp`, for as long as that takes. */
+export async function sendPhoto(
+  temp: string, contact: unknown, bytes: unknown, info: unknown, options: { port?: number } = {},
+): Promise<void> {
+  if (!(bytes instanceof Uint8Array) || bytes.length > MEDIA_MAX || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new InvalidCall();
+  }
+  const { text = '', w, h, thumb } = (info ?? {}) as PhotoInfo;
+  const dir = await mkdtemp(join(temp, 'lightsout-'));
+  try {
+    const path = join(dir, 'photo.jpg');
+    await writeFile(path, bytes, { mode: 0o600 });
+    await callHost(buildCall('chatFile', [contact, path, text, { photo: true, w, h, thumb, mime: 'image/jpeg' }]), options);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

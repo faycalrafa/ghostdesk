@@ -16,12 +16,12 @@ const chat = app.hub!.services.chat!;
 
 test('conversations come newest first, then who one can write to', () => {
   const { open, others } = chatEntries(chat.threads, devices);
-  expect(open.map((entry) => entry.name)).toEqual(['Karim’s Galaxy', 'Pixel 8']);
-  expect(others.map((entry) => entry.name)).toEqual(['ThinkPad X1', 'Nokia G42', 'Living room', 'Samira’s laptop']);
+  expect(open.map((entry) => entry.name)).toEqual(['Karim’s Galaxy', 'Pixel 8', 'Samira’s laptop', 'Nokia G42']);
+  expect(others.map((entry) => entry.name)).toEqual(['ThinkPad X1', 'Living room']);
 });
 
 test('a thread stays when its device is gone', () => {
-  const gone = { id: '9'.repeat(32), name: 'Old phone', unread: 0, blocked: true, last: null };
+  const gone = { ...chat.threads[0]!, id: '9'.repeat(32), name: 'Old phone', unread: 0, blocked: true, last: null };
   expect(chatEntries([gone], devices).open[0]?.name).toBe('Old phone');
 });
 

@@ -81,75 +81,35 @@
   },
   "services": {
    "chat": {
-    "threads": [
-     {
-      "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
-      "name": "Karim’s Galaxy",
-      "unread": 1,
-      "blocked": false,
-      "last": {
-       "id": "05050505050505050505050505050505",
-       "out": false,
-       "text": "Please! And the long cable, the short one did not reach the wall last time.",
-       "at": 1798269400000,
-       "state": "new"
-      }
-     },
-     {
-      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-      "name": "Pixel 8",
-      "unread": 0,
-      "blocked": false,
-      "last": {
-       "id": "06060606060606060606060606060606",
-       "out": true,
-       "text": "Boarding pass.pdf is on the phone now",
-       "at": 1798010800000,
-       "state": "delivered"
-      }
-     }
-    ],
-    "open": {
-     "id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
-     "messages": [
-      {
-       "id": "01010101010101010101010101010101",
-       "out": false,
-       "text": "Are you coming tonight?",
-       "at": 1798180000000,
-       "state": "read"
-      },
-      {
-       "id": "02020202020202020202020202020202",
-       "out": true,
-       "text": "Yes, around eight. I put the photos in the shared folder.",
-       "at": 1798180100000,
-       "state": "delivered"
-      },
-      {
-       "id": "03030303030303030303030303030303",
-       "out": false,
-       "text": "Great, I will take a look. The map is here: https://www.openstreetmap.org/#map=14/38.71/-9.14",
-       "at": 1798266400000,
-       "state": "read"
-      },
-      {
-       "id": "04040404040404040404040404040404",
-       "out": true,
-       "text": "Perfect. Do you need the projector as well?",
-       "at": 1798266500000,
-       "state": "delivered"
-      },
-      {
-       "id": "05050505050505050505050505050505",
-       "out": false,
-       "text": "Please! And the long cable, the short one did not reach the wall last time.",
-       "at": 1798269400000,
-       "state": "new"
-      }
-     ]
-    }
-   },
+     "threads": [
+      {"id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4", "name": "Karim’s Galaxy", "unread": 1, "blocked": false, "talk": "ask", "online": true, "devices": ["d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"], "v2": true, "last": {"id": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b", "out": true, "text": "See you soon.", "at": 1798270660000, "state": "waiting"}},
+      {"id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "name": "Pixel 8", "unread": 0, "blocked": false, "talk": "ask", "online": true, "devices": ["a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"], "v2": true, "last": {"id": "06060606060606060606060606060606", "out": true, "text": "Boarding pass.pdf is on the phone now", "at": 1798010800000, "state": "delivered"}},
+      {"id": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6", "name": "Samira’s laptop", "unread": 0, "blocked": false, "talk": "ask", "online": false, "devices": [], "v2": false, "last": {"id": "21212121212121212121212121212121", "out": false, "text": "The invoice is in your folder.", "at": 1797900000000, "state": "read"}},
+      {"id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5", "name": "Nokia G42", "unread": 0, "blocked": true, "talk": "ask", "online": true, "devices": ["e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5"], "v2": false, "last": {"id": "22222222222222222222222222222222", "out": false, "text": "Hello?", "at": 1797800000000, "state": "read"}}
+     ],
+     "open": {"id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4", "more": false, "messages": [
+      {"id": "01010101010101010101010101010101", "out": false, "text": "Are you coming tonight?", "at": 1798180000000, "state": "read", "mine": "", "theirs": ""},
+      {"id": "02020202020202020202020202020202", "out": true, "text": "Yes, around eight. I put the photos in the shared folder.", "at": 1798180100000, "state": "seen", "mine": "", "theirs": "❤️"},
+      {"id": "03030303030303030303030303030303", "out": false, "text": "Great, I will take a look. The map is here: https://www.openstreetmap.org/#map=14/38.71/-9.14", "at": 1798266400000, "state": "read", "mine": "👍", "theirs": ""},
+      {"id": "04040404040404040404040404040404", "out": true, "text": "Perfect. Do you need the projector as well?", "at": 1798266500000, "state": "delivered", "mine": "", "theirs": ""},
+      {"id": "05050505050505050505050505050505", "out": false, "text": "Please! And the long cable, the short one did not reach the wall last time.", "at": 1798269400000, "state": "new", "mine": "", "theirs": ""},
+      {"id": "11111111111111111111111111111111", "out": false, "text": "The hall, from the door.", "at": 1798270060000, "state": "read", "kind": "file", "file": {"name": "hall.jpg", "mime": "image/jpeg", "size": 248000, "sha": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a", "w": 1600, "h": 1200, "thumb": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAMABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCnRRRWxkf/2Q==", "here": true, "saved": false}, "mine": "", "theirs": ""},
+      {"id": "12121212121212121212121212121212", "out": true, "text": "", "at": 1798270120000, "state": "seen", "kind": "file", "reply": "11111111111111111111111111111111", "file": {"name": "Cables and adapters.pdf", "mime": "application/pdf", "size": 412000, "sha": "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b", "here": true, "saved": true}, "mine": "", "theirs": ""},
+      {"id": "13131313131313131313131313131313", "out": false, "text": "", "at": 1798270180000, "state": "read", "kind": "file", "file": {"name": "Rehearsal.mp4", "mime": "video/mp4", "size": 734003200, "holder": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4", "here": false, "saved": false}, "mine": "", "theirs": ""},
+      {"id": "14141414141414141414141414141414", "out": false, "text": "", "at": 1798270240000, "state": "read", "kind": "voice", "file": {"name": "voice", "mime": "audio/x-lightsout-voice", "size": 38000, "sha": "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c", "ms": 12000, "here": true, "saved": false}, "mine": "", "theirs": ""},
+      {"id": "15151515151515151515151515151515", "out": false, "text": "folders", "at": 1798270300000, "state": "read", "kind": "ask", "mine": "", "theirs": ""},
+      {"id": "16161616161616161616161616161616", "out": false, "text": "🎉🙌", "at": 1798270360000, "state": "read", "mine": "", "theirs": ""},
+      {"id": "17171717171717171717171717171717", "out": false, "text": "", "at": 1798270420000, "state": "read", "kind": "file", "lost": true, "file": {"name": "old.png", "mime": "image/png", "size": 90000, "sha": "4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d", "here": false, "saved": false}, "mine": "", "theirs": ""},
+      {"id": "18181818181818181818181818181818", "out": true, "text": "", "at": 1798270480000, "state": "delivered", "gone": true, "mine": "", "theirs": ""},
+      {"id": "19191919191919191919191919191919", "out": true, "text": "I will bring both.", "at": 1798270540000, "state": "delivered", "reply": "11111111111111111111111111111111", "mine": "", "theirs": ""},
+      {"id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a", "out": true, "text": "Leaving now.", "at": 1798270600000, "state": "waiting", "held": true, "mine": "", "theirs": ""},
+      {"id": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b", "out": true, "text": "See you soon.", "at": 1798270660000, "state": "waiting", "mine": "", "theirs": ""}
+     ]},
+     "recording": null,
+     "playing": null,
+     "fetches": [{"message": "13131313131313131313131313131313", "done": 312000000, "total": 734003200, "state": "running", "why": ""}],
+     "voice": true
+    },
    "remote": {
     "controllers": [],
     "sessions": []
