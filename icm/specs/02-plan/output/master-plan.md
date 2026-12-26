@@ -134,7 +134,7 @@ verification passes.
 
 - [x] Slice 46 — Android: one card for one computer
 - [x] Slice 47 — Android: fastest address opens
-- [ ] Slice 48 — Android: tokens, camera, service types
+- [x] Slice 48 — Android: tokens, camera, service types
 
 **Connections and voice**
 

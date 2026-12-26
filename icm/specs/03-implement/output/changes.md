@@ -621,3 +621,10 @@ Deviations:
 - Tests: `MachineRouteTest.kt` (new, six cases, virtual time), one fallback case in `HubConnectTest.kt`.
 - decided: `fallback` also takes what to do when the address is known, so the view model passes `open` as it is and `end` gives the result as a grant; a probe that is still blocked is left behind, not waited for.
 - Notes: not run on a device.
+
+## Slice 48 — Android: tokens, camera, service types
+
+- Files: `android/app/src/main/{AndroidManifest.xml,res/xml/data_extraction_rules.xml (new)}`, `java/com/ghostdesk/android/av/{AvForegroundService.kt,AvPicture.kt (new),AvCamera.kt}`, `android/CONTEXT.md`.
+- Tests: two cases in `AvTest.kt` (service types in use; 4×2 picture turned by 0, 90, 180, 270).
+- decided: the black bars start on an even column, so colour stays on its pixels; the content width is rounded up to even.
+- Notes: not run on a device.

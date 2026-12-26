@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -50,25 +52,6 @@ internal fun avCooler(size: AvSize) = AvSize(640, 480, minOf(size.fps, 15))
 
 private fun JsonObject.side(key: String) = (get(key) as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
-/** `YUV_420_888` planes to NV21: all of Y, then V and U in turn for every second pixel of every second line. */
-internal fun avNv21(
-    y: ByteBuffer, yRow: Int, u: ByteBuffer, v: ByteBuffer, uvRow: Int, uvPixel: Int, width: Int, height: Int
-): ByteArray {
-    val out = ByteArray(width * height * 3 / 2)
-    var at = 0
-    for (line in 0 until height) {
-        y.position(line * yRow)
-        y.get(out, at, width)
-        at += width
-    }
-    for (line in 0 until height / 2) for (column in 0 until width / 2) {
-        val from = line * uvRow + column * uvPixel
-        out[at++] = v.get(from)
-        out[at++] = u.get(from)
-    }
-    return out
-}
-
 /**
  * The camera as JPEG pictures, newest frame only. It is its own lifecycle, so it runs without a screen, and keeps the
  * phone awake while it does. [send] and [failed] come on other threads.
@@ -89,6 +72,24 @@ internal class AvCamera(
     @Volatile private var closed = false
     @Volatile private var interval = 1000L / size.fps
     private var due = 0L
+
+    /** How the phone is held: the app has no screen to tell it. */
+    private val held = object : OrientationEventListener(context) {
+        override fun onOrientationChanged(orientation: Int) {
+            if (orientation == ORIENTATION_UNKNOWN) return
+            use?.targetRotation = when (orientation) {
+                in 45 until 135 -> Surface.ROTATION_270
+                in 135 until 225 -> Surface.ROTATION_180
+                in 225 until 315 -> Surface.ROTATION_90
+                else -> Surface.ROTATION_0
+            }
+        }
+    }
+
+    // Used again for every picture, on the worker thread only.
+    private var nv21 = ByteArray(0)
+    private var turned = ByteArray(0)
+    private val jpeg = ByteArrayOutputStream()
 
     private val awake = context.getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ghostdesk:camera")
@@ -133,6 +134,7 @@ internal class AvCamera(
         use = next
         val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         camera = cameras.bindToLifecycle(this, selector, next).also { light(it) }
+        held.enable()
     }
 
     private fun light(of: Camera) {
@@ -146,9 +148,17 @@ internal class AvCamera(
         due = maxOf(due + interval, now)
         try {
             val (y, u, v) = it.planes
-            val data = avNv21(y.buffer, y.rowStride, u.buffer, v.buffer, u.rowStride, u.pixelStride, it.width, it.height)
-            val jpeg = ByteArrayOutputStream()
-            YuvImage(data, ImageFormat.NV21, it.width, it.height, null)
+            val bytes = it.width * it.height * 3 / 2
+            if (nv21.size != bytes) {
+                nv21 = ByteArray(bytes)
+                turned = ByteArray(bytes)
+            }
+            avNv21(
+                y.buffer, y.rowStride, u.buffer, v.buffer, u.rowStride, u.pixelStride, it.width, it.height, nv21
+            )
+            val upright = avUpright(nv21, it.width, it.height, it.imageInfo.rotationDegrees, turned)
+            jpeg.reset()
+            YuvImage(upright, ImageFormat.NV21, it.width, it.height, null)
                 .compressToJpeg(Rect(0, 0, it.width, it.height), QUALITY, jpeg)
             send(jpeg.toByteArray(), it.width, it.height)
         } catch (e: Exception) {
@@ -179,6 +189,7 @@ internal class AvCamera(
         closed = true
         if (awake.isHeld) awake.release()
         main.post {
+            held.disable()
             use?.let { provider?.unbind(it) }
             registry.currentState = Lifecycle.State.DESTROYED
             worker.shutdown()

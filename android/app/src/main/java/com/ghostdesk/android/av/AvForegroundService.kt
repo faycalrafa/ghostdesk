@@ -47,6 +47,10 @@ private fun typeOf(shown: AvShown): Int = when {
     else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 }
 
+/** What is in use now, and the screen capture while this phone's sound is being shared. */
+internal fun avTypes(shown: List<AvShown>, sharing: Boolean): Int =
+    shown.fold(if (sharing) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0) { all, it -> all or typeOf(it) }
+
 private fun channel(context: Context, id: String, name: String): NotificationManager? =
     context.getSystemService(NotificationManager::class.java)?.also {
         it.createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH))
@@ -86,11 +90,9 @@ class AvForegroundService : Service() {
         NearbyHub.settings(this)
         val av = NearbyHub.av
         val shared = intent?.takeIf { it.action == SHARE }
-        var wanted = av.shown.value.fold(types) { all, it -> all or typeOf(it) }
-        if (shared != null) wanted = wanted or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        val wanted = avTypes(av.shown.value, shared != null)
         // Android demands the notification after every start, also when nothing is left to do.
-        if (!show(wanted.takeIf { it != 0 } ?: ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)) {
-            av.stopAll()
+        if (!show(wanted.takeIf { it != 0 } ?: ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, must = true)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -100,20 +102,28 @@ class AvForegroundService : Service() {
             watching = true
             scope.launch {
                 av.shown.collect { now ->
-                    if (now.isEmpty()) end() else notify(now)
+                    val needed = avTypes(now, false)
+                    when {
+                        now.isEmpty() -> end()
+                        // A type that is no longer in use is given up.
+                        types and needed.inv() != 0 -> show(needed, must = false)
+                        else -> notify(now)
+                    }
                 }
             }
         } else if (av.shown.value.isEmpty()) end()
         return START_NOT_STICKY
     }
 
-    private fun show(wanted: Int): Boolean = try {
+    /** When Android refuses and [must] is not set, the service runs on as it was, with a new notice. */
+    private fun show(wanted: Int, must: Boolean): Boolean = try {
         ServiceCompat.startForeground(this, IN_USE_ID, inUse(this, NearbyHub.av.shown.value), wanted)
         types = wanted
         held = wanted
         true
     } catch (e: Exception) {
         AppLog.w("Av", "Android refused the foreground service: ${e.javaClass.simpleName}")
+        if (must) NearbyHub.av.stopAll() else notify(NearbyHub.av.shown.value)
         false
     }
 
@@ -166,7 +176,7 @@ class AvForegroundService : Service() {
          * that has the types is left alone: Android may refuse a start while the app is not on screen.
          */
         fun start(context: Context): Boolean {
-            val wanted = NearbyHub.av.shown.value.fold(0) { all, it -> all or typeOf(it) }
+            val wanted = avTypes(NearbyHub.av.shown.value, false)
             if (held != 0 && held and wanted == wanted) return true
             return try {
                 ContextCompat.startForegroundService(context, Intent(context, AvForegroundService::class.java))

@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import android.content.pm.ServiceInfo
 import com.ghostdesk.android.av.AV_GRANT_MS
 import com.ghostdesk.android.av.AvCapture
 import com.ghostdesk.android.av.AvDevices
@@ -8,12 +9,15 @@ import com.ghostdesk.android.av.AvLine
 import com.ghostdesk.android.av.AvMode
 import com.ghostdesk.android.av.AvPlayer
 import com.ghostdesk.android.av.AvService
+import com.ghostdesk.android.av.AvShown
 import com.ghostdesk.android.av.AvSize
 import com.ghostdesk.android.av.avCanPlayThere
 import com.ghostdesk.android.av.avNeedsConsent
 import com.ghostdesk.android.av.avNv21
 import com.ghostdesk.android.av.avSentence
 import com.ghostdesk.android.av.avSize
+import com.ghostdesk.android.av.avTypes
+import com.ghostdesk.android.av.avUpright
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyPrompt
 import com.ghostdesk.android.nearby.NearbyRelation
@@ -310,5 +314,29 @@ class AvTest {
         val u = ByteBuffer.wrap(byteArrayOf(20, 0, 21))
         val v = ByteBuffer.wrap(byteArrayOf(30, 0, 31))
         assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 30, 20, 31, 21), avNv21(y, 6, u, v, 4, 2, 4, 2))
+    }
+
+    @Test
+    fun onlyTheTypesInUse() {
+        val speaker = AvShown(id, "Desk", AvMode.SPEAKER)
+        val sound = AvShown(id, "Desk", AvMode.SPEAKER, out = true)
+        val playback = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        val projection = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        assertEquals(playback or projection, avTypes(listOf(speaker, sound), false))
+        assertEquals(playback, avTypes(listOf(speaker), false)) // the projection ended, the speaker still plays
+        assertEquals(playback or projection, avTypes(listOf(speaker), true))
+        assertEquals(0, avTypes(emptyList(), false))
+    }
+
+    @Test
+    fun picturesAreTurnedInTheSameSize() {
+        // 4×2: Y 1 to 8, then the pairs V30 U20 and V31 U21.
+        val picture = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 30, 20, 31, 21)
+        fun turned(degrees: Int) = avUpright(picture, 4, 2, degrees, ByteArray(picture.size))
+        assertArrayEquals(picture, turned(0))
+        assertArrayEquals(byteArrayOf(8, 7, 6, 5, 4, 3, 2, 1, 31, 21, 30, 20), turned(180))
+        assertArrayEquals(byteArrayOf(5, 1, 16, 16, 7, 3, 16, 16, 30, 20, -128, -128), turned(90))
+        assertArrayEquals(byteArrayOf(4, 8, 16, 16, 2, 6, 16, 16, 31, 21, -128, -128), turned(270))
+        for (degrees in listOf(0, 90, 180, 270)) assertEquals(picture.size, turned(degrees).size)
     }
 }
