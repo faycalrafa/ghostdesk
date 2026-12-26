@@ -209,8 +209,9 @@ paths and clock). A file asked for with `play` of C7 is cast the same way.
 ## B5 — Leaving the own Wi-Fi
 
 A computer that is asked and would host with its one, connected Wi-Fi card asks its owner first, as a prompt with
-`service` `link`: "To reach <name>, this computer leaves its Wi-Fi for a while." Starting the action is the consent
-on the asking side. Wired computers and idle Wi-Fi are not asked.
+`service` `link`: "To reach <name>, this computer leaves its Wi-Fi for a while." A friend's request that would make
+such a computer join the friend's network asks the same way; only the owner's own devices may do that unasked.
+Starting the action is the consent on the asking side. Wired computers and idle Wi-Fi are not asked.
 
 ## B6 — Routes
 

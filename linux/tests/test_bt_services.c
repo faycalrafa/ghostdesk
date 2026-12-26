@@ -44,7 +44,8 @@ static void test_caps_and_reason(void) {
     static const char *names[] = {"chat", "remote", "extraone", "extratwo", "extrathree", "extrafour", "extrafive"};
     for (size_t i = 0; i < 7; ++i) {
         tr_nearby_service_t s = {.name = names[i], .judge = any_judge, .on_open = any_open,
-                                 .on_packet = any_packet, .on_close = any_close};
+                                 .on_packet = any_packet, .on_close = any_close,
+                                 .fast_only = i == 6}; /* "extrafive": an outgoing fast service seen here */
         assert(tr_nearby_service_add(g_host, &s));
     }
     /* Already registered: friend, walkie, folder, av, cast (5) + 7 = 12; 13th must fail. */
@@ -176,6 +177,10 @@ static void test_matrix(peer_t *p1) {
         assert(tr_nearby_tls_write(&t, pcm, sizeof(pcm), 5000) == TR_NEARBY_IO_OK);
         ch_write_json(&t, "{\"t\":\"codecs\",\"list\":[]}");
         char *bye = ch_read_json(&t);
+        for (int i = 0; i < 8 && !strstr(bye, "\"t\":\"bye\""); ++i) { /* the member list comes first */
+            free(bye);
+            bye = ch_read_json(&t);
+        }
         assert(strstr(bye, "\"t\":\"bye\"") != NULL && strstr(bye, "\"reason\":\"slow\"") != NULL);
         free(bye);
         tr_nearby_tls_close(&t, false);
@@ -230,7 +235,7 @@ static void test_bt_limits(peer_t peers[5]) {
     tr_nearby_channel_unref(ch);
 
     for (int i = 0; i < 4; ++i) tr_nearby_tls_close(&ts[i], false);
-    WAIT(g_closed >= 4);
+    WAIT(g_closed >= 5); /* all four and the second service, so none arrives late */
     g_closed = 0;
 }
 
@@ -266,10 +271,10 @@ static void test_outgoing_and_file_limits(peer_t *p) {
     add_bt_device(p, 0x22);
     tr_nearby_set_fast_hook(g_host, fast_hook_fail, NULL);
 
-    /* Outgoing fast_only ("av") invokes fast_hook and closes with "slow". */
+    /* Outgoing fast_only ("extrafive") invokes fast_hook and closes with "slow". */
     g_fast_hook_calls = 0; g_closed = 0;
     char cid[17], err[128];
-    assert(tr_nearby_channel_open(g_host, p->id.id, "av", "{\"mode\":\"speaker\"}", NULL, cid, err, sizeof(err)));
+    assert(tr_nearby_channel_open(g_host, p->id.id, "extrafive", "{}", NULL, cid, err, sizeof(err)));
     WAIT(g_closed == 1);
     assert(g_fast_hook_calls == 1);
     assert(strcmp(g_last_reason, "slow") == 0);

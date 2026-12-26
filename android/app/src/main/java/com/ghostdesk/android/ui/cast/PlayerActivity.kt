@@ -1,5 +1,6 @@
 package com.ghostdesk.android.ui.cast
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -137,8 +139,8 @@ class PlayerActivity : ComponentActivity() {
         player = ExoPlayer.Builder(this).build().also { it.addListener(errors) }
         show()
         setContent {
-            val theme = settings.settings.value.themeMode
-            GhostDeskTheme(themeMode = theme) {
+            val prefs by settings.settings.collectAsState()
+            GhostDeskTheme(themeMode = prefs.themeMode) {
                 CompositionLocalProvider(LocalTv provides tv) { Screen() }
             }
         }
@@ -278,6 +280,8 @@ class PlayerActivity : ComponentActivity() {
 
     private fun jump(by: Long) = seek((entry()?.wanted() ?: 0) + by)
 
+    // dispatchKeyEvent is Android's own public function; only the library class marks it as restricted.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (tv && event.keyCode != KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN) {
             controlsUntil = castNow() + TV_CONTROLS_MS

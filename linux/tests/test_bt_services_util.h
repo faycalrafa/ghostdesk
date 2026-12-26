@@ -96,7 +96,9 @@ static void peer_init(peer_t *p, const char *dir_name) {
     char pdir[192];
     snprintf(pdir, sizeof(pdir), "%s/%s", g_root, dir_name);
     mkdir(pdir, 0700);
-    assert(tr_nearby_identity_load(pdir, &p->id));
+    char path[200];
+    snprintf(path, sizeof(path), "%s/key", pdir);
+    assert(tr_nearby_identity_load(path, &p->id));
     p->ctx = tr_nearby_tls_context(&p->id);
     assert(p->ctx != NULL);
 }

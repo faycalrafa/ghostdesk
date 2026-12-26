@@ -403,7 +403,7 @@ class BtServicesTest {
         background {
             val s = srv.accept()
             val visit = guard.enterBluetooth("AA:BB:CC:DD:EE:77")!!
-            receiveFiles(s, visit, hostId, { true }, FakeStore(), Recorder())
+            receiveFiles(s, visit, hostId, { true }, FakeStore(), Recorder { it.answer(true) })
             done.add(true)
         }
         val spyInput = object : ByteArrayInputStream(payload) {
@@ -418,7 +418,7 @@ class BtServicesTest {
             NearbyTicket(), object : NearbyEvents {},
             dialBluetooth = { _, id, identity, _, _, _ -> nearbyConnect(here, srv.localPort, id, identity) }
         )
-        assertEquals(NearbyState.DONE, smallRes.state)
+        assertEquals(smallRes.reason, NearbyState.DONE, smallRes.state)
         assertEquals(BT_CHUNK_BYTES.toLong(), maxRead.get())
         done.poll(5, TimeUnit.SECONDS)
         srv.close()

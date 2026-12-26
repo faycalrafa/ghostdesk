@@ -40,7 +40,9 @@ static void peer_init(peer_t *p, const char *name, bool trusted) {
     char dir[192];
     snprintf(dir, sizeof(dir), "%s/%s", g_root, name);
     mkdir(dir, 0700);
-    assert(tr_nearby_identity_load(dir, &p->id));
+    char path[200];
+    snprintf(path, sizeof(path), "%s/key", dir);
+    assert(tr_nearby_identity_load(path, &p->id));
     assert((p->ctx = tr_nearby_tls_context(&p->id)));
     if (!trusted) return;
     tr_nearby_paired_t d = {.type = "phone"};
@@ -136,10 +138,14 @@ int main(void) {
     assert(tr_nearby_set_who(g_host, TR_NEARBY_WHO_EVERYONE));
     assert((g_services = gd_services_new(g_host, g_trust)));
 
-    peer_t own, other, stranger;
+    peer_t own, other, stranger, friend_;
     peer_init(&own, "own", true);
     peer_init(&other, "other", true);
     peer_init(&stranger, "stranger", false);
+    peer_init(&friend_, "friend", false);
+    tr_nearby_friend_t f_ = {.type = "desktop", .name = "Friend"};
+    snprintf(f_.id, sizeof(f_.id), "%s", friend_.id.id);
+    assert(tr_nearby_friends_add(tr_nearby_friends_of(g_host), &f_));
 
     ask(&stranger, 1, BOTH);
     answer(&stranger, "refuse", "reason", "unpaired");
@@ -181,12 +187,20 @@ int main(void) {
     answer(&own, "refuse", "reason", "declined");
     hang_up(&own);
 
+    /* A friend who would host: joining drops our Wi-Fi too, so the owner is asked. */
+    ask(&friend_, 4, HOST);
+    tr_nearby_prompt_t joining = {0};
+    for (int i = 0; i < 3000 && !tr_nearby_prompts(g_host, &joining, 1); ++i) usleep(1000);
+    assert(strcmp(joining.service, "link") == 0 && tr_nearby_prompt_answer(g_host, joining.id, false));
+    answer(&friend_, "refuse", "reason", "declined");
+    hang_up(&friend_);
+
     tr_nearby_stop(g_host);
     gd_services_free(g_services);
     tr_nearby_trust_close(g_trust);
     tr_transfer_destroy(g_transfer);
-    SSL_CTX_free(own.ctx), SSL_CTX_free(other.ctx), SSL_CTX_free(stranger.ctx);
-    EVP_PKEY_free(own.id.key), EVP_PKEY_free(other.id.key), EVP_PKEY_free(stranger.id.key);
+    SSL_CTX_free(own.ctx), SSL_CTX_free(other.ctx), SSL_CTX_free(stranger.ctx), SSL_CTX_free(friend_.ctx);
+    EVP_PKEY_free(own.id.key), EVP_PKEY_free(other.id.key), EVP_PKEY_free(stranger.id.key), EVP_PKEY_free(friend_.id.key);
     snprintf(cmd, sizeof(cmd), "rm -rf %s", g_root);
     assert(system(cmd) == 0);
     puts("test_link: ok");

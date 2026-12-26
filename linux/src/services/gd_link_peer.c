@@ -56,8 +56,9 @@ tr_nearby_verdict_t gd_link_judge(void *user, const tr_nearby_service_ask_t *ask
     tr_jb_obj_end(&jb);
     size_t len = 0;
     *answer_args = tr_jb_take(&jb, &len);
-    /* B5: opening a network takes this computer off its own. */
-    return host && in_use ? TR_NEARBY_ASK_OWNER : TR_NEARBY_LET_IN;
+    /* B5: opening or joining a network takes this computer off its own. Only the owner's devices
+     * may make it join unasked: a friend could otherwise move it onto a network of theirs. */
+    return in_use && (host || ask->relation != TR_NEARBY_OWN) ? TR_NEARBY_ASK_OWNER : TR_NEARBY_LET_IN;
 }
 
 void gd_link_on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,

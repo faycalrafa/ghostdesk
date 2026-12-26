@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.cast.CastWhat
 import com.ghostdesk.android.cast.castUrlOk
@@ -170,6 +171,13 @@ fun ShareTargetDialog(
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
                 if (names.isNotEmpty()) FileLines(nearbyNameLines(names, files))
+                // Any app or web page can open this with a link: the user sees what would be fetched.
+                if (casting && link != null) Text(
+                    nearbyPlain(link),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
                 cover.Notice()
                 for ((title, rows) in shown) {
                     Text(
