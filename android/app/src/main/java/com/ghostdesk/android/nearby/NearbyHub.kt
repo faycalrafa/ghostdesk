@@ -185,12 +185,12 @@ object NearbyHub {
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
-            discovery = NearbyDiscovery(this.context, worker, mesh::onNetwork)
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
                 { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value, ::mergeDevices
             )
+            discovery = NearbyDiscovery(this.context, worker, mesh::onNetwork)
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { change() } }
