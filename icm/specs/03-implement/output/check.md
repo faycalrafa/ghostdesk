@@ -10,3 +10,11 @@ slice 8: pass — `testDebugUnitTest assembleDebug` (with `WalkieTest`, `InviteR
 slice 9: pass — `testDebugUnitTest assembleDebug` (with `SharePathTest`), check_caps, links: exit 0; `MainScreensTest` (3) on an emulator, pictures looked at; choosing a real folder is left to slice 23
 slice 10: pass — `testDebugUnitTest assembleDebug` (with `RouteTest`), check_caps, links: exit 0; `grep SettingsSheet` finds nothing; `MainScreensTest` (5) and `AccountScreensTest` (5) on an emulator, pictures looked at; the pages on a television are not tried
 slice 11: pass — `testDebugUnitTest assembleDebug` (with `DeviceSheetTest`), check_caps, links: exit 0; `MainScreensTest` (`deviceSheet`, `soundAndCast`, `devices`) and `RemoteScreensTest.keyboard` on an emulator, pictures looked at; real sound and casts are left to slice 23
+slice 12: pass — both Linux builds, `test_png`, `test_host_still`, check_caps, links: exit 0; no picture of a real screen was taken
+slice 13: pass — `test_{screen,av,bt_services,host_hub}`, full CTest without `test_mdns` 65 of 65 one at a time, sanitizers for the new tests; no real portal, notification or second device
+slice 16: pass — `types`, `bun test`, `build`; `desktop-start` against a fake host: sandbox on, no Node in the page, key in neither page nor log
+slice 17: pass — `types`, 16 tests, `build`, `i18n.test.mjs`; `desktop-shots` at three sizes without error, overflow or small target
+slice 18: pass — `types`, 29 tests, `build`, `desktop-shots`; pictures only from a fake host
+slice 19: pass — `types`, 43 tests, `build`, `desktop-shots`
+slice 20: pass — `types`, 61 tests, `build`, `desktop-shots` also in German, French and Japanese; nothing against a real host, systemd, controller or screen reader
+slice 21: pass — both Linux builds, CTest without `test_mdns`, `desktop-deb` with install, upgrade, removal and failures under `fakeroot`; not tried: a real installation, the packaged `chrome-sandbox`, X11, arm64, the workflows

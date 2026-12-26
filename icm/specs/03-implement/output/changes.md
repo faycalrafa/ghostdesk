@@ -133,3 +133,71 @@
 - Deviation: the running cast looks like a player (large play key, times under the bar); its commands are the same.
 - Deviation: `windowSoftInputMode="adjustResize"` for `MainActivity`. In large type Android pushed the bar under the clock while a field was typed in.
 - Open: on a phone only 640 dp wide on its side, a key of the keyboard page is 44 dp wide (`RemoteScreensTest.keyboard` with `--height 1280`; it passes with 1600).
+
+## Slice 12 — Contract C10 and Linux picture
+
+- Files: `icm/docs/nearby-services.md`, `linux/src/util/gd_png.{h,c}`, `linux/src/host/tr_host_still.{h,c}`, `linux/tests/test_{png,host_still}.c`,
+  `linux/CMakeLists.txt`, `linux/packaging/deb/build-deb.sh`.
+- Deviation: `test_host_still` is added (capture, portal, lock and screen power faked), or the refusals had no test.
+- Deviation: screen off is read from `/sys/class/drm/*/dpms` first; GhostDesk's own state only knows what it did itself, and a capture wakes a sleeping screen.
+- Deviation: on a portal desktop the session is opened as for a viewer and stays open, because it is shared. A lock that starts meanwhile refuses the picture too.
+- Limits: a saved permission that the desktop no longer accepts can make a window appear on that computer (the present retry of `src/capture/`). Without
+  `org.freedesktop.ScreenSaver` the lock is not known, and the picture shows the lock screen.
+
+## Slice 13 — Linux service `screen`
+
+- Files: `linux/src/services/gd_screen{.h,.c,_page.c,_internal.h}`, `gd_services.{h,c}`, `linux/src/host/tr_host_{nearby,hub}.c`,
+  `linux/tests/test_{screen,host_hub,host_nearby}.c`, `linux/CMakeLists.txt`.
+- Parts are at most 262 143 bytes (the contract), the last at most 16 KiB, because a closing channel has 500 ms for what is still queued.
+- The asker shows `ready` once the channel has ended. `ended` before all bytes, a second `image`, data before it, data after the end and an empty part are `invalid`.
+- The notice is shown when any part was sent. A friend appears under the name it was accepted with. At most 4 devices at a time.
+- A 2.2 computer answers `unavailable` to a service it does not know, so that sentence also has to name an update.
+- Before slice 21: `wish()` in `tr_nearby_notify_access.c`, the hub page and the desktop app say "<name> wants a picture of this screen".
+
+## Slice 16 — Desktop app shell and host bridge
+
+- Files: `desktop/{package.json,bun.lock,tsconfig.json,build.ts}`, `desktop/src/{main,preload,shared,ui}/`, `desktop/test/`, `.blocks/desktop-start.py`,
+  `icm/_rules/11-stack-adapters.md`. Electron 45.8.2, React 19.3.1, TypeScript 7.1.2.
+- Deviation: Electron 45 does not download its runtime when installed; `bun node_modules/electron/install.js` does.
+- Deviation: the address of an allowed request to control carries the permission, so the main process opens it and takes it out of the state. A web address in a
+  message is opened by message id and number.
+- Deviation: no second notice for requests, the host shows one; the task bar entry asks for attention. Every permission of the page is refused, mouse capture too.
+
+## Slice 17 — Design parts, devices and requests
+
+- Files: `desktop/src/ui/{theme,parts,shell,devices,requests}/`, `ui/{i18n,web,act,nav,drop,format}.ts`, `.blocks/{desktop-shots,i18n-add}.py`.
+- Deviation: the words `desk.*` are in `desktop/src/ui/words/`, not in `web/i18n/`, which would pass 500 lines. `tokens.css` and the ghost come straight from `web/`.
+- Deviation: the rail is 80 px, or "Einstellungen" does not fit; buttons are 36 px to look at and 44 px to hit.
+
+## Slice 18 — Control, remote and `View screen`
+
+- Files: `desktop/src/ui/{remote,screen}/`, `desktop/test/{keys,picture}.test.tsx`.
+- Deviation: losing the focus lets everything go but keeps the channel; hiding the window ends it. "Use this keyboard" sends the arrow keys and Escape.
+- Open: at 420x640 the upright gamepad lets a stick and X overlap a little; `Edit layout` moves them.
+
+## Slice 19 — Chat, folders, sound and cast
+
+- Files: `desktop/src/ui/{chat,folders,av,cast}/`, `ui/shell/Shell.tsx`, `ui/parts/Menu.tsx`, three tests.
+- Every call of the hub page has its place in the window. Deviation: `folder/pick` and `cast/pick` are replaced by the app's own dialogs, so zenity or kdialog is not needed.
+
+## Slice 20 — Walkie-talkie and settings
+
+- Files: `desktop/src/ui/{walkie,settings}/`, `src/main/{autostart,leaving}.ts`, three tests.
+- Every action of the Cairo panel has its place, but for these:
+
+| Panel | In the window |
+|---|---|
+| wake a computer, drop files on one | in the list; on the page of the device |
+| "Open an AI helper in a terminal" | not taken over; the click only opened the problem details |
+| Tailscale computers without nearby sharing | **missing**: the host's API does not list them. The panel can go once it does |
+
+- Deviation: the window keeps its own dark look, with amber for speaking. A closed or crashed window ends the remote, the talk and the picture it began.
+- Deviation: the details for a problem report leave out the code and the addresses.
+
+## Slice 21 — Desktop package and start
+
+- Files: those of the plan, `linux/src/cli_desktop.h`, `.blocks/desktop-{deb,start}.py`, `desktop/package.json`, `tests/version.test.mjs`, `install.sh`,
+  `scripts/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+- The package diverts the `ghostdesk.desktop` of `ghostdesk`, because the desktop portal knows the host by that name. `ghostdesk panel` keeps the Cairo panel for root.
+- `install.sh` installs `ghostdesk-desktop` again when it was there. `build-local-deb.sh` skips the package without Bun.
+- For the security review: Electron's fuses are as delivered, so `ELECTRON_RUN_AS_NODE` and `--inspect` work for programs of the same user.

@@ -52,18 +52,18 @@ Phone
 - [x] Slice 11 — Device sheet, sound and cast
 
 `View screen`
-- [ ] Slice 12 — Contract C10 and Linux picture
-- [ ] Slice 13 — Linux service `screen`
+- [x] Slice 12 — Contract C10 and Linux picture
+- [x] Slice 13 — Linux service `screen`
 - [ ] Slice 14 — Android service `screen`
 - [ ] Slice 15 — Android picture screen
 
 Computer
-- [ ] Slice 16 — Desktop app shell and host bridge
-- [ ] Slice 17 — Design parts, devices and requests
-- [ ] Slice 18 — Control, remote and `View screen`
-- [ ] Slice 19 — Chat, folders, sound and cast
-- [ ] Slice 20 — Walkie-talkie and settings
-- [ ] Slice 21 — Desktop package and start
+- [x] Slice 16 — Desktop app shell and host bridge
+- [x] Slice 17 — Design parts, devices and requests
+- [x] Slice 18 — Control, remote and `View screen`
+- [x] Slice 19 — Chat, folders, sound and cast
+- [x] Slice 20 — Walkie-talkie and settings
+- [x] Slice 21 — Desktop package and start
 
 Finish
 - [ ] Slice 22 — Viewer dock, words, docs and site
