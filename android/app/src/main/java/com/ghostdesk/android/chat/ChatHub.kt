@@ -16,6 +16,8 @@ import com.ghostdesk.android.nearby.NearbyStorage
 import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.Person
 import com.ghostdesk.android.nearby.PersonCard
+import com.ghostdesk.android.walkie.WalkiePeople
+import com.ghostdesk.android.walkie.WalkieReach
 import java.io.File
 import java.io.IOException
 
@@ -93,6 +95,17 @@ internal class ChatOwner(
 ) : ChatPeople {
     private var made: Person? = null
 
+    /** After the card changed here. Without a lock. */
+    var changed: () -> Unit = {}
+
+    private fun changing(work: Person.() -> Unit) {
+        val person = person() ?: return
+        val before = person.card.value
+        person.work()
+        person.refresh(name(), paired())
+        if (person.card.value !== before) changed()
+    }
+
     @Synchronized
     fun person(): Person? = made ?: try {
         Person(folder, ownId()).also {
@@ -105,27 +118,16 @@ internal class ChatOwner(
     }
 
     /** The card names the devices that are paired now. */
-    fun refresh() {
-        person()?.refresh(name(), paired())
-    }
+    fun refresh() = changing {}
 
     /** [id] is no longer paired: the key follows, and the card names who is left. */
-    fun parted(id: String, why: NearbyParted) {
-        person()?.parted(id, why)
-        refresh()
-    }
+    fun parted(id: String, why: NearbyParted) = changing { parted(id, why) }
 
     /** The account is another one or gone. */
-    fun renew() {
-        person()?.renew()
-        refresh()
-    }
+    fun renew() = changing { renew() }
 
     /** Paired, so also `Pair again`: the device is on the card again. */
-    fun allow(id: String) {
-        person()?.allow(id)
-        refresh()
-    }
+    fun allow(id: String) = changing { allow(id) }
 
     override fun ownId(): String = ownId.invoke()
     override fun card(): PersonCard? = person()?.card?.value
@@ -135,14 +137,39 @@ internal class ChatOwner(
     override fun friends(): List<String> = friendStore.list.value.map { it.id }
 }
 
-/** The chat of this phone, its history in `noBackupFilesDir/chat`. */
+/** What the walkie-talkie asks for a live talk (K7). */
+internal fun ChatService.forWalkie(): WalkiePeople = object : WalkiePeople {
+    override fun talkOf(device: String): Pair<String, ChatTalk>? = synchronized(this@forWalkie) {
+        val contact = (if (load()) contactOf(device) else null) ?: return null
+        val k = book.find(contact)
+        contact to if (k == null) ChatTalk.ASK else if (k.blocked) ChatTalk.OFF else k.talk
+    }
+
+    override fun reach(id: String): WalkieReach = synchronized(this@forWalkie) {
+        val k = if (load() && chatIdOk(id)) resolve(id)?.let(book::find) else null
+        when {
+            k == null -> WalkieReach(id, emptyList(), CHAT_GONE)
+            k.blocked -> WalkieReach(k.id, emptyList(), "You blocked this device.")
+            else -> WalkieReach(k.id, near(k), null)
+        }
+    }
+}
+
+/**
+ * The chat of this phone, its history in `noBackupFilesDir/chat`, and the service `sync` with it. [remove] ends the
+ * pairing with a device that another own device removed.
+ */
 internal fun createChat(
     context: Context, services: NearbyServices, owner: ChatOwner, known: (String) -> String,
-    notify: (ChatThread) -> Unit, unnotify: (String) -> Unit, who: () -> NearbyWho
+    notify: (ChatThread) -> Unit, unnotify: (String) -> Unit, remove: (String) -> Unit, who: () -> NearbyWho
 ): ChatService {
     val folder = File(context.noBackupFilesDir, "chat")
     val files = ChatFiles(folder, AndroidChatSources(context), NearbyStorage(context))
     val chat = ChatService(folder, services, known, owner, files, notify, unnotify)
     services.welcomeHook = { service, id -> service == CHAT_SERVICE && who() == NearbyWho.PAIRED && chat.welcomed(id) }
+    val sync = SyncService(folder, services, chat, owner::person, remove)
+    services.register(sync)
+    chat.onChange = sync::changed // also when the list of devices changed
+    owner.changed = sync::changed
     return chat
 }

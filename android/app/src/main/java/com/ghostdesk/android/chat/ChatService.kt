@@ -24,7 +24,7 @@ internal const val CHAT_SERVICE = "chat"
 private const val ASKED_MAX = 3
 private const val LINKS_MAX = 32
 internal const val NOT_SAVED = "This message could not be saved."
-private const val GONE = "This chat is no longer here."
+internal const val CHAT_GONE = "This chat is no longer here."
 
 /** A channel nobody writes over closes. */
 internal const val CHAT_QUIET_MS = 15_000L
@@ -40,7 +40,7 @@ class ChatService(
     internal val people: ChatPeople, val files: ChatFiles,
     private val notify: (ChatThread) -> Unit = {},
     /** The thread was seen or is gone. */
-    private val unnotify: (String) -> Unit = {},
+    internal val unnotify: (String) -> Unit = {},
     internal val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     override val quietMs: Long = CHAT_QUIET_MS
 ) : NearbyServiceHandler {
@@ -54,7 +54,7 @@ class ChatService(
     /** Only after [ready]. */
     internal val book: ChatContacts get() = checkNotNull(opened)
 
-    private val logs = mutableMapOf<String, ChatLog>()
+    internal val logs = mutableMapOf<String, ChatLog>()
     internal val links = mutableListOf<ChatLink>()
 
     /** Devices asked, not yet answered. */
@@ -115,6 +115,9 @@ class ChatService(
         links.filter { it.contact == from }.forEach { it.contact = to }
     }
 
+    /** The devices of a contact in reach. */
+    internal fun near(k: ChatContact): List<String> = devices.keys.filter { !own(it) && belongs(k, it) }
+
     private fun thread(k: ChatContact): ChatThread {
         val all = log(k.id).messages
         val reactions = mutableMapOf<String, Pair<String, String>>()
@@ -124,7 +127,7 @@ class ChatService(
             reactions[r.reply] = if (r.out) r.text to before.second else before.first to r.text
         }
         val ids = setOf(k.id) + k.card?.devices.orEmpty() + book.all.filter { it.to == k.id }.map { it.id }
-        val near = devices.keys.filter { !own(it) && belongs(k, it) }
+        val near = near(k)
         val v2 = (k.card != null || links.any { it.contact == k.id && it.v2 }) && k.id !in old
         val named = k.name.ifEmpty { near.firstNotNullOfOrNull { devices[it]?.name }.orEmpty() }
         return ChatThread(
@@ -291,6 +294,20 @@ class ChatService(
         return k
     }
 
+    /** Who a message to [id] goes to, or what is wrong. [plain]: also an app of version 1 takes it. */
+    private fun target(id: String, plain: Boolean): Pair<ChatContact?, String?> {
+        if (!ready()) return null to NOT_SAVED
+        if (!chatIdOk(id)) return null to "That device is not known."
+        val target = resolve(id) ?: return null to "That is one of your own devices."
+        val k = reach(id, target) ?: return null to "That device is not known."
+        if (k.blocked) return null to "You blocked this device."
+        return if (!plain && k.id in old) null to "Update the app on ${k.name}'s device." else k to null
+    }
+
+    /** What is wrong with a voice message to [id], before it is recorded; or null. */
+    @Synchronized
+    internal fun voiceProblem(id: String): String? = target(id, false).second
+
     /**
      * A new message of [kind] to [id], a contact or one of its devices; [complete] adds what it carries. Returns what is
      * wrong, or null.
@@ -299,14 +316,8 @@ class ChatService(
         id: String, kind: ChatKind, text: String, reply: String = "",
         complete: (ChatMessage) -> Pair<ChatMessage?, String?> = { it to null }
     ): String? {
-        if (!ready()) return NOT_SAVED
-        if (!chatIdOk(id)) return "That device is not known."
-        val target = resolve(id) ?: return "That is one of your own devices."
-        val k = reach(id, target) ?: return "That device is not known."
-        if (k.blocked) return "You blocked this device."
-        if ((kind != ChatKind.TEXT || reply.isNotEmpty()) && k.id in old) {
-            return "Update the app on ${k.name}'s device."
-        }
+        val (k, wrong) = target(id, kind == ChatKind.TEXT && reply.isEmpty())
+        if (k == null) return wrong
         val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
         val blank = ChatMessage(
             bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }, true, text, System.currentTimeMillis(),
@@ -358,7 +369,7 @@ class ChatService(
     @Synchronized
     fun fetch(id: String, message: String): String? {
         val contact = if (ready() && chatIdOk(id)) resolve(id) else null
-        return if (contact == null) GONE else fetching.ask(contact, message)
+        return if (contact == null) CHAT_GONE else fetching.ask(contact, message)
     }
 
     @Synchronized
@@ -436,20 +447,25 @@ class ChatService(
             k.accepted = accepted
             return "This setting could not be saved."
         }
-        links.filter { it.contact == k.id }.forEach { it.channel.close("ended") }
-        blobs.jobs.filter { it.contact == k.id }.forEach {
-            it.stop = true
-            it.channel.close("ended")
-        }
-        fetching.recheck()
-        unnotify(k.id)
+        cutOff(k.id)
         publish()
         return null
     }
 
+    /** Blocked here or on another own device: what runs with [contact] ends. */
+    internal fun cutOff(contact: String) {
+        links.filter { it.contact == contact }.forEach { it.channel.close("ended") }
+        blobs.jobs.filter { it.contact == contact }.forEach {
+            it.stop = true
+            it.channel.close("ended")
+        }
+        fetching.recheck()
+        unnotify(contact)
+    }
+
     private fun change(id: String, edit: (ChatContact) -> Unit): String? {
         val contact = if (ready() && chatIdOk(id)) resolve(id) else null
-        val k = contact?.let { reach(id, it) } ?: return GONE
+        val k = contact?.let { reach(id, it) } ?: return CHAT_GONE
         val before = k.copy()
         edit(k)
         book.changed(k)

@@ -28,7 +28,7 @@ data class NearbyServiceAsk(
     val overTailnet: Boolean,
     /** Of the request, sent by whoever asked. */
     val args: JsonObject,
-    /** Of the answer; only for a channel this device asked for. */
+    /** Of the answer, sent by whoever was asked; empty before there is one. */
     val accepted: JsonObject = JsonObject(emptyMap()),
     /** True when this request or channel runs over Bluetooth. */
     val overBluetooth: Boolean = false
@@ -249,8 +249,9 @@ class NearbyServices(
         if (verdict is NearbyVerdict.TurnAway) {
             return refuse(link, verdict.reason.takeIf(::nearbyServiceWord) ?: "unavailable")
         }
+        val given = (verdict as? NearbyVerdict.LetIn)?.args ?: handler.answerArgs(ask)
         val reply = try {
-            NearbyServiceOpen.accept((verdict as? NearbyVerdict.LetIn)?.args ?: handler.answerArgs(ask))
+            NearbyServiceOpen.accept(given)
         } catch (_: NearbyException) {
             return refuse(link, "unavailable")
         }
@@ -264,7 +265,7 @@ class NearbyServices(
                 return // the asker is gone
             }
             visit.close() // a channel stays open for long, so it does not count against the connections
-            run(link, slot, handler, ask, null, wasRemoved, hooked) {}
+            run(link, slot, handler, ask.copy(accepted = given), null, wasRemoved, hooked) {}
         } finally {
             release(slot)
         }

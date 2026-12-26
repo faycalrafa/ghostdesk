@@ -11,3 +11,4 @@ pass
 - Slice 9: pass — cmake build; ctest chat*, walkie*, voice, host_hub, sync 8/8; hub-chat.test.mjs 6/6; Linux full suite 70/70 (without test_mdns); ASan and TSan clean on chat, chat_media, walkie, sync; check_caps 0 violations; links 0 broken; exit 0.
 - Slice 10: pass — `./gradlew :app:testDebugUnitTest --tests '*PersonTest' --tests '*ChatStoreTest' --tests '*ChatTest'` BUILD SUCCESSFUL (22 tests); check_caps 0 violations; links 0 broken; exit 0.
 - Slice 11: pass — `./gradlew :app:testDebugUnitTest :app:assembleDebug` BUILD SUCCESSFUL; check_caps 0 violations; links 0 broken; exit 0.
+- Slice 12: pass — `./gradlew :app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL; chat, sync and walkie tests 14 runs in a row; check_caps 0 violations; links 0 broken; exit 0.

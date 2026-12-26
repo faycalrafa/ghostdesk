@@ -16,7 +16,9 @@ import com.ghostdesk.android.cast.createFolderHost
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatOwner
 import com.ghostdesk.android.chat.ChatService
+import com.ghostdesk.android.chat.ChatVoice
 import com.ghostdesk.android.chat.createChat
+import com.ghostdesk.android.chat.forWalkie
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
@@ -87,6 +89,10 @@ object NearbyHub {
 
     /** Messages and their history. Only after [settings]. */
     lateinit var chat: ChatService
+        private set
+
+    /** Voice messages. Only after [settings]. */
+    lateinit var voice: ChatVoice
         private set
 
     /** The walkie-talkie. Only after [settings]. */
@@ -169,14 +175,15 @@ object NearbyHub {
             owner = ChatOwner(File(this.context.noBackupFilesDir, "nearby"), { identity.id },
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
-                notifications::showChat, notifications::removeChat) { repository.settings.value.who }.also(services::register)
+                notifications::showChat, notifications::removeChat, ::forget) { repository.settings.value.who }.also(services::register)
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find)
             services.register(RemoteLinks)
             walkie = WalkieService(
                 services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
-                { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }
+                { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }, people = chat.forWalkie()
             )
             services.register(walkie)
+            voice = ChatVoice(chat, AndroidWalkieSound(this.context), ::AndroidWalkieCodec, walkie.state::value)
             folders = createFolderHost(this.context, services, { trust.find(it) != null || friendStore.find(it) != null },
                 { if (link.ensureFast(it)) current(it) else null }) { cast }
             services.register(folders)
@@ -208,21 +215,15 @@ object NearbyHub {
     /* ---- life cycle ---- */
 
     /** From an activity's `onStart`. */
-    fun appStarted(context: Context) {
-        settings(context)
-        change { it.copy(activities = it.activities + 1) }
-    }
+    fun appStarted(context: Context) { settings(context); change { it.copy(activities = it.activities + 1) } }
 
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */
     fun appStopped() {
-        if (::walkie.isInitialized) walkie.screen(false) // stops screen-held PTT while keeping notification reply alive
+        if (::voice.isInitialized) { voice.screen(false); walkie.screen(false) } // stops screen-held PTT while keeping notification reply alive
         change(2_000) { it.copy(activities = maxOf(0, it.activities - 1)) }
     }
 
-    internal fun serviceStarted(context: Context) {
-        settings(context)
-        change { it.copy(service = true) }
-    }
+    internal fun serviceStarted(context: Context) { settings(context); change { it.copy(service = true) } }
 
     internal fun serviceStopped() = change { it.copy(service = false) }
 
@@ -239,7 +240,7 @@ object NearbyHub {
                     settings = repository.settings.value, busy = transfers.value.any { it.running } || services.busy.value || cast.state.value.active,
                     account = trust.user.value != null, walkie = walkie.state.value.channel != null
                 )
-                walkie.screen(needs.app)
+                walkie.screen(needs.app); voice.screen(needs.app)
                 refresh()
                 showPrompts()
             } catch (e: Exception) {
@@ -274,16 +275,11 @@ object NearbyHub {
 
     private fun stop() {
         visibleNow.value = false
-        listener.close()
-        kept.cancelAll()
-        walkie.leave()
-        pairer.cancel { true }
-        listener.cancelAll()
-        services.closeAll()
-        discovery.announce("", "", null)
-        discovery.browse(false, "")
-        mesh.browse(false, "")
-        ble.stop()
+        listener.close(); kept.cancelAll()
+        walkie.leave(); pairer.cancel { true }
+        listener.cancelAll(); services.closeAll()
+        discovery.announce("", "", null); discovery.browse(false, "")
+        mesh.browse(false, ""); ble.stop()
     }
 
     /** Immediately refreshes mDNS, Tailscale/LAN mesh gossip, and BLE discovery. */
@@ -448,6 +444,9 @@ object NearbyHub {
         deviceList.value.find { it.id == id }?.let { tellUnpaired(it, { ownTailnetAddress(context) }, identity, left = false) }
     }
 
+    /** Another own device removed it; one that was never paired here stays away too. */
+    private fun forget(id: String) = if (trust.find(id) != null) unpair(id) else worker.execute { trust.block(id) }
+
     /* ---- friends ---- */
 
     /**
@@ -477,11 +476,10 @@ object NearbyHub {
      * Asks to control [device]; [access] tells how it goes, under the returned id. Null when it is no computer or too many
      * requests are waiting.
      */
-    fun connect(device: NearbyDevice): String? {
-        return accesses.start(device, { link.forScreen(it, ::current) }) { asked, ticket -> // the screen needs a fast route
+    fun connect(device: NearbyDevice): String? =
+        accesses.start(device, { link.forScreen(it, ::current) }) { asked, ticket -> // the screen needs a fast route
             requestAccess(asked, { ownTailnetAddress(context) }, identity, ownName(), pairer.user(), ticket, SystemClock::elapsedRealtime)
         }
-    }
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
     fun cancelConnect(id: String): Unit = accesses.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit

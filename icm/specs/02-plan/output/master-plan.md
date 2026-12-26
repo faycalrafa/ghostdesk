@@ -47,7 +47,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 9 — Linux: voice messages, live talk, hub API
 - [x] Slice 10 — Android: person and store
 - [x] Slice 11 — Android: wire, media, large files
-- [ ] Slice 12 — Android: sync, voice, live talk
+- [x] Slice 12 — Android: sync, voice, live talk
 - [ ] Slice 13 — End-to-end check across both
 - [ ] Slice 14 — Desktop: bridge and types
 - [ ] Slice 15 — Desktop: conversation and composer

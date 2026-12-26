@@ -196,16 +196,23 @@ class ChatLog(private val folder: File, val device: String, private val clock: C
     }
 
     /** All of [from] with a sort after [cleared], written once. */
-    fun take(from: ChatLog, cleared: Long): Boolean {
-        if (!readable || !from.readable) return false
+    fun take(from: ChatLog, cleared: Long): Boolean = from.readable && take(from.messages, cleared)
+
+    fun take(from: List<ChatMessage>, cleared: Long): Boolean {
+        if (!readable) return false
         var any = false
-        for (m in from.messages) if (m.sort > cleared && mergeOne(m)) any = true
+        for (m in from) if (m.sort > cleared && mergeOne(m)) any = true
         return !any || rewrite()
     }
 
     /** Changed: a new number. [save] puts it on disk. */
     fun set(index: Int, message: ChatMessage) {
         list[index] = message.copy(c = ++clock.last)
+    }
+
+    /** Changed in what is true of this device alone: the number stays, so nobody else is told. */
+    fun mark(index: Int, message: ChatMessage) {
+        list[index] = message
     }
 
     /** Removes the messages with sort <= [until]. */

@@ -1,5 +1,6 @@
 package com.ghostdesk.android.walkie
 
+import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.nearby.NearbyChannel
@@ -10,7 +11,6 @@ import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.NearbyVerdict
-import java.security.SecureRandom
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -31,7 +31,9 @@ class WalkieService(
     deviceName: () -> String, devices: () -> List<NearbyDevice>,
     /** Paired or a friend: who may see and be called. */
     private val known: (String) -> Boolean,
-    clock: () -> Long = { System.nanoTime() / 1_000_000 }
+    clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** For a live talk from a chat; without it an invitation to one is an ordinary one. */
+    private val people: WalkiePeople? = null
 ) : WalkieLine(services, audio, codec, settings, deviceName, devices, clock), NearbyServiceHandler {
     override val name = WALKIE_SERVICE
 
@@ -48,22 +50,32 @@ class WalkieService(
 
     /* ---- the service ---- */
 
-    @Synchronized
+    /** Who calls from a chat, and that contact's rule; null for every other request. Without the lock. */
+    private fun caller(ask: NearbyServiceAsk): Pair<String, ChatTalk>? =
+        if (ask.args.string("op") == "invite" && ask.args.flag("direct") == true) people?.talkOf(ask.id) else null
+
     override fun judge(ask: NearbyServiceAsk): NearbyVerdict {
+        val caller = caller(ask)
+        return synchronized(this) { judge(ask, caller?.second) }
+    }
+
+    /** [talk]: the rule of a contact who calls from a chat. It answers for itself, the switch does not matter. */
+    private fun judge(ask: NearbyServiceAsk, talk: ChatTalk?): NearbyVerdict {
         val op = ask.args.string("op")
         return when {
             ask.relation == NearbyRelation.STRANGER -> NearbyVerdict.TurnAway("unpaired")
-            !settings().walkieOn -> NearbyVerdict.TurnAway("off")
+            if (talk != null) talk == ChatTalk.OFF else !settings().walkieOn -> NearbyVerdict.TurnAway("off")
+            talk != null && role != Role.IDLE -> NearbyVerdict.TurnAway("busy")
             op == "status" -> NearbyVerdict.LetIn(buildJsonObject {
                 put("callsign", callsign())
                 put("channels", buildJsonArray {
-                    if (role == Role.OWNER) add(buildJsonObject {
+                    if (role == Role.OWNER && direct.isEmpty()) add(buildJsonObject {
                         put("id", id); put("name", channelName); put("owner", callsign()); put("count", room.count)
                     })
                 })
             })
             op == "join" -> when {
-                role != Role.OWNER || ask.args.string("channel") != id -> NearbyVerdict.TurnAway("ended")
+                role != Role.OWNER || direct.isNotEmpty() || ask.args.string("channel") != id -> NearbyVerdict.TurnAway("ended")
                 room.count >= WALKIE_MEMBERS_MAX -> NearbyVerdict.TurnAway("full")
                 ask.overBluetooth && (!opus || !codec.available || !hasOpus(ask.args["codecs"])) ->
                     NearbyVerdict.TurnAway("slow")
@@ -73,6 +85,7 @@ class WalkieService(
             }
             op == "invite" ->
                 if (ask.overBluetooth && (!codec.available || !hasOpus(ask.args["codecs"]))) NearbyVerdict.TurnAway("slow")
+                else if (talk == ChatTalk.ON) NearbyVerdict.LetIn(answerArgs(ask))
                 else NearbyVerdict.AskOwner
             else -> NearbyVerdict.TurnAway("invalid")
         }
@@ -81,22 +94,24 @@ class WalkieService(
     override fun answerArgs(ask: NearbyServiceAsk): JsonObject =
         buildJsonObject { put("callsign", callsign()); put("codecs", codecs()) }
 
-    @Synchronized
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
-        val why = if (channel.incoming) admit(channel, ask) else accepted(channel, ask)
-        if (why != null) channel.close(why)
-        publish()
+        val contact = if (channel.incoming) caller(ask)?.first.orEmpty() else ""
+        synchronized(this) {
+            val why = if (channel.incoming) admit(channel, ask, contact) else accepted(channel, ask)
+            if (why != null) channel.close(why)
+            publish()
+        }
     }
 
-    /** A device that asked here. Returns why the channel ends at once, or null. */
-    private fun admit(channel: NearbyChannel, ask: NearbyServiceAsk): String? {
+    /** A device that asked here, for a live talk with [contact]. Returns why the channel ends at once, or null. */
+    private fun admit(channel: NearbyChannel, ask: NearbyServiceAsk, contact: String): String? {
         val op = ask.args.string("op")
         val asked = ask.args.string("channel").orEmpty()
         val callsign = ask.args.text("callsign", WALKIE_CALLSIGN_MAX)
         if (op == "status") return "ended"
-        if (!settings().walkieOn) return "off"
+        if (!settings().walkieOn && contact.isEmpty()) return "off"
         if (op == "join") {
-            if (role != Role.OWNER || asked != id) return "ended"
+            if (role != Role.OWNER || direct.isNotEmpty() || asked != id) return "ended"
             val hasOpus = hasOpus(ask.args["codecs"])
             if (channel.overBluetooth && (!opus || !codec.available || !hasOpus)) return "slow"
             return if (take(channel, callsign, ask.name, hasOpus)) null else "full"
@@ -104,7 +119,9 @@ class WalkieService(
         if (channel.overBluetooth && (!codec.available || !hasOpus(ask.args["codecs"]))) return "slow"
         val next = ask.args.text("name", WALKIE_NAME_MAX)
         if (!roomId(asked) || next.isEmpty()) return "invalid"
+        if (contact.isNotEmpty() && role != Role.IDLE) return "busy"
         end("")
+        direct = contact
         link = channel
         id = asked
         channelName = next
@@ -134,7 +151,10 @@ class WalkieService(
         val callsign = ask.accepted.text("callsign", WALKIE_CALLSIGN_MAX)
         val hasOpus = hasOpus(ask.accepted["codecs"])
         if (channel.overBluetooth && (!opus || !codec.available || !hasOpus)) return "slow"
-        return if (take(channel, callsign, ask.name, hasOpus)) null else "full"
+        if (direct.isNotEmpty() && room.count > 1) return "ended" // another device was first
+        if (!take(channel, callsign, ask.name, hasOpus)) return "full"
+        if (direct.isNotEmpty()) pending.removeAll { it.room == id } // the other invitations end
+        return null
     }
 
     private fun keep(device: String, args: JsonObject) {
@@ -196,7 +216,7 @@ class WalkieService(
                 peers[n - 1]?.opus = hasOpus
                 syncCodec()
             }
-            "invite" -> {
+            "invite" -> if (direct.isEmpty()) {
                 val device = root.string("device").orEmpty()
                 if (device.length == 32 && known(device)) call(device)
                 else channel.send(message("denied") { put("why", "unpaired") })
@@ -251,6 +271,7 @@ class WalkieService(
         if (n != 0) drop(n)
         else if (channel === link || tag != null && tag === joining) end(reason)
         if (tag is Pending) pending.remove(tag)
+        directOver(reason)
         publish()
     }
 
@@ -361,16 +382,27 @@ class WalkieService(
         if (!settings().walkieOn) return "The walkie-talkie is off."
         val (points, cut) = walkieText(next, WALKIE_NAME_MAX)
         if (points == 0 || points > WALKIE_NAME_MAX) return "A channel name is 1 to 24 characters."
-        end("")
-        val bytes = ByteArray(8).also(SecureRandom()::nextBytes)
-        id = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-        channelName = cut
-        room = WalkieRoom()
-        me = room.join()
-        peers[0] = Peer(null, callsign())
-        enter(Role.OWNER)
+        own(cut)
         publish()
         return null
+    }
+
+    /** A live talk with a contact of the chat: a channel of its own, and every device of theirs in reach is asked. */
+    fun direct(contact: String): String? {
+        val to = people?.reach(contact) ?: return "That device cannot be reached."
+        if (to.problem != null) return to.problem
+        return synchronized(this) { call(to).also { publish() } }
+    }
+
+    private fun call(to: WalkieReach): String? {
+        if (role != Role.IDLE) return if (direct == to.contact) null else "You are already in a channel."
+        if (to.devices.isEmpty()) return "They are not in reach."
+        own(callsign())
+        direct = to.contact
+        val problems = to.devices.map { call(it) }
+        if (null in problems) return null // one device was asked: that will do
+        end("")
+        return problems.first()
     }
 
     @Synchronized
@@ -426,6 +458,7 @@ class WalkieService(
     fun invite(device: String): String? {
         note = ""
         val problem = when {
+            direct.isNotEmpty() -> "This talk is between two."
             role == Role.OWNER -> if (known(device)) call(device) else "That device is not paired."
             role != Role.MEMBER -> "Not in a channel."
             else -> null.also { link?.send(message("invite") { put("device", device) }) }

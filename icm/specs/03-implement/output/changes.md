@@ -253,3 +253,29 @@
 - For slice 17: `ChatPhotos(context).prepare(uri)` then `sendPhoto`; `sendFile(id, uri)`, `react`, `remove`, `save`, `fetch`,
   `stopFetch`, `fetches`, `here(m)`, `files.savedAt(id)`, `files.media.file(sha)`. The screens only show the new kinds as a line.
 - Not tested: `ChatPhotos`, real content links and persisted grants, Bluetooth, two real devices (slice 13).
+
+## Slice 12 — Android: sync, voice, live talk
+
+- Files: new `chat/{SyncService,SyncStore,ChatVoice}.kt`; edited `walkie/{WalkieService,WalkieLine}.kt`, `nearby/NearbyHub.kt`,
+  `chat/ChatHub.kt`; not listed: `chat/{ChatService,ChatStore,ChatMedia}.kt`, `nearby/NearbyServices.kt`, the test `ChatPeer.kt`.
+- Tests: new `SyncTest` (10: as `test_sync.c`, with `told` and `removal` in both orders, `left`, and voice messages);
+  `WalkieTest` one for `direct` (ask, on, off, busy, two devices). `ChatPeer` now has the real trust, pairer, `ChatOwner` and `sync`.
+- **Fixed, from slice 11:** `sendFile`, `sendPhoto`, `sendVoice` and `save` in `ChatMedia.kt` were `@Synchronized` outside of the
+  class, so they took another lock than the chat's. A file sent while the chat was opened could fail with "This file cannot be
+  read." (`ChatMediaTest` failed about one run in six; after the fix 14 of 14 runs passed.)
+- Deviations, each needed:
+  - `NearbyServices.kt`: `ask.accepted` holds the given answer for an incoming channel too; `sync` compares the key in it.
+  - `ChatStore.kt`: `take` for a list, and `mark`, a change without a new number (`held`, `lost`). `ChatService.kt`: `cutOff` and
+    `voiceProblem` cut out of `block` and `write`, some members `internal`.
+  - `SyncStore.kt` also holds the records and the merge (`gd_chat_sync.c`), as no other file is listed for them.
+  - `sync` is made in `createChat`, as `NearbyHub.kt` is at its cap. `mergeDevices` reaches it through `chat.devicesChanged`.
+- Choices: a device that does not answer is asked again at the next change, five times at most. A message read on another own
+  device takes its notification away. Each voice message gets a codec of its own, so that a broken one spoils no other. When the
+  app leaves the screen the microphone closes and the recording can still be sent; what plays ends.
+- For slice 17: `NearbyHub.voice` (`canRecord`, `record(contact)`, `finish(send)`, `play(message)`, `stop(id)`, `state`), and
+  `NearbyHub.walkie.direct(contact)`; `WalkieChannel.direct` is the contact. Call them away from the main thread; call `stop(id)`
+  before `chat.remove`. A `direct` channel still looks like any other channel until then.
+- Open, on Linux and Android alike (found by reading and one test order): when a phone befriended somebody and its person key
+  then gave way to its computer's, the friend is asked about the computer until the phone itself has shown its new card.
+  `friendsPerson` could accept the card's `was` as proof.
+- Not tested: a real microphone, speaker and Opus codec, Bluetooth, `NearbyHub` itself, a phone with a computer (slice 13).

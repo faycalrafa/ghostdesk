@@ -1,9 +1,11 @@
 package com.ghostdesk.android.walkie
 
+import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyServices
+import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +26,20 @@ data class WalkieMember(val n: Int, val callsign: String, val you: Boolean)
 /** The channel this phone is in. [floor] is the number of who speaks, 0 for nobody. */
 data class WalkieChannel(
     val id: String, val name: String, val owner: Boolean, val joining: Boolean, val members: List<WalkieMember>,
-    val floor: Int, val talking: Boolean, val level: Int
+    val floor: Int, val talking: Boolean, val level: Int,
+    /** The contact of a live talk from a chat; empty for another channel. */
+    val direct: String = ""
 )
+
+/** The contact behind an id and its devices in reach, or what is wrong. */
+class WalkieReach(val contact: String, val devices: List<String>, val problem: String?)
+
+/** What the chat knows for a live talk (K7). Never called with the walkie-talkie's lock held: it takes the chat's. */
+interface WalkiePeople {
+    /** The contact of a device and its rule; null for an own device. */
+    fun talkOf(device: String): Pair<String, ChatTalk>?
+    fun reach(id: String): WalkieReach
+}
 
 /** A channel of another device. [owner] is a callsign. */
 data class WalkieFound(val device: String, val channel: String, val name: String, val owner: String, val count: Int)
@@ -62,6 +76,7 @@ abstract class WalkieLine(
     protected var role = Role.IDLE
     protected var id = ""
     protected var channelName = ""
+    protected var direct = "" // the contact of a live talk
     protected var room = WalkieRoom() // the owner's
     protected val peers = arrayOfNulls<Peer>(WALKIE_MEMBERS_MAX) // by number: at [n - 1]
     protected var link: NearbyChannel? = null // a member's channel to the owner
@@ -96,7 +111,7 @@ abstract class WalkieLine(
         settings().walkieOn, callsign(),
         if (role == Role.IDLE) null else WalkieChannel(
             id, channelName, role == Role.OWNER, role == Role.JOINING, members(), floor, button && floor == me,
-            if (floor != 0) audio.level() else 0
+            if (floor != 0) audio.level() else 0, direct
         ),
         found, note, refusals
     )
@@ -314,6 +329,7 @@ abstract class WalkieLine(
         joining = null
         id = ""
         channelName = ""
+        direct = ""
         role = Role.IDLE
         me = 0
         floor = 0
@@ -322,6 +338,24 @@ abstract class WalkieLine(
         codec.close()
         note = why
         audio.listen(false)
+    }
+
+    /** Opens a channel of our own. */
+    protected fun own(name: String) {
+        end("")
+        val bytes = ByteArray(8).also(SecureRandom()::nextBytes)
+        id = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        channelName = name
+        room = WalkieRoom()
+        me = room.join()
+        peers[0] = Peer(null, callsign())
+        enter(Role.OWNER)
+    }
+
+    /** A live talk ends when the other one left, or when nobody is left who could still come. */
+    protected fun directOver(why: String) {
+        if (role != Role.OWNER || direct.isEmpty() || room.count > 1 || pending.any { it.room == id }) return
+        end(why)
     }
 
     protected fun enter(next: Role) {
@@ -376,6 +410,7 @@ abstract class WalkieLine(
         val args = buildJsonObject {
             put("op", "invite"); put("channel", id); put("name", channelName); put("callsign", callsign())
             put("codecs", codecs())
+            if (direct.isNotEmpty()) put("direct", true)
         }
         return ask(target, args, Pending(device, id))
     }
@@ -394,6 +429,7 @@ abstract class WalkieLine(
         if (!pending.remove(entry)) return
         if (entry.room.isEmpty()) found = found.filterNot { it.device == entry.device }
         else note = why
+        directOver(why)
         publish()
     }
 

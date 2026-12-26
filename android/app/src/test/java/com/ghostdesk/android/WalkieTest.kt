@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
@@ -15,6 +16,8 @@ import com.ghostdesk.android.walkie.WalkieAudio
 import com.ghostdesk.android.walkie.WalkieCodec
 import com.ghostdesk.android.walkie.WalkieFloor
 import com.ghostdesk.android.walkie.WalkieMic
+import com.ghostdesk.android.walkie.WalkiePeople
+import com.ghostdesk.android.walkie.WalkieReach
 import com.ghostdesk.android.walkie.WalkieRoom
 import com.ghostdesk.android.walkie.WalkieService
 import com.ghostdesk.android.walkie.WalkieTone
@@ -24,6 +27,7 @@ import com.ghostdesk.android.walkie.walkieNextTick
 import com.ghostdesk.android.walkie.walkieText
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -166,7 +170,7 @@ class WalkieTest {
         assertTrue(pull() >= 93)
     }
 
-    private class Sound : WalkieAudio {
+    internal class Sound : WalkieAudio {
         @Volatile var recording = false
         @Volatile var call = false
         @Volatile var permission = WalkieMic.READY
@@ -198,7 +202,7 @@ class WalkieTest {
     }
 
     /** Stands for Opus: a short packet goes in, a block of 4321 comes out. */
-    private class Voice : WalkieCodec {
+    internal class Voice : WalkieCodec {
         @Volatile override var available = true
         override fun encode(seq: Int, block: ShortArray) = listOf(seq to byteArrayOf(1, 2, 3))
         override fun decode(seq: Int, data: ByteArray) =
@@ -216,6 +220,14 @@ class WalkieTest {
         var settings = AppSettings(walkieOn = true)
         @Volatile var later = 0L // added to the clock of this one
         var others = emptyList<NearbyDevice>()
+
+        /** Whom the chat names for a live talk, how it answers, and the contact each device belongs to. */
+        @Volatile var talk = ChatTalk.ASK
+        val contacts = ConcurrentHashMap<String, String>()
+        private val people = object : WalkiePeople {
+            override fun talkOf(device: String) = contacts[device]?.let { it to talk }
+            override fun reach(id: String) = WalkieReach(id, contacts.filterValues { it == id }.keys.toList(), null)
+        }
         val services = NearbyServices(
             { label }, { "" }, { to, _, _ -> nearbyConnect(here, to.port, to.id, identity) },
             { id -> if (relation == "own") NearbyPaired(id, "Own", "phone", 0) else null }, { false }, { true }, { true },
@@ -223,7 +235,7 @@ class WalkieTest {
         ).also(all::add)
         val walkie = WalkieService(
             services, sound, voice, { settings }, { settings = it(settings) }, { label }, { others }, { relation != "stranger" },
-            { System.nanoTime() / 1_000_000 + later }
+            { System.nanoTime() / 1_000_000 + later }, people
         ).also { services.register(it); it.screen(true) }
 
         init {
@@ -387,6 +399,62 @@ class WalkieTest {
         a.walkie.leave()
         until("ended") { b.channel == null }
         assertEquals("ended", b.state.note)
+    }
+
+    @Test
+    fun aLiveTalkAsksTheContactsRuleAndNotTheSwitch() {
+        val a = Peer("Anna", "friend")
+        val b = Peer("Ben", "friend")
+        val c = Peer("Computer", "friend")
+        meet(a, b, c)
+        listOf(a, b, c).forEach { it.settings = AppSettings(walkieOn = false) }
+        listOf(a, c).forEach { b.contacts[it.identity.id] = "anna" }
+        listOf(a, c).forEach { it.contacts[b.identity.id] = "ben" }
+        b.others = listOf(a.device)
+        assertEquals("They are not in reach.", b.walkie.direct("nobody"))
+        b.contacts[c.identity.id] = "computer"
+
+        assertNull(b.walkie.direct("anna")) // ask
+        assertEquals("anna", b.channel?.direct)
+        until("asked") { a.services.prompts.value.size == 1 }
+        assertTrue(a.services.answer(a.services.prompts.value.single().id, true))
+        until("in") { a.channel?.members?.size == 2 && b.channel?.members?.size == 2 }
+        assertEquals("ben", a.channel?.direct)
+        assertFalse(a.sound.recording || b.sound.recording)
+        assertNull(b.walkie.direct("anna")) // the same talk
+        assertEquals("You are already in a channel.", b.walkie.direct("other"))
+        assertEquals("This talk is between two.", b.walkie.invite(c.identity.id))
+        assertNull(c.walkie.direct("ben")) // Ben is in a talk
+        until("busy") { c.channel == null && c.state.note == "busy" }
+        a.walkie.leave()
+        until("over for both") { b.channel == null }
+
+        a.talk = ChatTalk.OFF
+        assertNull(b.walkie.direct("anna"))
+        until("off") { b.channel == null && b.state.note == "off" }
+        assertTrue(a.channel == null && a.services.prompts.value.isEmpty())
+
+        a.talk = ChatTalk.ON
+        assertNull(b.walkie.direct("anna"))
+        until("let in") { a.channel?.members?.size == 2 && b.channel?.members?.size == 2 }
+        assertNull(b.walkie.talk(true))
+        until("heard") { a.sound.heard.isNotEmpty() }
+        b.walkie.leave()
+        until("ended") { a.channel == null }
+        assertFalse(b.sound.recording)
+
+        // Two devices: the first that joins stays, the other invitation ends.
+        a.talk = ChatTalk.ASK
+        c.talk = ChatTalk.ON
+        b.contacts[c.identity.id] = "anna"
+        b.others = listOf(a.device, c.device)
+        assertNull(b.walkie.direct("anna"))
+        until("one in, one asked") { c.channel?.members?.size == 2 && a.services.prompts.value.size == 1 }
+        assertTrue(a.services.answer(a.services.prompts.value.single().id, true))
+        Thread.sleep(500)
+        assertTrue(a.channel == null && b.channel?.members?.size == 2 && c.channel?.members?.size == 2)
+        c.walkie.leave()
+        until("over") { b.channel == null }
     }
 
     @Test

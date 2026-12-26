@@ -194,12 +194,13 @@ private fun mime(given: String): String = given.lowercase()
 
 private const val UNREADABLE = "This file cannot be read."
 
+// @Synchronized on a function outside of the class would take another lock than the chat's.
+
 /** Sends the file behind [uri]: small with the message, a larger one offered from this phone. */
-@Synchronized
-fun ChatService.sendFile(id: String, uri: String, caption: String = ""): String? {
+fun ChatService.sendFile(id: String, uri: String, caption: String = ""): String? = synchronized(this) {
     val source = files.sources.source(uri) ?: return UNREADABLE
     if (source.size <= 0) return UNREADABLE
-    return write(id, ChatKind.FILE, caption) { message ->
+    write(id, ChatKind.FILE, caption) { message ->
         var file = ChatFile(sentName(source.name), mime(source.mime), source.size)
         if (source.size <= CHAT_SMALL) {
             val data = runCatching { source.open()?.use { input -> input.readNBytesCompat(CHAT_SMALL + 1) } }.getOrNull()
@@ -215,8 +216,7 @@ fun ChatService.sendFile(id: String, uri: String, caption: String = ""): String?
 }
 
 /** Sends a picture that [ChatPhotos] prepared. */
-@Synchronized
-fun ChatService.sendPhoto(id: String, photo: PreparedPhoto, caption: String = ""): String? =
+fun ChatService.sendPhoto(id: String, photo: PreparedPhoto, caption: String = ""): String? = synchronized(this) {
     write(id, ChatKind.FILE, caption) { message ->
         val kept = files.media.add(photo.bytes) ?: return@write null to NOT_SAVED
         val file = ChatFile(
@@ -224,21 +224,22 @@ fun ChatService.sendPhoto(id: String, photo: PreparedPhoto, caption: String = ""
         )
         message.copy(file = file) to null
     }
+}
 
 /** A recording of [ms] milliseconds, as a small medium of its own. */
-@Synchronized
-fun ChatService.sendVoice(id: String, data: ByteArray, ms: Long): String? = write(id, ChatKind.VOICE, "") { message ->
-    val kept = files.media.add(data) ?: return@write null to NOT_SAVED
-    message.copy(file = ChatFile("Voice message", CHAT_VOICE_MIME, data.size.toLong(), kept, ms = ms)) to null
+fun ChatService.sendVoice(id: String, data: ByteArray, ms: Long): String? = synchronized(this) {
+    write(id, ChatKind.VOICE, "") { message ->
+        val kept = files.media.add(data) ?: return@write null to NOT_SAVED
+        message.copy(file = ChatFile("Voice message", CHAT_VOICE_MIME, data.size.toLong(), kept, ms = ms)) to null
+    }
 }
 
 /** Small media to Downloads. */
-@Synchronized
-fun ChatService.save(id: String, message: String): String? {
+fun ChatService.save(id: String, message: String): String? = synchronized(this) {
     val m = find(id, message)
     val source = m?.file?.sha?.let(files.media::file) ?: return "This file is not here."
     var saver: NearbyStore.Saver? = null
-    return try {
+    try {
         saver = files.store.create(nearbyFileName(m.file.name))
         val data = source.readBytes()
         saver.write(data, data.size)
