@@ -704,11 +704,10 @@ static void test_playout_delay_rtt_wire_extension(void)
     frame[4] = 0x41u;
     memset(frame + 5, 0x5Au, 31u);
 
-    const double rtts[3] = {1.5, 8.0, 45.0};
-    const unsigned exp_min[3] = {0u, 0u, 0u};
-    const unsigned exp_max[3] = {0u, 2u, 10u};
+    const double rtts[4] = {1.5, 8.0, 17.0, 45.0};
+    const unsigned exp_max[4] = {4u, 4u, 4u, 10u};
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         tailrtc_rtp_sender_update_playout_delay(&sender, rtts[i]);
         cap->count = 0;
         int pkts = tailrtc_h264_packetize_frame(
@@ -717,14 +716,117 @@ static void test_playout_delay_rtt_wire_extension(void)
         CHECK(pkts == 1 && cap->count == 1);
         unsigned min_10ms = 999u, max_10ms = 999u;
         parse_wire_playout_delay(cap->pkts[0], cap->lens[0], 5u, &min_10ms, &max_10ms);
-        CHECK(min_10ms == exp_min[i] && max_10ms == exp_max[i]);
+        CHECK(min_10ms == 0u && max_10ms == exp_max[i]);
     }
 
     free(cap);
 }
 
+/* Reads `count` datagrams and checks their RTP sequence numbers follow `*next_seq`. */
+static void recv_in_order(tailrtc_sock_t rx, uint64_t count, uint16_t *next_seq)
+{
+    for (uint64_t i = 0; i < count; i++) {
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(rx, &fds);
+        struct timeval tv = {1, 0}; /* only expires if a packet was lost */
+        CHECK(select((int)rx + 1, &fds, NULL, NULL, &tv) == 1);
+        uint8_t pkt[1600];
+        CHECK(tailrtc_recvfrom(rx, pkt, sizeof(pkt), 0, NULL, NULL) >= 12);
+        CHECK(tailrtc_rd_be16(pkt + 2) == *next_seq);
+        (*next_seq)++;
+    }
+}
+
+static void test_lan_keyframe_is_paced(void)
+{
+#if defined(_WIN32)
+    WSADATA wsa;
+    CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
+#endif
+    slab_cb_state_t cb;
+    memset(&cb, 0, sizeof(cb));
+    tailrtc_t *rtc = alloc_test_rtc(&cb);
+    rtc->bwe.min_rtt_ms = 2.0;
+
+    tailrtc_srtp_keys_t keys;
+    memset(&keys, 0, sizeof(keys));
+    memset(keys.local_key, 0x11, 30u);
+    memset(keys.remote_key, 0x22, 30u);
+    keys.local_key_len = 30u;
+    keys.remote_key_len = 30u;
+    tailrtc_srtp_t *srtp = tailrtc_srtp_create(&keys);
+    CHECK(srtp != NULL);
+    atomic_store(&rtc->srtp, srtp);
+
+    tailrtc_sock_t rx = socket(AF_INET, SOCK_DGRAM, 0);
+    tailrtc_sock_t tx = socket(AF_INET, SOCK_DGRAM, 0);
+    CHECK(tailrtc_sock_is_valid(rx) && tailrtc_sock_is_valid(tx));
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t alen = sizeof(addr);
+    CHECK(bind(rx, (struct sockaddr *)&addr, alen) == 0);
+    CHECK(getsockname(rx, (struct sockaddr *)&addr, &alen) == 0);
+    memcpy(&rtc->remote_addr, &addr, sizeof(addr));
+    rtc->remote_addr_len = alen;
+    rtc->sock = tx;
+
+    /* One frame of 300 full-size NALs -> 300 packets */
+    const size_t nal_cnt = 300u;
+    const size_t nal_size = 1180u;
+    const size_t frame_len = nal_cnt * (4u + nal_size);
+    uint8_t *buf = (uint8_t *)calloc(1, frame_len);
+    CHECK(buf != NULL);
+    for (size_t i = 0; i < nal_cnt; i++) {
+        uint8_t *p = buf + i * (4u + nal_size);
+        p[3] = 1;
+        p[4] = 0x65u;
+        memset(p + 5, 0x33, nal_size - 1u);
+    }
+    tailrtc_video_frame_t vf;
+    memset(&vf, 0, sizeof(vf));
+    vf.codec = TAILRTC_CODEC_H264;
+    vf.data = buf;
+    vf.len = frame_len;
+    vf.rtp_timestamp_90khz = 90000u;
+    vf.is_keyframe = 1;
+    uint16_t next_seq = rtc->rtp_sender.seq;
+    CHECK(tailrtc_send_video_frame_ex(rtc, &vf) == 300);
+
+    CHECK(tailrtc_drain_tx_slab(rtc) == 3);
+    CHECK(rtc->bytes_sent >= 60000u && rtc->bytes_sent <= 68000u);
+    recv_in_order(rx, rtc->packets_sent, &next_seq);
+
+    /* Test clock: move the pacer's last refill back instead of sleeping. */
+    uint64_t waited_us = 0;
+    int rc = 3;
+    while (rc == 3) {
+        CHECK(rtc->pacer_next_wait_us > 0u);
+        waited_us += rtc->pacer_next_wait_us;
+        CHECK(waited_us <= 60000u);
+        rtc->pacer_last_us -= rtc->pacer_next_wait_us;
+        uint64_t before = rtc->packets_sent;
+        rc = tailrtc_drain_tx_slab(rtc);
+        recv_in_order(rx, rtc->packets_sent - before, &next_seq);
+    }
+    CHECK(rc == 0);
+    CHECK(rtc->packets_sent == 300u);
+
+    tailrtc_sock_close(rx);
+    tailrtc_sock_close(tx);
+    tailrtc_srtp_destroy(srtp);
+    free(buf);
+    free_test_rtc(rtc);
+#if defined(_WIN32)
+    WSACleanup();
+#endif
+}
+
 int main(void)
 {
+    test_lan_keyframe_is_paced();
     test_h264_and_h265_packetization();
     test_exact_packet_count_and_atomic_admission();
     test_oversized_frame_triggers_bitrate_stepdown();

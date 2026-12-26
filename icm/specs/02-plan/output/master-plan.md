@@ -121,7 +121,7 @@ verification passes.
 **Stutter on the LAN**
 
 - [x] Slice 40 — Viewer: LAN buffer and honest warning
-- [ ] Slice 41 — TailRTC: paced keyframes on a LAN
+- [x] Slice 41 — TailRTC: paced keyframes on a LAN
 - [ ] Slice 42 — Host: local path first, and its own id
 
 **KDE permission window**

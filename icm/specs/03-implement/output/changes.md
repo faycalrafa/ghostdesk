@@ -573,3 +573,9 @@ Deviations:
 - Files: `web/stream-health.js` (new), `web/{codec,overlay,panel-stream}.js`, `web/i18n.js`, `web/i18n/*.json`, `web/CONTEXT.md`.
 - Tests added: `tests/stream-health.test.mjs`. Not tried in a browser or on a phone.
 - decided: `web/index.html` is not in the slice, so `stream-health.js` has no `modulepreload` link there, which `web/CONTEXT.md` asks for; it loads through the imports.
+
+## Slice 41 — TailRTC: paced keyframes on a LAN
+
+- Files: `tailrtc/src/{tailrtc_media.c,rtp_rtcp.c,tailrtc_internal.h}`, `tailrtc/tests/test_rtp_packetizer.c`, `tailrtc/CONTEXT.md`.
+- Tests added: `test_lan_keyframe_is_paced` (loopback, test clock); playout table now 40/40/40/100 ms. Not tried on real Wi-Fi.
+- decided: `.gitignore` is unchanged, its `build/` rule already covers `tailrtc/build`.

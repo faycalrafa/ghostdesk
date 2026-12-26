@@ -15,6 +15,9 @@ One job: pure-C11 WebRTC, ICE, DTLS, SRTP, SCTP, and SDP media/data transport en
 
 - Pure C11, zero dependency on `libwebrtc` or GUI toolkits.
 - Must remain portable across Linux (GCC/Clang) and Windows (MSVC).
+- Pacing on a clean LAN (ping under 15 ms): at least 120 Mbit/s, bursts of at most 64 KiB, and a frame
+  may pause in the middle until 16 KiB of tokens are back. Playout delay in the packets: at most 40 ms
+  below 20 ms of ping, else 100 ms; an impaired path gets 100 to 350 ms.
 
 ## Applies
 

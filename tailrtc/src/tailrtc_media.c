@@ -107,7 +107,7 @@ void tailrtc_update_playout_delay(tailrtc_t *rtc, double rtt_ms)
     if (!is_path_impaired(rtc, now_us)) {
         if (rtc->playout_elevated) {
             rtc->playout_elevated = 0;
-            unsigned base_10ms = (eff_rtt < 3.0) ? 0u : (eff_rtt < 20.0) ? 2u : 10u;
+            unsigned base_10ms = (eff_rtt < 20.0) ? 4u : 10u;
             tailrtc_rtp_sender_set_playout_delay_bounds(&rtc->rtp_sender, 0u, base_10ms);
             return;
         }
@@ -145,10 +145,10 @@ static void compute_pacer_params(const tailrtc_t *rtc,
     }
     double max_burst_bytes;
     if (clean_lan) {
-        max_burst_bytes = (pacing_bps / 8.0) * 0.040;
-        if (max_burst_bytes < 262144.0) {
-            max_burst_bytes = 262144.0;
+        if (pacing_bps < TAILRTC_LAN_PACE_BPS) {
+            pacing_bps = TAILRTC_LAN_PACE_BPS;
         }
+        max_burst_bytes = TAILRTC_LAN_BURST_BYTES;
     } else if (in_overuse) {
         max_burst_bytes = (pacing_bps / 8.0) * 0.010;
         if (max_burst_bytes < 4096.0) {
@@ -565,21 +565,20 @@ int tailrtc_drain_tx_slab(tailrtc_t *rtc)
                     break;
                 }
             }
-            if (!(clean_lan && rtc->tx_mid_frame)) {
-                double deficit_bytes = -rtc->pacer_tokens_bytes;
-                double bytes_per_us = (pacing_bps / 8.0) / 1e6;
-                uint64_t wait_us = (bytes_per_us > 0.0)
-                    ? ((uint64_t)(deficit_bytes / bytes_per_us) + 1ULL)
-                    : 1000ULL;
-                if (wait_us < 50ULL) {
-                    wait_us = 50ULL;
-                } else if (wait_us > 15000ULL) {
-                    wait_us = 15000ULL;
-                }
-                rtc->pacer_next_wait_us = wait_us;
-                backpressure = 3;
-                break;
+            double deficit_bytes = -rtc->pacer_tokens_bytes +
+                                   (clean_lan ? TAILRTC_LAN_RESUME_BYTES : 0.0);
+            double bytes_per_us = (pacing_bps / 8.0) / 1e6;
+            uint64_t wait_us = (bytes_per_us > 0.0)
+                ? ((uint64_t)(deficit_bytes / bytes_per_us) + 1ULL)
+                : 1000ULL;
+            if (wait_us < 50ULL) {
+                wait_us = 50ULL;
+            } else if (wait_us > 15000ULL) {
+                wait_us = 15000ULL;
             }
+            rtc->pacer_next_wait_us = wait_us;
+            backpressure = 3;
+            break;
         }
 
         if (!rtc->has_protected_slot || rtc->protected_slot_idx != idx) {

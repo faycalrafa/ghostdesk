@@ -39,3 +39,4 @@ slice 34: pass — both linux builds exit 0; ctest test_av and test_jitter 2/2 p
 - Slice 38: pass — build-full and build-headless ok; ctest test_cast, test_cast_relay 2/2; hls.js SHA-256 matches THIRD_PARTY.md; node tests/cast-player.test.mjs 2/2.
 slice 39: pass — node cast-player test, full and headless builds exit 0; ctest test_cast, test_cast_relay 2/2 passed
 slice 40: pass — node stream-health, hud, i18n, codec-sdp tests 26/26; minify-web.py --check, check_caps.py, links.py exit 0
+slice 41: pass — tailrtc openssl build, ctest 9/9 (30 more runs ok); linux build-full exit 0
