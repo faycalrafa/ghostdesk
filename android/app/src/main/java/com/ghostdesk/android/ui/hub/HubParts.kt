@@ -149,7 +149,7 @@ internal fun EmptyHubState(
     GhostState(
         GhostMood.SEARCHING,
         "Looking for devices",
-        "Open GhostDesk on another device in the same Wi-Fi or Tailscale network. It appears here by itself.",
+        "Open Lightout on another device in the same Wi-Fi or Tailscale network. It appears here by itself.",
         modifier
     ) {
         Button(onClick = onAddByLink, shape = MaterialTheme.shapes.small) {

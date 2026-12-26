@@ -390,7 +390,7 @@ tr_mdns_t *tr_nearby_announce(const tr_nearby_t *n, const char *service, const c
     snprintf(c.instance, sizeof(c.instance), "GhostDesk %s", n->identity.id);
     snprintf(c.txt[0], sizeof(c.txt[0]), "v=1");
     snprintf(c.txt[1], sizeof(c.txt[1]), "id=%s", n->identity.id);
-    snprintf(c.txt[2], sizeof(c.txt[2]), "name=%s", anonymous ? "GhostDesk" : n->name);
+    snprintf(c.txt[2], sizeof(c.txt[2]), "name=%s", anonymous ? "Lightout" : n->name);
     snprintf(c.txt[3], sizeof(c.txt[3]), "type=desktop");
     if (user[0]) snprintf(c.txt[4], sizeof(c.txt[4]), "user=%s", user);
     return tr_mdns_start(&c);

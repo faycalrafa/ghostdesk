@@ -140,20 +140,20 @@ int gd_cmd_link(int argc, char **argv) {
     uint16_t port = parse_port_opt(argc, argv, 7442);
     char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
     if (!body) {
-        fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
+        fprintf(stderr, "Lightout is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
         return 1;
     }
     tr_jv_t *root = tr_json_parse(body, strlen(body));
     free(body);
     if (!root || !tr_jv_is_obj(root)) {
         tr_json_free(root);
-        fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
+        fprintf(stderr, "No viewer URL reported by Lightout.\n");
         return 1;
     }
     bool ok = gd_cli_print_link(root);
     tr_json_free(root);
     if (!ok) {
-        fprintf(stderr, "No viewer URL reported by GhostDesk.\n");
+        fprintf(stderr, "No viewer URL reported by Lightout.\n");
         return 1;
     }
     return 0;
@@ -167,7 +167,7 @@ int gd_cmd_code(int argc, char **argv) {
     }
     char *body = gd_local_http_req(port, "GET", "/api/status", NULL);
     if (!body) {
-        fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
+        fprintf(stderr, "Lightout is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
         return 1;
     }
     tr_jv_t *root = tr_json_parse(body, strlen(body));
@@ -289,10 +289,10 @@ int gd_cmd_stop(int argc, char **argv) {
     }
     stopped += stop_stray_ghostdesk_hosts();
     if (stopped > 0) {
-        printf("GhostDesk stopped.\n");
+        printf("Lightout stopped.\n");
         return 0;
     }
-    printf("No active GhostDesk daemon or systemd user service found.\n");
+    printf("No active Lightout daemon or systemd user service found.\n");
     return 0;
 }
 
@@ -311,7 +311,7 @@ int gd_cmd_update(int argc, char **argv) {
         return 1;
     }
     if (!info.available) {
-        printf("GhostDesk v%s is up to date (latest: v%s).\n",
+        printf("Lightout v%s is up to date (latest: v%s).\n",
                GHOSTDESK_VERSION, info.latest[0] ? info.latest : GHOSTDESK_VERSION);
         return 0;
     }
@@ -325,12 +325,12 @@ int gd_cmd_update(int argc, char **argv) {
         fprintf(stderr, "OTA update failed: %s\n", err[0] ? err : "unknown error");
         return 1;
     }
-    printf("GhostDesk v%s staged and activated! Stopping running instance and restarting...\n", info.latest);
+    printf("Lightout v%s staged and activated! Stopping running instance and restarting...\n", info.latest);
     (void)gd_cmd_stop(0, NULL);
     usleep(300000);
     if (gd_service_usable()) {
         if (gd_service_start(false, err, sizeof(err))) return 0;
-        fprintf(stderr, "The GhostDesk service did not start: %s\n", err);
+        fprintf(stderr, "The Lightout service did not start: %s\n", err);
     }
     bool sd_enabled = false;
     if (tr_proc_find_in_path("systemctl")) {

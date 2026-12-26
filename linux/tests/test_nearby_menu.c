@@ -96,7 +96,7 @@ static void test_none(void) {
     assert(strcmp(text(KDE),
                   MARK("7442") "[Desktop Entry]\nType=Service\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\n"
                   "MimeType=application/octet-stream;\nX-KDE-Protocols=file\nX-KDE-Priority=TopLevel\n"
-                  "X-KDE-Submenu=Send to GhostDesk\nActions=device1;\n\n"
+                  "X-KDE-Submenu=Send to Lightout\nActions=device1;\n\n"
                   "[Desktop Action device1]\nName=No devices found\nIcon=ghostdesk\n"
                   "Exec=\"" SELF "\" panel\n") == 0);
     assert(has(GNOME "No devices found", "\nexec '" SELF "' panel\n"));

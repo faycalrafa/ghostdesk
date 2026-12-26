@@ -172,7 +172,7 @@ private fun Closed(why: String, name: String, desktop: Boolean, retry: @Composab
         "unavailable" -> GhostMood.CALM to
             if (desktop) "$name cannot be controlled right now. On Linux, run this there:" else "$name cannot be controlled right now."
         "full" -> GhostMood.CALM to "$name is already controlled by too many devices."
-        "invalid" -> GhostMood.CALM to "Update GhostDesk on $name."
+        "invalid" -> GhostMood.CALM to "Update the app on $name."
         else -> GhostMood.OFFLINE to "The connection to $name ended."
     }
     GhostState(mood, closedTitle(why), text, Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
@@ -228,8 +228,8 @@ internal fun Controls(
         if (!crowded(tab, LOW_SCREEN)) ModeRow(tab) { presser.releaseAll(); onTab(it) }
         // Only the first that applies: more lines would push the controls down.
         val (note, warning) = when {
-            state.need == "accessibility" -> "Turn on the GhostDesk accessibility service on $name." to true
-            state.need == "bluetooth" -> "Allow Bluetooth for GhostDesk on $name." to true
+            state.need == "accessibility" -> "Turn on the Lightout accessibility service on $name." to true
+            state.need == "bluetooth" -> "Allow Bluetooth for Lightout on $name." to true
             tab == RemoteTab.KEYBOARD && !state.text -> "$name does not take typed text." to true
             state.untyped > 0 && bluetooth -> "This character needs the Wi-Fi remote." to true
             state.untyped > 0 -> "Characters that could not be typed on $name: ${state.untyped}" to true
@@ -244,7 +244,7 @@ internal fun Controls(
                 RemoteTab.KEYBOARD -> TypingPane(output, state.pointer)
                 // The pad itself takes the whole screen, see above.
                 RemoteTab.GAMEPAD -> if (state.need == "uinput") {
-                    Unable("Not allowed", "$name does not allow GhostDesk to create a controller. Run this there once:") { UinputCommand() }
+                    Unable("Not allowed", "$name does not allow Lightout to create a controller. Run this there once:") { UinputCommand() }
                 } else {
                     Unable("No gamepad", "$name does not take a game controller.")
                 }

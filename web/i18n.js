@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'be0174394bee';
+export const I18N_VERSION = '46ed13cb7eb8';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -65,7 +65,7 @@ const EN_DICT = {
   "conn.diagNoVideo": "Connected · waiting for video…",
   "conn.diagDecode": "Connected · starting video…",
   "conn.addVirtual": "Add virtual display",
-  "conn.sameDevice": "This is your own desktop. Choose another desktop from the GhostDesk menu.",
+  "conn.sameDevice": "This is your own desktop. Choose another desktop from the Lightout menu.",
   "conn.displayGone": "This display is no longer connected.",
   "conn.needScreenPerm": "Enable Screen Recording on the host to view its desktop.",
   "conn.noDisplay": "No display connected on this device.",
@@ -116,7 +116,7 @@ const EN_DICT = {
   "panel.statsHud": "Stats HUD",
   "panel.on": "On",
   "panel.sendCad": "Send Ctrl+Alt+Del",
-  "sas.requiresUnlock": "Enable Remote Unlock in the Windows GhostDesk app to send Ctrl+Alt+Del.",
+  "sas.requiresUnlock": "Enable Remote Unlock in the Windows Lightout app to send Ctrl+Alt+Del.",
   "panel.advanced": "Advanced & diagnostics",
   "panel.codec": "Codec",
   "panel.hdr": "HDR",
@@ -143,7 +143,7 @@ const EN_DICT = {
   "time.dayAgo": "{n}d ago",
   "wol.sentVia": "Wake packet sent via {host}",
   "wol.failed": "Could not wake device",
-  "panel.relayFixPrompt": "Read https://github.com/faycalrafa/ghostdesk and diagnose why GhostDesk on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
+  "panel.relayFixPrompt": "Read https://github.com/faycalrafa/ghostdesk and diagnose why Lightout on {host} is relayed via {path}{detail}, then help me switch to a direct P2P connection.",
   "mode.retina": "Retina",
   "mode.retinaAria": "Retina scaling",
   "mode.retinaNote": "macOS uses 1× or 2× scaling.",
@@ -319,8 +319,8 @@ const EN_DICT = {
   "hub.letControl": "Let this friend control this computer without asking",
   "hub.asked": "Request sent.",
   "hub.failed": "This did not work.",
-  "hub.lost": "GhostDesk is not answering. Trying again…",
-  "hub.reopen": "Open this page again from the GhostDesk panel.",
+  "hub.lost": "Lightout is not answering. Trying again…",
+  "hub.reopen": "Open this page again from the Lightout panel.",
   "hub.allow": "Allow",
   "hub.refuse": "Refuse",
   "hub.promptFriend": "{name} wants to be friends",
@@ -371,11 +371,11 @@ const EN_DICT = {
   "hub.remote.declined": "{name} did not allow it.",
   "hub.remote.unavailable": "{name} cannot be controlled right now.",
   "hub.remote.full": "{name} is already controlled by too many devices.",
-  "hub.remote.update": "Update GhostDesk on {name}.",
+  "hub.remote.update": "Update the app on {name}.",
   "hub.remote.ended": "The connection to {name} ended.",
-  "hub.remote.needAccessibility": "Turn on the GhostDesk accessibility service on {name}.",
-  "hub.remote.needBluetooth": "Allow Bluetooth for GhostDesk on {name}.",
-  "hub.remote.needUinput": "{name} does not allow GhostDesk to create input devices (/dev/uinput).",
+  "hub.remote.needAccessibility": "Turn on the Lightout accessibility service on {name}.",
+  "hub.remote.needBluetooth": "Allow Bluetooth for Lightout on {name}.",
+  "hub.remote.needUinput": "{name} does not allow Lightout to create input devices (/dev/uinput).",
   "hub.remote.untyped": "Characters that could not be typed on {name}: {count}",
   "hub.remote.noPointer": "{name} has no pointer.",
   "hub.av.title": "Sound & camera",
@@ -401,7 +401,7 @@ const EN_DICT = {
   "hub.cast.why.unpaired": "That device does not allow this computer.",
   "hub.cast.why.permission": "That device does not allow this.",
   "hub.cast.why.unavailable": "A cast cannot be shown there.",
-  "hub.cast.why.invalid": "Update GhostDesk on that device.",
+  "hub.cast.why.invalid": "Update the app on that device.",
   "hub.cast.why.connection": "The connection was lost.",
   "hub.cast.why.refused": "That device refused.",
   "hub.cast.why.left": "The player was closed.",
@@ -806,7 +806,7 @@ export function initLanguage() {
 
 export function localizeError(raw, code, status) {
   if (code === 'vdd-not-installed') {
-    return "Virtual display isn't installed yet. Add it in GhostDesk on Windows.";
+    return "Virtual display isn't installed yet. Add it in Lightout on Windows.";
   }
   if (code === 'reverse-control') {
     return 'Another device is already controlling this host.';

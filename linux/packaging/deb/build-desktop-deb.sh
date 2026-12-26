@@ -146,10 +146,10 @@ Maintainer: Faycal Rafa <rafafaycal@gmail.com>
 Homepage: https://github.com/faycalrafa/ghostdesk
 Installed-Size: $(du -sk --exclude=DEBIAN "$STAGE" | cut -f1)
 Depends: ${DEPENDS}
-Description: GhostDesk — the desktop app
- A window for the GhostDesk host on this computer: devices, remote control,
+Description: Lightout — the desktop app
+ A window for the Lightout host on this computer: devices, remote control,
  pictures of their screens, files, chat, sound, casting and walkie-talkie.
- This package provides the desktop UI for GhostDesk.
+ This package provides the desktop UI for Lightout.
 EOF
 
 cat > "${STAGE}/DEBIAN/preinst" <<'EOF'

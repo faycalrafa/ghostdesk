@@ -41,7 +41,7 @@ internal fun nearbyAccessFailure(reason: String): String = when (reason) {
     "limit" -> "Too many requests were not accepted. Try again in ten minutes."
     "hidden" -> "The other computer does not accept requests from this one."
     "unavailable" -> "The other computer cannot be reached that way."
-    "invalid" -> "The devices did not understand each other. Update GhostDesk on both."
+    "invalid" -> "The devices did not understand each other. Update the app on both."
     "unreachable" -> "The other computer could not be reached."
     "identity" -> "Another device answered in its place."
     "connection" -> "The connection was lost."

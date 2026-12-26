@@ -509,7 +509,7 @@ export function initOverlay({
     const session = getCurrent();
     const { ice, conn } = getConnStates();
     const lines = [
-      `GhostDesk: v${version}`,
+      `Lightout: v${version}`,
       `Platform: ${host?.platform || 'unknown'} (browser viewer)`,
       `Context: ${ctx}`,
       `Error: ${err}`,

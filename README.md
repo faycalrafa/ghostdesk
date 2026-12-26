@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="web/icon.svg" width="84" height="84" alt="GhostDesk" />
+<img src="web/icon.svg" width="84" height="84" alt="Lightout" />
 
-# GhostDesk
+# Lightout
 
 **Ultra-lightweight native P2P remote desktop host for Linux & Windows.**
 
@@ -23,7 +23,7 @@
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
-- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to GhostDesk**. A firewall must allow TCP 7445 and UDP 5353.
+- **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin, GNOME Files or Nemo and choose **Send to Lightout**. A firewall must allow TCP 7445 and UDP 5353.
 - **More than the screen (beta, Linux & Android)** — friends, chat, remote control without a picture, an Android phone as Bluetooth controller (with `PrintScreen` and all 8 left/right modifier DOM codes), walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command.
 - **Single desktop app for Linux (beta)** — `ghostdesk-desktop` (Electron) is the single desktop UI in v2.4.0 (replacing the retired Cairo Wayland panel and `web/hub/` browser page). Shows nearby devices, online Tailscale peers, chats, folders, walkie-talkie, remote and settings in one window.
 - **View screen (beta, Linux & Android)** — one full-resolution picture of another device's screen. Friends are asked every time.
@@ -102,5 +102,5 @@ See [`icm/docs/roadmap-todos.md`](icm/docs/roadmap-todos.md) for upcoming work, 
 
 ## License & Attribution
 
-GhostDesk is free software licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)).
-GhostDesk bundles native WebRTC (`tailrtc`), HTTP (`tailhttp`), and audio (`TailOpus`) engines under AGPL-3.0-only. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+Lightout is free software licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)).
+Lightout bundles native WebRTC (`tailrtc`), HTTP (`tailhttp`), and audio (`TailOpus`) engines under AGPL-3.0-only. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

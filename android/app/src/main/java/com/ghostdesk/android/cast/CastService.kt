@@ -48,7 +48,7 @@ internal fun castSentence(why: String, name: String): String = when (why) {
     "full" -> "$name cannot take another cast."
     "permission" -> "$name does not allow this."
     "unavailable" -> "$name cannot show a cast."
-    "invalid" -> "Update GhostDesk on $name."
+    "invalid" -> "Update the app on $name."
     "connection" -> "The connection to $name was lost."
     "format" -> "$name cannot play this kind of file."
     "left" -> "$name closed the player."

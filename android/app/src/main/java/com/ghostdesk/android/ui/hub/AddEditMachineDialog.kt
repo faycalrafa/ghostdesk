@@ -82,7 +82,7 @@ fun AddEditMachineDialog(
                     placeholder = { Text("http://192.168.1.50:7444") },
                     isError = badLink,
                     supportingText = if (badLink) {
-                        { Text("This is not a GhostDesk link.") }
+                        { Text("This is not a Lightout link.") }
                     } else null,
                     textStyle = CodeTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     singleLine = true,

@@ -22,7 +22,7 @@ static void sentence(const char *why, const char *name, char *out, size_t cap) {
                  {"full", "%s cannot take another cast."},
                  {"permission", "%s does not allow this."},
                  {"unavailable", "%s cannot show a cast."},
-                 {"invalid", "Update GhostDesk on %s."},
+                 {"invalid", "Update the app on %s."},
                  {"connection", "The connection to %s was lost."},
                  {"format", "%s cannot play this kind of file."},
                  {"left", "%s closed the player."}};

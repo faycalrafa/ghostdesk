@@ -246,7 +246,7 @@ def account(a, b, td):
 
     host = a.state()["name"]
     packet = announced(idb, lambda: need("who", b.run("nearby", "who", "paired")[0] == 0))
-    need("announced without a name", b"\x0ename=GhostDesk" in packet and host.encode().lower() not in packet.lower() and b"user=" not in packet, packet)
+    need("announced without a name", b"\x0dname=Lightout" in packet and host.encode().lower() not in packet.lower() and b"user=" not in packet, packet)
     r = a.run("connect", code_b); need("stranger", r[0] == 1 and not b.asking(), r)
     b.run("nearby", "who", "everyone"); wait("named again", lambda: [d["name"] for d in a.state()["devices"]] == [host])
     b.stop(); b.start(); need("account kept", b.state()["account"] == {"user": "karim"} and b.state()["setupDone"])

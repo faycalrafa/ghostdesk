@@ -125,7 +125,7 @@ static void test_accept(void) {
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
     WAIT(g_accepted == 1);
-    assert(logged("notify-send|-a|GhostDesk|-t|60000|-r|41|-A|accept=Accept|-A|refuse=Refuse" PROMPT));
+    assert(logged("notify-send|-a|Lightout|-t|60000|-r|41|-A|accept=Accept|-A|refuse=Refuse" PROMPT));
 
     t.state = TR_NEARBY_ACTIVE;
     for (t.done = 0; !logged("|-r|41|-h|int:value:"); t.done += 1000) {
@@ -202,7 +202,7 @@ static void test_old_notify_send(void) {
     tr_nearby_notify_t *n = tr_nearby_notify_start("/", &k_actions);
     tr_nearby_transfer_t t = incoming();
     tr_nearby_notify_change(n, &t);
-    WAIT(logged("notify-send|-a|GhostDesk" PROMPT));
+    WAIT(logged("notify-send|-a|Lightout" PROMPT));
     clear();
     put("old", "", 0600);
     t.via_tailnet = true;

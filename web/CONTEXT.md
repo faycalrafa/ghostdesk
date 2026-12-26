@@ -1,6 +1,6 @@
 # web — context
 
-One job: zero-framework ES module browser viewer styled strictly in GhostDesk's Linear / Obsidian Dark aesthetic.
+One job: zero-framework ES module browser viewer styled strictly in Lightout's Linear / Obsidian Dark aesthetic.
 
 ## Public interfaces
 

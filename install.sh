@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GhostDesk one-line installer for Debian/Ubuntu/KDE neon.
+# Lightout one-line installer for Debian/Ubuntu/KDE neon.
 # Usage:
 #   curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash
 #   curl -fsSL https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh | bash -s -- --headless
@@ -26,13 +26,13 @@ die()  { printf '[ghostdesk-install] ERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-GhostDesk installer
+Lightout installer
 
 Options:
   --headless        Install ghostdesk-headless (CLI daemon only, zero GUI deps)
   --no-authorize    Skip running 'ghostdesk authorize' after install
   --preapprove-portal
-                    On KDE, let 'ghostdesk authorize' allow GhostDesk without asking
+                    On KDE, let 'ghostdesk authorize' allow Lightout without asking
   --version <ver>   Install a specific release version (e.g. 1.4.0 or v1.4.0)
   -h, --help        Show this help message
 EOF
@@ -96,7 +96,7 @@ run_sudo() {
 }
 
 stop_existing() {
-  log "Stopping any running GhostDesk services and processes..."
+  log "Stopping any running Lightout services and processes..."
   if command -v systemctl >/dev/null 2>&1; then
     local unit
     for unit in app-ghostdesk.service ghostdesk-host.service; do
@@ -203,7 +203,7 @@ start_service() {
     fi
   fi
 
-  log "Starting GhostDesk via '${bin_name} up'..."
+  log "Starting Lightout via '${bin_name} up'..."
   "${bin_name}" up || warn "'${bin_name} up' returned a non-zero status"
   sleep 1
 }
@@ -244,7 +244,7 @@ main() {
   [[ "${VARIANT}" == "headless" ]] && package="ghostdesk-headless"
   arch="$(detect_arch)"
   ver="$(resolve_version)"
-  log "Target: GhostDesk ${VARIANT} v${ver} (${arch})"
+  log "Target: Lightout ${VARIANT} v${ver} (${arch})"
 
   stop_existing
   uninstall_existing_packages
@@ -267,7 +267,7 @@ main() {
   fi
 
   printf '\n'
-  log "GhostDesk v${ver} installation complete!"
+  log "Lightout v${ver} installation complete!"
   printf '\n'
   "${bin_name}" status || true
   printf '\n'

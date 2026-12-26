@@ -42,7 +42,7 @@ export function App() {
   const { hub, nearby, status } = app;
   const devices = useMemo(() => knownDevices(hub, nearby), [hub, nearby]);
   const unread = unreadTotal(hub?.services.chat?.threads);
-  useEffect(() => { document.title = unread ? `(${unread}) GhostDesk` : 'GhostDesk'; }, [unread]);
+  useEffect(() => { document.title = unread ? `(${unread}) Lightout` : 'Lightout'; }, [unread]);
   useWindowKeys(go);
 
   if (app.connection !== 'up' || !hub) return <><Offline connection={app.connection} /><Toast /></>;

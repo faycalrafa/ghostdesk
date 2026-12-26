@@ -116,7 +116,7 @@ static bool is_desktop_peer_os(const char *os) {
 void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                           bool is_direct_req, uint64_t offer_direct_gen, const char *device_id) {
     if (!is_direct_req && !host->cfg.allow_local_offer && tr_host_is_local_request(host, req, is_direct_req)) {
-        tailhttp_send_error(conn, 403, "Open GhostDesk from another tailnet device", NULL, false);
+        tailhttp_send_error(conn, 403, "Open Lightout from another tailnet device", NULL, false);
         return;
     }
     tr_jv_t *body = tr_json_parse(req->body ? req->body : "", req->body_len);

@@ -38,7 +38,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 
 - [x] Slice 1 — Version, protocol document, test vectors
 - [x] Slice 2 — Logo and icons
-- [ ] Slice 3 — Visible name Lightout
+- [x] Slice 3 — Visible name Lightout
 - [ ] Slice 4 — Linux: person key and card
 - [ ] Slice 5 — Linux: chat store by person
 - [ ] Slice 6 — Linux: chat wire version 2
@@ -690,7 +690,7 @@ Contract: K9, and K8 for the names.
 **Verification**
 
 ```bash
-(cd desktop && bun run types && bun test && bun run build) && node --experimental-default-type=module --test tests/i18n.test.mjs tests/hub-chat.test.mjs && python3 .blocks/desktop-shots.py --out dist/shots/chat --steps desktop/test/shots-chat.json && python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css
+(cd desktop && bun run types && bun test && bun run build) && node --experimental-default-type=module --test tests/i18n.test.mjs tests/hub-chat.test.mjs && python3 .blocks/desktop-shots.py --out dist/shots/chat --steps desktop/test/shots-chat.json && python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css site/index.html
 ```
 
 (`desktop/test/shots-chat.json` is made here: list, conversation, photo open, emoji picker, quote, recording, blocked.) Pass when: exit 0, no page errors, no overflow, no small targets, `"ok": true`, and the pictures were compared with the sibling's (rule 15 §7).
@@ -729,7 +729,7 @@ Contract: K7, K9.
 **Verification**
 
 ```bash
-(cd desktop && bun run types && bun test && bun run build) && node --experimental-default-type=module --test tests/i18n.test.mjs tests/hub-walkie.test.mjs && python3 .blocks/desktop-shots.py --out dist/shots/talk --steps desktop/test/shots-talk.json && python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css
+(cd desktop && bun run types && bun test && bun run build) && node --experimental-default-type=module --test tests/i18n.test.mjs tests/hub-walkie.test.mjs && python3 .blocks/desktop-shots.py --out dist/shots/talk --steps desktop/test/shots-talk.json && python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css site/index.html
 ```
 
 Pass when: as slice 15. **Rollback**: restore the listed files.
@@ -771,7 +771,7 @@ Contract: K9.
 **Verification**
 
 ```bash
-(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest) && python3 -I icm/_tools/check_caps.py && python3 -I icm/_tools/check_ui.py --base main --tokens 'android/app/src/main/java/com/ghostdesk/android/theme/*.kt' && python3 .blocks/android-shots.py --out dist/shots/android
+(cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest) && python3 -I icm/_tools/check_caps.py && python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css site/index.html 'android/app/src/main/java/com/ghostdesk/android/theme/*.kt' && python3 .blocks/android-shots.py --out dist/shots/android
 ```
 
 Pass when: `BUILD SUCCESSFUL`, `0 violations`, `"ok": true`, screen tests pass, pictures compared (rule 15 §7), dark and light. **Rollback**: restore the listed files.

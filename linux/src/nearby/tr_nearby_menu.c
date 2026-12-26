@@ -13,7 +13,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TITLE "Send to GhostDesk"
+#define TITLE "Send to Lightout"
+/* The folder keeps the old name: one under a new name would leave the old one behind, with its entries. */
+#define SCRIPT_FOLDER "Send to GhostDesk"
 #define NOBODY "No devices found"
 #define KDE_DIR "kio/servicemenus"
 #define KDE_FILE "ghostdesk-send.desktop"
@@ -254,7 +256,7 @@ static bool find_folders(tr_nearby_menu_t *m, bool installed) {
     snprintf(m->kde_dir, sizeof(m->kde_dir), "%s/" KDE_DIR, base);
     for (size_t i = 0; i < 2; ++i) {
         if (!find_program(managers[i], unused)) continue;
-        snprintf(m->script_dirs[i], sizeof(m->script_dirs[i]), "%s/%s/scripts/" TITLE, base, managers[i]);
+        snprintf(m->script_dirs[i], sizeof(m->script_dirs[i]), "%s/%s/scripts/" SCRIPT_FOLDER, base, managers[i]);
     }
     return true;
 }

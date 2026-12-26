@@ -60,5 +60,5 @@ export async function setStartAtLogin(on: boolean, call: Run = run, path = entry
   }
   const program = await access(INSTALLED).then(() => INSTALLED, () => 'ghostdesk');
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `[Desktop Entry]\nType=Application\nName=GhostDesk\nExec=${program} up\nX-GNOME-Autostart-enabled=true\n`);
+  await writeFile(path, `[Desktop Entry]\nType=Application\nName=Lightout\nExec=${program} up\nX-GNOME-Autostart-enabled=true\n`);
 }

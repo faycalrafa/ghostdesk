@@ -46,7 +46,7 @@ internal fun UpdatePage() {
     SettingsCard {
         Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
-                Text("GhostDesk", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text("Lightout", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text("v$currentVer", style = CodeTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val info = updateInfo

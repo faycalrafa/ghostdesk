@@ -32,7 +32,7 @@ test('every reason has a sentence, and a phone gets other help than a computer',
   expect(t(pictureWhy('permission', true), { name: 'X1' })).toContain('screen sharing');
   // A computer with GhostDesk 2.2 does not know the service and answers `unavailable`.
   expect(t(pictureWhy('unavailable', true), { name: 'X1' })).toContain('update');
-  expect(t(pictureWhy('invalid', true), { name: 'X1' })).toBe('Update GhostDesk on X1.');
+  expect(t(pictureWhy('invalid', true), { name: 'X1' })).toBe('Update the app on X1.');
 });
 
 test('the name of the file has no signs that a folder would not take', () => {

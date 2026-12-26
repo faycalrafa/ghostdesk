@@ -81,7 +81,7 @@ test('a controller comes in the units of the wire', () => {
 
 test('what the other device needs is said', () => {
   const session = { id: '', state: 'open', why: '', text: true, pointer: true, nav: true, gamepad: true, need: 'accessibility', untyped: 0 } as const;
-  expect(remoteNote(session, 'Pixel 8')).toBe('Turn on the GhostDesk accessibility service on Pixel 8.');
+  expect(remoteNote(session, 'Pixel 8')).toBe('Turn on the Lightout accessibility service on Pixel 8.');
   expect(remoteNote({ ...session, need: '', untyped: 3 }, 'X1')).toContain('3');
   expect(remoteNote({ ...session, need: '' }, 'X1')).toBe('');
 });

@@ -82,7 +82,7 @@ tr_jv_t *gd_nearby_request(uint16_t port, const char *method, const char *path, 
     if (!quiet && error) {
         fprintf(stderr, "%s\n", error);
     } else if (!quiet) {
-        fprintf(stderr, "GhostDesk is not running on port %u. Start it with: ghostdesk up\n",
+        fprintf(stderr, "Lightout is not running on port %u. Start it with: ghostdesk up\n",
                 (unsigned)port);
     }
     tr_json_free(root);
@@ -352,14 +352,14 @@ static int follow(uint16_t port, const char *id) {
     }
     if (line) printf("\n");
     fflush(stdout);
-    fprintf(stderr, "GhostDesk stopped answering, so the result is unknown.\n");
+    fprintf(stderr, "Lightout stopped answering, so the result is unknown.\n");
     return 1;
 }
 
 /* For a menu, whose user sees no terminal. Later results are reported by the host. The text
  * is fixed: nothing that another device or a file name could shape. */
 static void notify_not_sent(const char *why) {
-    const char *argv[] = {"notify-send", "-a", "GhostDesk", "--", "Files not sent", why, NULL};
+    const char *argv[] = {"notify-send", "-a", "Lightout", "--", "Files not sent", why, NULL};
     char *out = NULL;
     int code = -1;
     (void)tr_proc_capture(argv, 2000, 256, true, &out, NULL, &code);
@@ -398,7 +398,7 @@ int gd_cmd_send(int argc, char **argv) {
 
     tr_jv_t *root = gd_nearby_request(port, "GET", "/api/nearby", NULL, false);
     if (!root) {
-        if (notify) notify_not_sent("GhostDesk is not running.");
+        if (notify) notify_not_sent("Lightout is not running.");
         return 1;
     }
     const tr_jv_t *device = gd_nearby_find(root, "devices", to);

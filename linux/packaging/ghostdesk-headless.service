@@ -1,5 +1,5 @@
 [Unit]
-Description=GhostDesk headless CLI-only host (Faycal Rafa)
+Description=Lightout headless CLI-only host (Faycal Rafa)
 After=network-online.target
 
 [Service]

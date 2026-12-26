@@ -10,7 +10,7 @@ import { Card, Row } from '../parts/Row.tsx';
 export function reportText({ status, system, nearby }: AppState): string {
   const direct = status?.direct;
   return [
-    `GhostDesk: v${status?.version ?? '?'} (desktop app v${system?.appVersion ?? '?'})`,
+    `Lightout: v${status?.version ?? '?'} (desktop app v${system?.appVersion ?? '?'})`,
     `Direct link: ${direct?.enabled ? `on, port ${direct.port}` : 'off'}`,
     `Direct error: ${direct?.error || 'none'}`,
     `Network error: ${status?.networkError || 'none'}`,
@@ -28,7 +28,7 @@ export function About({ app }: { app: AppState }) {
       <section className="aboutHead">
         <Ghost mood="happy" />
         <div>
-          <h2>GhostDesk {app.status?.version}</h2>
+          <h2>Lightout {app.status?.version}</h2>
           <p>{t('desk.aboutText')}</p>
           <p className="aboutBy">Faycal Rafa</p>
         </div>

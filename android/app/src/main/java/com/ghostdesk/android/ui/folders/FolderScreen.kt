@@ -278,7 +278,7 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
                         message.isNotEmpty() -> message
                         closed && view.why == "unpaired" -> "That device does not let this phone in."
                         closed -> "The connection ended."
-                        share != null && view.note == "old" -> "Update GhostDesk on $title."
+                        share != null && view.note == "old" -> "Update the app on $title."
                         share != null && view.note == "busy" && !view.moving() -> "Something is being cast already."
                         share != null && view.note.isNotEmpty() -> folderWhy(view.note)
                         else -> ""

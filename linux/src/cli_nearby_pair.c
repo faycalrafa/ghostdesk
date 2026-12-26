@@ -101,7 +101,7 @@ static int follow(uint16_t port, const char *id) {
         tr_json_free(root);
         if (result >= 0) return result;
     }
-    fprintf(stderr, "GhostDesk stopped answering, so the result is unknown. See: ghostdesk nearby\n");
+    fprintf(stderr, "Lightout stopped answering, so the result is unknown. See: ghostdesk nearby\n");
     return 1;
 }
 

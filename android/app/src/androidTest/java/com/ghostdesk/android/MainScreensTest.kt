@@ -137,8 +137,8 @@ class MainScreensTest {
         screens.assertUsable(handle)
         screens.picture("hub-on-air")
         fun shows(side: Boolean) {
-            screens.await(if (side) "The other page" else "GhostDesk")
-            assertEquals(side, screens.find("GhostDesk") == null)
+            screens.await(if (side) "The other page" else "Lightout")
+            assertEquals(side, screens.find("Lightout") == null)
         }
         screens.tap(screens.control(handle))
         shows(true)
@@ -266,7 +266,7 @@ class MainScreensTest {
         NearbyHub.settings(context).update { it.copy(setupDone = true) }
         fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         screens.open()
-        screens.await("GhostDesk")
+        screens.await("Lightout")
         screens.tap(screens.control("Chats"))
         screens.await("No chats yet")
         screens.picture("app-chats")
@@ -278,12 +278,12 @@ class MainScreensTest {
         back()
         screens.await("Account and devices")
         back()
-        screens.await("GhostDesk")
+        screens.await("Lightout")
         screens.tap(screens.control("Walkie-talkie"))
         screens.await("Walkie-talkie options")
         screens.picture("app-walkie")
         back()
-        screens.await("GhostDesk")
+        screens.await("Lightout")
     }
 
     @Test

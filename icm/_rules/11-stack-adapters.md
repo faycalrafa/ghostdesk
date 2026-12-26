@@ -53,7 +53,7 @@ Canonical source for every project-specific fact.
 | Link / doc check | `python3 -I icm/_tools/links.py` |
 | Size caps | `python3 -I icm/_tools/check_caps.py` |
 | ICM integrity check | `python3 -I icm/_tools/check_icm.py --require-clean-specs` |
-| UI literals | `python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css 'android/app/src/main/java/com/ghostdesk/android/theme/*.kt' 'android/app/src/main/java/com/ghostdesk/android/ui/ghost/*.kt' web/ghost.js web/ghost.css` |
+| UI literals | `python3 -I icm/_tools/check_ui.py --base main --tokens web/tokens.css 'android/app/src/main/java/com/ghostdesk/android/theme/*.kt' 'android/app/src/main/java/com/ghostdesk/android/ui/ghost/*.kt' web/ghost.js web/ghost.css site/index.html` (the last one holds the logo) |
 | Live health check | `curl -fsS http://127.0.0.1:7442/api/status` |
 
 ## Limits

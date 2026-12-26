@@ -183,6 +183,9 @@ function open() {
   });
 }
 
+// The profile keeps the folder of the app's old name: what the window stored there belongs to this app.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'GhostDesk'));
+
 if (app.requestSingleInstanceLock()) {
   app.enableSandbox();
   claimScheme();

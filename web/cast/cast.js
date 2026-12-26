@@ -194,7 +194,7 @@ async function start() {
         const name = clock.title || t.title;
         $('title').textContent = name;
         picture.alt = name;
-        document.title = `${name} — GhostDesk`;
+        document.title = `${name} — Lightout`;
         if (!seeking) {
           seek.max = String(clock.dur || 0);
           seek.value = String(clock.pos);

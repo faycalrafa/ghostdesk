@@ -281,7 +281,7 @@ class FileTransferService : Service() {
                 "File transfers",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows progress for background file uploads to GhostDesk hosts"
+                description = "Shows progress for background file uploads to Lightout hosts"
             }
             notifMgr?.createNotificationChannel(ch)
         }

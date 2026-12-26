@@ -34,7 +34,7 @@ bool tr_pairing_open(tr_nearby_t *n, tr_nearby_pair_t *p, const char *peer_id, c
     }
     *p = (tr_nearby_pair_t){.stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)};
     snprintf(p->pub.peer_id, sizeof(p->pub.peer_id), "%s", peer_id);
-    snprintf(p->pub.peer_name, sizeof(p->pub.peer_name), "%s", name[0] ? name : "GhostDesk");
+    snprintf(p->pub.peer_name, sizeof(p->pub.peer_name), "%s", name[0] ? name : "Lightout");
     snprintf(p->pub.peer_type, sizeof(p->pub.peer_type), "%s", type);
     snprintf(p->pub.user, sizeof(p->pub.user), "%s", user);
     return p->stop_fd >= 0 && tr_nearby_random_id(p->pub.id);

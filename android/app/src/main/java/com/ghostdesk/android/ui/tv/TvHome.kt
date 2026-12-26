@@ -162,7 +162,7 @@ internal fun TvHome(
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("GhostDesk", fontSize = 32.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(horizontal = 8.dp))
+                Text("Lightout", fontSize = 32.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(horizontal = 8.dp))
                 TvRow("My devices", mine, "Set up the same username and passkey as on your phone.", restore, requester, onFocus)
                 TvRow("Friends", friends, "No friends yet.", restore, requester, onFocus)
                 TvRow("On this TV", here, "", restore, requester, onFocus)

@@ -27,3 +27,20 @@
   its small-size rule below 32 px and names files `<svg name>-<size>.png`.
 - First verification failed: the version was raised in slice 1, but the site's `id="next"` section was planned for slice 19. Re-planned by the
   orchestrator: a short section is added here, slice 19 fills it. The verification then passed.
+
+## Slice 3 — Visible name Lightout
+
+- Changed: the name in the files the slice's `git grep` lists (app, desktop, host, CLI, web and packs, packaging, scripts,
+  `install.sh`, README, SECURITY, `web/CONTEXT.md`); refusals now say "Update the app on ..."; `.desktop` names and keywords;
+  `/usr/bin/lightout` link (full package only); `desktop/package.json`; new `I18N_VERSION`; nameless fallback name `Lightout`.
+- Tests added: `tests/name.test.mjs`. Updated for the visible words: `linux/tests/test_nearby*.c` (3 files),
+  `desktop/test/{keys,picture}.test.tsx`, Android `test/`, `sharedTest/`, `androidTest/`; `.blocks/nearby-e2e.py` (anonymous name).
+- Left as GhostDesk, by kind: code comments; identifiers and the Android style name; Bluetooth/uinput device `GhostDesk Remote`
+  (and its SDP provider); Wi-Fi, NetworkManager and DNS-SD names; PipeWire `node.name` and the sentence quoting it
+  (`hub.av.choose`); `User-Agent`, `X-GhostDesk-Local`, certificate `CN`, status field `brand`; saved pictures
+  (`Pictures/GhostDesk`, file names); Nautilus/Nemo script folder "Send to GhostDesk" and the menu file mark (on disk);
+  `app-ghostdesk.service` `Description` (compared byte for byte by `gd_service.c`); release file names.
+- `productName` would have moved Electron's profile to `~/.config/Lightout`; the orchestrator pinned it to the present folder
+  `~/.config/GhostDesk` in `desktop/src/main/main.ts`, as requirement 20 asks for kept data.
+- UI: Sibling: each present screen · Recipe: unchanged · Components: unchanged. No pictures taken: the look is not verified.
+- Deviations: none. Not run: instrumented Android tests (compiled only), `nearby-e2e`.

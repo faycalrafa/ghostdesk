@@ -331,6 +331,6 @@ fun nearbyName(name: String): String {
     return try {
         cleanText(cut, NEARBY_NAME_MAX)
     } catch (_: NearbyException) {
-        "GhostDesk"
+        "Lightout"
     }
 }

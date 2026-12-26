@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "GhostDesk",
-  "short_name": "GhostDesk",
+  "name": "Lightout",
+  "short_name": "Lightout",
   "description": "Lightweight P2P remote desktop host — A Faycal Rafa project",
   "start_url": "/",
   "scope": "/",
