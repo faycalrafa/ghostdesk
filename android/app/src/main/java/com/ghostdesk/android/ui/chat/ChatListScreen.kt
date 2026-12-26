@@ -18,17 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,11 +40,11 @@ import com.ghostdesk.android.chat.ChatThread
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.ui.shell.PageBar
 
 private const val WIDE_DP = 840
 
@@ -59,7 +52,6 @@ internal fun chatTitle(thread: ChatThread?, id: String, listed: String?): String
     nearbyPlain(listed ?: thread?.name.orEmpty()).ifEmpty { nearbyCode(id).orEmpty() }
 
 /** Without [onBack] it is a part of the app and not a page above one. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -80,7 +72,6 @@ fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatList(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
     val threads by NearbyHub.chat.threads.collectAsState()
@@ -88,16 +79,7 @@ private fun ChatList(onBack: (() -> Unit)?, onOpen: (String) -> Unit) {
     Scaffold(
         modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.panelEdge(atTop = false),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("Chats", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.tvFocus()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                }
-            )
-        }
+        topBar = { PageBar("Chats", onBack) }
     ) { padding ->
         if (threads.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {

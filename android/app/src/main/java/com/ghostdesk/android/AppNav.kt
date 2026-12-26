@@ -23,7 +23,7 @@ import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
 import com.ghostdesk.android.ui.cast.CastBar
 import com.ghostdesk.android.ui.chat.ChatListScreen
-import com.ghostdesk.android.ui.folders.SharesScreen
+import com.ghostdesk.android.ui.folders.FoldersTab
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubPurpose
@@ -205,7 +205,7 @@ fun AppNav(
                 ) {
                     when (route.tab) {
                         MainTab.CHATS -> ChatListScreen(null) { stack.showChat(it) }
-                        MainTab.FOLDERS -> SharesScreen(null)
+                        MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
                         MainTab.DEVICES, MainTab.SETTINGS -> Box {
                             HubScreen(
                                 groups = groups,

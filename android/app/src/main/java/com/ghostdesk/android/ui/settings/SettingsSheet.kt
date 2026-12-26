@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +59,7 @@ import com.ghostdesk.android.data.AppSettings
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.failed
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
@@ -85,8 +85,7 @@ fun SettingsSheet(
     onRemoveAccount: () -> Unit,
     onUnpair: (String) -> Unit,
     onOpenLogs: () -> Unit,
-    onDismiss: () -> Unit,
-    onOpenShares: () -> Unit
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -186,19 +185,6 @@ fun SettingsSheet(
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 
             RemoteSettings()
-
-            HorizontalDivider(color = LocalAppTokens.current.hairline)
-
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth().tvFocus(),
-                shape = MaterialTheme.shapes.small,
-                border = hairlineBorder(),
-                onClick = onOpenShares
-            ) {
-                Icon(Icons.Outlined.FolderShared, contentDescription = null)
-                Spacer(Modifier.padding(start = 8.dp))
-                Text("Folders I share")
-            }
 
             HorizontalDivider(color = LocalAppTokens.current.hairline)
 

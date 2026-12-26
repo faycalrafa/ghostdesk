@@ -10,44 +10,54 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.folders.DocumentsTree
 import com.ghostdesk.android.folders.FolderShare
+import com.ghostdesk.android.folders.Share
 import com.ghostdesk.android.folders.ShareLevel
+import com.ghostdesk.android.folders.readablePath
 import com.ghostdesk.android.nearby.NearbyHub
-import com.ghostdesk.android.theme.CodeTextStyle
-import com.ghostdesk.android.theme.ltr
-import com.ghostdesk.android.theme.panelEdge
+import com.ghostdesk.android.theme.LocalAppTokens
+import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.ui.shell.PageBar
+import com.ghostdesk.android.ui.shell.PageRow
+import com.ghostdesk.android.ui.shell.RowLine
 import kotlinx.coroutines.launch
 
 private const val NAME_POINTS = 48 // of a share
@@ -72,10 +82,15 @@ private fun shareFolder(context: Context, tree: Uri): String? {
     return problem
 }
 
-/** "Folders I share": the folders of this phone and who may see them. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** What this phone shares, as a page of its own: on a TV. */
 @Composable
-fun SharesScreen(onBack: (() -> Unit)?) {
+fun SharesScreen(onBack: () -> Unit) = Scaffold(
+    Modifier.tvPadding(), containerColor = MaterialTheme.colorScheme.background, topBar = { PageBar("Folders I share", onBack) }
+) { padding -> SharesList(Modifier.padding(padding)) }
+
+/** The folders of this phone and who may see them. */
+@Composable
+internal fun SharesList(modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val shares by NearbyHub.folders.shares.collectAsState()
     val paired by NearbyHub.pairedDevices.collectAsState()
@@ -83,6 +98,7 @@ fun SharesScreen(onBack: (() -> Unit)?) {
     val devices = (paired.map { it.id to it.name } + friends.map { it.id to it.name }).distinctBy { it.first }
         .sortedBy { it.second.lowercase() }
     var problem by remember { mutableStateOf<String?>(null) }
+    var shown by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun work(action: () -> String?) {
         problem = null
@@ -90,58 +106,91 @@ fun SharesScreen(onBack: (() -> Unit)?) {
     }
     LaunchedEffect(Unit) { folderIo.launch { NearbyHub.folders.refresh() } }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) work { shareFolder(context, tree) }
-    }
-    fun choose() {
-        runCatching { chooser.launch(null) }.onFailure { problem = "No app can choose a folder." }
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.panelEdge(atTop = false),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("Folders I share", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                }
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item { Button(onClick = ::choose, shape = MaterialTheme.shapes.small) { Text("Share a folder") } }
-            problem?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-            if (shares.isEmpty()) item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    GhostState(GhostMood.CALM, "Folders I share", "You share no folder yet.", Modifier.padding(24.dp))
-                }
+        if (tree != null) work {
+            shareFolder(context, tree).also { wrong ->
+                // No device sees it before one is ticked, so that is asked at once.
+                if (wrong == null) shown = NearbyHub.folders.shares.value.find { it.share.path == tree.toString() }?.share?.id
             }
-            items(shares, key = { it.share.id }) { item -> ShareItem(item, devices, ::work) }
         }
+    }
+    SharesView(shares, devices, problem, { runCatching { chooser.launch(null) }.onFailure { problem = "No app can choose a folder." } }, { shown = it }, modifier)
+    shares.find { it.share.id == shown }?.let { item ->
+        val id = item.share.id
+        ShareSheet(
+            item, devices, problem,
+            onLevel = { level -> work { NearbyHub.folders.edit(id, level = level) } },
+            onDevices = { next -> work { NearbyHub.folders.edit(id, devices = next) } },
+            onStop = {
+                shown = null
+                work { NearbyHub.folders.remove(id) }
+            }
+        ) { shown = null }
     }
 }
 
 @Composable
-private fun ShareItem(item: FolderShare, devices: List<Pair<String, String>>, work: (() -> String?) -> Unit) {
-    val share = item.share
-    val id = share.id
-    // The folder's address as its provider writes it, which is readable.
-    val where = remember(share.path) {
-        runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(share.path)) }.getOrDefault(share.path)
+internal fun SharesView(
+    shares: List<FolderShare>, devices: List<Pair<String, String>>, problem: String?, onShare: () -> Unit, onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val wrong: @Composable () -> Unit = {
+        if (problem != null) Text(
+            problem, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(shownText(share.name), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Text(where, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!item.available) Text("Not available any more", color = MaterialTheme.colorScheme.error)
-        LevelChoice(share.level) { level -> work { NearbyHub.folders.edit(id, level = level) } }
-        DeviceSwitches(devices, share.devices) { next -> work { NearbyHub.folders.edit(id, devices = next) } }
-        OutlinedButton(onClick = { work { NearbyHub.folders.remove(id) } }, shape = MaterialTheme.shapes.small) {
-            Text("Stop sharing")
+    if (shares.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            GhostState(
+                GhostMood.CALM, "You share no folder yet", "Choose one, and which of your devices and friends may open it.",
+                Modifier.verticalScroll(rememberScrollState()).padding(24.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ShareButton(Modifier, onShare)
+                    wrong()
+                }
+            }
         }
-        HorizontalDivider()
+        return
     }
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { ShareButton(Modifier.fillMaxWidth().padding(bottom = 6.dp), onShare) }
+        if (problem != null) item { wrong() }
+        items(shares, key = { it.share.id }) { item -> ShareRow(item, devices) { onOpen(item.share.id) } }
+    }
+}
+
+@Composable
+private fun ShareButton(modifier: Modifier, onClick: () -> Unit) =
+    Button(onClick, modifier.tvFocus().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
+        Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Share a folder", style = MaterialTheme.typography.labelLarge)
+    }
+
+@Composable
+private fun ShareRow(item: FolderShare, devices: List<Pair<String, String>>, onOpen: () -> Unit) {
+    val share = item.share
+    val tokens = LocalAppTokens.current
+    PageRow(Icons.Outlined.Folder, shownText(share.name), onOpen) {
+        RowLine(sharePlace(share))
+        val seen = devices.count { it.first in share.devices }
+        if (!item.available) RowLine("Not available any more", tokens.danger)
+        else RowLine("${levelWord(share.level)} · ${seenBy(seen)}", if (seen == 0) tokens.warning else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+internal fun seenBy(count: Int): String = when (count) {
+    0 -> "nobody yet"
+    1 -> "1 device"
+    else -> "$count devices"
+}
+
+@Composable
+internal fun sharePlace(share: Share): String = remember(share.path) {
+    val name = shownText(share.name)
+    runCatching {
+        val tree = Uri.parse(share.path)
+        shownText(readablePath(tree.authority, DocumentsContract.getTreeDocumentId(tree), name))
+    }.getOrDefault(name)
 }

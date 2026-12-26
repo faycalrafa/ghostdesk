@@ -37,9 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.folders.FolderEntry
@@ -47,6 +48,7 @@ import com.ghostdesk.android.folders.ShareLevel
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.theme.tvFocus
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CoroutineScope
@@ -129,8 +131,8 @@ internal fun EntryRow(
 }
 
 @Composable
-private fun FolderDialog(
-    title: String, confirm: String, enabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit,
+internal fun FolderDialog(
+    title: String, confirm: String, enabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false,
     body: @Composable () -> Unit
 ) {
     AlertDialog(
@@ -142,7 +144,10 @@ private fun FolderDialog(
         title = { Text(title) },
         text = body,
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        confirmButton = { TextButton(enabled = enabled, onClick = { onDismiss(); onConfirm() }) { Text(confirm) } }
+        confirmButton = { TextButton(enabled = enabled, onClick = { onDismiss(); onConfirm() }) {
+                Text(confirm, color = if (danger) LocalAppTokens.current.danger else Color.Unspecified)
+            }
+        }
     )
 }
 
@@ -191,7 +196,7 @@ internal fun LevelChoice(level: ShareLevel, onChoose: (ShareLevel) -> Unit) {
         for (choice in ShareLevel.entries) {
             Row(
                 Modifier.fillMaxWidth().selectable(level == choice, role = Role.RadioButton) { onChoose(choice) }
-                    .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    .tvFocus().heightIn(min = 56.dp).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(selected = level == choice, onClick = null)
@@ -208,11 +213,14 @@ internal fun DeviceSwitches(devices: List<Pair<String, String>>, ticked: List<St
     val on = devices.map { it.first }.filter { it in ticked }
     Column {
         Heading("Who can see it")
+        if (on.isEmpty() && devices.isNotEmpty()) {
+            Text("Nobody can see this yet", style = MaterialTheme.typography.bodySmall, color = LocalAppTokens.current.warning)
+        }
         for ((id, name) in devices) {
             Row(
                 Modifier.fillMaxWidth()
                     .toggleable(id in on, role = Role.Switch) { onChange(if (it) on + id else on - id) }
-                    .heightIn(min = 48.dp),
+                    .tvFocus().heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) { ChoiceText(shownText(name)) }
@@ -220,8 +228,5 @@ internal fun DeviceSwitches(devices: List<Pair<String, String>>, ticked: List<St
             }
         }
         if (devices.isEmpty()) Text("No paired devices or friends yet.", style = MaterialTheme.typography.bodySmall)
-        if (on.isEmpty()) {
-            Text("Nobody can see this yet", style = MaterialTheme.typography.bodySmall, color = LocalAppTokens.current.warning)
-        }
     }
 }

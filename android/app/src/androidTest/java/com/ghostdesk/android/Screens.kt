@@ -51,7 +51,7 @@ class Screens(private val instrumentation: Instrumentation) {
     /** What a finger can hit for [text]: the button or chosen tab around a label. */
     fun control(text: String): Rect {
         val label = awaitNode(text, exact = true)
-        return (generateSequence(label) { it.parent }.firstOrNull { it.isClickable || it.isSelected } ?: label).bounds()
+        return (generateSequence(label) { it.parent }.firstOrNull { it.isClickable || it.isSelected || it.isCheckable } ?: label).bounds()
     }
 
     private fun AccessibilityNodeInfo.bounds() = Rect().also(::getBoundsInScreen)

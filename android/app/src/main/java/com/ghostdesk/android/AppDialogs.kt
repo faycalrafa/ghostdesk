@@ -103,11 +103,7 @@ internal fun AppDialogs(
                 open.settings = false
                 stack.add(AppRoute.Logs)
             },
-            onDismiss = { open.settings = false },
-            onOpenShares = {
-                open.settings = false
-                stack.add(AppRoute.Feature(FeatureRoutes.SHARES))
-            }
+            onDismiss = { open.settings = false }
         )
     }
 

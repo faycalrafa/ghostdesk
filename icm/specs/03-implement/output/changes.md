@@ -102,3 +102,14 @@
 - Deviation: without a microphone the key says "Listen only". The empty lobby and the switched-off radio have a ghost and one button.
 - `AppSheet` is the look of every bottom sheet from now on; the sheet of a stranger's computer uses it too.
 - `Invited` is kept while the channel lasts, also when the sheet is closed in between.
+
+## Slice 9 — Folders page
+
+- Files: `ui/folders/{FoldersTab,ShareSheet,SharesScreen,FolderParts}.kt`, `folders/SharePath.kt`, `ui/shell/PageParts.kt` (new), `ui/chat/ChatListScreen.kt`,
+  `ui/settings/SettingsSheet.kt`, `AppNav.kt`, `AppDialogs.kt`, `SharePathTest.kt`, `androidTest/{MainScreensTest,Screens}.kt`.
+- Tests: `SharePathTest` (4). `MainScreensTest.folders`: both parts, a tap on a share, an offline device that does nothing, the empty page, the sheet.
+- `PageParts` has what every page shares: `PageBar`, `PageRow`, `IconTile`, `RowLine` and `Segments`. The chats use the bar too.
+- Deviation: `Segments` in place of Material's segmented button, whose halves get different heights in large type.
+- Deviation: `readablePath` also gets the authority and the name, as the id alone does not say whose folder it is. `home:` is Documents.
+- Deviation: the sheet asks first who can see the folder and then what they may do, because without the first the second means nothing.
+- With no share the page has one ghost and one button. `Stop sharing` says that the files stay.

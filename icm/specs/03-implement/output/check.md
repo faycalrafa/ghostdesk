@@ -7,3 +7,4 @@ slice 5: pass — `testDebugUnitTest assembleDebug`, `minifyReleaseWithR8`, chec
 slice 6: pass — `testDebugUnitTest assembleDebug`, check_caps, links: exit 0; `MainScreensTest` and `AccountScreensTest` on an emulator, pictures looked at
 slice 7: pass — `testDebugUnitTest assembleDebug`, check_caps, links: exit 0; `MainScreensTest` (2) on an emulator; gesture navigation by hand is left to slice 23
 slice 8: pass — `testDebugUnitTest assembleDebug` (with `WalkieTest`, `InviteRowsTest`), check_caps, links: exit 0; `WalkieScreensTest` (3) and `MainScreensTest` (2) on an emulator, pictures looked at
+slice 9: pass — `testDebugUnitTest assembleDebug` (with `SharePathTest`), check_caps, links: exit 0; `MainScreensTest` (3) on an emulator, pictures looked at; choosing a real folder is left to slice 23

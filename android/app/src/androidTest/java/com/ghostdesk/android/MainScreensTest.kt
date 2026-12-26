@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,9 +15,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.data.TransferUiState
+import com.ghostdesk.android.folders.FolderShare
+import com.ghostdesk.android.folders.Share
+import com.ghostdesk.android.folders.ShareLevel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.ui.folders.DeviceFolders
+import com.ghostdesk.android.ui.folders.FolderDevice
+import com.ghostdesk.android.ui.folders.FoldersFrame
+import com.ghostdesk.android.ui.folders.ShareSheet
+import com.ghostdesk.android.ui.folders.SharesView
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
@@ -146,5 +155,47 @@ class MainScreensTest {
         hub(emptyList())
         screens.await("Looking for devices")
         screens.picture("hub-0")
+    }
+
+    private fun parts(tab: MainTab, content: @Composable () -> Unit) {
+        screens.close()
+        screens.show { MainShell(tab, unread = 0, onTab = {}, content = content) }
+    }
+
+    @Test
+    fun folders() {
+        val names = listOf("1" to "Living room PC", "2" to "Pixel 8", "4" to "Karim's laptop")
+        val storage = "content://com.android.externalstorage.documents/tree/"
+        val shares = listOf(
+            FolderShare(Share("a", "Quick Share", storage + "primary%3ADownload%2FQuick%20Share", ShareLevel.READ, listOf("1", "2")), true),
+            FolderShare(Share("b", "Holiday pictures", storage + "primary%3ADCIM%2FHoliday%20pictures", ShareLevel.FULL, emptyList()), true),
+            FolderShare(Share("c", "Music", storage + "1A2B-3C4D%3AMusic", ShareLevel.ADD, listOf("4")), false)
+        )
+        val devices = listOf(
+            FolderDevice("1", "Living room PC", "desktop", true), FolderDevice("2", "Pixel 8", "phone", true),
+            FolderDevice("4", "Karim's laptop", "laptop", false)
+        )
+        parts(MainTab.FOLDERS) {
+            FoldersFrame({ SharesView(shares, names, null, { log += "share" }, { log += "open $it" }) }) { DeviceFolders(devices) { log += "visit $it" } }
+        }
+        screens.await("Phone storage › Download › Quick Share")
+        screens.assertUsable("Shared by me", "From my devices", "Share a folder", "Quick Share")
+        screens.picture("folders-mine")
+        screens.tap(screens.control("Quick Share"))
+        screens.tap(screens.control("Share a folder"))
+        screens.tap(screens.control("From my devices"))
+        screens.await("Offline")
+        screens.picture("folders-theirs")
+        for (name in listOf("Karim's laptop", "Pixel 8")) screens.tap(screens.control(name))
+        assertEquals(listOf("open a", "share", "visit 2"), log.toList())
+        parts(MainTab.FOLDERS) { FoldersFrame({ SharesView(emptyList(), names, null, {}, {}) }) {} }
+        screens.assertUsable("Share a folder")
+        screens.picture("folders-none")
+        log.clear()
+        parts(MainTab.FOLDERS) { ShareSheet(shares[1], names, null, { log += "$it" }, { log += "$it" }, { log += "stop" }) {} }
+        screens.await("Nobody can see this yet")
+        screens.picture("folders-sheet")
+        screens.tap(screens.control("Pixel 8"))
+        assertEquals("[2]", log.last())
     }
 }
