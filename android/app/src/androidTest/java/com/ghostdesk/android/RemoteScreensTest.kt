@@ -1,16 +1,39 @@
 package com.ghostdesk.android
 
 import android.accessibilityservice.AccessibilityService
+import android.app.UiAutomation
 import android.graphics.Bitmap
+import android.graphics.Rect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.remote.ControllerSnapshot
 import com.ghostdesk.android.remote.RemoteAction
 import com.ghostdesk.android.remote.RemoteOutput
 import com.ghostdesk.android.remote.RemotePhase
 import com.ghostdesk.android.remote.RemoteState
+import com.ghostdesk.android.theme.LocalAppTokens
+import com.ghostdesk.android.ui.remote.Controls
 import com.ghostdesk.android.ui.remote.GamepadPane
+import com.ghostdesk.android.ui.remote.RemoteTab
+import com.ghostdesk.android.ui.remote.RemoteTopBar
+import com.ghostdesk.android.ui.remote.WayButton
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,5 +123,72 @@ class RemoteScreensTest {
         instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         screens.tap(screens.await("Close controller"))
         soon("closed") { left == 1 }
+    }
+
+    private val density = context.resources.displayMetrics.density
+    private fun dp(px: Int) = px / density
+
+    /** The bar and the controls as [RemoteScreen][com.ghostdesk.android.ui.remote.RemoteScreen] puts them together. */
+    private fun show(output: Output, first: RemoteTab, mode: ThemeMode = ThemeMode.DARK, high: Dp = Dp.Unspecified) = screens.show(mode) {
+        var tab by remember { mutableStateOf(first) }
+        val state by output.state.collectAsState()
+        Scaffold(Modifier.height(high), topBar = { RemoteTopBar("Living room PC", "Connected", LocalAppTokens.current.success, {}) { WayButton(false) {} } }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                Controls(output, state, "Living room PC", false, tab, false, { tab = it }, {})
+            }
+        }
+    }
+
+    private fun sideways(look: () -> Unit) {
+        val device = instrumentation.uiAutomation
+        try {
+            device.setRotation(UiAutomation.ROTATION_FREEZE_90)
+            Thread.sleep(2_000)
+            look()
+        } finally {
+            device.setRotation(UiAutomation.ROTATION_FREEZE_0)
+            device.setRotation(UiAutomation.ROTATION_UNFREEZE)
+            Thread.sleep(2_000)
+        }
+    }
+
+    /** Whole, on the screen, and large enough for a finger. */
+    private fun assertUsable(vararg names: String) {
+        val screen = instrumentation.uiAutomation.rootInActiveWindow.let { root -> Rect().also(root::getBoundsInScreen) }
+        for (name in names) {
+            val at = screens.control(name)
+            assertTrue("$name is $at", at.left >= 0 && at.right <= screen.right && at.bottom <= screen.bottom && dp(at.width()) >= 47.5f && dp(at.height()) >= 47.5f)
+        }
+    }
+
+    @Test
+    fun remote() {
+        val output = Output()
+        for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
+            show(output, RemoteTab.REMOTE, mode)
+            screens.await("OK", exact = true)
+            picture("remote-${mode.name.lowercase()}")
+            if (mode == ThemeMode.LIGHT) screens.close()
+        }
+        assertUsable(
+            "Up", "Down", "Left", "Right", "OK", "Back", "Home", "Menu", "Volume down", "Mute", "Volume up", "Previous",
+            "Play or pause", "Next", "Remote", "Trackpad", "Keyboard", "Gamepad"
+        )
+        val bar = context.resources.run { getDimensionPixelSize(getIdentifier("status_bar_height", "dimen", "android")) }
+        assertTrue("the content starts within 112 dp", dp(screens.control("Remote").bottom - bar) <= 112f)
+        screens.tap(screens.await("Volume up"))
+        soon("a press") { output.log.takeLast(2) == listOf("VOLUME_UP true", "VOLUME_UP false") }
+        screens.tap(screens.await("Connected over Wi-Fi. Change"))
+        screens.await("Bluetooth", exact = true)
+        picture("remote-way")
+        screens.close()
+        show(output, RemoteTab.REMOTE, high = 640.dp)
+        assertUsable("Up", "OK", "Down", "Back", "Volume up", "Next")
+        assertTrue("within 640 dp", dp(screens.control("Next").bottom) <= 640f)
+        picture("remote-640")
+        sideways {
+            assertUsable("Up", "Left", "OK", "Down", "Back", "Home", "Volume up", "Play or pause", "Next")
+            picture("remote-sideways")
+        }
     }
 }

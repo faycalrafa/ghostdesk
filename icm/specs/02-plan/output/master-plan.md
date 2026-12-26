@@ -42,7 +42,7 @@ Phone
 - [x] Slice 1 — Version 2.3.0, picture block, slow-phone tests
 - [x] Slice 2 — Shared gamepad page
 - [x] Slice 3 — Gamepad page in the app
-- [ ] Slice 4 — Compact remote screen
+- [x] Slice 4 — Compact remote screen
 - [ ] Slice 5 — Keyboard with trackpad and keys
 - [ ] Slice 6 — Bottom bar and Devices page
 - [ ] Slice 7 — Walkie-talkie behind the left handle

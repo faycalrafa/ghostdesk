@@ -38,3 +38,14 @@
 - The page gets a strict content policy; every request is answered from the assets or with 404. `preset()` is its sign of life for the 5 s limit.
 - Seen once: the very first emulator run ended with `Process crashed`, no log was kept. It did not happen again in 7 runs; the block
   now keeps `logcat.log` when a run fails. To be watched on the phone in slice 23.
+
+## Slice 4 — Compact remote screen
+
+- Files: `ui/remote/{RemoteScreen,RemoteBar,RemoteTv,RemotePad,HoldKey}.kt`, `androidTest/{RemoteScreensTest,Screens}.kt`.
+- Tests: `RemoteScreensTest.remote`: every key whole and at least 48 dp at font scale 1.0 and 1.5, within 640 dp, and on its side; the
+  content starts within 112 dp of the status bar (104 dp).
+- `HoldKey` (new) is the pressed-while-held key of the remote, the mouse buttons and the key rows, with a press state.
+- Deviation: only the note that matters most is shown, one at a time. A trackpad or gamepad that the other device does not have
+  is a state of its own in the page instead of a note over an empty page; the uinput command stands there, as only the gamepad needs it.
+- Deviation: on its side the ring stands beside the keys, or the page would need scrolling again.
+- `Controls` and `RemoteTopBar` are `internal`, so that the screen tests can show them without a device.

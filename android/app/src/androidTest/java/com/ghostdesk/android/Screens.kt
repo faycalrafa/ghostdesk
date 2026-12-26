@@ -39,12 +39,23 @@ class Screens(private val instrumentation: Instrumentation) {
     }
 
     /** By text or description. Compose does not answer Android's own search. */
-    fun find(text: String, exact: Boolean = false): Rect? {
+    fun find(text: String, exact: Boolean = false): Rect? = node(text, exact)?.bounds()
+
+    /** What a finger can hit for [text]: the button or chosen tab around a label. */
+    fun control(text: String): Rect {
+        await(text, exact = true)
+        val label = node(text, exact = true)!!
+        return (generateSequence(label) { it.parent }.firstOrNull { it.isClickable || it.isSelected } ?: label).bounds()
+    }
+
+    private fun AccessibilityNodeInfo.bounds() = Rect().also(::getBoundsInScreen)
+
+    private fun node(text: String, exact: Boolean): AccessibilityNodeInfo? {
         fun says(value: CharSequence?) = value != null && if (exact) value.toString() == text else text in value
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
             if (says(node.text) || says(node.contentDescription)) node
             else (0 until node.childCount).firstNotNullOfOrNull { i -> node.getChild(i)?.let(::search) }
-        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)?.let { Rect().also(it::getBoundsInScreen) }
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)
     }
 
     fun await(text: String, exact: Boolean = false): Rect {
