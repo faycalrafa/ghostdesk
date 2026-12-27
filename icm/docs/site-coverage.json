@@ -86,8 +86,17 @@
   "Chat on All Your Devices": {
     "site": "chat-sync"
   },
-  "Talk Live": {
-    "site": "talk-live"
+  "Calls": {
+    "site": "calls"
+  },
+  "QR Pairing": {
+    "site": "qr"
+  },
+  "Node": {
+    "site": "node"
+  },
+  "Over the Internet": {
+    "site": "internet"
   },
   "Remote Control": {
     "site": "remote"

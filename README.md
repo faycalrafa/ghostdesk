@@ -22,9 +22,12 @@
   - **Open Session (Physical):** attach to your active desktop and auto-wake DPMS if dark.
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
+- **Calls, people and nodes** — one entry for each person, calls with camera and screen (ask to see or control), QR codes to add a friend or your own phone, and a node mode in which a computer keeps sealed messages for people who are away and passes connections on. Calls and screen control have not yet been run between two real devices.
+- **Over the Internet, without a server of ours** — off by default: `Reach me over the internet`, then `ghostdesk nearby find <username> <code>`. It uses the BitTorrent DHT, STUN and public Nostr relays. Whoever knows your username and device code can learn your internet address; relays and the DHT do not hide who talks to whom. Not yet run between two real devices.
+- **Finding devices and firewall** — devices are found on every network, also behind a second router. Allow TCP and UDP `7445` and UDP `5353` from your local network.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
 - **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin and choose **Send to Lightsout** (in GNOME Files and Nemo the devices are under **Scripts**). A firewall must allow TCP 7445 and UDP 5353.
-- **Chat between people (beta, Linux & Android)** — one conversation for each person with text, emoji, photos, files and voice messages; your own devices share the history and any of them delivers; **Talk live** from inside a chat. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi: there is no server on the Internet, and files above 1 MB need both devices on.
+- **Chat between people (beta, Linux & Android)** — one conversation for each person with text, emoji, photos, files and voice messages; your own devices share the history and any of them delivers; **Call** from inside a chat. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi, through a node, or over the Internet when you switch that on: there is no server of ours, and files above 1 MB need both devices on.
 - **More than the screen (beta, Linux & Android)** — friends, remote control without a picture, an Android phone as Bluetooth controller (with `PrintScreen` and all 8 left/right modifier DOM codes), walkie-talkie, shared folders, speaker, microphone and webcam, and casting from Linux to a browser by command.
 - **Single desktop app for Linux (beta)** — `ghostdesk-desktop` (Electron) is the single desktop UI in v2.4.0 (replacing the retired Cairo Wayland panel and `web/hub/` browser page). Shows nearby devices, online Tailscale peers, chats, folders, channels, remote and settings in one window.
 - **View screen (beta, Linux & Android)** — one full-resolution picture of another device's screen. Friends are asked every time.
@@ -68,6 +71,10 @@ ghostdesk link                       # Browser link + session code (great over S
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
 ghostdesk nearby [accept|refuse <request>]   # Nearby devices and requests
+ghostdesk nearby scan                        # Search every network now
+ghostdesk node on|off|status|log             # Keep and pass on sealed messages
+ghostdesk internet on|off|status             # Be reachable by username and device code
+ghostdesk nearby find <username> <code>      # Look for a device over the Internet
 ghostdesk account set <username>     # Same username and passkey on your devices: they pair
 ghostdesk nearby unpair <name or code>
 ghostdesk connect <name or code>     # Open a nearby computer

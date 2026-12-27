@@ -1,0 +1,153 @@
+# Features: finding and using devices
+
+Part of the [feature catalog](../features.md), which holds the summary table.
+
+### Nearby Devices & Direct Sharing
+
+- **Area / Module:** `linux/`, `android/`
+- **Purpose:** One list of your computers and phones and those around you: send files to any of them, control computers and reach the services listed below, without a cable or a cloud service.
+- **Finding devices:** The panel and the app list other devices by name, type and device code. They appear and disappear by themselves. A device reachable in both ways is listed once. A device is looked for on every network the computer or phone is on, own hotspots included: by mDNS, by a small beacon (UDP 7445) and by a search of each own /24, so it is found also when the router drops multicast. A device on the network of the router above (192.168.1.x seen from 192.168.0.x) is found from the inner side; both then list each other and talk through that one connection (`Through <name>` when a third device passes it on). Two routers with the same private range cannot be told apart. `Scan nearby` and `ghostdesk nearby scan` run every way at once; the command prints each way, the networks tried and how many answered. On a computer `"nearbyOuter": false` in the settings file switches the outer search off.
+- **Over Tailscale:** Works away from home, and on Wi-Fi that keeps devices apart. Files use the local network when it works, and Tailscale otherwise; `Tailscale` after the code marks a device reached only that way. A computer asks the online computers and phones of its Tailscale network who they are: about every 10 s while someone looks at the panel or runs `ghostdesk nearby`, otherwise every minute for computers and every 5 minutes for phones, to spare their battery. Android gives apps no list of Tailscale devices, so a phone asks its saved computers that have a Tailscale address, and lists other devices once they contact it.
+- **One list:** Each device appears once, with what can be done with it. Your own devices come first as `My devices`, then one group per username of other people, then `Other devices`; the Android app also shows saved computers that are none of these. A computer added by link and the same computer found nearby are one card.
+- **Other people's devices:** A Tailscale network can hold devices of several people. They are found like any other, see this device's name, username and code, and can ask. Being on the same network or using the same username gives no trust.
+- **Sending:** Drop files on a device in the panel, use Android's Share menu or the app's list, or run `ghostdesk send --to <name or code> <file>...`. Whatever another app shares, text too, is sent only after a tap on its target, also with a single saved computer; the dialog names up to three files. Links to files that are not another app's are refused.
+- **From the file manager (Linux):** Right-click files and choose a device under `Send to Lightsout` in Dolphin; in GNOME Files and Nemo it is inside `Scripts`, under the folder `Send to GhostDesk`. Every entry ends with the whole device code, since anyone can choose any name. The host keeps the list current, at most every 10 s while it keeps changing, and removes it when it stops. A file of your own under the menu's name is never replaced or removed, and a second host of the same user leaves the menu to the first one while that runs. `No devices found` opens the panel. The menu runs `ghostdesk send --notify`, which shows a notification when a send cannot start, for example because the device is gone or a folder was chosen; the host reports how a started one ends.
+- **Username and passkey:** Asked once on the first start (`Later` skips it), changed or removed in the settings or with `ghostdesk account`. A username has 2 to 32 characters, a passkey 8 to 64; easy ones are refused. The passkey is never sent or stored.
+- **Nearby pairing:** Devices with the same username and passkey pair by themselves, on one network or over Tailscale, without a code or a tap; a notification names the new device and offers `Remove`. A removed device stays away until `Pair again`. Changing or removing the account unpairs all devices. A device with your username and another passkey is marked as such. Any device that uses your username without being paired is marked as not one of your devices, in the list and in what it asks.
+- **Guessing:** Each attempt over the network tests one guess. Five wrong passkeys in ten minutes, over all devices, pause automatic pairing for ten minutes, and each further pause within a day is twice as long, up to 24 hours.
+- **What pairing allows:** Files from a paired device start without asking, and it can control your computer without asking: screen, mouse, keyboard and what the viewer offers. It also counts as your own device for the services of Friends, Chat, Remote Control and the entries after them. Anyone who knows your username and passkey has that. Removing a device or changing the account ends it at once.
+- **Ask to connect:** For another person's computer, `Ask to connect` (panel, app, or `ghostdesk connect <name or code>`) shows its owner who asks, with `Allow` and `Refuse`; 60 s without an answer is a refusal. Allowed, the viewer opens. The access ends when the owner disconnects, after two minutes without a viewer, or after 12 hours. The Android viewer then gives the computer nothing from the phone's clipboard and does not save its address. A phone's screen cannot be viewed; see Remote Control for its keys and pointer.
+- **Receiving:** For a device that is not paired, a prompt says `<username> · <device> wants to send 3 files`, with the device code, the total size and the file names, and warns if it uses your username. Nothing is transferred before Accept, and 60 s without an answer is a refusal. Both sides see progress and can cancel. Files go to Downloads and never replace or open anything.
+- **In the background:** A computer receives whenever the Lightsout host runs, with the panel closed too; `ghostdesk nearby` lists devices and `ghostdesk nearby accept|refuse <transfer>` answers without a screen. A phone receives while the app is open, or always with `Receive in the background`, which shows a small permanent notification.
+- **Who can reach this device:** `Everyone nearby`, `Paired devices only` or `Nobody`, in the panel, the app or with `ghostdesk nearby who everyone|paired|nobody`. The setting from 1.8 is kept. A change also ends a pairing in progress that another device started and that it no longer allows. With `Paired devices only`, others can neither ask to send nor to control nor to pair, and get no name when they ask who this is; the announcement on the local network still shows it. With `Nobody` the device is hidden: it is not announced and its port is closed. It still finds others; over Tailscale it asks them with a key made for that one question, so its device code is not shown. They do see its Tailscale address.
+- **Safety:** Transfers are encrypted, and each device has its own lasting key. A name proves nothing, since anyone can choose any name: only a device code that matches the one on the other person's screen shows who is asking. Usernames are claims too. The panel, the app and `ghostdesk nearby` show this device's own code. A run in a name that looks like a device code is shown as `…`; a rough imitation, such as `O` for `0`, stays visible, but the real code is always shown with the word "Code". On Android, Accept, the settings buttons and the choice of a target do nothing for 0.7 s after they appear, or while another app covers the dialog. Accepting files never gives access to the screen, input or clipboard. A weak passkey now opens more than files: choose a long one. A computer accepts a connection from a Tailscale address only when it arrives through the network interface that holds its own Tailscale address, so a neighbour on Wi-Fi cannot use such an address. A Tailscale address that works is replaced only after it failed to answer once, so a device that passes connections on cannot put itself in between; what it would pass on stays encrypted for the real device. Repeated refused requests are blocked for ten minutes; a paired device is never blocked by its address. Of the eight connections at a time, at most three per address, the oldest one that has not said anything yet gives way to a new one, so silent strangers do not keep others out.
+- **Firewall:** A firewall on the computer must allow TCP and UDP 7445 and UDP 5353 from the local network, and TCP 7445 from Tailscale. The access rules of the Tailscale network must allow port 7445 too, or the device does not appear. Lightsout cannot tell when one blocks them. If 7445 is already in use, another free port is taken; other devices then cannot find this one by asking over Tailscale, which always uses 7445.
+- **Limits:**
+  - Linux and Android only, on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth (see Devices Without a Shared Network). Not over other VPNs; over the open Internet only with `Reach me over the internet` (see Over the Internet). Guest networks that keep devices apart need Tailscale on both.
+  - Over Tailscale both devices need 1.8.0. Phones do not find other phones there. IPv6-only networks and Tailscale without a network interface (userspace mode) are not supported. A phone knows Tailscale by its two addresses, IPv4 and IPv6, so with IPv6 turned off in Tailscale it does not use it for sharing.
+  - When Tailscale can connect two devices only through its relay, transfers work but are slower.
+  - The file manager menu takes files, not folders or links. After a crash of the host it shows the last devices until the next start.
+  - Files only, 256 per request. No folders, and an interrupted transfer starts again from the beginning.
+  - Automatic pairing needs 1.10.0 on both devices; pairings made with 1.9 end. With an older one, sending with Accept still works. At most 64 paired devices.
+  - Tailscale still lets your whole tailnet open this computer without asking.
+  - With `Paired devices only`, this device's name stays visible on the local network, because paired devices find it that way. A computer's separate announcement for remote control carries its name too.
+  - Someone on the network with several addresses can cause the pause of automatic pairing, up to 24 hours.
+  - A passkey with a character that Unicode writes in two ways, such as `Ω` (Ohm sign), may not match between a computer and a phone. The phone's passkey arithmetic does not take a constant time; measuring it over a network is not practical at this size.
+  - A paired device keeps the name it was stored under until it is removed and paired again.
+  - Linux refuses a passkey with separately typed accents, and does not detect other text that Android would write differently, in some non-Latin scripts. If such a passkey fails, choose another.
+  - Secrets are wiped from memory only as far as possible: not in Android's strings and numbers, nor in the receive buffer of the Linux host's local web server. Android's arithmetic does not promise constant time.
+  - Before Android 12, `Accept` in the notification only opens the app.
+  - A transfer slower than about 0.5 KB/s can fail.
+  - Someone on the network can fill the list with false devices under any name, or hold a real device's place in it. A file goes only to the device with the listed code, so compare the code before sending to a new one.
+  - Protection from other apps drawing over the Android dialogs was tested with simulated touches only.
+  - A phone acting as a hotspot cannot receive from the devices connected to it.
+  - While the phone's viewer is open, the phone is hidden unless `Receive in the background` is on.
+  - Not available on a host started with `up --direct`.
+- **Tested:** Two Linux hosts, and the Android code against a Linux host, in an isolated network on one computer: automatic pairing, direct files, access, removal and refusals; the Android screens on an emulator. The account, pairing by itself and control were not tried between real devices. Earlier versions were tried between a Pixel 5 and a KDE computer (not this version): on 2026-12-24 (v1.7.1) on one Wi-Fi and on 2026-12-25 over Tailscale, files both ways, unchanged. The menu was checked in the real Dolphin 26.12; GNOME Files and Nemo only through their script files.
+- **Entry points:** Panel list, drop and account sheets, file manager menu `Send to Lightsout`, the app's Hub, first-start screen and settings, Android Share menu, notifications, `ghostdesk account`, `ghostdesk connect`, `ghostdesk nearby`, `ghostdesk send`, `/api/nearby*` (local only).
+- **Owning files:** `linux/src/nearby/`, `linux/src/mdns/tr_mdns_browse.c`, `linux/src/host/tr_host_{nearby*,access,grants}.c`, `linux/src/cli_{nearby*,account}.c`, `android/app/src/main/java/com/ghostdesk/android/{nearby,ui/hub,ui/account,ui/nearby,ui/share}/`.
+- **This version:** the search of every network, the outer router and `reach` were tested with automated tests and hosts in isolated networks on one computer (`reach-e2e`: two routers, no multicast, two interfaces); not yet between real devices.
+- **Status:** `beta`. Next steps: [`nearby-sharing-draft.md`](../nearby-sharing-draft.md).
+
+### Devices Without a Shared Network
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Two devices with no common Wi-Fi and no Tailscale still find each other and work together.
+- **Over Bluetooth alone:** Pairing, friends, chat, remote control with gamepad, walkie-talkie (Opus), files up to 1 MiB together and listing shared folders. A device reached this way is marked `Bluetooth`.
+- **Direct Wi-Fi:** Larger files, folder transfers and changes, speaker, microphone, webcam, casting and the screen make one side open a temporary Wi-Fi network (`Direct Wi-Fi` on the card). A computer hosts before a phone; a computer that would leave the Wi-Fi it uses asks first. A banner shows progress with `Cancel`; the network ends 60 s after its last use and the earlier Wi-Fi returns, also after a crash.
+- **Switches:** Android: `Find devices without Wi-Fi` (shown even when Tailscale computers are listed, hidden once BLE is ready with discovered devices) and a setting, off until agreed; it asks for nearby-devices and Wi-Fi (or location) permissions and Bluetooth. Foreground scanning uses software filtering (`SCAN_MODE_LOW_LATENCY`, `MATCH_MODE_AGGRESSIVE`), cached `BluetoothDevice` + `ADDRESS_TYPE_RANDOM` fallback on API 33+, 10 s retry, and rotated RPA eviction; LAN/hotspot discovery uses `localInterfaceSubnets`, `MulticastLock`, debounced `NetworkCallback` restarts, and API 34+ `onServiceLost` re-watch. Linux: desktop app Bluetooth switch; Lightsout never powers an adapter by itself.
+- **Limits:** Android 10 or newer; BlueZ on Linux, NetworkManager for the direct network. Windows has neither. Protocol in [`nearby-services.md`](../nearby-services.md), B1 to B6.
+- **Tested:** Automated tests (`test_ble`, `test_bt_services`, `test_hotspot`, `test_link`, `BleHintTest`, `BtServicesTest`, `LinkTest`, `NearbyDiscoverySubnetsTest`); real-device checks for 2.1.0 done.
+- **Entry points:** Device lists, the app's Hub and Settings, `/api/hub/link/{cancel,bluetooth,bluetooth-on}`, the service `link`.
+- **Owning files:** `linux/src/nearby/tr_ble*`, `tr_nearby_direct.*`, `linux/src/services/gd_link*`, `linux/src/util/gd_hotspot.*`, `android/.../nearby/{Ble*,Link*,NearbyDiscovery}.kt`, `android/.../ui/nearby/{BluetoothFind,LinkBanner}.kt`, `desktop/src/shared/hub/link-model.js`.
+- **Status:** `beta`.
+
+### Remote Control
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Use one device as a remote control, trackpad, keyboard or gamepad for another without streaming its screen.
+- **Controls:** The keyboard page has a trackpad, mouse buttons, Esc, Tab, arrows, F keys and Ctrl, Alt, Shift and Super that hold for the next key. The gamepad is the viewer's own (`web/pad/`), with its presets and layout editor.
+- **Targets:** A Linux computer needs access to `/dev/uinput`. An Android phone takes media and volume keys; pointer, navigation and typing need its accessibility service, which the owner turns on. A notification there has `Stop`.
+- **In a call:** A side that says yes to `control` can be pointed at and typed to on its shared screen (see Calls); on an own device the same starts from the device page.
+- **Limits:** Own devices and friends only. Held keys are released 1 s after the sender stops repeating them.
+- **Tested:** Automated tests of packets, permissions and pages (`test_remote_wire`, `RemoteWireTest`, `RemoteTargetTest`, `tests/hub-remote.test.mjs`); pointing and control in a call were not run with a real uinput device or a gesture on a phone.
+- **Entry points:** `Remote` in the local hub page and the Android app.
+- **Owning files:** `linux/src/services/gd_remote*.c`, `linux/src/input/tr_uinput_remote.c`, `desktop/src/shared/hub/remote-*.js`, `android/.../remote/`, `android/.../ui/remote/`.
+- **Status:** `beta`
+
+### Bluetooth Controller
+
+- **Area / Module:** `android/`
+- **Purpose:** Use the phone as a standard Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV that has no Lightsout.
+- **Limits:** Android 9 or newer, and a phone whose maker offers the Bluetooth HID device role. US keyboard layout. Supports `PrintScreen` (`0x46`), all 8 left/right modifier DOM codes (`Control`, `Shift`, `Alt`, `Meta`), and zero-usage report filtering. Registered only while its screen is on view.
+- **Tested:** Report and key layout by unit tests (`HidReportsTest`); not tried on real devices yet.
+- **Entry points:** The Bluetooth pane of the Android remote screen.
+- **Owning files:** `android/.../remote/{BluetoothRemote,HidReports,HidKeymap}.kt`, `android/.../ui/remote/BluetoothPane.kt`.
+- **Status:** `beta`
+
+### Shared Folders
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Let chosen devices browse a folder of yours and fetch files, without sending them one by one.
+- **Levels:** `Download only`, `Download and upload` or `Full`, with a list of ticked devices for each folder. Taking a share away stops a transfer or deletion within 1 s.
+- **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection.
+- **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Folders` in the Android app and the desktop app, `Shared folders` in the local hub page.
+- **Owning files:** `linux/src/services/gd_share*.c`, `desktop/src/shared/hub/folders-model.js`, `android/.../folders/`, `android/.../ui/folders/`.
+- **Status:** `beta`
+
+### Speaker Microphone and Webcam
+
+- **Area / Module:** `linux/`, `android/`, `web/`
+- **Purpose:** Play a computer's sound on another device, and use a phone's microphone or camera in apps on a Linux computer.
+- **Limits:** A speaker is let in at once on own devices and asks for friends; microphone and webcam need a touch on the phone every time, and a notification with `Stop` stays while they run. The webcam needs `v4l2loopback` or a PipeWire camera. The Android app has no way to use another device's microphone or camera.
+- **Tested:** Automated tests with faked sound and camera (`test_av`, `AvTest`, `tests/hub-av.test.mjs`); not tried on real devices yet.
+- **Entry points:** `Sound & camera` in the local hub page; the Android app's sound and camera screen and requests.
+- **Owning files:** `linux/src/services/gd_av*.c`, `gd_vcam.c`, `desktop/src/shared/hub/av-model.js`, `android/.../av/`, `android/.../ui/av/`.
+- **Status:** `beta`
+
+### View Screen
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** See what is on another device's screen right now, as one PNG at its full pixel size, without opening a live view.
+- **Limits:** Own devices are let in, a friend is asked every time, strangers are refused. Not over Bluetooth. A phone needs Android 11 and Lightsout's accessibility service; a computer needs a saved screen permission and `libpng16`. A locked device gives none, protected windows stay black, and a friend never gets a picture of Lightsout on a phone. At most 32 MiB and 15 s. The owner sees a notification after each picture. It stays in memory unless saved or shared. Both devices need 2.3.0.
+- **Tested:** `test_png`, `test_host_still`, `test_screen`, `ScreenServiceTest`, `desktop/test/picture.test.tsx`; `ScreenPictureTest` on an emulator; a Pixel 5 took a picture of a KDE computer.
+- **Entry points:** `View screen` in the device menu of the Android app and the desktop app.
+- **Owning files:** `linux/src/services/gd_screen*.c`, `linux/src/host/tr_host_still.c`, `linux/src/util/gd_png.c`, `android/.../screen/`, `android/.../ui/screen/`, `desktop/src/ui/screen/`.
+- **Status:** `beta`
+
+
+### QR Pairing
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** Become friends, or put a phone into your own account, by showing a code instead of typing.
+- **What it does:** `Add a friend` shows a code; scanning it sends a friend request that is accepted without a further question. `Add my own device` on a signed-in device puts the scanning phone into the same account without typing the passkey. The phone scans and shows; the computer only shows.
+- **Limits:** A code works once and for 5 minutes; five wrong tries within 10 minutes end every shown code. There is no scanner on the computer. Somebody who photographs a code in that time can use it.
+- **Tested:** Automated tests (`test_nearby_qr`, `NearbyQrTest`, fixture `tests/fixtures/qr-add.json`) and one desktop screen test; camera scanning between two real devices has not run.
+- **Entry points:** Settings and the add menu of the Android app and the desktop app; `lightsout://add` links.
+- **Owning files:** `linux/src/nearby/tr_nearby_qr.c`, `desktop/src/ui/settings/AddCode.tsx`, `android/.../nearby/{NearbyQr,NearbyJoin}.kt`, `android/.../ui/qr/`.
+- **Status:** `beta`
+
+### Node
+
+- **Area / Module:** `linux/`, `desktop/`, `android/`
+- **Purpose:** A computer that stays on keeps messages for people who are away and passes connections on between devices that cannot reach each other.
+- **What it does:** `Settings -> Node` or `ghostdesk node on` (off by default) with a storage limit of 50, 200 or 1000 MiB and its own log. It works with the window closed. It keeps a sealed message for at most 7 days, delivers it when the receiver appears, and tells other nodes it reaches that the job is done. Nodes share the devices they know, the waiting messages and the done list, never a chat history. A message is shown once. Phones and computers use the nodes they reach; only a computer is one.
+- **What a node sees:** Which devices a waiting message is for and how large it is, not who wrote it or what it says. It cannot mark it done.
+- **Limits:** A stranger may leave 20 messages and 5 MiB, a friend 200 and 50 MiB; own devices are bounded by the storage. A full node refuses and the writer keeps the message.
+- **Tested:** Automated tests (`test_node`, `test_mail`, `MailTest`) and `reach-e2e` (node mail, two nodes, passing through a node) with hosts in isolated networks on one computer; not run between two computers or with a phone.
+- **Entry points:** `Settings -> Node` in the desktop app, `ghostdesk node on|off|status|log`, `POST /api/hub/node/{set,clear,log}`.
+- **Owning files:** `linux/src/services/gd_node*.c`, `linux/src/cli_node.c`, `desktop/src/ui/settings/{Node,NodeLog}.tsx`, `android/.../nearby/NodeService.kt`, `android/.../chat/ChatMail.kt`.
+- **Status:** `beta`
+
+### Over the Internet
+
+- **Area / Module:** `shared/reach/`, `linux/`, `android/`, `desktop/`
+- **Purpose:** People who share no network find and reach each other by username and device code, without a server of ours and without an account.
+- **What it does:** `Reach me over the internet` (off by default, on phone and computer). `Add by username` finds such a device and sends a friend request; friends found once are reached again without typing. The order is direct, then through a node, then public Nostr relays (messages and call setup only). It uses the BitTorrent DHT, public STUN servers and up to four of five relays; the relay list is a setting.
+- **What others learn:** Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents. DHT nodes see an address and a random-looking number. Nothing here hides who talks to whom.
+- **Limits:** Both sides need an account. Direct connections work for most pairs of routers, not all. Mobile data gives no DHT in the background. A message through relays is at most 45 KiB sealed; larger ones wait. Relays may refuse or be down.
+- **Tested:** Automated tests (`test_net`, `test_reach_*`, `NetTest`) and `net-e2e` with fake DHT, STUN and relays and address-translating networks on one computer, Linux and Android code. On the real Internet only the relays (4 of 5 took both kinds of event) and a DHT write and read were checked. No two real devices have met, and it has not run on a phone on mobile data.
+- **Entry points:** `Settings -> Over the internet` (desktop, Android), `Add by username`, `ghostdesk internet on|off|status`, `ghostdesk nearby find <username> <code>`, `POST /api/hub/net/{set,find}`.
+- **Owning files:** `shared/reach/`, `linux/src/net/`, `linux/src/cli_net.c`, `android/.../reach/Net*.kt`, `android/.../reach/RelayClient.kt`, `desktop/src/ui/settings/Internet.tsx`, `desktop/src/ui/devices/FindPerson.tsx`.
+- **Status:** `beta`

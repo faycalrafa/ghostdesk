@@ -745,3 +745,17 @@ Deviations:
 - The desktop list has no add menu: "Add by username" is a second icon button beside the QR one.
 - Also added, from the Slice 24 and 25 notes: "Looking for {name}…" on a call in both apps, and the words for
   `noway` in the desktop app.
+
+## Slice 27 — Docs, site, full checks
+
+Files: `icm/docs/{features.md,history.md,roadmap-todos.md,reach.md,site-coverage.json}`, `icm/docs/features/`
+(new), `README.md`, `site/{index,features}.html`, `linux/CONTEXT.md`, `android/CONTEXT.md`,
+`linux/src/input/tr_uinput_remote.{c,h}` (device name), `icm/specs/04-verify/output/verify.md`.
+
+Tests added: none. All checks and their results are in `verify.md`.
+
+Deviations:
+- The feature catalog was split (500-line rule).
+- Step 4 (hand test on phones) is left to a separate run; `verify.md` has an empty "Device tests" section.
+- `test_nearby`, `test_nearby_tailnet` and `test_nearby_pairing` fail now and then under load; not fixed
+  (the first two also on `main`).

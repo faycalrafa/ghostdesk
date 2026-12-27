@@ -64,7 +64,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 24 — Linux: reached over the Internet
 - [x] Slice 25 — Android: reached over the Internet
 - [x] Slice 26 — Add by username, both apps
-- [ ] Slice 27 — Docs, site, full checks
+- [x] Slice 27 — Docs, site, full checks
 
 ---
 

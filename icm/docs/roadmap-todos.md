@@ -30,7 +30,7 @@ The new name and icon, chat between people with media, one history on a person's
 Faults seen in the 3.0.0 hand test, none blocking:
 
 - [ ] A friend still on 2.x gets a message twice, once from each of the writer's devices, in two conversations, when both are in reach. Ends when the friend updates.
-- [ ] Live talk: when one device of a person answers, the question stays on the others until it runs out. `accepted` in `gd_walkie.c` and `WalkieService.kt` forget the other invitations but do not close them; needs a new call in the channel layer.
+- [x] (ended by 3.1.0, where calls replace live talk) Live talk: when one device of a person answers, the question stays on the others until it runs out. `accepted` in `gd_walkie.c` and `WalkieService.kt` forget the other invitations but do not close them; needs a new call in the channel layer.
 - [ ] Two messages sent within the clock difference of two devices can change places (follows from `sort` in contract K5).
 - [x] Audit against the plan, after the release: Android shrank pictures chosen with "File" (requirement 11), pictures sent as files had no small picture (requirement 12), Linux showed no notification for photos and voice messages and only the bare word of an "ask" that came by `sync`; a phone asked "wants to chat" about a person it had just written to (requirement 4), live talk was refused to a friend's other devices (requirement 16), and the line of a voice message could not be seen. Fixed for the next release.
 - [ ] On a real phone, still to try: listening to a voice message and a live talk, files over 1 MB, the camera, sharing from another app, Bluetooth, battery after a night.
@@ -47,7 +47,7 @@ Measure from screen to screen first, then forward error correction and shorter b
 
 ## TODO 1 — "Discover First, Then P2P" Mobile Companion Linking
 
-**Status:** Planned (not implemented in v1.0.0)
+**Status:** Closed by 3.1.0 (not yet released), in another way than designed below: no broker and no TURN, but the DHT, STUN and Nostr relays of contracts R6 ([`reach.md`](reach.md)). Not yet run between two real devices. The text below is the old design.
 
 **Goal:** Let chat, and a Lightsout phone and computer, reach each other over the open Internet without requiring Tailscale or cloud relays for video traffic. Today people on different networks without Tailscale do not meet.
 

@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#111113">
   <title>Lightsout — Lightweight Native P2P Remote Desktop</title>
-  <meta name="description" content="Zero-relay peer-to-peer remote desktop for Linux Wayland, Windows, Web, and Android. Built by faycalrafa.">
+  <meta name="description" content="Peer-to-peer remote desktop for Linux Wayland, Windows, Web, and Android. Built by faycalrafa.">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <script>
@@ -110,7 +110,7 @@
     <section class="pt-14 pb-10 sm:pt-22 sm:pb-14 text-center">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs text-muted chip mb-6">
         <span class="w-1.5 h-1.5 rounded-full bg-ok shrink-0"></span>
-        <span>Open source · AGPL-3.0 · Zero relay servers</span>
+        <span>Open source · AGPL-3.0 · No server of ours</span>
       </div>
       <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-ink max-w-3xl mx-auto leading-tight">
         Native P2P remote desktop built for speed and privacy
@@ -156,6 +156,22 @@
           <i class="fa-solid fa-tag"></i>
           <span id="releaseBtnLabel">v3.0.1 Release Notes</span>
         </a>
+      </div>
+    </section>
+
+    <section id="next" data-after="3.0.1" class="py-6">
+      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
+        <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink mb-1">Coming in the next release</h2>
+        <p class="text-sm text-muted mb-4">Find everyone, call anyone. These are tested automatically on one computer; calls, screen control, QR scanning and reach over the Internet have not yet run between two real devices. <a href="features.html#calls" class="text-accent hover:underline">Details and limits</a></p>
+        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="calls"><span class="text-ink font-medium">Calls.</span> Call a person from their chat, add camera or screen, and ask to see or control theirs. It replaces Talk live.</li>
+          <li data-feature="friends"><span class="text-ink font-medium">People, not devices.</span> One entry for each person; a friend request stays until it is answered.</li>
+          <li data-feature="qr"><span class="text-ink font-medium">QR codes.</span> Scan a code with your phone to add a friend or your own device.</li>
+          <li data-feature="node"><span class="text-ink font-medium">Node.</span> A computer keeps sealed messages for people who are away and connects devices that cannot reach each other.</li>
+          <li data-feature="internet"><span class="text-ink font-medium">Over the Internet, without a server of ours.</span> Find someone by username and device code. It is off until you switch it on. Whoever knows both can learn your internet address.</li>
+          <li data-feature="nearby"><span class="text-ink font-medium">Found on every network.</span> Hotspots, networks without multicast and the router above yours.</li>
+          <li data-feature="walkie"><span class="text-ink font-medium">Open channels.</span> Everybody nearby sees a channel and can join, unless you lock it.</li>
+        </ul>
       </div>
     </section>
 
@@ -317,7 +333,7 @@
         <article data-feature="p2p" class="bg-surface rounded-2xl p-5 hairline">
           <i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i>
           <h3 class="font-medium text-ink">Direct P2P Encryption</h3>
-          <p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, relay server, or telemetry.</p>
+          <p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, no server of ours, no telemetry.</p>
         </article>
 
         <article data-feature="screen-off" class="bg-surface rounded-2xl p-5 hairline">

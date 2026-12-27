@@ -17,7 +17,7 @@ the node and calls. It extends [`nearby-services.md`](nearby-services.md). Code 
 - **Finding it**: a UDP datagram of 1 byte to `192.0.2.1:33434` (a documentation address that no network uses) with TTL 2, then TTL 3, with `IP_RECVERR`; the address of the router that reports "time exceeded" is read from the error queue, 1 s for each. An answer inside 10/8, 172.16/12 or 192.168/16 that lies in no own network makes its /24 an **outer network**. At most two.
 - It is searched like R1, port 7445, once after a network change and at every search by hand.
 - An address in an outer network may be **dialled**. Who may connect **to** us does not change: only own networks, loopback and Tailscale.
-- Switch `outer` in the settings file, on by default: "Look behind the router".
+- Switch `nearbyOuter` in the settings file of a computer, on by default: "Look behind the router".
 
 ## R3 — The service `reach`
 

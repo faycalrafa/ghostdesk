@@ -77,7 +77,7 @@ static bool setup_pointer(int fd) {
     memset(&s, 0, sizeof(s));
     s.id.bustype = BUS_VIRTUAL;
     s.id.version = 1;
-    snprintf(s.name, sizeof(s.name), "%s", "GhostDesk Pointer");
+    snprintf(s.name, sizeof(s.name), "%s", "Lightsout Pointer");
     return ioctl(fd, UI_DEV_SETUP, &s) == 0 && ioctl(fd, UI_DEV_CREATE) == 0;
 }
 

@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* One uinput device "GhostDesk Remote": keyboard, media keys and mouse. A second one, "GhostDesk
+/* One uinput device "GhostDesk Remote": keyboard, media keys and mouse. A second one, "Lightsout
  * Pointer", is an absolute mouse and is made at the first point. */
 
 typedef struct tr_uinput_remote tr_uinput_remote_t;
