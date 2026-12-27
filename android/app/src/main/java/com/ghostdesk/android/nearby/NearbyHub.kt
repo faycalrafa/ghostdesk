@@ -185,7 +185,7 @@ object NearbyHub {
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
                 notifications::showChat, notifications::removeChat, ::forget) { repository.settings.value.who }.also(services::register)
-            RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find)
+            RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find) { ::calls.isInitialized && calls.controls(it) }
             services.register(RemoteLinks)
             walkie = WalkieService(
                 services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
@@ -231,6 +231,7 @@ object NearbyHub {
 
     /* ---- life cycle ---- */
 
+    internal val onScreen: Boolean get() = needs.app // an activity of the app is on screen
     /** From an activity's `onStart`. */
     fun appStarted(context: Context) { settings(context); change { it.copy(activities = it.activities + 1) } }
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */

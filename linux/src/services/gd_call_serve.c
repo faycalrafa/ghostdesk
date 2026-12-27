@@ -41,8 +41,17 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         *reason = "invalid";
         return TR_NEARBY_TURN_AWAY;
     }
-    if (strcmp(mode, "screen") == 0) { /* comes with slice 19 */
-        *reason = ask->relation == TR_NEARBY_OWN ? "unavailable" : "unpaired";
+    if (strcmp(mode, "screen") == 0) { /* own devices only; no ringing */
+        pthread_mutex_lock(&c->mu);
+        bool in_call = c->state != CALL_IDLE;
+        pthread_mutex_unlock(&c->mu);
+        if (ask->relation != TR_NEARBY_OWN) *reason = "unpaired";
+        else if (!gd_call_can_ring()) *reason = "unavailable";
+        else if (in_call) *reason = "busy";
+        else {
+            *answer_args = strdup("{\"ring\":false}");
+            return TR_NEARBY_LET_IN;
+        }
         return TR_NEARBY_TURN_AWAY;
     }
     char contact[TR_NEARBY_ID_LEN + 1];
@@ -113,6 +122,7 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
         memcpy(c->name, name, sizeof(c->name));
         snprintf(c->device, sizeof(c->device), "%s", device);
         c->incoming = true;
+        c->screen = strcmp(tr_jv_str(tr_jv_get(ask->args, "mode"), ""), "screen") == 0;
         c->ch = tr_nearby_channel_ref(ch);
         c->ch_reach = tr_nearby_key_is_reach(ask->addr);
         c->state = CALL_RINGING_IN;
@@ -152,6 +162,30 @@ static void take_media(gd_call_t *c, const tr_jv_t *m) {
                                .screen = tr_jv_bool(tr_jv_get(m, "screen"), false),
                                .w = w > 0 && w <= 32768 ? (int)w : 0,
                                .h = h > 0 && h <= 32768 ? (int)h : 0};
+    if (!c->theirs.screen) c->got = false;
+}
+
+/* "ask", "say" and "stop": the questions about the screens and about control. False for anything else. */
+static bool take_question(gd_call_t *c, const char *type, const tr_jv_t *m) {
+    const char *what = tr_jv_str(tr_jv_get(m, "what"), "");
+    bool control = strcmp(what, "control") == 0;
+    if (!control && strcmp(what, "screen") != 0) return false;
+    if (strcmp(type, "ask") == 0) {
+        snprintf(c->ask, sizeof(c->ask), "%s", what);
+        c->ask_until = gd_call_now_ms() + CALL_ASK_MS;
+    } else if (strcmp(type, "say") == 0 && strcmp(c->asked, what) == 0) {
+        bool yes = tr_jv_bool(tr_jv_get(m, "yes"), false);
+        c->asked[0] = '\0';
+        if (!yes) c->refused++;
+        else if (control) c->got = true;
+    } else if (strcmp(type, "stop") == 0) {
+        c->given = false;
+        if (control) c->got = false;
+        else c->stops++;
+    } else {
+        return false;
+    }
+    return true;
 }
 
 /* One device took it: the others are told. */
@@ -189,7 +223,7 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
         after.changed = true;
         if (strcmp(type, "sdp") == 0 || strcmp(type, "ice") == 0) take_signal(c, type, m);
         else if (strcmp(type, "media") == 0) take_media(c, m);
-        else after.changed = false;
+        else after.changed = take_question(c, type, m);
     }
     pthread_mutex_unlock(&c->mu);
     tr_json_free(m);
@@ -217,7 +251,8 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
         if (leg->ch) tr_nearby_channel_unref(leg->ch);
         leg->ch = NULL;
         /* An app without calls does not know the service. */
-        const char *why = strcmp(reason, "unavailable") == 0 || strcmp(reason, "invalid") == 0 ? "old" : reason;
+        bool unknown = strcmp(reason, "invalid") == 0 || (!c->screen && strcmp(reason, "unavailable") == 0);
+        const char *why = unknown ? "old" : reason;
         char best[16];
         snprintf(best, sizeof(best), "%s", c->why[0] ? telling(c->why, why) : why);
         memcpy(c->why, best, sizeof(c->why)); /* of the devices so far */

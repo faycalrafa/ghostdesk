@@ -194,6 +194,130 @@ static void test_two_devices(void) {
     stop_side(&g_e);
 }
 
+static bool flag(side_t *s, const char *key) {
+    tr_jv_t *root;
+    bool yes = tr_jv_bool(tr_jv_get(call_state(s, &root), key), false);
+    tr_json_free(root);
+    return yes;
+}
+
+static int64_t count_of(side_t *s, const char *key) {
+    tr_jv_t *root;
+    int64_t n = tr_jv_i64(tr_jv_get(call_state(s, &root), key), -1);
+    tr_json_free(root);
+    return n;
+}
+
+static bool may(side_t *s, const side_t *who) { return gd_call_controls(s->services, who->id); }
+
+#define SHARED "{\"mic\":false,\"cam\":false,\"screen\":true,\"w\":1920,\"h\":1080}"
+#define UNSHARED "{\"mic\":false,\"cam\":false,\"screen\":false}"
+
+static bool shares(side_t *s) {
+    tr_jv_t *root;
+    bool yes = tr_jv_bool(tr_jv_get(tr_jv_get(call_state(s, &root), "media"), "screen"), false);
+    tr_json_free(root);
+    return yes;
+}
+
+/* `a` asks to control `b`, which shares its screen and says yes. */
+static void allow(side_t *a, side_t *b) {
+    assert(call_act(a, "ask", "{\"what\":\"control\"}") == 200);
+    WAIT(has(b, "ask", "control"));
+    assert(!may(b, a));
+    if (!shares(b)) {
+        assert(call_act(b, "say", "{\"what\":\"control\",\"yes\":true}") == 409); /* nothing shared */
+        assert(call_act(b, "media", SHARED) == 200);
+    }
+    assert(call_act(b, "say", "{\"what\":\"control\",\"yes\":true}") == 200);
+    assert(may(b, a) && flag(b, "given"));
+    WAIT(flag(a, "got"));
+}
+
+/* Control only after a yes; it ends with "stop", with the sharing and with the call. */
+static void test_control(void) {
+    fresh(&g_a, "ga");
+    fresh(&g_b, "gb");
+    fresh(&g_c, "gc");
+    friends(&g_a, &g_b);
+    friends(&g_c, &g_b);
+    assert(call_start(&g_a, g_b.id) == 200);
+    WAIT(is(&g_b, "ringing_in"));
+    assert(call_act(&g_a, "ask", "{\"what\":\"control\"}") == 409);
+    assert(call_act(&g_b, "take", "{}") == 200);
+    WAIT(is(&g_a, "open"));
+    assert(!may(&g_b, &g_a));
+    assert(call_act(&g_a, "ask", "{\"what\":\"all\"}") == 400);
+    assert(call_act(&g_b, "say", "{\"what\":\"control\",\"yes\":true}") == 409); /* not asked */
+
+    assert(call_act(&g_a, "ask", "{\"what\":\"screen\"}") == 200);
+    WAIT(has(&g_b, "ask", "screen"));
+    assert(call_act(&g_b, "say", "{\"what\":\"screen\",\"yes\":false}") == 200);
+    WAIT(count_of(&g_a, "refused") == 1 && has(&g_a, "asked", ""));
+
+    allow(&g_a, &g_b);
+    assert(!may(&g_b, &g_c) && !may(&g_a, &g_b));
+    assert(call_act(&g_b, "stop", "{\"what\":\"control\"}") == 200);
+    assert(!may(&g_b, &g_a));
+    WAIT(!flag(&g_a, "got"));
+
+    allow(&g_a, &g_b);
+    assert(call_act(&g_a, "stop", "{\"what\":\"control\"}") == 200);
+    WAIT(!may(&g_b, &g_a));
+
+    allow(&g_a, &g_b);
+    assert(call_act(&g_b, "media", UNSHARED) == 200);
+    assert(!may(&g_b, &g_a));
+    WAIT(!flag(&g_a, "got"));
+    assert(call_act(&g_b, "media", SHARED) == 200);
+    assert(!may(&g_b, &g_a)); /* sharing again gives nothing back */
+
+    /* A question nobody answers is a no. */
+    assert(call_act(&g_a, "ask", "{\"what\":\"control\"}") == 200);
+    WAIT(has(&g_b, "ask", "control"));
+    gd_call_test_advance(31000);
+    WAIT(has(&g_b, "ask", "") && count_of(&g_a, "refused") == 2);
+    assert(!may(&g_b, &g_a));
+
+    allow(&g_a, &g_b);
+    assert(call_act(&g_a, "end", "{}") == 200);
+    WAIT(!may(&g_b, &g_a));
+    WAIT(ended(&g_b, "ended"));
+    stop_side(&g_a);
+    stop_side(&g_b);
+    stop_side(&g_c);
+}
+
+/* A look at an own device: no ringing, no line in a chat, and nobody else's. */
+static void test_screen_mode(void) {
+    fresh(&g_a, "oa");
+    fresh(&g_b, "ob");
+    fresh(&g_c, "oc");
+    same_person(&g_a, &g_b);
+    introduce(g_a.n, g_b.n);
+    introduce(g_b.n, g_a.n);
+    friends(&g_c, &g_b);
+    char json[96];
+    snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
+    assert(call_act(&g_c, "start", json) == 404); /* not an own device */
+    assert(call_act(&g_a, "start", json) == 200);
+    WAIT(is(&g_b, "ringing_in") && has(&g_b, "mode", "screen"));
+    assert(call_act(&g_b, "take", "{}") == 200);
+    WAIT(is(&g_a, "open") && has(&g_a, "mode", "screen"));
+    allow(&g_a, &g_b);
+    assert(call_act(&g_a, "end", "{}") == 200);
+    WAIT(ended(&g_b, "ended"));
+
+    /* Nothing takes it: no app is running there. */
+    assert(call_act(&g_a, "start", json) == 200);
+    WAIT(is(&g_b, "ringing_in"));
+    gd_call_test_advance(9000);
+    WAIT(ended(&g_a, "unavailable") && is(&g_b, "idle"));
+    stop_side(&g_a);
+    stop_side(&g_b);
+    stop_side(&g_c);
+}
+
 /* A UDP socket as WebRTC would have one, and the address the host gave for the other side. */
 typedef struct {
     int fd;
@@ -297,6 +421,8 @@ int main(void) {
     assert((g_transfer = tr_transfer_create()));
     gd_call_test_program("/bin/true");
     test_two_devices();
+    test_control();
+    test_screen_mode();
     test_bridge();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

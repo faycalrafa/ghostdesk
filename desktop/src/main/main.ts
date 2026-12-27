@@ -4,13 +4,13 @@ import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, shell, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { CHANNEL } from '../shared/api.ts';
 import type { AppState, Reply, SystemState } from '../shared/api.ts';
 import { setStartAtLogin, startsAtLogin } from './autostart.ts';
-import { buildCall, isHostCall, mediaOf, pictureOf } from './calls.ts';
+import { buildCall, isHostCall, mediaOf, pictureOf, shareArea } from './calls.ts';
 import { HostError, PICTURE_MAX, callHost, fetchMedia, fetchPicture, sendPhoto } from './host.ts';
 import { createLeaving } from './leaving.ts';
 import { followState } from './state.ts';
@@ -49,7 +49,7 @@ function browse(address: string | null) {
 function attention(state: AppState) {
   const call = state.hub?.services.call;
   const now = new Set([
-    ...(call?.state === 'ringing_in' ? [call.id] : []),
+    ...(call?.state === 'ringing_in' && call.mode === 'call' ? [call.id] : []),
     ...(state.hub?.prompts ?? []).map((prompt) => prompt.id),
     ...(state.nearby?.transfers ?? []).filter((t) => t.incoming && t.state === 'waiting').map((t) => t.id),
     ...(state.nearby?.access ?? []).filter((a) => a.incoming && a.state === 'waiting').map((a) => a.id),
@@ -83,6 +83,13 @@ const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
 };
 
+/** Where the shared screen is: only this process knows the displays. */
+function withArea(media: unknown): unknown {
+  const { screen: shared, w, h, area: _theirs, ...rest } = (media ?? {}) as Record<string, unknown>;
+  const area = shared === true && typeof w === 'number' && typeof h === 'number' ? shareArea(w, h, screen.getAllDisplays()) : undefined;
+  return { ...rest, screen: shared, ...(w === undefined ? {} : { w }), ...(h === undefined ? {} : { h }), ...(area ? { area } : {}) };
+}
+
 async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   if (typeof name === 'string' && Object.hasOwn(SYSTEM, name)) {
     await SYSTEM[name]!(...values);
@@ -90,6 +97,7 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
     return {};
   }
   if (!isHostCall(name)) throw new Error('Invalid request.');
+  if (name === 'callMedia') values = [withArea(values[0])];
   const result = await callHost(buildCall(name, values));
   leaving.note(name, values, result);
   if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access), 'open');

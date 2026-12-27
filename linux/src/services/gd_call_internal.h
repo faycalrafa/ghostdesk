@@ -10,6 +10,8 @@
 #define CALL_SDP_MAX 60000
 #define CALL_ICE_MAX 1000
 #define CALL_MID_MAX 16
+#define CALL_ASK_MS 30000 /* a question not answered by then counts as no */
+#define CALL_WAIT_MS 8000 /* for the desktop app to take a look at this screen */
 
 typedef enum { CALL_IDLE, CALL_RINGING_OUT, CALL_RINGING_IN, CALL_OPEN } call_state_t;
 
@@ -70,12 +72,21 @@ struct gd_call {
     int64_t started_ms, opened_ms; /* the clock of the ringing */
     call_media_t mine, theirs;
     char why[16]; /* of the last end */
+    bool screen;  /* mode `screen`: a look at an own device, without ringing */
+    /* "screen", "control" or "": the question of the other side and ours. */
+    char ask[8], asked[8];
+    int64_t ask_until;
+    bool given, got; /* control: they may control this computer; this side may control theirs */
+    uint32_t refused, stops; /* a "no" to a question of ours; a wish to end our sharing */
     call_signal_t signals[CALL_SIGNALS_MAX];
     uint64_t seq; /* of the last signal; never starts again */
     gd_call_bridge_t *bridge;
 };
 
-/* gd_call.c. `_locked`: with `mu` held. */
+/* gd_call.c */
+/* "say", "stop" and "ask" packets; `what` is "screen" or "control". */
+void gd_call_send_what_locked(tr_nearby_channel_t *ch, const char *t, const char *what, int yes);
+/* `_locked`: with `mu` held. */
 int64_t gd_call_now_ms(void);
 void gd_call_reset_locked(gd_call_t *c);
 void gd_call_started_locked(gd_call_t *c);

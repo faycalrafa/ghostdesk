@@ -82,7 +82,7 @@ internal class CallRinger(private val context: Context) {
 
     fun show(state: CallState) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val wanted = state.phase == CallPhase.RINGING_IN && !isTv(context)
+        val wanted = state.phase == CallPhase.RINGING_IN && !state.screenMode && !isTv(context)
         if (wanted == ringing) return
         ringing = wanted
         if (!wanted) return manager.cancel(RING_ID)

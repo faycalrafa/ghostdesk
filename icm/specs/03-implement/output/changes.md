@@ -495,3 +495,41 @@ Deviations:
 - Android lifts a silent finger with a 1 s timer of its own, since nothing else runs when no packet comes. A lift,
   also a forced one (silence, guard, end), is an ordinary release where the finger is.
 - The sending side does not keep the target's `point` in the hub state.
+
+## Slice 19 — Screen and control in calls
+
+Files: `linux/src/services/{gd_call.c,gd_call.h,gd_call_internal.h,gd_call_serve.c,gd_call_page.c,gd_remote.c,
+gd_remote_internal.h,gd_services.c,gd_services.h}`; `desktop/src/ui/call/{AskScreen,SharedScreen}.tsx` (new),
+`{CallPage.tsx,useCall.ts,call.css}`, `devices/{DevicePage.tsx,deviceModel.ts}`, `shell/Shell.tsx`, `web.ts`,
+`main/{calls,main}.ts`, `shared/{api,state}.ts`, the nine `words/*.json`; `A/call/CallCapture.kt` (new),
+`{CallService,CallState,CallHub,CallSound,CallForegroundService}.kt`, `ui/call/{SharedScreen,ShareAsk}.kt` (new),
+`CallScreen.kt`, `ui/hub/{DeviceSheet,DeviceCard}.kt`, `remote/{RemoteTarget,RemoteSender}.kt`, `nearby/NearbyHub.kt`,
+`AppNav.kt`, `AndroidManifest.xml`; `icm/docs/{nearby-services,ui-kit}.md`, the three `CONTEXT.md`.
+
+Tests: `test_call.c` (grant, `stop`, end of sharing, end of call, a third device, a look), `CallTest.kt` (3 new:
+grant, look, letter boxes), `RemoteTargetTest.kt` (1), `desktop/test/call.test.tsx` (3), `shots-call.json` (3 steps).
+
+Hub. `call/start` takes `mode` `screen` (the id is an own device). Actions `call/ask {what}`, `call/say {what,yes}`,
+`call/stop {what}`; `call/media` takes `area {x,y,w,h,tw,th}`. State adds `ask`, `asked`, `given`, `got`, `refused`, `stops`.
+
+UI — Sibling: `screen/Picture.tsx`, `ui/screen/PictureScreen.kt` · Recipe: Detail, Dialog · Components: `Menu`,
+`Dialog`, `Button`, `.linkBar`, `AlertDialog` with the guards of `PromptDialog`. Pictures (desktop):
+Not kept in the tree; the `shared`, `asked`, `controlled` steps of `shots-call.json` were looked at, wide and
+narrow, dark only. **No picture of a real shared screen and no Android picture; nothing was run between two devices:
+screen capture, the projection service, control by touch and the display area are untried.**
+
+Deviations:
+- Not listed but needed: the files of both hosts that hold the wire and the grant (`gd_call_serve.c`,
+  `gd_services.{c,h}`), `Shell.tsx`, `web.ts`, `shared/`, `RemoteSender.kt` (`point`), `NearbyHub.kt`, `AppNav.kt`,
+  `DeviceCard.kt` (`onLive`), the manifest, `ui/call/ShareAsk.kt` (line cap).
+- A look (mode `screen`) is taken by the desktop app as soon as it sees it ringing; if none does within 8 s the host
+  ends it with `unavailable`. So the host need not know whether the app runs.
+- The desktop shares through `getDisplayMedia`; whether the system asks first is the portal's choice, no restore token
+  of the host's own session is used.
+- On a look the asked device gives screen and control without a question of its own (a phone after Android's question,
+  and with the accessibility service on). A look at a phone asks for control by itself once the picture is there.
+- A look leaves no line in a chat.
+- `PromptDialog` takes a request of the engine; the question of a call is its own `AlertDialog` with the same guards.
+- The desktop finds the shared display by its size; two displays of one size are taken as the whole desktop.
+- On Android, a keyboard sends typed characters and Enter, Backspace, Delete, Tab, Escape and the arrows; there is no
+  button for the soft keyboard.

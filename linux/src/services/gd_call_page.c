@@ -1,5 +1,6 @@
 #include "gd_call_internal.h"
 
+#include "gd_remote_wire.h"
 #include "nearby/tr_person.h"
 
 #include <openssl/rand.h>
@@ -10,12 +11,13 @@
 /* What the hub page sees of the call and what it does, and the notification of a ringing one. */
 
 #pragma weak tr_nearby_notify_prompts
+#pragma weak gd_remote_area
 
 void gd_call_ring(gd_call_t *c) {
     if (!tr_nearby_notify_prompts || !c->notify) return;
     tr_nearby_prompt_t p = {.service = "call", .relation = TR_NEARBY_FRIEND};
     pthread_mutex_lock(&c->mu);
-    bool ringing = c->state == CALL_RINGING_IN;
+    bool ringing = c->state == CALL_RINGING_IN && !c->screen;
     if (ringing) {
         memcpy(p.id, c->id, sizeof(p.id));
         memcpy(p.peer_id, c->device, sizeof(p.peer_id));
@@ -58,7 +60,13 @@ void gd_call_state(void *self, tr_jb_t *jb) {
     pthread_mutex_lock(&c->mu);
     tr_jb_kv_str(jb, "state", states[c->state]);
     tr_jb_kv_str(jb, "id", c->id);
-    tr_jb_kv_str(jb, "mode", "call");
+    tr_jb_kv_str(jb, "mode", c->screen ? "screen" : "call");
+    tr_jb_kv_str(jb, "ask", c->ask);
+    tr_jb_kv_str(jb, "asked", c->asked);
+    tr_jb_kv_bool(jb, "given", c->given);
+    tr_jb_kv_bool(jb, "got", c->got);
+    tr_jb_kv_uint(jb, "refused", c->refused);
+    tr_jb_kv_uint(jb, "stops", c->stops);
     tr_jb_kv_str(jb, "contact", c->contact);
     tr_jb_kv_str(jb, "name", c->name);
     tr_jb_kv_str(jb, "device", c->device);
@@ -101,14 +109,14 @@ static int find(gd_call_t *c, const char *contact, char (*ids)[TR_NEARBY_ID_LEN 
     return count;
 }
 
-/* {"v":1,"call":id,"mode":"call","person":card}; the caller frees it. */
-static char *call_args(gd_call_t *c, const char *id) {
+/* {"v":1,"call":id,"mode":"call"|"screen","person":card}; the caller frees it. */
+static char *call_args(gd_call_t *c, const char *id, bool screen) {
     tr_jb_t jb;
     tr_jb_init(&jb, 1024);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_int(&jb, "v", 1);
     tr_jb_kv_str(&jb, "call", id);
-    tr_jb_kv_str(&jb, "mode", "call");
+    tr_jb_kv_str(&jb, "mode", screen ? "screen" : "call");
     tr_person_t *person = tr_nearby_person_of(c->n);
     if (person) {
         tr_card_t card;
@@ -120,15 +128,30 @@ static char *call_args(gd_call_t *c, const char *id) {
     return tr_jb_take(&jb, NULL);
 }
 
-static int start(gd_call_t *c, const char *contact, char *err, size_t cap) {
+/* A look at an own device: that device alone. */
+static int find_own(gd_call_t *c, const char *device, char (*ids)[TR_NEARBY_ID_LEN + 1], char name[64]) {
+    tr_nearby_device_t list[TR_NEARBY_DEVICES_MAX];
+    size_t n = tr_nearby_devices(c->n, list, TR_NEARBY_DEVICES_MAX);
+    for (size_t i = 0; i < n; ++i) {
+        if (!list[i].paired || strcmp(list[i].id, device) != 0) continue;
+        memcpy(ids[0], list[i].id, sizeof(ids[0]));
+        snprintf(name, 64, "%s", list[i].name);
+        return 1;
+    }
+    return -1;
+}
+
+static int start(gd_call_t *c, const char *contact, bool screen, char *err, size_t cap) {
     char ids[TR_NEARBY_DEVICES_MAX][TR_NEARBY_ID_LEN + 1], name[64] = "";
     size_t len = strlen(contact);
     if (len != TR_NEARBY_ID_LEN || strspn(contact, "0123456789abcdef") != len) {
         return fail(400, "Invalid request.", err, cap);
     }
-    int count = find(c, contact, ids, name);
+    int count = screen ? find_own(c, contact, ids, name) : find(c, contact, ids, name);
     if (count == -2) return fail(409, "You blocked this device.", err, cap);
-    if (count < 0) return fail(404, "This chat is no longer here.", err, cap);
+    if (count < 0) {
+        return fail(404, screen ? "This device is not in reach." : "This chat is no longer here.", err, cap);
+    }
     if (count == 0) {
         snprintf(err, cap, "%s is not in reach.", name[0] ? name : "This person");
         return 409;
@@ -137,7 +160,7 @@ static int start(gd_call_t *c, const char *contact, char *err, size_t cap) {
     char id[17];
     if (RAND_bytes(raw, sizeof(raw)) != 1) return fail(503, "The call could not be started.", err, cap);
     for (size_t i = 0; i < sizeof(raw); ++i) snprintf(id + 2 * i, 3, "%02x", raw[i]);
-    char *args = call_args(c, id);
+    char *args = call_args(c, id, screen);
     if (!args) return fail(503, "The call could not be started.", err, cap);
     pthread_mutex_lock(&c->mu);
     int status = c->state == CALL_IDLE ? 200 : fail(409, "You are in a call already.", err, cap);
@@ -147,6 +170,7 @@ static int start(gd_call_t *c, const char *contact, char *err, size_t cap) {
         snprintf(c->contact, sizeof(c->contact), "%s", contact);
         memcpy(c->name, name, sizeof(c->name));
         c->generation++;
+        c->screen = screen;
         c->state = CALL_RINGING_OUT;
         gd_call_started_locked(c);
         for (int i = 0; i < count; ++i) {
@@ -216,6 +240,50 @@ static int signal_action(gd_call_t *c, const tr_jv_t *body, char *err, size_t ca
     return status;
 }
 
+/* "ask", "say" and "stop" of the page. */
+static int question_action(gd_call_t *c, const char *action, const tr_jv_t *body, char *err, size_t cap) {
+    const char *what = tr_jv_str(tr_jv_get(body, "what"), "");
+    bool control = strcmp(what, "control") == 0;
+    const tr_jv_t *yes_of = tr_jv_get(body, "yes");
+    bool say = strcmp(action, "say") == 0, yes = tr_jv_bool(yes_of, false);
+    if ((!control && strcmp(what, "screen") != 0) || (say && !tr_jv_is_bool(yes_of))) {
+        return fail(400, "Invalid request.", err, cap);
+    }
+    int status = 200;
+    pthread_mutex_lock(&c->mu);
+    if (c->state != CALL_OPEN) {
+        status = fail(409, "There is no open call.", err, cap);
+    } else if (say && strcmp(c->ask, what) != 0) {
+        status = fail(409, "That question is no longer open.", err, cap);
+    } else if (say && yes && control && !c->mine.screen) {
+        status = fail(409, "The screen is not shared.", err, cap);
+    } else {
+        gd_call_send_what_locked(c->ch, action, what, say ? yes : -1);
+        if (say) {
+            c->ask[0] = '\0';
+            if (control) c->given = yes;
+        } else if (strcmp(action, "ask") == 0) {
+            snprintf(c->asked, sizeof(c->asked), "%s", what);
+        } else if (control) {
+            c->given = c->got = false;
+        }
+    }
+    pthread_mutex_unlock(&c->mu);
+    if (status == 200) gd_services_changed(c->services);
+    return status;
+}
+
+/* {"x","y","w","h","tw","th"}: where the shared screen is on the whole desktop; absent: all of it. */
+static void set_area(const tr_jv_t *area) {
+    static const char *const keys[] = {"x", "y", "w", "h", "tw", "th"};
+    int v[6] = {0};
+    for (size_t i = 0; i < 6; ++i) {
+        int64_t n = tr_jv_i64(tr_jv_get(area, keys[i]), 0);
+        v[i] = n >= 0 && n <= 65535 ? (int)n : 0;
+    }
+    if (gd_remote_area) gd_remote_area(v[0], v[1], v[2], v[3], v[4], v[5]);
+}
+
 static int media_action(gd_call_t *c, const tr_jv_t *body, char *err, size_t cap) {
     const tr_jv_t *mic = tr_jv_get(body, "mic"), *cam = tr_jv_get(body, "cam"), *screen = tr_jv_get(body, "screen");
     int64_t w = tr_jv_i64(tr_jv_get(body, "w"), 0), h = tr_jv_i64(tr_jv_get(body, "h"), 0);
@@ -229,6 +297,11 @@ static int media_action(gd_call_t *c, const tr_jv_t *body, char *err, size_t cap
         c->mine = (call_media_t){.mic = tr_jv_bool(mic, false), .cam = tr_jv_bool(cam, false),
                                  .screen = tr_jv_bool(screen, false), .w = (int)w, .h = (int)h};
         if (c->state == CALL_OPEN) gd_call_send_media_locked(c);
+        if (!c->mine.screen && c->given) { /* the end of sharing ends control */
+            c->given = false;
+            gd_call_send_what_locked(c->ch, "stop", "control", -1);
+        }
+        set_area(c->mine.screen ? tr_jv_get(body, "area") : NULL);
     }
     pthread_mutex_unlock(&c->mu);
     if (!there) return fail(409, "There is no open call.", err, cap);
@@ -239,7 +312,13 @@ static int media_action(gd_call_t *c, const tr_jv_t *body, char *err, size_t cap
 int gd_call_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     gd_call_t *c = self;
     (void)out;
-    if (strcmp(action, "start") == 0) return start(c, tr_jv_str(tr_jv_get(body, "contact"), ""), err, cap);
+    if (strcmp(action, "start") == 0) {
+        bool screen = strcmp(tr_jv_str(tr_jv_get(body, "mode"), "call"), "screen") == 0;
+        return start(c, tr_jv_str(tr_jv_get(body, "contact"), ""), screen, err, cap);
+    }
+    if (strcmp(action, "ask") == 0 || strcmp(action, "say") == 0 || strcmp(action, "stop") == 0) {
+        return question_action(c, action, body, err, cap);
+    }
     if (strcmp(action, "signal") == 0) return signal_action(c, body, err, cap);
     if (strcmp(action, "media") == 0) return media_action(c, body, err, cap);
     bool ok;

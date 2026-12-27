@@ -31,6 +31,7 @@ export interface ChatFile {
   /** Only in the open conversation. */
   here?: boolean; saved?: boolean;
 }
+export type CallWhat = 'screen' | 'control';
 export interface CallMedia { mic: boolean; cam: boolean; screen: boolean; w: number; h: number }
 /** One description or candidate of the other side; `n` only grows. */
 export interface CallSignal {
@@ -40,7 +41,13 @@ export interface CallSignal {
 }
 export interface Call {
   state: 'idle' | 'ringing_out' | 'ringing_in' | 'open';
-  id: string; mode: 'call'; contact: string; name: string; device: string; incoming: boolean;
+  id: string; mode: 'call' | 'screen'; contact: string; name: string; device: string; incoming: boolean;
+  /** The question of the other side and this side's, while they wait: 'screen', 'control' or ''. */
+  ask: CallWhat | ''; asked: CallWhat | '';
+  /** Control: they may control this computer; this side may control theirs. */
+  given: boolean; got: boolean;
+  /** Grow with each "no" to a question of this side, and each wish to end this side's sharing. */
+  refused: number; stops: number;
   /** Milliseconds since 1970: of the ringing, then of the opening. */
   since: number;
   media: CallMedia; theirs: CallMedia;

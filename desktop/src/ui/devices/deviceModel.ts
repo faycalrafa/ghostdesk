@@ -134,11 +134,11 @@ export function stateLine(device: Known): string {
   return [t(device.online ? 'hub.online' : 'hub.offline'), route && t(route)].filter(Boolean).join(' · ');
 }
 
-export type Action = 'screen' | 'control' | 'remote' | 'chat' | 'send' | 'folders' | 'av' | 'cast';
+export type Action = 'live' | 'screen' | 'control' | 'remote' | 'chat' | 'send' | 'folders' | 'av' | 'cast';
 export interface ActionTile { action: Action; icon: IconName; label: string; enabled: boolean }
 
 const TILES: Record<Action, [IconName, string]> = {
-  screen: ['screen', 'desk.viewScreen'], control: ['control', 'desk.control'], remote: ['remote', 'hub.remote.title'],
+  live: ['screenShare', 'desk.seeLive'], screen: ['screen', 'desk.viewScreen'], control: ['control', 'desk.control'], remote: ['remote', 'hub.remote.title'],
   chat: ['chat', 'hub.chat.title'], send: ['send', 'desk.sendFiles'], folders: ['folder', 'hub.folders.title'],
   av: ['sound', 'hub.av.title'], cast: ['cast', 'hub.cast.title'],
 };
@@ -148,9 +148,10 @@ export function deviceTiles(device: Known, services: HubState['services'] | unde
   const near = device.online && !device.removed;
   const trusted = device.relation !== 'stranger';
   const tile = (action: Action, shown: unknown, enabled = near): ActionTile[] => (shown
-    ? [{ action, icon: TILES[action][0], label: t(TILES[action][1]), enabled }] : []);
+    ? [{ action, icon: TILES[action][0], label: t(action === 'live' && device.type === 'phone' ? 'desk.seeControl' : TILES[action][1]), enabled }] : []);
   return [
     ...tile('screen', trusted && services?.screen),
+    ...tile('live', device.relation === 'own' && services?.call),
     ...tile('control', device.type !== 'phone'),
     ...tile('remote', trusted && services?.remote),
     ...tile('chat', device.relation !== 'own' && services?.chat, trusted || near),

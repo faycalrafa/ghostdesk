@@ -18,6 +18,8 @@ gd_call_t *gd_call_new(gd_services_t *s, tr_nearby_trust_t *trust);
 void gd_call_people(gd_call_t *c, gd_people_t people);
 /* Registers with the nearby engine; channels may come from here on. */
 void gd_call_serve(gd_call_t *c);
+/* May this device control this computer now: it was allowed, the screen is shared, the call is open. */
+bool gd_call_has_control(gd_call_t *c, const char *device);
 
 #ifdef TR_NEARBY_TEST_HOOKS
 /* The program that must be there for this computer to ring; kept, not copied. */

@@ -54,7 +54,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 16 — Desktop: the call
 - [x] Slice 17 — Android: the call
 - [x] Slice 18 — Pointing on a shared screen
-- [ ] Slice 19 — Screen and control in calls
+- [x] Slice 19 — Screen and control in calls
 
 **Part D — node and Internet**
 - [ ] Slice 20 — Linux: node store and service

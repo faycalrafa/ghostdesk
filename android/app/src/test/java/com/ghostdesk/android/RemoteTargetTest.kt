@@ -262,4 +262,23 @@ class RemoteTargetTest {
             assertEquals(field("name"), field("result"), result)
         }
     }
+
+    @Test
+    fun aCallLetsOneDeviceInWhileItAllowsIt() {
+        var allowed = "nobody"
+        val inCall = RemoteTarget(
+            { false }, friends::get, { hands }, sound, { false }, { "" },
+            object : RemoteNotice {
+                override fun show(id: String, name: String) = Unit
+                override fun hide(id: String) = Unit
+            }, granted = { it == allowed }
+        )
+        assertEquals(NearbyVerdict.TurnAway("unpaired"), inCall.judge(ask("x", NearbyRelation.STRANGER)))
+        allowed = "x"
+        assertTrue(inCall.judge(ask("x", NearbyRelation.STRANGER)) is NearbyVerdict.LetIn)
+        assertTrue(inCall.admits(ask("x", NearbyRelation.STRANGER)))
+        assertEquals(NearbyVerdict.TurnAway("unpaired"), inCall.judge(ask("y", NearbyRelation.STRANGER)))
+        allowed = "nobody"
+        assertFalse(inCall.admits(ask("x", NearbyRelation.STRANGER)))
+    }
 }

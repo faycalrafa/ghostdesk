@@ -24,6 +24,8 @@ private const val SIGNALS_MAX = 64
 private const val SDP_MAX = 60_000
 private const val ICE_MAX = 1000
 private const val MID_MAX = 16
+internal const val CALL_ASK_MS = 30_000L // a question not answered by then counts as no
+private val WHATS = setOf("screen", "control")
 
 /** Any thread. */
 internal class CallService(
@@ -48,6 +50,7 @@ internal class CallService(
     private var startedMs = 0L
     private var openedMs = 0L
     private var bestWhy = ""
+    private var askedUntil = 0L
 
     private val now = MutableStateFlow(CallState())
     val state: StateFlow<CallState> = now.asStateFlow()
@@ -62,12 +65,13 @@ internal class CallService(
     /* ---- the owner ---- */
 
     /** Calls a contact or a device. Returns what is wrong, or null. */
-    fun start(contact: String): String? {
-        val known = people.contact(contact)
+    fun start(contact: String, screen: Boolean = false): String? {
+        val known = people.contact(contact).takeUnless { screen }
         if (known?.blocked == true) return "You blocked this device."
         val listed = lines.devices()
-        val ids = known?.devices ?: listed.filter { it.id == contact && !it.paired }.map { it.id }
-        if (known == null && ids.isEmpty()) return "This chat is no longer here."
+        // A look is at one own device.
+        val ids = known?.devices ?: listed.filter { it.id == contact && it.paired == screen }.map { it.id }
+        if (known == null && ids.isEmpty()) return if (screen) "This device is not in reach." else "This chat is no longer here."
         val name = known?.name?.ifEmpty { null } ?: listed.find { it.id == ids.firstOrNull() }?.name.orEmpty()
         val devices = ids.mapNotNull { id -> listed.find { it.id == id } }
         if (devices.isEmpty()) return "${name.ifEmpty { "This person" }} is not in reach."
@@ -75,14 +79,14 @@ internal class CallService(
         val args = buildJsonObject {
             put("v", 1)
             put("call", id)
-            put("mode", "call")
+            put("mode", if (screen) "screen" else "call")
             lines.card()?.let { put("person", Json.encodeToJsonElement(PersonCard.serializer(), it)) }
         }
         val tag = synchronized(lock) {
             if (call.phase != CallPhase.IDLE) return "You are in a call already."
             reset()
             generation++
-            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq)
+            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq, screenMode = screen)
             startedMs = clock()
             devices.forEach { legs.add(Leg(it.id)) }
             publish()
@@ -143,7 +147,43 @@ internal class CallService(
         if (call.phase == CallPhase.IDLE) return
         call = call.copy(media = media)
         if (call.phase == CallPhase.OPEN) sendMedia()
+        if (!media.screen && call.given) { // the end of sharing ends control
+            call = call.copy(given = false)
+            sendWhat("stop", "control")
+        }
         publish()
+    }
+
+    /** Asks the other side for its screen, or to control it. */
+    fun ask(what: String): Boolean = synchronized(lock) {
+        if (call.phase != CallPhase.OPEN || what !in WHATS) return false
+        sendWhat("ask", what)
+        call = call.copy(asked = what)
+        publish()
+        true
+    }
+
+    /** Answers the question of the other side; a yes to control needs the screen to be shared. */
+    fun say(what: String, yes: Boolean): Boolean = synchronized(lock) {
+        if (call.phase != CallPhase.OPEN || call.ask != what) return false
+        if (yes && what == "control" && !call.media.screen) return false
+        sendWhat("say", what, yes)
+        call = call.copy(ask = "", given = if (what == "control") yes else call.given)
+        publish()
+        true
+    }
+
+    fun stopWhat(what: String): Boolean = synchronized(lock) {
+        if (call.phase != CallPhase.OPEN || what !in WHATS) return false
+        sendWhat("stop", what)
+        if (what == "control") call = call.copy(given = false, got = false)
+        publish()
+        true
+    }
+
+    /** May [device] control this phone now: allowed here, the screen shared, the call open. */
+    fun controls(device: String): Boolean = synchronized(lock) {
+        call.phase == CallPhase.OPEN && call.given && call.media.screen && call.device == device
     }
 
     /** Call now and then: nobody rings for ever. */
@@ -152,6 +192,11 @@ internal class CallService(
             val rung = clock() - startedMs
             val over = call.phase == CallPhase.RINGING_OUT && rung >= CALL_RING_MS ||
                 call.phase == CallPhase.RINGING_IN && rung >= CALL_RUNG_MS
+            if (!over && call.phase == CallPhase.OPEN && call.ask.isNotEmpty() && clock() >= askedUntil) {
+                sendWhat("say", call.ask, false)
+                call = call.copy(ask = "")
+                publish()
+            }
             if (over) end("timeout") else null
         }
         tell(after)
@@ -180,7 +225,7 @@ internal class CallService(
             reset()
             call = CallState(
                 CallPhase.RINGING_IN, ask.args.str("call").orEmpty(), contact, name, channel.device, incoming = true,
-                since = wall(), seq = call.seq
+                since = wall(), seq = call.seq, screenMode = ask.args.str("mode") == "screen"
             )
             wire = channel
             reach = ask.overReach
@@ -206,6 +251,7 @@ internal class CallService(
                     when (type) {
                         "sdp", "ice" -> takeSignal(type, message)
                         "media" -> takeMedia(message)
+                        "ask", "say", "stop" -> takeQuestion(type.orEmpty(), message)
                     }
                     null
                 }
@@ -243,7 +289,7 @@ internal class CallService(
         leg.done = true
         leg.wire = null
         // An app without calls does not know the service.
-        val why = if (reason == "unavailable" || reason == "invalid") "old" else reason
+        val why = if (reason == "invalid" || reason == "unavailable" && !call.screenMode) "old" else reason
         bestWhy = if (bestWhy.isEmpty()) why else telling(bestWhy, why)
         return if (why == "declined") end("declined") else if (legs.all { it.done }) end(bestWhy) else null
     }
@@ -284,6 +330,32 @@ internal class CallService(
         })
     }
 
+    private fun sendWhat(t: String, what: String, yes: Boolean? = null) {
+        wire?.send(buildJsonObject {
+            put("t", t)
+            put("what", what)
+            if (yes != null) put("yes", yes)
+        })
+    }
+
+    private fun takeQuestion(type: String, m: JsonObject) {
+        val what = m.str("what")?.takeIf { it in WHATS } ?: return
+        val control = what == "control"
+        when {
+            type == "ask" -> {
+                askedUntil = clock() + CALL_ASK_MS
+                call = call.copy(ask = what)
+            }
+            type == "say" && call.asked == what -> {
+                val yes = m.yes("yes")
+                call = call.copy(asked = "", got = if (yes && control) true else call.got, refused = call.refused + if (yes) 0 else 1)
+            }
+            type == "stop" -> call = call.copy(
+                given = false, got = if (control) false else call.got, stops = call.stops + if (control) 0 else 1
+            )
+        }
+    }
+
     private fun add(signal: CallSignal) {
         val n = call.seq + 1
         call = call.copy(signals = (call.signals + (n to signal)).takeLast(SIGNALS_MAX), seq = n)
@@ -306,7 +378,8 @@ internal class CallService(
 
     private fun takeMedia(m: JsonObject) {
         fun size(key: String) = m.num(key)?.takeIf { it in 1..32768 }?.toInt() ?: 0
-        call = call.copy(theirs = CallMedia(m.yes("mic"), m.yes("cam"), m.yes("screen"), size("w"), size("h")))
+        val theirs = CallMedia(m.yes("mic"), m.yes("cam"), m.yes("screen"), size("w"), size("h"))
+        call = call.copy(theirs = theirs, got = call.got && theirs.screen)
     }
 
     private fun reset() {
@@ -327,11 +400,11 @@ internal class CallService(
         bridge = null
         reset()
         call = CallState(
-            contact = old.contact, name = old.name, incoming = old.incoming, why = why, seq = old.seq
+            contact = old.contact, name = old.name, incoming = old.incoming, why = why, seq = old.seq, screenMode = old.screenMode
         )
         publish()
         // Another device of this person took it: that one tells of the call.
-        val line = why != "taken" && (old.incoming || why !in NEVER_RANG)
+        val line = !old.screenMode && why != "taken" && (old.incoming || why !in NEVER_RANG)
         return After(line, old.contact, old.id, !old.incoming, ms, why)
     }
 

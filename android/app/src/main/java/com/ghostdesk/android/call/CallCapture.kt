@@ -1,0 +1,140 @@
+package com.ghostdesk.android.call
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.hardware.display.DisplayManager
+import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Display
+import androidx.core.app.NotificationCompat
+import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.ui.call.CallShareActivity
+import org.webrtc.ScreenCapturerAndroid
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoTrack
+
+private const val LONGEST = 1280
+private const val FPS = 30
+
+/** The shared size of a screen of [width] by [height]: the longest side at most 1280, both even. */
+internal fun captureSize(width: Int, height: Int): Pair<Int, Int> {
+    val longest = maxOf(width, height)
+    fun side(value: Int) = (if (longest > LONGEST) value * LONGEST / longest else value) and 1.inv()
+    return side(width) to side(height)
+}
+
+/**
+ * This phone's screen as a track, from Android's consent [data]; the foreground service must have the projection type
+ * already. [ended] is told when the system stops it (locked, or stopped there), [size] after a rotation. Main thread.
+ */
+internal class CallCapture(
+    context: Context, engine: CallEngine, data: Intent, private val size: (Int, Int) -> Unit, ended: () -> Unit
+) {
+    private val displays = context.getSystemService(DisplayManager::class.java)
+    private var closed = false
+
+    var width = 0
+        private set
+    var height = 0
+        private set
+
+    private val capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
+        override fun onStop() {
+            if (!closed) ended()
+        }
+    })
+    private val helper = SurfaceTextureHelper.create("call-screen", engine.egl.eglBaseContext)
+    private val source = engine.factory.createVideoSource(true)
+    val track: VideoTrack
+
+    private val turned = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY || closed) return
+            val (w, h) = measure()
+            if (w == width && h == height) return
+            width = w
+            height = h
+            capturer.changeCaptureFormat(w, h, FPS)
+            size(w, h)
+        }
+    }
+
+    init {
+        val (w, h) = measure()
+        width = w
+        height = h
+        capturer.initialize(helper, context, source.capturerObserver)
+        capturer.startCapture(w, h, FPS)
+        track = engine.factory.createVideoTrack("screen", source)
+        displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
+    }
+
+    private fun measure(): Pair<Int, Int> {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        displays.getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(metrics)
+        return captureSize(metrics.widthPixels, metrics.heightPixels)
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        displays.unregisterDisplayListener(turned)
+        runCatching {
+            capturer.stopCapture()
+            capturer.dispose()
+            track.dispose()
+            source.dispose()
+            helper.dispose()
+        }.onFailure { AppLog.w("Call", "Sharing did not close: ${it.javaClass.simpleName}") }
+    }
+}
+
+private const val ASKS = "ghostdesk_call_ask"
+private const val ASK_ID = 4214
+
+/** The notification of a question about this screen: of a look, and of a call while the app is behind. */
+internal class CallNotices(private val context: Context) {
+    private var shown = ""
+
+    fun show(state: CallState, visible: Boolean, phone: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val name = nearbyPlain(state.name)
+        val words = when {
+            state.screenMode && state.phase == CallPhase.RINGING_IN ->
+                "Your ${if (phone) "phone" else "computer"} $name wants to see this phone"
+            state.ask.isNotEmpty() && !visible && state.ask == "control" -> "$name wants to see and control your screen."
+            state.ask.isNotEmpty() && !visible -> "$name wants to see your screen."
+            else -> ""
+        }
+        if (words == shown) return
+        shown = words
+        if (words.isEmpty()) return manager.cancel(ASK_ID)
+        try {
+            manager.createNotificationChannel(NotificationChannel(ASKS, "Screen requests", NotificationManager.IMPORTANCE_HIGH))
+            val open = PendingIntent.getActivity(
+                context, 0, Intent(context, CallShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+            manager.notify(
+                ASK_ID, NotificationCompat.Builder(context, ASKS)
+                    .setSmallIcon(android.R.drawable.stat_sys_warning)
+                    .setContentTitle(words)
+                    .setContentIntent(open)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setOngoing(true)
+                    .build()
+            )
+        } catch (e: Exception) {
+            AppLog.w("Call", "A question cannot be shown: ${e.javaClass.simpleName}")
+        }
+    }
+}

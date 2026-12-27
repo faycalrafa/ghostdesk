@@ -26,6 +26,7 @@ typedef struct {
     tr_nearby_channel_t *ch; /* NULL: the place is free */
     char name[64];
     bool own, over; /* over: nothing more of it is acted on */
+    bool by_call;   /* let in by the call: ends with it */
     gd_remote_held_t held;
     gd_gamepad_t *pad;
     uint32_t pad_seq;

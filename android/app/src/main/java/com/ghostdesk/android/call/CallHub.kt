@@ -2,6 +2,7 @@ package com.ghostdesk.android.call
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,7 @@ import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.remote.RemoteAccessibilityService
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +53,9 @@ private data class ChannelCallWire(val channel: NearbyChannel) : CallWire {
 /** What the screens show of the call beside its [CallState]. */
 data class CallView(
     val mic: Boolean = false, val cam: Boolean = false, val own: VideoTrack? = null,
-    val theirCam: VideoTrack? = null, val theirScreen: VideoTrack? = null
+    val theirCam: VideoTrack? = null, val theirScreen: VideoTrack? = null,
+    /** This phone's screen is shared. */
+    val screen: Boolean = false
 )
 
 /**
@@ -59,7 +63,7 @@ data class CallView(
  * that belong to it. Its own parts run on the main thread.
  */
 class CallHub internal constructor(
-    private val context: Context, services: NearbyServices, people: CallPeople, devices: () -> List<NearbyDevice>,
+    private val context: Context, services: NearbyServices, people: CallPeople, private val devices: () -> List<NearbyDevice>,
     card: () -> PersonCard?, reach: CallDatagrams
 ) : NearbyServiceHandler {
     private val main = Handler(Looper.getMainLooper())
@@ -71,7 +75,7 @@ class CallHub internal constructor(
             files.execute { people.line(contact, call, out, ms, why) }
     }
     private val service: CallService = CallService(kept, object : CallLines {
-        override fun devices() = devices()
+        override fun devices(): List<NearbyDevice> = this@CallHub.devices()
         override fun card() = card()
 
         override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? =
@@ -98,6 +102,14 @@ class CallHub internal constructor(
     private val sound = CallSound(context)
     private val ringer = CallRinger(context)
     private var last = CallState()
+    private var consent: Intent? = null
+    private var afterShare: () -> Unit = {}
+    private var capture: CallCapture? = null
+    private val notices = CallNotices(context)
+    private var askedFor = ""
+
+    /** The foreground service must have the projection type now. */
+    internal val projecting: Boolean get() = consent != null || capture != null
 
     /* ---- the service ---- */
 
@@ -140,6 +152,93 @@ class CallHub internal constructor(
         if (service.take()) CallForegroundService.start(context)
     }
 
+    /** A look at an own device, without ringing. */
+    fun look(device: String, wrong: (String) -> Unit) {
+        files.execute {
+            val problem = service.start(device, screen = true)
+            if (problem != null) main.post { wrong(problem) }
+        }
+    }
+
+    fun ask(what: String): Boolean = service.ask(what)
+    fun say(what: String, yes: Boolean): Boolean = service.say(what, yes)
+    fun stopControl(): Boolean = service.stopWhat("control")
+
+    /** Any thread: see [CallService.controls]. */
+    fun controls(device: String): Boolean = service.controls(device)
+
+    /** Android's consent came: [then] runs once the screen is shared. A look is taken with it. */
+    fun share(data: Intent, then: () -> Unit = {}) {
+        val call = state.value
+        if (call.screenMode && call.phase == CallPhase.RINGING_IN && !service.take()) return
+        if (!state.value.live || capture != null) return
+        consent = data
+        afterShare = then
+        CallForegroundService.start(context)
+    }
+
+    /** From the foreground service, which now has the type that Android wants. */
+    internal fun projectionReady() {
+        val data = consent ?: return
+        consent = null
+        try {
+            val made = CallCapture(
+                context, engine, data,
+                size = { _, _ -> main.post { sized() } },
+                ended = { main.post { if (capture != null) { stopShare(); say("Sharing ended.") } } }
+            )
+            capture = made
+            peer?.set(SCREEN_LINE, made.track)
+            shown.value = shown.value.copy(screen = true)
+            tell()
+            afterShare()
+            look(state.value)
+        } catch (e: Exception) {
+            AppLog.w("Call", "The screen cannot be shared: ${e.javaClass.simpleName}")
+            projectionFailed()
+        }
+        afterShare = {}
+    }
+
+    internal fun projectionFailed() {
+        consent = null
+        afterShare = {}
+        say("The screen cannot be shared.")
+        if (state.value.screenMode) hangUp()
+    }
+
+    fun stopShare() {
+        val old = capture ?: return
+        capture = null
+        peer?.set(SCREEN_LINE, null)
+        shown.value = shown.value.copy(screen = false)
+        tell()
+        // After the sender let go of the track.
+        peer?.let { main.postDelayed({ old.close() }, 500) } ?: old.close()
+        if (state.value.screenMode) CallForegroundService.stop() else CallForegroundService.start(context)
+    }
+
+    private fun sized() {
+        if (capture != null) tell()
+    }
+
+    /** What a look asks of each side, without a question of its own. */
+    private fun look(call: CallState) {
+        if (!call.screenMode || call.phase != CallPhase.OPEN) return
+        if (call.incoming) {
+            // The owner's own device: Android's question for the screen was the yes.
+            if (call.ask.isNotEmpty() && capture != null && (call.ask == "screen" || RemoteAccessibilityService.hands() != null)) {
+                service.say(call.ask, true)
+            }
+        } else if (call.theirs.screen && askedFor != call.id && isPhone(call.device)) {
+            askedFor = call.id
+            service.ask("control")
+        }
+    }
+
+    internal fun isPhone(device: String) = devices().find { it.id == device }?.type == "phone"
+
+
     fun hangUp() = service.hangUp()
 
     fun toggleMic() {
@@ -177,9 +276,10 @@ class CallHub internal constructor(
         val before = last
         last = state
         ringer.show(state)
+        notices.show(state, NearbyHub.onScreen, isPhone(state.device))
         if (state.phase != CallPhase.IDLE && before.phase == CallPhase.IDLE && !state.incoming) quiet()
         if (state.phase == CallPhase.OPEN && before.phase == CallPhase.RINGING_IN) quiet()
-        if (state.live && !before.live) {
+        if (state.live && !before.live && !state.screenMode) {
             sound.start(shown.value.cam, state.theirs)
             if (allowed(Manifest.permission.RECORD_AUDIO)) takeMic() else say("The microphone is not allowed.")
             tell()
@@ -191,7 +291,12 @@ class CallHub internal constructor(
                 peer?.take(signal)
             }
         }
-        if (state.live && (state.theirs != before.theirs || state.phase != before.phase)) sound.route(shown.value.cam, state.theirs)
+        if (state.live && !state.screenMode && (state.theirs != before.theirs || state.phase != before.phase)) {
+            sound.route(shown.value.cam, state.theirs)
+        }
+        if (state.refused > before.refused) say("${nearbyPlain(state.name)} did not allow it.")
+        if (state.stops > before.stops) stopShare()
+        look(state)
         if (state.phase == CallPhase.IDLE && before.phase != CallPhase.IDLE) {
             val words = callEndWords(state.why, nearbyPlain(state.name), before.incoming)
             if (words.isNotEmpty()) say(words)
@@ -227,7 +332,9 @@ class CallHub internal constructor(
             peer = made
             mic?.let { made.set(MIC_LINE, it) }
             cam?.let { made.set(CAM_LINE, it) }
-            if (!state.incoming) made.offer()
+            capture?.let { made.set(SCREEN_LINE, it.track) }
+            // In a look at a screen the side that is looked at offers.
+            if (state.incoming == state.screenMode) made.offer()
         } catch (e: Exception) {
             AppLog.e("Call", "The connection cannot be made: $e")
             hangUp()
@@ -241,7 +348,9 @@ class CallHub internal constructor(
         )
     }
 
-    private fun tell() = service.media(CallMedia(mic = shown.value.mic, cam = shown.value.cam))
+    private fun tell() = service.media(
+        CallMedia(shown.value.mic, shown.value.cam, capture != null, capture?.width ?: 0, capture?.height ?: 0)
+    )
 
     private fun takeMic() {
         if (mic != null || !allowed(Manifest.permission.RECORD_AUDIO)) return say("The microphone is not allowed.").let {}
@@ -307,6 +416,10 @@ class CallHub internal constructor(
     }
 
     private fun finish() {
+        consent = null
+        afterShare = {}
+        val shared = capture
+        capture = null
         CallForegroundService.stop()
         val connection = peer
         peer = null
@@ -322,6 +435,7 @@ class CallHub internal constructor(
             runCatching {
                 track?.dispose()
                 source?.dispose()
+                shared?.close()
             }
             Unit
         }

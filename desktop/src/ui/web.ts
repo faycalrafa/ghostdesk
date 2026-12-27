@@ -23,7 +23,7 @@ export const unreadTotal = unread as (threads: Thread[] | undefined) => number;
 export const linkParts = parts as (text: string) => { text: string; href?: string }[];
 export const groupByDay = days as (messages: ChatMessage[]) => { day: string; at: number; messages: ChatMessage[] }[];
 
-export { ACTION, KIND, action, button, createRemoteSender, key, pad } from '../shared/hub/remote-wire.js';
+export { ACTION, KIND, action, button, createRemoteSender, key, pad, pointPacket, scroll, text } from '../shared/hub/remote-wire.js';
 export { createTrackpad, createTyping } from '../shared/hub/remote-pad.js';
 export { createGamepadSender } from '../../../web/gamepad-wire.js';
 export { createPhysicalPad } from '../../../web/gamepad-physical.js';

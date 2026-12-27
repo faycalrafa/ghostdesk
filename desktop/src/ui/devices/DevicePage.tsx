@@ -72,6 +72,7 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
   const { over, handlers } = useDrop(device.online && !device.removed, (paths) => void sendFiles(device.id, paths));
   const asking = app.nearby?.access.some((a) => a.peerId === device.id && !a.incoming && a.state === 'waiting');
   const run: Record<Action, () => void> = {
+    live: () => void act('callStart', device.id, 'screen'),
     screen: () => go({ view: 'screen' }),
     control: () => void control(device),
     remote: () => go({ view: 'remote' }),

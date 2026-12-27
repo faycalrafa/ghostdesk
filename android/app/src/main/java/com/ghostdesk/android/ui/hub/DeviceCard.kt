@@ -65,7 +65,9 @@ data class HubActions(
     val onCast: (() -> Unit)? = null,
     /** A picture of its screen. */
     val onScreen: (() -> Unit)? = null,
-    val onCopyUrl: (() -> Unit)? = null
+    val onCopyUrl: (() -> Unit)? = null,
+    /** Its screen as it is now; own devices. */
+    val onLive: (() -> Unit)? = null
 )
 
 /** For a device of which only its [type] is known. */

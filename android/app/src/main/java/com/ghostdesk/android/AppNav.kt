@@ -34,6 +34,7 @@ import com.ghostdesk.android.ui.account.AccountScreen
 import com.ghostdesk.android.ui.call.CallBar
 import com.ghostdesk.android.ui.call.RingDialog
 import com.ghostdesk.android.ui.call.RingScreen
+import com.ghostdesk.android.ui.call.ShareAsk
 import com.ghostdesk.android.ui.call.askThen
 import com.ghostdesk.android.ui.call.callTime
 import com.ghostdesk.android.ui.cast.CastBar
@@ -196,6 +197,9 @@ fun AppNav(
             },
             onCast = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CAST, it.key.removePrefix("d:"))) }
+            },
+            onLive = item.takeIf { it.own && it.key.startsWith("d:") && !it.removed }?.let {
+                { NearbyHub.calls.look(it.key.removePrefix("d:"), viewModel::postMessage) }
             },
             onScreen = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, it.key.removePrefix("d:"))) }
@@ -374,7 +378,8 @@ fun AppNav(
             }
         }
     }
-    if (call.phase == CallPhase.RINGING_IN) {
+    if (call.ask.isNotEmpty()) ShareAsk()
+    if (call.phase == CallPhase.RINGING_IN && !call.screenMode) {
         val name = nearbyPlain(call.name)
         if (tv) RingDialog(name, ::answer, NearbyHub.calls::hangUp) else {
             BackHandler {} // answered or declined, not left

@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { buildCall, mayUseMedia } from '../src/main/calls.ts';
+import { buildCall, mayUseMedia, shareArea } from '../src/main/calls.ts';
+import { AskScreen } from '../src/ui/call/AskScreen.tsx';
+import { pictureAt } from '../src/ui/call/SharedScreen.tsx';
 import type { AppState, Call, ChatMessage } from '../src/shared/api.ts';
 import { CallBar, duration } from '../src/ui/call/CallBar.tsx';
 import { CallPage } from '../src/ui/call/CallPage.tsx';
@@ -13,7 +15,7 @@ import type { CallView } from '../src/ui/call/useCall.ts';
 import { callText } from '../src/ui/chat/Bubble.tsx';
 import { chatEntries } from '../src/ui/chat/ChatList.tsx';
 import { ThreadPage } from '../src/ui/chat/Thread.tsx';
-import { knownDevices } from '../src/ui/devices/deviceModel.ts';
+import { deviceTiles, knownDevices } from '../src/ui/devices/deviceModel.ts';
 import { START, moved } from '../src/ui/nav.ts';
 import sample from './sample-state.json';
 
@@ -148,18 +150,18 @@ const app = sample as unknown as AppState;
 const media = { mic: true, cam: false, screen: false, w: 0, h: 0 };
 const call: Call = {
   state: 'open', id: '1'.repeat(16), mode: 'call', contact: 'a'.repeat(32), name: 'Karim', device: 'a'.repeat(32), incoming: false,
-  since: Date.now() - 192_000, media, theirs: media, why: '', ice: [], seq: 0, signals: [],
+  since: Date.now() - 192_000, media, theirs: media, ask: '', asked: '', given: false, got: false, refused: 0, stops: 0, why: '', ice: [], seq: 0, signals: [],
 };
 const view: CallView = {
   call, name: 'Karim', mic: true, cam: false, screen: false, own: null, theirs: { cam: null, screen: null },
-  toggleMic: () => {}, toggleCam: () => {}, toggleScreen: () => {}, closing: false, keep: () => {}, endAndClose: () => {},
+  toggleMic: () => {}, toggleCam: () => {}, toggleScreen: () => {}, ask: () => {}, answer: () => {}, closing: false, keep: () => {}, endAndClose: () => {},
 };
 
 test('the page of a call, its bar and the ringing', () => {
   expect([duration(192_000), duration(3_600_000)]).toEqual(['03:12', '1:00:00']);
-  const page = renderToStaticMarkup(<CallPage view={view} />);
+  const page = renderToStaticMarkup(<CallPage app={app} view={view} />);
   for (const word of ['Karim', '03:12', 'Turn the microphone off', 'Turn the camera on', 'Share your screen', 'End call', 'class="avatar"']) expect(page, word).toContain(word);
-  expect(renderToStaticMarkup(<CallPage view={{ ...view, call: { ...call, state: 'ringing_out' } }} />)).toContain('Ringing…');
+  expect(renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, state: 'ringing_out' } }} />)).toContain('Ringing…');
   const bar = renderToStaticMarkup(<CallBar call={call} />);
   for (const word of ['In a call with Karim · 03:12', 'Back to the call']) expect(bar).toContain(word);
   const ringing = renderToStaticMarkup(<Ringing name="Karim" />);
@@ -179,4 +181,50 @@ test('the page of the call is a place, and any other move leaves it', () => {
   expect([there.call, there.opened]).toEqual([true, true]);
   expect(moved(there, { tab: 'devices' }).call).toBe(false);
   expect(moved(there, { chat: 'x' }).call).toBe(false);
+});
+
+test('a place on the shared picture: the letter boxes give none', () => {
+  const landscape = { width: 1920, height: 1080 };
+  const box = { width: 800, height: 800 }; // bars of 175 above and below
+  expect(pictureAt(box, landscape, 0, 175)).toEqual({ x: 0, y: 0 });
+  expect(pictureAt(box, landscape, 400, 400)).toEqual({ x: 32768, y: 32768 });
+  expect(pictureAt(box, landscape, 800, 625)).toEqual({ x: 65535, y: 65535 });
+  expect([pictureAt(box, landscape, 400, 170), pictureAt(box, landscape, 400, 630)]).toEqual([null, null]);
+  const portrait = { width: 720, height: 1600 }; // bars of 220 left and right
+  expect(pictureAt(box, portrait, 220, 0)).toEqual({ x: 0, y: 0 });
+  expect(pictureAt(box, portrait, 580, 800)).toEqual({ x: 65535, y: 65535 });
+  expect([pictureAt(box, portrait, 100, 400), pictureAt(box, portrait, 700, 400), pictureAt(box, { width: 0, height: 0 }, 1, 1)]).toEqual([null, null, null]);
+});
+
+test('questions about the screen and a look at an own device', () => {
+  const id = 'a'.repeat(32);
+  expect(buildCall('callStart', [id, 'screen']).body).toEqual({ contact: id, mode: 'screen' });
+  expect(buildCall('callAsk', ['control'])).toEqual({ path: '/api/hub/call/ask', method: 'POST', body: { what: 'control' } });
+  expect(buildCall('callSay', ['screen', false]).body).toEqual({ what: 'screen', yes: false });
+  expect(buildCall('callStop', ['control']).body).toEqual({ what: 'control' });
+  expect(() => buildCall('callAsk', ['all'])).toThrow('Invalid request.');
+  const area = { x: 1920, y: 0, w: 2560, h: 1440, tw: 4480, th: 1440 };
+  expect(buildCall('callMedia', [{ mic: false, cam: false, screen: true, w: 2560, h: 1440, area }]).body!.area).toEqual(area);
+  const display = (x: number, width: number, height: number) => ({ bounds: { x, y: 0, width, height }, scaleFactor: 1 });
+  expect(shareArea(2560, 1440, [display(0, 1920, 1080), display(1920, 2560, 1440)])).toEqual(area);
+  expect([shareArea(1920, 1080, [display(0, 1920, 1080)]), shareArea(1920, 1080, [display(0, 1920, 1080), display(1920, 1920, 1080)])]).toEqual([undefined, undefined]);
+  expect(renderToStaticMarkup(<AskScreen name="Karim" what="control" onAnswer={() => {}} />)).toContain('Karim wants to see and control your screen.');
+  const device = { id, type: 'phone', relation: 'own', online: true, removed: false } as Parameters<typeof deviceTiles>[0];
+  const services = app.hub!.services.call ? app.hub!.services : { ...app.hub!.services, call };
+  const labels = (change: object) => deviceTiles({ ...device, ...change }, services).map((tile) => tile.label);
+  expect(labels({})).toContain('See and control');
+  expect(labels({ type: 'desktop' })).toContain('See live');
+  expect(labels({ relation: 'friend' })).not.toContain('See and control');
+});
+
+test('the page of a shared screen: the menu, control, and no microphone for a look', () => {
+  const theirs = { ...media, screen: true };
+  const track = {} as MediaStreamTrack;
+  const controlled = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, theirs, got: true }, theirs: { cam: null, screen: track } }} />);
+  for (const word of ['More', 'You control Karim', 'sharedScreen controlled']) expect(controlled, word).toContain(word);
+  const given = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, given: true } }} />);
+  for (const word of ['Karim controls this screen', 'Stop']) expect(given).toContain(word);
+  const look = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, mode: 'screen' } }} />);
+  expect(look).not.toContain('microphone');
+  expect(look).toContain('End call');
 });

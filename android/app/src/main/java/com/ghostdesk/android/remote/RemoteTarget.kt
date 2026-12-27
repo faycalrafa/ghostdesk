@@ -25,6 +25,9 @@ import com.ghostdesk.android.nearby.NearbyVerdict
 import com.ghostdesk.android.nearby.nearbyPlain
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -33,7 +36,14 @@ import kotlinx.serialization.json.put
 /* This phone as the target of `remote` (C5): who may control it and what each packet does, as gd_remote.c. */
 
 private const val HOLD_MS = 1000L
+private const val SWEEP_MS = 250L
 private const val CONTROLLERS_MAX = 4
+
+private val watcher = ScheduledThreadPoolExecutor(1) { Thread(it, "remote-grant").apply { isDaemon = true } }.apply {
+    removeOnCancelPolicy = true
+    setKeepAliveTime(10, TimeUnit.SECONDS)
+    allowCoreThreadTimeOut(true)
+}
 
 /** What needs the accessibility service. */
 interface RemoteHands {
@@ -226,19 +236,43 @@ class RemoteTarget(
     private val paired: (String) -> Boolean, private val friend: (String) -> NearbyFriend?,
     private val hands: () -> RemoteHands?, private val sound: RemoteSound, private val locked: () -> Boolean,
     private val form: () -> String, private val notice: RemoteNotice,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Allowed in a call now (R9): asked before the own rule, and again while such a channel is open. */
+    private val granted: (String) -> Boolean = { false }
 ) : NearbyServiceHandler {
     override val name = REMOTE_SERVICE
 
-    private class Controller(val channel: NearbyChannel, val session: RemoteSession)
+    private class Controller(val channel: NearbyChannel, val session: RemoteSession, val byCall: Boolean)
 
     private val controllers = ConcurrentHashMap<String, Controller>()
+    private var watching: ScheduledFuture<*>? = null
+
+    /** Ends what a call let in and no longer does. */
+    fun sweep() {
+        controllers.values.filter { it.byCall && !granted(it.channel.peer) }.forEach {
+            it.session.stop()
+            it.channel.close("permission")
+        }
+    }
+
+    @Synchronized
+    private fun watch() {
+        val needed = controllers.values.any { it.byCall }
+        if (needed && watching == null) {
+            watching = watcher.scheduleWithFixedDelay(::sweep, SWEEP_MS, SWEEP_MS, TimeUnit.MILLISECONDS)
+        } else if (!needed) {
+            watching?.cancel(false)
+            watching = null
+        }
+    }
 
     override fun judge(ask: NearbyServiceAsk): NearbyVerdict {
         val use = (ask.args["use"] as? JsonPrimitive)?.content
+        val called = granted(ask.id)
         return when {
-            ask.relation == NearbyRelation.STRANGER -> NearbyVerdict.TurnAway("unpaired")
+            ask.relation == NearbyRelation.STRANGER && !called -> NearbyVerdict.TurnAway("unpaired")
             use != "remote" && use != "gamepad" -> NearbyVerdict.TurnAway("invalid")
+            called -> NearbyVerdict.LetIn(answerArgs(ask))
             ask.relation == NearbyRelation.OWN || friend(ask.id)?.remote == true -> NearbyVerdict.LetIn(answerArgs(ask))
             else -> NearbyVerdict.AskOwner
         }
@@ -254,7 +288,7 @@ class RemoteTarget(
     }
 
     /** Checked again: the pairing or the friendship may be gone since [judge]. */
-    fun admits(ask: NearbyServiceAsk): Boolean = when (ask.relation) {
+    fun admits(ask: NearbyServiceAsk): Boolean = granted(ask.id) || when (ask.relation) {
         NearbyRelation.OWN -> paired(ask.id)
         NearbyRelation.FRIEND -> friend(ask.id) != null
         NearbyRelation.STRANGER -> false
@@ -264,7 +298,8 @@ class RemoteTarget(
         if (!admits(ask)) return channel.close("permission")
         if (controllers.size >= CONTROLLERS_MAX) return channel.close("full")
         val session = RemoteSession(ask.relation == NearbyRelation.OWN, hands, sound, locked, clock) { channel.send(it) }
-        controllers[channel.id] = Controller(channel, session)
+        controllers[channel.id] = Controller(channel, session, granted(ask.id))
+        watch()
         notice.show(channel.id, nearbyPlain(ask.name))
     }
 
@@ -279,6 +314,7 @@ class RemoteTarget(
 
     override fun onClose(channel: NearbyChannel, reason: String) {
         controllers.remove(channel.id)?.session?.end()
+        watch()
         notice.hide(channel.id)
     }
 
@@ -334,7 +370,9 @@ private class RemoteNotification(private val context: Context) : RemoteNotice {
 
 /** The target of this phone. [context] is the application's. */
 @SuppressLint("UnspecifiedRegisterReceiverFlag") // ContextCompat keeps it unexported on every version
-fun remoteTarget(context: Context, paired: (String) -> Boolean, friend: (String) -> NearbyFriend?): RemoteTarget {
+fun remoteTarget(
+    context: Context, paired: (String) -> Boolean, friend: (String) -> NearbyFriend?, granted: (String) -> Boolean
+): RemoteTarget {
     val audio = context.getSystemService(AudioManager::class.java)
     val keyguard = context.getSystemService(KeyguardManager::class.java)
     val target = RemoteTarget(
@@ -344,7 +382,7 @@ fun remoteTarget(context: Context, paired: (String) -> Boolean, friend: (String)
             val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
             if (mode == Configuration.UI_MODE_TYPE_TELEVISION) "tv" else ""
         },
-        RemoteNotification(context)
+        RemoteNotification(context), granted = granted
     )
     val stop = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

@@ -1,7 +1,7 @@
 // Every request that the window can cause, as one function each. A value that does not look right never
 // reaches the host, and no text of an error repeats a value: one of them is a passkey.
 
-import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, QrKind, Talk, Who } from '../shared/api.ts';
+import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, QrKind, ShareArea, Talk, Who } from '../shared/api.ts';
 
 export interface HostCall {
   path: string;
@@ -98,6 +98,33 @@ function signalOf(value: unknown): Record<string, unknown> {
   if (sdp) return { sdp: { type: oneOf(sdp.type, ['offer', 'answer']), sdp: text(sdp.sdp, 60_000) } };
   need(typeof ice === 'object' && ice !== null);
   return { ice: { c: text(ice.c, 1000), mid: text(ice.mid, 16, 0), line: whole(ice.line, 0, 255) } };
+}
+
+const CALL_MODES = ['call', 'screen'] as const;
+const WHATS = ['screen', 'control'] as const;
+
+function areaOf(value: ShareArea): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const key of ['x', 'y', 'w', 'h', 'tw', 'th'] as const) out[key] = whole(value[key], 0, 65535);
+  return out;
+}
+
+interface Display { bounds: { x: number; y: number; width: number; height: number }; scaleFactor: number }
+
+/** The one screen of several that has the shared size, within the whole desktop; undefined: take all of it. */
+export function shareArea(w: number, h: number, displays: Display[]): ShareArea | undefined {
+  if (displays.length < 2) return undefined;
+  const places = displays.map(({ bounds, scaleFactor: s }) => ({
+    x: Math.round(bounds.x * s), y: Math.round(bounds.y * s), w: Math.round(bounds.width * s), h: Math.round(bounds.height * s),
+  }));
+  const same = places.filter((place) => Math.abs(place.w - w) <= 2 && Math.abs(place.h - h) <= 2);
+  if (same.length !== 1) return undefined;
+  const left = Math.min(...places.map((p) => p.x));
+  const top = Math.min(...places.map((p) => p.y));
+  const tw = Math.max(...places.map((p) => p.x + p.w)) - left;
+  const th = Math.max(...places.map((p) => p.y + p.h)) - top;
+  const [one] = same;
+  return { x: one!.x - left, y: one!.y - top, w: one!.w, h: one!.h, tw, th };
 }
 
 const ASKS: readonly AskWhat[] = ['control', 'screen', 'folders'];
@@ -201,17 +228,21 @@ const BUILDERS: Builders = {
   walkieLeave: () => hub('walkie/leave'),
   walkieTalk: (on) => hub('walkie/talk', { on: flag(on) }),
 
-  callStart: (contact) => hub('call/start', { contact: id(contact) }),
+  callStart: (contact, mode) => hub('call/start', { contact: id(contact), ...(mode === undefined ? {} : { mode: oneOf(mode, CALL_MODES) }) }),
+  callAsk: (what) => hub('call/ask', { what: oneOf(what, WHATS) }),
+  callSay: (what, yes) => hub('call/say', { what: oneOf(what, WHATS), yes: flag(yes) }),
+  callStop: (what) => hub('call/stop', { what: oneOf(what, WHATS) }),
   callTake: () => hub('call/take'),
   callDecline: () => hub('call/decline'),
   callEnd: () => hub('call/end'),
   callSignal: (signal) => hub('call/signal', signalOf(signal)),
   callMedia: (media) => {
     need(typeof media === 'object' && media !== null);
-    const { mic, cam, screen, w, h } = media;
+    const { mic, cam, screen, w, h, area } = media;
     return hub('call/media', {
       mic: flag(mic), cam: flag(cam), screen: flag(screen),
       ...(w === undefined ? {} : { w: whole(w, 0, 32768) }), ...(h === undefined ? {} : { h: whole(h, 0, 32768) }),
+      ...(area === undefined ? {} : { area: areaOf(area) }),
     });
   },
 

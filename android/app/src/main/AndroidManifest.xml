@@ -167,6 +167,15 @@
             android:taskAffinity=""
             android:theme="@style/Theme.GhostDesk" />
 
+        <!-- What the notification of a question about this screen opens. -->
+        <activity
+            android:name=".ui.call.CallShareActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".call.CallDeclineReceiver"
             android:exported="false" />

@@ -46,6 +46,10 @@ typedef struct {
     void *user;
 } gd_people_t;
 
+/* May this device control this computer because of a call (R9): allowed there, the screen shared and
+ * the call open. */
+bool gd_call_controls(gd_services_t *s, const char *device);
+
 /* `n` and `trust` must outlive every call but gd_services_free(). */
 gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust);
 /* Stops the services. No other call may be running or follow. */

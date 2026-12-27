@@ -33,7 +33,15 @@ data class CallState(
     /** Of the last end, only when idle. */
     val why: String = "",
     /** The other side's, the last 64, oldest first; [seq] numbers them and never starts again. */
-    val signals: List<Pair<Long, CallSignal>> = emptyList(), val seq: Long = 0
+    val signals: List<Pair<Long, CallSignal>> = emptyList(), val seq: Long = 0,
+    /** Mode `screen`: a look at an own device, without ringing. */
+    val screenMode: Boolean = false,
+    /** "screen", "control" or "": the question of the other side and ours. */
+    val ask: String = "", val asked: String = "",
+    /** Control: they may control this phone; this side may control theirs. */
+    val given: Boolean = false, val got: Boolean = false,
+    /** Grow with each "no" to a question of ours, and each wish to end our sharing. */
+    val refused: Int = 0, val stops: Int = 0
 ) {
     /** The microphone may be open. */
     val live: Boolean get() = phase == CallPhase.RINGING_OUT || phase == CallPhase.OPEN
@@ -96,6 +104,7 @@ internal val NEVER_RANG = setOf("old", "off", "hidden", "unpaired", "unreachable
 internal fun callEndWords(why: String, name: String, incoming: Boolean): String = when {
     why == "connection" -> "The connection was lost."
     incoming -> ""
+    why == "unavailable" -> "$name cannot show its screen."
     why == "timeout" -> "$name did not answer."
     why == "declined" -> "$name declined."
     why == "busy" -> "$name is in another call."
@@ -119,8 +128,12 @@ internal fun judgeCall(people: CallPeople, ask: NearbyServiceAsk, busy: Boolean)
     val mode = ask.args.str("mode")
     fun away(reason: String) = NearbyVerdict.TurnAway(reason)
     if (ask.args.num("v") != 1L || !hex16(ask.args.str("call")) || mode != "call" && mode != "screen") return away("invalid")
-    // A picture of a screen comes with a later version.
-    if (mode == "screen") return away(if (ask.relation == NearbyRelation.OWN) "unavailable" else "unpaired")
+    // A look at a screen: own devices only, without ringing.
+    if (mode == "screen") return when {
+        ask.relation != NearbyRelation.OWN -> away("unpaired")
+        busy -> away("busy")
+        else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", false) })
+    }
     val (_, talk, blocked) = contactOf(people, ask)
     return when {
         ask.relation == NearbyRelation.OWN -> away("invalid")

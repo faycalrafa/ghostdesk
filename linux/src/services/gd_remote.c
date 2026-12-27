@@ -234,7 +234,8 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
                                  char **answer_args) {
     gd_remote_t *r = user;
     const char *use = tr_jv_str(tr_jv_get(ask->args, "use"), "");
-    if (ask->relation == TR_NEARBY_STRANGER) *reason = "unpaired";
+    bool called = gd_call_controls(r->services, ask->id); /* before its own rule */
+    if (ask->relation == TR_NEARBY_STRANGER && !called) *reason = "unpaired";
     else if (strcmp(use, "remote") != 0 && strcmp(use, "gamepad") != 0) *reason = "invalid";
     else if (tr_uinput_remote_unavailable_reason()) *reason = "unavailable";
     if (*reason) return TR_NEARBY_TURN_AWAY;
@@ -250,7 +251,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     tr_jb_obj_end(&jb);
     free(*answer_args);
     *answer_args = tr_jb_take(&jb, NULL);
-    if (ask->relation == TR_NEARBY_OWN || lets_in(r, ask->id)) return TR_NEARBY_LET_IN;
+    if (called || ask->relation == TR_NEARBY_OWN || lets_in(r, ask->id)) return TR_NEARBY_LET_IN;
     pthread_mutex_lock(&r->mu);
     if (!was_asked(r, ask->id)) {
         memcpy(r->asked[r->asked_next], ask->id, ID_LEN + 1);
@@ -262,11 +263,11 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
 
 /* A device that controls this computer. Returns why not, or NULL. */
 static const char *admit(gd_remote_t *r, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask) {
-    bool own = ask->relation == TR_NEARBY_OWN;
+    bool own = ask->relation == TR_NEARBY_OWN, called = gd_call_controls(r->services, ask->id);
     /* Checked again: the owner may have changed their mind since judge(). */
-    if (own ? !tr_nearby_trust_find(r->trust, ask->id, NULL)
-            : !tr_nearby_friends_find(tr_nearby_friends_of(r->n), ask->id, NULL) ||
-                  (!lets_in(r, ask->id) && !was_asked(r, ask->id))) {
+    if (!called && (own ? !tr_nearby_trust_find(r->trust, ask->id, NULL)
+                        : !tr_nearby_friends_find(tr_nearby_friends_of(r->n), ask->id, NULL) ||
+                              (!lets_in(r, ask->id) && !was_asked(r, ask->id)))) {
         return "permission";
     }
     in_t *s = in_of(r, NULL);
@@ -278,6 +279,7 @@ static const char *admit(gd_remote_t *r, tr_nearby_channel_t *ch, const tr_nearb
     memset(s, 0, sizeof(*s));
     s->ch = tr_nearby_channel_ref(ch);
     s->own = own;
+    s->by_call = called;
     memcpy(s->name, ask->name, sizeof(s->name));
     start_notice(s);
     pthread_cond_signal(&r->cond);
@@ -362,7 +364,14 @@ static void *tick_main(void *arg) {
             continue;
         }
         for (size_t i = 0; i < IN_MAX; ++i) {
-            if (r->in[i].ch && !r->in[i].over) gd_remote_held_tick(&r->in[i].held, OUTPUT(r), now_ms());
+            in_t *s = &r->in[i];
+            if (!s->ch || s->over) continue;
+            if (s->by_call && !gd_call_controls(r->services, tr_nearby_channel_device(s->ch))) {
+                gd_remote_end(r, s);
+                tr_nearby_channel_close(s->ch, "permission");
+                continue;
+            }
+            gd_remote_held_tick(&s->held, OUTPUT(r), now_ms());
         }
         pthread_mutex_unlock(&r->mu);
         usleep(TICK_MS * 1000);

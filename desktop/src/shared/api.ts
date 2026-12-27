@@ -1,7 +1,7 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, Level, Talk, Who } from './state.ts';
+import type { AppState, AvMode, CallWhat, Level, Talk, Who } from './state.ts';
 
 export type * from './state.ts';
 
@@ -23,7 +23,9 @@ export type CallSignalOut =
   | { sdp: { type: 'offer' | 'answer'; sdp: string } }
   | { ice: { c: string; mid: string; line: number } };
 /** What this side of a call sends; `w` and `h`: the size of the shared screen. */
-export interface CallMediaOut { mic: boolean; cam: boolean; screen: boolean; w?: number; h?: number }
+export interface CallMediaOut { mic: boolean; cam: boolean; screen: boolean; w?: number; h?: number; area?: ShareArea }
+/** Where the shared screen is on the whole desktop; the main process fills it in. */
+export interface ShareArea { x: number; y: number; w: number; h: number; tw: number; th: number }
 
 /** The functions of the host, with their values and what they answer. */
 export interface HostCalls {
@@ -92,7 +94,11 @@ export interface HostCalls {
   walkieLeave: () => Done;
   walkieTalk: (on: boolean) => Done;
 
-  callStart: (contact: string) => Done;
+  /** Mode 'screen': a look at an own device, without ringing. */
+  callStart: (contact: string, mode?: 'call' | 'screen') => Done;
+  callAsk: (what: CallWhat) => Done;
+  callSay: (what: CallWhat, yes: boolean) => Done;
+  callStop: (what: CallWhat) => Done;
   callTake: () => Done;
   callDecline: () => Done;
   callEnd: () => Done;

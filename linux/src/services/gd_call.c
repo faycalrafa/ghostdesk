@@ -82,6 +82,24 @@ void gd_call_send_media_locked(gd_call_t *c) {
     (void)gd_call_send_locked(c->ch, &jb);
 }
 
+void gd_call_send_what_locked(tr_nearby_channel_t *ch, const char *t, const char *what, int yes) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 64);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "t", t);
+    tr_jb_kv_str(&jb, "what", what);
+    if (yes >= 0) tr_jb_kv_bool(&jb, "yes", yes != 0);
+    tr_jb_obj_end(&jb);
+    (void)gd_call_send_locked(ch, &jb);
+}
+
+bool gd_call_has_control(gd_call_t *c, const char *device) {
+    pthread_mutex_lock(&c->mu);
+    bool yes = c->state == CALL_OPEN && c->given && c->mine.screen && strcmp(c->device, device) == 0;
+    pthread_mutex_unlock(&c->mu);
+    return yes;
+}
+
 /* ---- the states ---- */
 
 static void forget_signals(gd_call_t *c) {
@@ -105,7 +123,9 @@ void gd_call_reset_locked(gd_call_t *c) {
     forget_signals(c);
     c->id[0] = c->contact[0] = c->name[0] = c->device[0] = c->why[0] = '\0';
     c->mine = c->theirs = (call_media_t){0};
-    c->incoming = c->ch_reach = false;
+    c->incoming = c->ch_reach = c->screen = c->given = c->got = false;
+    c->ask[0] = c->asked[0] = '\0';
+    c->refused = c->stops = 0;
     c->leg_count = 0;
     c->opened_ms = 0;
 }
@@ -140,9 +160,11 @@ void gd_call_end_locked(gd_call_t *c, const char *why, call_after_t *after) {
     if (c->state == CALL_IDLE) return;
     snprintf(c->why, sizeof(c->why), "%s", why);
     after->changed = true;
-    after->over = c->state == CALL_RINGING_IN;
+    after->over = c->state == CALL_RINGING_IN && !c->screen;
     /* Another device of this person took it: that one tells of the call. */
-    after->line = strcmp(why, "taken") != 0 && (c->incoming || !never_rang(why));
+    after->line = !c->screen && strcmp(why, "taken") != 0 && (c->incoming || !never_rang(why));
+    c->given = c->got = false;
+    c->ask[0] = c->asked[0] = '\0';
     after->out = !c->incoming;
     after->ms = c->state == CALL_OPEN ? gd_call_now_ms() - c->opened_ms : 0;
     if (c->state == CALL_OPEN && after->ms < 1) after->ms = 1;
@@ -216,13 +238,21 @@ static void *tick(void *arg) {
         ts.tv_sec += ts.tv_nsec / 1000000000L;
         ts.tv_nsec %= 1000000000L;
         (void)pthread_cond_timedwait(&c->cond, &c->mu, &ts);
-        int64_t rung = gd_call_now_ms() - c->started_ms;
-        if (c->quit || !((c->state == CALL_RINGING_OUT && rung >= RING_MS) ||
-                         (c->state == CALL_RINGING_IN && rung >= RUNG_MS))) {
+        int64_t now = gd_call_now_ms(), rung = now - c->started_ms;
+        call_after_t after = {0};
+        if (c->quit) continue;
+        if (c->state == CALL_RINGING_IN && c->screen && rung >= CALL_WAIT_MS) {
+            gd_call_end_locked(c, "unavailable", &after); /* no desktop app took it */
+        } else if ((c->state == CALL_RINGING_OUT && rung >= RING_MS) ||
+                   (c->state == CALL_RINGING_IN && !c->screen && rung >= RUNG_MS)) {
+            gd_call_end_locked(c, "timeout", &after);
+        } else if (c->state == CALL_OPEN && c->ask[0] && now >= c->ask_until) {
+            gd_call_send_what_locked(c->ch, "say", c->ask, 0);
+            c->ask[0] = '\0';
+            after.changed = true;
+        } else {
             continue;
         }
-        call_after_t after = {0};
-        gd_call_end_locked(c, "timeout", &after);
         pthread_mutex_unlock(&c->mu);
         gd_call_after(c, &after);
         pthread_mutex_lock(&c->mu);

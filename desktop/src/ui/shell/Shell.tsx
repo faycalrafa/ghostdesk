@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { AppState } from '../../shared/api.ts';
+import { AskScreen } from '../call/AskScreen.tsx';
 import { CallBar } from '../call/CallBar.tsx';
 import { CallPage } from '../call/CallPage.tsx';
 import { Ringing } from '../call/Ringing.tsx';
@@ -115,9 +116,10 @@ export function Shell({ app, devices, rail }: ShellProps) {
       <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
         <LinkBar hub={app.hub} />
         {call && !shown && <CallBar call={call} />}
-        {shown ? <CallPage view={view} /> : page}
+        {shown ? <CallPage app={app} view={view} /> : page}
       </Layout>
-      {view.call?.state === 'ringing_in' && <Ringing key={view.call.id} name={view.name} />}
+      {view.call?.state === 'ringing_in' && view.call.mode === 'call' && <Ringing key={view.call.id} name={view.name} />}
+      {view.call?.ask && view.call.mode === 'call' && <AskScreen name={view.name} what={view.call.ask} onAnswer={view.answer} />}
       {view.closing && (
         <Dialog title={t('desk.callEndWith', { name: view.name })} confirm={t('desk.callEnd')} danger onClose={view.keep} onConfirm={view.endAndClose} />
       )}

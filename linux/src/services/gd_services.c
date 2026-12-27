@@ -23,6 +23,7 @@
 #define SLICE_MS 200
 
 /* Weak: tests that fake the nearby engine link the registry without the features. */
+#pragma weak gd_call_has_control
 #pragma weak gd_call_new
 #pragma weak gd_call_people
 #pragma weak gd_call_serve
@@ -73,6 +74,7 @@ struct gd_services {
     _Atomic(gd_chat_t *) chat; /* atomic: a service's thread may look while they are freed */
     _Atomic(gd_sync_t *) sync;
     gd_remote_t *remote;
+    _Atomic(gd_call_t *) call; /* atomic: the remote's thread may look while they are freed */
     gd_cast_t *cast;
     gd_link_t *link;
     gd_screen_t *screen;
@@ -82,6 +84,11 @@ struct gd_services {
     uint64_t version;
     int waiting;
 };
+
+bool gd_call_controls(gd_services_t *s, const char *device) {
+    gd_call_t *call = s->call;
+    return call && gd_call_has_control && gd_call_has_control(call, device);
+}
 
 static void revoke_friend(gd_services_t *s, const char *device_id) {
     if (s->remote) gd_remote_revoke(s->remote, device_id);
@@ -117,6 +124,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     gd_call_t *call = gd_call_new && n && trust ? gd_call_new(s, trust) : NULL;
     if (call && s->chat && gd_chat_people) gd_call_people(call, gd_chat_people(s->chat));
     if (call) gd_call_serve(call);
+    s->call = call;
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }
@@ -127,6 +135,7 @@ void gd_services_free(gd_services_t *s) {
     s->sync = NULL;
     s->chat = NULL;
     s->remote = NULL;
+    s->call = NULL;
     s->cast = NULL;
     s->link = NULL;
     s->screen = NULL;

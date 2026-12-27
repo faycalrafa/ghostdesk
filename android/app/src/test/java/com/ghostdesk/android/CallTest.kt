@@ -1,6 +1,8 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.call.CALL_ASK_MS
 import com.ghostdesk.android.call.CALL_RING_MS
+import com.ghostdesk.android.call.captureSize
 import com.ghostdesk.android.call.CallBridge
 import com.ghostdesk.android.call.CallContact
 import com.ghostdesk.android.call.CallDatagramBridge
@@ -23,6 +25,7 @@ import com.ghostdesk.android.nearby.NearbyVerdict
 import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.reach.ReachService
 import com.ghostdesk.android.reach.ReachWire
+import com.ghostdesk.android.ui.call.pictureAt
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -32,6 +35,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +54,8 @@ class CallTest {
         var blocked = false
         var talk = ChatTalk.ASK
         var old = false
+        /** Devices of this side's own owner. */
+        var paired = setOf<String>()
         var contacts = HashMap<String, List<String>>()
         val lines = mutableListOf<String>()
         val taken = mutableListOf<CallDatagramBridge>()
@@ -62,7 +69,7 @@ class CallTest {
             }
         }, object : CallLines {
             override fun devices() = sides.keys.filter { it != id }.map {
-                NearbyDevice(it, "Device", "phone", listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)))
+                NearbyDevice(it, "Device", "phone", listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)), paired = it in paired)
             }
 
             override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? {
@@ -216,6 +223,117 @@ class CallTest {
         val screen = buildJsonObject { put("v", 1); put("call", "0".repeat(16)); put("mode", "screen") }
         val asked = NearbyServiceAsk(a.id, "Device", "", "phone", "", NearbyRelation.FRIEND, false, screen)
         assertEquals(NearbyVerdict.TurnAway("unpaired"), a.service.judge(asked))
+    }
+
+    private fun shared() = CallMedia(screen = true, w = 1920, h = 1080)
+
+    /** [a] asks to control [b], which shares its screen and says yes. */
+    private fun allow(a: Side, b: Side) {
+        assertTrue(a.service.ask("control"))
+        pump()
+        assertEquals("control", b.state.ask)
+        assertFalse(b.service.controls(a.id))
+        if (!b.state.media.screen) {
+            assertFalse(b.service.say("control", true)) // nothing shared
+            b.service.media(shared())
+        }
+        assertTrue(b.service.say("control", true))
+        assertTrue(b.service.controls(a.id))
+        pump()
+        assertTrue(a.state.got)
+    }
+
+    @Test
+    fun controlOnlyAfterAYesAndOnlyWhileShared() {
+        val a = side(1)
+        val b = side(2)
+        a.service.start(b.id)
+        pump()
+        assertFalse(a.service.ask("control"))
+        b.service.take()
+        pump()
+        assertFalse(b.service.say("control", true)) // not asked
+        assertTrue(a.service.ask("screen"))
+        pump()
+        assertTrue(b.service.say("screen", false))
+        pump()
+        assertEquals(1, a.state.refused)
+
+        allow(a, b)
+        assertFalse(b.service.controls(id(3)))
+        assertFalse(a.service.controls(b.id))
+        assertTrue(b.service.stopWhat("control"))
+        assertFalse(b.service.controls(a.id))
+        pump()
+        assertFalse(a.state.got)
+
+        allow(a, b)
+        assertTrue(a.service.stopWhat("control"))
+        pump()
+        assertFalse(b.service.controls(a.id))
+
+        allow(a, b)
+        b.service.media(CallMedia())
+        assertFalse(b.service.controls(a.id))
+        pump()
+        assertFalse(a.state.got)
+        b.service.media(shared())
+        assertFalse(b.service.controls(a.id)) // sharing again gives nothing back
+
+        a.service.ask("control") // nobody answers: no
+        pump()
+        now += CALL_ASK_MS
+        b.service.tick()
+        pump()
+        assertEquals("", b.state.ask)
+        assertEquals(2, a.state.refused)
+
+        allow(a, b)
+        a.service.hangUp()
+        pump()
+        assertFalse(b.service.controls(a.id))
+    }
+
+    @Test
+    fun aLookIsAtAnOwnDeviceAndLeavesNoLine() {
+        val a = side(1)
+        val b = side(2)
+        assertEquals("This device is not in reach.", a.service.start(b.id, screen = true))
+        a.paired = setOf(b.id)
+        b.relation = NearbyRelation.FRIEND
+        a.service.start(b.id, screen = true)
+        pump()
+        assertEquals("unpaired", a.state.why)
+        b.relation = NearbyRelation.OWN
+        a.service.start(b.id, screen = true)
+        pump()
+        assertEquals(CallPhase.RINGING_IN, b.state.phase)
+        assertTrue(b.state.screenMode)
+        assertTrue(b.service.take())
+        pump()
+        allow(a, b)
+        a.service.hangUp()
+        pump()
+        assertEquals("ended", b.state.why)
+        assertTrue(a.lines.isEmpty() && b.lines.isEmpty())
+    }
+
+    @Test
+    fun letterBoxes() {
+        fun at(picW: Int, picH: Int, x: Float, y: Float) = pictureAt(800f, 800f, picW, picH, x, y)
+        assertEquals(0 to 0, at(1920, 1080, 0f, 175f)) // bars of 175 above and below
+        assertEquals(32768 to 32768, at(1920, 1080, 400f, 400f))
+        assertEquals(65535 to 65535, at(1920, 1080, 800f, 625f))
+        assertNull(at(1920, 1080, 400f, 170f))
+        assertNull(at(1920, 1080, 400f, 630f))
+        assertEquals(0 to 0, at(720, 1600, 220f, 0f)) // bars of 220 left and right
+        assertEquals(65535 to 65535, at(720, 1600, 580f, 800f))
+        assertNull(at(720, 1600, 100f, 400f))
+        assertNull(at(720, 1600, 700f, 400f))
+        assertNull(at(0, 0, 1f, 1f))
+        assertEquals(1280 to 720, captureSize(1920, 1080))
+        assertEquals(576 to 1280, captureSize(1080, 2400))
+        assertEquals(720 to 1280, captureSize(720, 1280))
     }
 
     @Test

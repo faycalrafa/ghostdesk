@@ -15,6 +15,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
 | Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
+| The other screen of a call | `SharedScreen` | `call/SharedScreen.tsx` | a call only; frame of 2 px in the accent while controlled |
 | A call that goes on | `CallBar` | `call/CallBar.tsx` | a `.linkBar` on every page but the call's own, leads back; a ringing call uses the `.request` frame (`call/Ringing.tsx`); a channel is not this |
 | Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
@@ -69,6 +70,7 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | A call that goes on | `CallBar` | `ui/call/CallParts.kt` | on top of every page but the call's own, leads back |
 | A ringing call | `RingScreen`, `RingDialog` | `ui/call/RingScreen.kt` | the whole screen; on a TV the dialog |
 | Picture of a call | `VideoView` | `ui/call/CallParts.kt` | a call only |
+| The other screen of a call | `SharedScreen` | `ui/call/SharedScreen.kt` | a call only; a border in `primary` while controlled |
 | Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
 | TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
 

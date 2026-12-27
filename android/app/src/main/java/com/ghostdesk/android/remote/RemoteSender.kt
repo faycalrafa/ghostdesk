@@ -203,6 +203,23 @@ class RemoteNetworkOutput(services: NearbyServices, device: NearbyDevice, use: S
     @Synchronized
     override fun scroll(dx: Int, dy: Int) = send(RemoteWire.scroll(dx, dy))
 
+    /** A place on the other side's shared picture; a finger that is down is repeated where it is now. */
+    @Synchronized
+    fun point(phase: Int, x: Int, y: Int) {
+        val up = RemoteWire.point(2, x, y)
+        when (phase) {
+            1 -> hold("p", true, RemoteWire.point(1, x, y), up)
+            0 -> {
+                if ("p" in held) held["p"] = RemoteWire.point(1, x, y) to up
+                send(RemoteWire.point(0, x, y))
+            }
+            else -> {
+                held.remove("p")
+                send(up)
+            }
+        }
+    }
+
     @Synchronized
     override fun text(s: String) = RemoteWire.text(s).forEach(::send)
 

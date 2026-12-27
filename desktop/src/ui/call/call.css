@@ -7,3 +7,11 @@
 .callControls .iconButton { width: 44px; height: 44px; }
 .callControls .button { height: 44px; }
 .callWords .icon { margin-right: 8px; vertical-align: -4px; }
+.sharedScreen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.sharedPicture { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.sharedScreen.controlled { border: 2px solid var(--accent); }
+.sharedSurface { position: relative; flex: 1; min-height: 0; touch-action: none; }
+.sharedScreen.controlled .callPicture { bottom: auto; height: calc(100% - var(--phone-keys, 0px)); }
+.sharedScreen.controlled:has(.phoneKeys) { --phone-keys: 60px; }
+.phoneKeys { display: flex; flex: none; justify-content: center; align-items: center; gap: var(--space-3); height: 60px; background: var(--bg-surface); }
+.phoneKeys .button { height: 44px; }
