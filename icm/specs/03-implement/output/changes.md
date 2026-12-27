@@ -19,3 +19,23 @@ Deviations:
 - `.gitignore` gets `android/app/.cxx/`.
 - `lo_seal` and `lo_open` refuse empty plain text, so 0 always means failure.
 - `ReachNative.wipe` fills the Kotlin array; it needs no native call.
+
+## Slice 2 — Linux: search on every interface
+
+Files changed: `linux/src/nearby/tr_nearby_{discovery,beacon,scan}.c`, `tr_nearby_{beacon,scan}.h` (new),
+`tr_nearby_devices.c`, `tr_nearby_mesh.{c,h}`, `tr_nearby.{c,h}`, `linux/src/cli_nearby.c`,
+`linux/src/host/tr_host_nearby.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`,
+`linux/tests/test_host_nearby.c`.
+
+Tests added: `linux/tests/test_nearby_beacon.c`.
+
+Deviations:
+- `tests/test_host_nearby.c` fakes the engine, so it got two empty fakes for the new calls.
+- The mesh also accepts loopback hints and answers while loopback is the only network, and no longer stops
+  when there is no own network; without this neither the beacon nor the search could list anything there.
+- Test hook `tr_nearby_test_discovery()` keeps the new test on 127.0.0.1 and picks the port of the search.
+  "An entry of another net is dropped" is tested on the pure filter `tr_nearby_discovery_wants()`.
+- `tr_nearby_scan_now` and `tr_nearby_search_json` (builds `search`, so the host file stays under 500 lines)
+  are declared in `tr_nearby_scan.h`.
+- `beacon` and `mdns` count addresses heard since the network came up; `search` those of the last search.
+- `ghostdesk nearby scan` waits the full 6 s.

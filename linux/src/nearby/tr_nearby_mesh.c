@@ -10,13 +10,19 @@
 
 #define MESH_LAN_RETRY_MS 60000
 #define MESH_LAN_ASK_LIMIT_MS 3000
-#define MESH_LAN_PROBES_PER_TICK 2
+#define MESH_LAN_PROBES_PER_TICK 8
+#define MESH_HINT_AGAIN_MS 10000
 #define MESH_NEVER (INT64_MIN / 2)
 #define MESH_DEVICES_PER_ADDR 8
 
 static bool is_shareable_lan(uint32_t addr) {
     uint32_t h = ntohl(addr);
     return (h >> 24) != 127 && tr_nearby_ip_allowed(addr);
+}
+
+/* Loopback is a network of its own only when there is no other. With the lock held. */
+static bool on_lan_locked(const tr_nearby_t *n, uint32_t addr) {
+    return is_shareable_lan(addr) || (n->on_loopback && (ntohl(addr) >> 24) == 127);
 }
 
 static bool ip_in_list(const char list[][16], size_t count, const char *ip) {
@@ -217,7 +223,11 @@ void tr_nearby_heard_lan(tr_nearby_t *n, const char *id, const tr_nearby_hello_t
                          uint32_t addr, uint16_t port) {
     char ip[16];
     struct in_addr in = {.s_addr = addr};
-    if (!n || !id || !hello || port == 0 || !is_shareable_lan(addr)) return;
+    if (!n || !id || !hello || port == 0) return;
+    pthread_mutex_lock(&n->mu);
+    bool on_lan = on_lan_locked(n, addr);
+    pthread_mutex_unlock(&n->mu);
+    if (!on_lan) return;
     if (strcmp(id, n->identity.id) == 0 || !inet_ntop(AF_INET, &in, ip, sizeof(ip))) return;
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
     if (!tr_nearby_peer_allowed(addr, nets, tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX))) return;
@@ -256,6 +266,27 @@ void tr_nearby_heard_lan(tr_nearby_t *n, const char *id, const tr_nearby_hello_t
     }
     pthread_mutex_unlock(&n->mu);
     if (changed) tr_nearby_devices_changed(n);
+}
+
+void tr_nearby_mesh_hint(tr_nearby_t *n, uint32_t addr, uint16_t port) {
+    bool due = false;
+    pthread_mutex_lock(&n->mu);
+    if (port != 0 && on_lan_locked(n, addr) && !listed_at_locked(n, TR_NEARBY_LAN, addr, port)) {
+        int64_t now = tr_nearby_tailnet_ms(n);
+        (void)add_hint_locked(n, addr, port, false, now);
+        for (size_t i = 0; i < n->mesh_hint_count; ++i) {
+            tr_nearby_mesh_hint_t *h = &n->mesh_hints[i];
+            if (h->addr != addr || h->port != port) continue;
+            due = h->asked_ms == MESH_NEVER || now - h->asked_ms >= MESH_HINT_AGAIN_MS;
+            if (due) h->asked_ms = MESH_NEVER;
+        }
+    }
+    pthread_mutex_unlock(&n->mu);
+    if (due) {
+        uint64_t one = 1;
+        ssize_t ignored = write(n->wake_fd, &one, sizeof(one));
+        (void)ignored;
+    }
 }
 
 static bool probe_lan_once(tr_nearby_t *n, uint32_t addr, uint16_t port) {
@@ -311,11 +342,10 @@ static bool probe_lan_once(tr_nearby_t *n, uint32_t addr, uint16_t port) {
     return ok;
 }
 
-void tr_nearby_mesh_tick_lan(tr_nearby_t *n) {
-    if (!n) return;
+bool tr_nearby_mesh_tick_lan(tr_nearby_t *n) {
+    if (!n) return false;
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
     size_t net_count = tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX);
-    if (net_count == 0) return;
 
     struct {
         uint32_t addr;
@@ -323,17 +353,22 @@ void tr_nearby_mesh_tick_lan(tr_nearby_t *n) {
         bool is_hint;
     } todo[MESH_LAN_PROBES_PER_TICK];
     size_t count = 0;
+    bool more = false;
     int64_t now = tr_nearby_now_ms();
     int64_t tnow = tr_nearby_tailnet_ms(n);
 
     pthread_mutex_lock(&n->mu);
-    for (size_t i = 0; i < n->mesh_hint_count && count < MESH_LAN_PROBES_PER_TICK; ++i) {
+    for (size_t i = 0; i < n->mesh_hint_count; ++i) {
         tr_nearby_mesh_hint_t *h = &n->mesh_hints[i];
         if (h->tailnet || h->port == 0 || h->misses >= TR_NEARBY_MESH_MISSES_MAX) continue;
         if (tnow - h->seen_ms >= TR_NEARBY_MESH_TTL_MS) continue;
-        if (!tr_nearby_peer_allowed(h->addr, nets, net_count)) continue;
+        if (!on_lan_locked(n, h->addr) || !tr_nearby_peer_allowed(h->addr, nets, net_count)) continue;
         if (tnow - h->asked_ms < MESH_LAN_RETRY_MS) continue;
         if (listed_at_locked(n, TR_NEARBY_LAN, h->addr, h->port)) continue;
+        if (count == MESH_LAN_PROBES_PER_TICK) {
+            more = true;
+            break;
+        }
         h->asked_ms = tnow;
         todo[count].addr = h->addr;
         todo[count].port = h->port;
@@ -362,4 +397,5 @@ void tr_nearby_mesh_tick_lan(tr_nearby_t *n) {
             pthread_mutex_unlock(&n->mu);
         }
     }
+    return more;
 }

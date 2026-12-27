@@ -45,6 +45,8 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
 }
 void tr_nearby_stop(tr_nearby_t *n) { (void)n; }
 void tr_nearby_looking(tr_nearby_t *n) { (void)n, g_looks++; }
+void tr_nearby_scan_now(tr_nearby_t *n) { (void)n; }
+void tr_nearby_search_json(tr_nearby_t *n, tr_jb_t *jb) { (void)n, (void)jb; }
 size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
     assert(n && cap >= 2);
     out[0] = (tr_nearby_device_t){.id = PEER, .name = "Mum", .type = "phone"};

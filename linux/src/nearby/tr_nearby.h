@@ -7,6 +7,7 @@
 #include "tr_nearby_guard.h"
 #include "tr_nearby_mesh.h"
 #include "tr_nearby_route.h"
+#include "tr_nearby_scan.h"
 #include "tr_nearby_transfer.h"
 #include "tr_nearby_trust.h"
 #include "tr_nearby_wire.h"
@@ -23,7 +24,6 @@
 #define TR_NEARBY_TRANSFERS_MAX 16
 #define TR_NEARBY_DEVICES_MAX 64
 
-typedef struct tr_nearby tr_nearby_t;
 struct tr_person; /* tr_person.h */
 
 typedef struct {
@@ -366,6 +366,7 @@ struct tr_nearby {
     int64_t ble_scan_until_ms;
     bool (*fast_hook)(void *, const char *); void *fast_user;
     struct tr_person *person;
+    struct tr_nearby_search *search;
     bool (*welcome_hook)(void *, const char *); void *welcome_user;
 };
 
@@ -416,6 +417,8 @@ void tr_nearby_transfer_finish(tr_nearby_t *n, tr_nearby_entry_t *e, tr_nearby_t
 
 tr_mdns_t *tr_nearby_announce(const tr_nearby_t *n, const char *service, const char *ip, uint16_t port,
                               bool anonymous, const char *user);
+/* An announcement, heard by one of the browsers. */
+void tr_nearby_found(tr_nearby_t *n, const tr_mdns_found_t *f);
 /* Follows announcements, visibility and address changes. */
 void *tr_nearby_discovery_main(void *arg);
 

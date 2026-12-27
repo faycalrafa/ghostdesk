@@ -33,7 +33,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 
 **Part A — finding devices**
 - [x] Slice 1 — Version, contracts document, shared library
-- [ ] Slice 2 — Linux: search on every interface
+- [x] Slice 2 — Linux: search on every interface
 - [ ] Slice 3 — Android: search on every interface
 - [ ] Slice 4 — Linux: outer router, `reach` service
 - [ ] Slice 5 — Android: outer router, `reach` service

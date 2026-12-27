@@ -376,6 +376,7 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);
+    tr_nearby_search_json(n, &jb);
     tr_jb_obj_end(&jb);
     tr_host_nearby_send_built(conn, &jb);
 }
@@ -455,6 +456,11 @@ void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
         /* Whoever only follows a transfer does not look for devices. */
         if (strcmp(req->query, "follow=1") != 0) tr_nearby_looking(h->n);
         handle_list(h, conn);
+        return;
+    }
+    if (strcmp(req->method, "POST") == 0 && strcmp(rest, "/scan") == 0) {
+        tr_nearby_scan_now(h->n);
+        tr_host_nearby_send_ok(conn);
         return;
     }
     static const char *const actions[] = {"send", "answer", "cancel", "visible"};

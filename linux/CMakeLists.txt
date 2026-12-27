@@ -160,6 +160,9 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_wire_access.c
   src/nearby/tr_nearby_wire_service.c
   src/nearby/tr_nearby_devices.c
+  src/nearby/tr_nearby_discovery.c
+  src/nearby/tr_nearby_beacon.c
+  src/nearby/tr_nearby_scan.c
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_mesh.c
   src/nearby/tr_nearby_receive.c
@@ -989,6 +992,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_access.c
     src/nearby/tr_nearby_wire_access.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_mesh.c
     src/nearby/tr_nearby_receive.c
@@ -1073,6 +1079,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_nearby_channel tests/test_nearby_channel.c tests/test_nearby_channel_raw.c
     ${NEARBY_SOURCES})
   add_executable(test_nearby_friends tests/test_nearby_friends.c ${NEARBY_SOURCES})
+  add_executable(test_nearby_beacon tests/test_nearby_beacon.c ${NEARBY_SOURCES})
   add_executable(test_nearby_routes tests/test_nearby_nonip_routes.c ${NEARBY_SOURCES})
   target_compile_definitions(test_nearby_routes PRIVATE TR_NEARBY_TLS_NO_WEAK_BLE=1)
   target_link_options(test_nearby_routes PRIVATE -Wl,--wrap=tr_ble_connect)
@@ -1140,7 +1147,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     target_link_libraries(${t} PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
-  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes)
+  foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes
+      test_nearby_beacon)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -1533,6 +1541,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_access.c
     src/nearby/tr_nearby_wire_access.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_mesh.c
     src/nearby/tr_nearby_receive.c
@@ -1594,6 +1605,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_access.c
     src/nearby/tr_nearby_wire_access.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_mesh.c
     src/nearby/tr_nearby_receive.c
@@ -1648,6 +1662,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_access.c
     src/nearby/tr_nearby_wire_access.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_mesh.c
     src/nearby/tr_nearby_receive.c
@@ -1836,6 +1853,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_access.c
     src/nearby/tr_nearby_wire_access.c
     src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
     src/nearby/tr_nearby_tailnet.c
     src/nearby/tr_nearby_mesh.c
     src/nearby/tr_nearby_receive.c

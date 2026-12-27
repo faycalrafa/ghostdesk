@@ -42,8 +42,13 @@ void tr_nearby_mesh_miss_locked(tr_nearby_t *n, uint32_t addr, uint16_t port, in
 void tr_nearby_heard_lan(tr_nearby_t *n, const char *id, const tr_nearby_hello_t *hello,
                          uint32_t addr, uint16_t port);
 
-/* Probes up to 2 due LAN mesh hints or mDNS LAN peers for gossip exchange. */
-void tr_nearby_mesh_tick_lan(tr_nearby_t *n);
+/* A beacon or the search found something that listens there on the own network: ask it now,
+ * unless it was asked in the last 10 s. */
+void tr_nearby_mesh_hint(tr_nearby_t *n, uint32_t addr, uint16_t port);
+
+/* Probes up to 8 due LAN mesh hints or mDNS LAN peers for gossip exchange. True while a hint
+ * is still due. */
+bool tr_nearby_mesh_tick_lan(tr_nearby_t *n);
 
 /* Shared helpers for anonymous/open probing across Tailscale and LAN mesh. */
 SSL_CTX *tr_nearby_throwaway_context(const tr_nearby_identity_t *own);

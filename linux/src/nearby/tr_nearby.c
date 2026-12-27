@@ -238,6 +238,14 @@ void tr_nearby_set_visible(tr_nearby_t *n, bool visible) {
     tr_nearby_ble_wake(n);
 }
 
+void tr_nearby_scan_now(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    n->search->now = true;
+    pthread_mutex_unlock(&n->mu);
+    ring(n->wake_fd);
+    tr_nearby_looking(n);
+}
+
 bool tr_nearby_visible(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     bool visible = n->visible;
@@ -340,6 +348,7 @@ static void destroy(tr_nearby_t *n) {
     if (n->auto_wake_fd >= 0) close(n->auto_wake_fd);
     SSL_CTX_free(n->ctx);
     tr_nearby_identity_free(&n->identity);
+    free(n->search);
     pthread_cond_destroy(&n->idle);
     pthread_mutex_destroy(&n->mu);
     free(n);
@@ -357,7 +366,10 @@ static void open_friends(tr_nearby_t *n, const char *dir, const char *identity_p
 tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     if (cfg && cfg->err && cfg->err_cap) cfg->err[0] = '\0';
     tr_nearby_t *n = (cfg && cfg->transfer) ? calloc(1, sizeof(*n)) : NULL;
-    if (!n) return NULL;
+    if (!n || !(n->search = calloc(1, sizeof(*n->search)))) {
+        free(n);
+        return NULL;
+    }
     pthread_mutex_init(&n->mu, NULL);
     pthread_cond_init(&n->idle, NULL);
     n->listen_fd = -1;

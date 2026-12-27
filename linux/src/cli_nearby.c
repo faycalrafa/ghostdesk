@@ -15,10 +15,12 @@
 #include <unistd.h>
 
 #define POLL_US 300000
+#define SCAN_WAIT_S 6
 
 static const char k_nearby_help[] =
     "Usage:\n"
     "  ghostdesk nearby [--json]              List nearby devices and waiting requests\n"
+    "  ghostdesk nearby scan                  Search every network now, then list\n"
     "  ghostdesk nearby accept <request>      Accept files, or let a device control this computer\n"
     "  ghostdesk nearby refuse <request>      Refuse a waiting request\n"
     "  ghostdesk nearby pair <name or code>   Pair again with one of your devices\n"
@@ -177,6 +179,26 @@ static void print_list(const tr_jv_t *root) {
     gd_nearby_print_control(root);
 }
 
+/* Asks the host to search, waits for it and says what each network showed. */
+static int scan(uint16_t port) {
+    if (!gd_nearby_act(port, "/api/nearby/scan", NULL, NULL, NULL, false, false)) return 1;
+    puts("Searching...");
+    fflush(stdout);
+    sleep(SCAN_WAIT_S);
+    tr_jv_t *root = gd_nearby_request(port, "GET", "/api/nearby", NULL, false);
+    if (!root) return 1;
+    const tr_jv_t *nets = tr_jv_get(root, "search");
+    for (size_t i = 0; i < tr_jv_len(nets); ++i) {
+        const tr_jv_t *s = tr_jv_at(nets, i);
+        printf("%s (%s): beacon %lld, search %lld\n", gd_nearby_field(s, "net"), gd_nearby_field(s, "interface"),
+               (long long)tr_jv_i64(tr_jv_get(s, "beacon"), 0), (long long)tr_jv_i64(tr_jv_get(s, "search"), 0));
+    }
+    puts("");
+    print_list(root);
+    tr_json_free(root);
+    return 0;
+}
+
 int gd_cmd_nearby(int argc, char **argv) {
     if (gd_nearby_wants_help(argc, argv)) {
         fputs(k_nearby_help, stdout);
@@ -214,6 +236,7 @@ int gd_cmd_nearby(int argc, char **argv) {
         return ok ? 0 : 1;
     }
     const char *verb = !json && count < 3 ? words[0] : "", *what = count == 2 ? words[1] : NULL;
+    if (!what && strcmp(verb, "scan") == 0) return scan(port);
     if (what && strcmp(verb, "pair") == 0) return gd_nearby_pair(port, what);
     bool accept = strcmp(verb, "accept") == 0;
     if (what && (accept || strcmp(verb, "refuse") == 0)) {

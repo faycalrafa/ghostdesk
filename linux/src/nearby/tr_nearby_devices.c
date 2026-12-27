@@ -5,16 +5,14 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-#define SERVICE "_ghostdesk-share._tcp.local"
 #define DEVICE_TTL_MS 60000
 #define PROBE_MS 1000
-#define DISCOVERY_TICK_MS 5000
+#define CLAIM_CHECK_MS 5000
 /* Of all listed ones, so that one computer cannot push out the others. */
 #define DEVICES_PER_ADDRESS 8
 #define MISSES_MAX 2
@@ -210,8 +208,7 @@ static void believe_locked(tr_nearby_t *n, size_t i, const tr_mdns_found_t *f) {
 }
 
 /* Browsing also hears this computer: our own id is dropped. */
-static void on_found(void *user, const tr_mdns_found_t *f) {
-    tr_nearby_t *n = user;
+void tr_nearby_found(tr_nearby_t *n, const tr_mdns_found_t *f) {
     char code[TR_NEARBY_CODE_LEN + 1];
     if (!tr_nearby_code(f->id, code) || strcmp(f->id, n->identity.id) == 0) return;
     struct in_addr addr = {0};
@@ -351,7 +348,7 @@ bool tr_nearby_set_own_tailnet(tr_nearby_t *n, uint32_t own) {
 /* Checks one device that was not heard for a while, or about which another address
  * said something: a sleeping phone may miss questions and still accept connections.
  * False when there was none to check. */
-static bool check_one_silent_device(tr_nearby_t *n) {
+bool tr_nearby_check_silent(tr_nearby_t *n) {
     int64_t now = tr_nearby_now_ms();
     tr_nearby_seen_t dev;
     bool found = false;
@@ -361,7 +358,7 @@ static bool check_one_silent_device(tr_nearby_t *n) {
         /* False claims must not make this computer knock without end. */
         found = d->routes[TR_NEARBY_LAN].port != 0 &&
                 (d->routes[TR_NEARBY_LAN].seen_ms <= now - DEVICE_TTL_MS ||
-                 (d->claimed && now - d->checked_ms >= DISCOVERY_TICK_MS));
+                 (d->claimed && now - d->checked_ms >= CLAIM_CHECK_MS));
         if (found) dev = *d;
     }
     pthread_mutex_unlock(&n->mu);
@@ -408,21 +405,21 @@ void tr_nearby_test_add_device(tr_nearby_t *n, const char *id, const char *name,
     pthread_mutex_lock(&n->mu);
     n->on_loopback = true;
     pthread_mutex_unlock(&n->mu);
-    on_found(n, &f);
+    tr_nearby_found(n, &f);
 }
 
 void tr_nearby_test_goodbye(tr_nearby_t *n, const char *id, const char *ip) {
     tr_mdns_found_t f = {.gone = true};
     snprintf(f.id, sizeof(f.id), "%s", id);
     snprintf(f.ip, sizeof(f.ip), "%s", ip);
-    on_found(n, &f);
+    tr_nearby_found(n, &f);
 }
 
 void tr_nearby_test_check(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     for (size_t i = 0; i < n->device_count; ++i) n->devices[i].checked_ms = INT64_MIN / 2;
     pthread_mutex_unlock(&n->mu);
-    while (check_one_silent_device(n)) {
+    while (tr_nearby_check_silent(n)) {
     }
 }
 
@@ -432,64 +429,7 @@ void tr_nearby_test_expire(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     for (size_t i = 0; i < n->device_count; ++i) n->devices[i].routes[TR_NEARBY_LAN].seen_ms -= DEVICE_TTL_MS;
     pthread_mutex_unlock(&n->mu);
-    while (check_one_silent_device(n)) {
+    while (tr_nearby_check_silent(n)) {
     }
 }
 #endif
-
-/* ---- discovery ---- */
-
-/* Follows visibility, who may ask, and address changes, and drops devices that went away. */
-void *tr_nearby_discovery_main(void *arg) {
-    tr_nearby_t *n = arg;
-    char ip[INET_ADDRSTRLEN] = "";
-    uint16_t own_port = 0; /* of `own` */
-    bool own_anonymous = false;
-    char own_user[64] = "";
-    tr_mdns_t *own = NULL;
-    tr_mdns_browse_t *browse = NULL;
-    for (;;) {
-        char now_ip[INET_ADDRSTRLEN];
-        tr_nearby_local_address(now_ip, sizeof(now_ip));
-        if (strcmp(ip, now_ip) != 0) {
-            tr_mdns_stop(own);
-            tr_mdns_browse_stop(browse);
-            own = NULL;
-            browse = NULL;
-            memcpy(ip, now_ip, sizeof(ip));
-        }
-        pthread_mutex_lock(&n->mu);
-        uint16_t port = n->visible ? n->port : 0; /* 0 also until the listener is open */
-        n->on_loopback = strncmp(ip, "127.", 4) == 0;
-        pthread_mutex_unlock(&n->mu);
-        if (ip[0] && !browse) browse = tr_mdns_browse_start(SERVICE, ip, on_found, n);
-        bool anonymous = n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_PAIRED;
-        char user[64] = ""; /* named only when everybody may see us */
-        if (n->trust && tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE) tr_nearby_own_user(n, user);
-        if (own && (port != own_port || anonymous != own_anonymous || strcmp(user, own_user) != 0)) {
-            tr_mdns_stop(own);
-            own = NULL;
-        }
-        if (ip[0] && port != 0 && !own) {
-            own = tr_nearby_announce(n, SERVICE, ip, port, anonymous, user);
-            memcpy(own_user, user, sizeof(own_user));
-            own_port = port;
-            own_anonymous = anonymous;
-        }
-        bool more = check_one_silent_device(n);
-        tr_nearby_mesh_tick_lan(n);
-        struct pollfd p[2] = {{.fd = n->stop_fd, .events = POLLIN},
-                              {.fd = n->wake_fd, .events = POLLIN}};
-        (void)poll(p, 2, more ? 0 : DISCOVERY_TICK_MS);
-        if (p[0].revents) break;
-        if (p[1].revents) {
-            uint64_t drained;
-            ssize_t ignored = read(n->wake_fd, &drained, sizeof(drained));
-            (void)ignored;
-        }
-    }
-    tr_mdns_stop(own);
-    tr_mdns_browse_stop(browse);
-    tr_nearby_worker_done(n);
-    return NULL;
-}
