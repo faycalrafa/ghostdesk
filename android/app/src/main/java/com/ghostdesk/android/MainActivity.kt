@@ -21,6 +21,8 @@ import androidx.compose.runtime.getValue
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.isOthersContent
 import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.NearbyQr
+import com.ghostdesk.android.nearby.QrKind
 import com.ghostdesk.android.remote.RemoteAction
 import com.ghostdesk.android.remote.RemoteKeys
 import com.ghostdesk.android.theme.GhostDeskTheme
@@ -48,6 +50,8 @@ class MainActivity : ComponentActivity() {
         val waits = savedInstanceState?.getBoolean(SHARE_WAITS)
             ?: (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
         if (waits && viewModel.share.value == null) handleIncomingIntent(intent)
+        // Once: not again for a screen that is built anew.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleLink(intent)
         autoConnectDone = savedInstanceState != null
 
         val tv = isTv(this)
@@ -62,7 +66,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 // The viewer would cover a share or a request that needs an answer.
                 val asked = viewModel.share.value != null || NearbyHub.transfers.value.any { it.incoming && it.state == null } ||
-                    NearbyHub.pairing.value?.finished == false
+                    NearbyHub.pairing.value?.finished == false || NearbyHub.qr.linked.value != null
                 if (!autoConnectDone && !asked && settings.autoReconnectLast) {
                     val last = machines.firstOrNull { it.lastConnectedMs > 0L }
                     if (last != null) {
@@ -132,6 +136,19 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+        handleLink(intent)
+    }
+
+    /** A `lightsout://add` link: the owner is asked first, and only the own scanner may join an account. */
+    private fun handleLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW || intent.data?.scheme != "lightsout") return
+        NearbyHub.settings(this)
+        val add = NearbyQr.parse(intent.dataString.orEmpty())
+        when (add?.kind) {
+            QrKind.FRIEND -> NearbyHub.qr.linked.value = add
+            QrKind.DEVICE -> viewModel.postMessage("To join an account, scan the code with Lightsout.")
+            null -> viewModel.postMessage("This is not a Lightsout code.")
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

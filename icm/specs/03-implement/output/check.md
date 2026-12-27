@@ -11,3 +11,4 @@ pass
 - Slice 9: pass — bun types, 93 tests, build ok; desktop-shots no error, overflow or small target; check_ui ok; check_caps 0 violations
 slice 10: pass — gradle testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest: BUILD SUCCESSFUL; android-shots: 0 failed (MainScreensTest theApp fails on real LAN devices, see changes.md)
 - Slice 11: pass — cmake --build build-full; ctest test_(nearby|host_nearby) 20/20; bun types, 94 tests, build ok; check_ui ok; check_caps 0 violations
+- Slice 12: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug, minifyReleaseWithR8 BUILD SUCCESSFUL (heap 4096m); NearbyQrTest 5/5; test_nearby_qr 1/1; check_caps 0 violations; no device or picture check

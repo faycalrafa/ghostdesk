@@ -1,0 +1,14 @@
+{
+  "cases": [
+    {
+      "text": "lightsout://add?v=1&k=f&id=00112233445566778899aabbccddeeff&u=Karim%20B%C3%A9n&t=0123456789abcdef0123456789abcdef&a=192.168.1.20:7445,100.101.102.103:7445",
+      "kind": "f", "id": "00112233445566778899aabbccddeeff", "user": "Karim Bén", "token": "0123456789abcdef0123456789abcdef",
+      "addresses": ["192.168.1.20:7445", "100.101.102.103:7445"]
+    },
+    {
+      "text": "lightsout://add?v=1&k=d&id=ffeeddccbbaa99887766554433221100&u=&t=ffffffffffffffffffffffffffffffff&a=",
+      "kind": "d", "id": "ffeeddccbbaa99887766554433221100", "user": "", "token": "ffffffffffffffffffffffffffffffff",
+      "addresses": []
+    }
+  ]
+}

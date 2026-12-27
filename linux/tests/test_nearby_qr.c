@@ -43,6 +43,18 @@ static void test_store(void) {
     assert(!tr_nearby_qr_take(&q, TR_NEARBY_QR_DEVICE, other, 9));
 }
 
+/* The names of the parameters of a text, in their order: "v,k,id,". */
+static void keys(const char *text, char out[64]) {
+    size_t o = 0;
+    const char *at = strchr(text, '?');
+    while (at && *at != '"') {
+        for (++at; *at && *at != '=' && o < 62; ++at) out[o++] = *at;
+        out[o++] = ',';
+        at = strpbrk(at, "&\"");
+    }
+    out[o] = '\0';
+}
+
 static tr_nearby_trust_t *g_ta, *g_tb;
 static tr_person_t *g_pa, *g_pb;
 
@@ -92,6 +104,19 @@ static void shown(tr_nearby_t *n, tr_nearby_qr_kind_t kind, char token[33]) {
     assert(t);
     memcpy(token, t + 3, 32);
     token[32] = '\0';
+
+    /* The same form as the text that the Android app reads and writes. */
+    static char fixture[4096];
+    FILE *file = fopen(FIXTURES "/qr-add.json", "r");
+    assert(file);
+    fixture[fread(fixture, 1, sizeof(fixture) - 1, file)] = '\0';
+    fclose(file);
+    const char *example = strstr(fixture, "lightsout://add?");
+    assert(example);
+    char mine[64], theirs[64];
+    keys(text, mine);
+    keys(example, theirs);
+    assert(strcmp(mine, theirs) == 0);
 }
 
 static bool is_friend(const char *dir, const char *id) {

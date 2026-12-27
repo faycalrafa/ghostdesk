@@ -60,7 +60,9 @@ fun AccountScreen(
     busy: Boolean,
     error: String?,
     onSave: (user: String, passkey: String) -> Unit,
-    onLater: () -> Unit
+    onLater: () -> Unit,
+    /** Takes the account from a device that has it; null where that cannot be done. */
+    onScan: (() -> Unit)? = null
 ) {
     var user by rememberSaveable { mutableStateOf(current.orEmpty()) }
     // Not saveable: Android would keep them outside the app.
@@ -130,6 +132,12 @@ fun AccountScreen(
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface
                 )
                 laterButton(Modifier.focusRequester(later))
+            }
+            if (onScan != null) {
+                OutlinedButton(
+                    onClick = onScan, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small, border = hairlineBorder()
+                ) { Text("Scan from another device") }
             }
             Field("Username", user, { user = it }, secret = false, enabled = !busy)
             Field("Passkey", passkey, { passkey = it }, secret = true, enabled = !busy)

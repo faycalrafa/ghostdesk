@@ -1,0 +1,218 @@
+package com.ghostdesk.android.ui.qr
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.NearbyQr
+import com.ghostdesk.android.nearby.QrAdd
+import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.theme.dialogHairline
+import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.ui.ghost.GhostMood
+import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.ui.shell.PageBar
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import java.util.concurrent.Executors
+
+internal const val QR_NOT_OURS = "This is not a Lightsout code."
+
+private sealed interface Scan {
+    data class Looking(val said: String = "") : Scan
+    data class Working(val name: String) : Scan
+    data class Done(val said: String) : Scan
+    data class Failed(val said: String) : Scan
+}
+
+/** Scans a code and does what it says. [onDone] gets the sentence about what happened. */
+@Composable
+internal fun QrScanScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
+    val context = LocalContext.current
+    var allowed by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    var scan by remember { mutableStateOf<Scan>(Scan.Looking()) }
+    val done by rememberUpdatedState(onDone)
+    LaunchedEffect(scan) { (scan as? Scan.Done)?.let { done(it.said) } }
+
+    fun read(text: String) {
+        if (scan !is Scan.Looking) return
+        val add = NearbyQr.parse(text)
+        if (add == null) return run { scan = Scan.Looking(QR_NOT_OURS) }
+        scan = Scan.Working(nearbyPlain(add.user.ifEmpty { "that device" }))
+        NearbyHub.qr.add(add) { ok, said -> scan = if (ok) Scan.Done(said) else Scan.Failed(said) }
+    }
+
+    Scaffold(
+        Modifier.tvPadding(), containerColor = MaterialTheme.colorScheme.background, topBar = { PageBar("Scan a QR code", onBack) }
+    ) { padding ->
+        val space = Modifier.fillMaxSize().padding(padding).padding(24.dp)
+        val now = scan
+        if (!allowed) {
+            GhostState(GhostMood.PEEK_KEYBOARD, "Camera needed", "Lightsout needs the camera to scan.", space) {
+                Button({ ask.launch(Manifest.permission.CAMERA) }, shape = MaterialTheme.shapes.small) { Text("Allow camera") }
+            }
+        } else if (now is Scan.Failed) {
+            GhostState(GhostMood.UMBRELLA, "Not added", now.said, space) {
+                Button(onClick = { scan = Scan.Looking() }, shape = MaterialTheme.shapes.small) { Text("Scan again") }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (now is Scan.Looking) Camera({ read(it) }) { scan = Scan.Failed("The camera cannot be used.") }
+                }
+                if (now is Scan.Working) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                Text(
+                    when (now) {
+                        is Scan.Looking -> now.said.ifEmpty { "Point the camera at a Lightsout code." }
+                        is Scan.Working -> "Adding ${now.name}…"
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).padding(horizontal = 16.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+    }
+}
+
+/** The back camera; every code it sees goes to [onText], on the main thread. */
+@Composable
+private fun Camera(onText: (String) -> Unit, onFailed: () -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val heard by rememberUpdatedState(onText)
+    val failed by rememberUpdatedState(onFailed)
+    val view = remember { PreviewView(context) }
+    DisposableEffect(owner) {
+        val main = ContextCompat.getMainExecutor(context)
+        val worker = Executors.newSingleThreadExecutor()
+        val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder().setResolutionStrategy(
+                    ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                ).build()
+            )
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        val reader = QRCodeReader()
+        var last = ""
+        analysis.setAnalyzer(worker) { image ->
+            val text = image.use { decode(reader, it) }
+            // The same code stays before the camera for many frames.
+            if (text != null && text != last) {
+                last = text
+                main.execute { heard(text) }
+            }
+        }
+        var provider: ProcessCameraProvider? = null
+        var gone = false
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            if (!gone) runCatching {
+                provider = future.get().also {
+                    it.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                }
+            }.onFailure {
+                AppLog.w("Qr", "The camera cannot be opened: ${it.javaClass.simpleName}")
+                failed()
+            }
+        }, main)
+        onDispose {
+            gone = true
+            analysis.clearAnalyzer()
+            provider?.unbind(preview, analysis)
+            worker.shutdown()
+        }
+    }
+    AndroidView({ view }, Modifier.fillMaxSize().semantics { contentDescription = "Camera" })
+}
+
+/** The code in the brightness plane of [image], if there is one. */
+private fun decode(reader: QRCodeReader, image: ImageProxy): String? {
+    val plane = image.planes[0]
+    val stride = plane.rowStride
+    val bytes = ByteArray(stride * image.height) // the last row may be shorter
+    plane.buffer.get(bytes, 0, minOf(plane.buffer.remaining(), bytes.size))
+    val source = PlanarYUVLuminanceSource(bytes, stride, image.height, 0, 0, image.width, image.height, false)
+    return try {
+        reader.decode(BinaryBitmap(HybridBinarizer(source))).text
+    } catch (_: ReaderException) {
+        null
+    } finally {
+        reader.reset()
+    }
+}
+
+/** A link from another app: nothing happens without a yes. [say] may be called on any thread. */
+@Composable
+internal fun QrLinkQuestion(say: (String) -> Unit) {
+    val linked: QrAdd? by NearbyHub.qr.linked.collectAsState()
+    val add = linked ?: return
+    val name = nearbyPlain(add.user.ifEmpty { "that device" })
+    AlertDialog(
+        onDismissRequest = { NearbyHub.qr.linked.value = null },
+        modifier = Modifier.dialogHairline(), containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp,
+        title = { Text("Add $name as a friend?") },
+        text = { Text("Another app opened a Lightsout link.") },
+        dismissButton = { TextButton(onClick = { NearbyHub.qr.linked.value = null }) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = {
+                NearbyHub.qr.linked.value = null
+                NearbyHub.qr.add(add) { _, said -> say(said) }
+            }) { Text("Add friend") }
+        }
+    )
+}

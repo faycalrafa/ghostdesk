@@ -38,6 +38,7 @@ import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
+import com.ghostdesk.android.ui.qr.QrLinkQuestion
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -232,7 +233,11 @@ fun AppNav(
         }
     }
 
-    if (!settings.setupDone || changingAccount) {
+    val scanQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SCAN)) }
+    val showQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SHOW)) }
+    // The first start may scan instead of typing.
+    val scanning = (stack.last() as? AppRoute.Feature)?.route == FeatureRoutes.QR_SCAN
+    if ((!settings.setupDone || changingAccount) && !scanning) {
         AccountScreen(
             current = account,
             changing = changingAccount,
@@ -242,12 +247,15 @@ fun AppNav(
             onLater = {
                 viewModel.clearAccountError()
                 if (changingAccount) viewModel.changingAccount.value = false else NearbyHub.setupLater()
-            }
+            },
+            onScan = if (changingAccount || tv) null else ({ scanQr(); Unit })
         )
     } else when (val route = stack.last()) {
         is AppRoute.Main -> if (tv && route.tab == MainTab.SETTINGS) {
             BackHandler { stack.show(MainTab.DEVICES) }
-            SettingsTab(settings, account, paired.size, { stack.show(MainTab.DEVICES) }) { stack.add(AppRoute.Settings(it)) }
+            SettingsTab(settings, account, paired.size, { stack.show(MainTab.DEVICES) }, onShowQr = { showQr() }) {
+                stack.add(AppRoute.Settings(it))
+            }
         } else if (tv) {
             TvHome(
                 groups = groups,
@@ -300,6 +308,8 @@ fun AppNav(
                             open.editing = null
                             open.adding = true
                         },
+                        onScanQr = { scanQr() },
+                        onShowQr = { showQr() },
                         onRefresh = viewModel::refreshAllStatuses,
                         nearbyTransfers = shownTransfers(nearbyTransfers),
                         ownCode = ownCode,
@@ -329,7 +339,16 @@ fun AppNav(
         AppRoute.Logs -> {
             LogsScreen(onBack = ::back)
         }
-        is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) { FeatureRoute(route, stack, ::back) }
+        is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) {
+            FeatureRoute(route, stack, ::back, viewModel::postMessage) {
+                viewModel.clearAccountError()
+                viewModel.changingAccount.value = true
+            }
+        }
+    }
+
+    QrLinkQuestion { said ->
+        viewModel.postMessage(said)
     }
 
     AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, ::chatOf, onLaunchViewer, onSendFiles)

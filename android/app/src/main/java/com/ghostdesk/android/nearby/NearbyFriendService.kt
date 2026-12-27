@@ -17,13 +17,16 @@ private const val TELLS_AT_ONCE = 8
 private const val TELL = "tell"
 
 /** `{"op":op,"v":2,"person":card,"state":state}`; without a card as an older version. */
-internal fun nearbyFriendArgs(op: String?, card: PersonCard? = null, state: String? = null): JsonObject = buildJsonObject {
+internal fun nearbyFriendArgs(
+    op: String?, card: PersonCard? = null, state: String? = null, token: String? = null
+): JsonObject = buildJsonObject {
     op?.let { put("op", it) }
     if (card != null) {
         put("v", 2)
         put("person", Json.encodeToJsonElement(PersonCard.serializer(), card))
     }
     state?.let { put("state", it) }
+    token?.let { put("token", it) }
 }
 
 private fun JsonObject.word(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
@@ -42,7 +45,9 @@ class NearbyFriendService(
     private val friends: NearbyFriends, private val services: NearbyServices,
     private val paired: (String) -> Boolean, private val removed: (String) -> Boolean,
     private val card: () -> PersonCard? = { null }, private val listed: (String) -> NearbyDevice? = { null },
-    private val ownId: () -> String = { "" }
+    private val ownId: () -> String = { "" },
+    /** True once for the token of a shown QR code. */
+    private val takeToken: (String) -> Boolean = { false }
 ) : NearbyServiceHandler {
     override val name = NEARBY_FRIEND
 
@@ -75,7 +80,8 @@ class NearbyFriendService(
             ask.args.v2() && theirs == null -> away("invalid")
             !ask.args.v2() || mine == null -> if (friend) NearbyVerdict.LetIn() else NearbyVerdict.AskOwner
             else -> {
-                val both = friend || known(null, ask.id, theirs) || known(NearbyRequests.ASKS, ask.id, theirs)
+                val both = friend || known(null, ask.id, theirs) || known(NearbyRequests.ASKS, ask.id, theirs) ||
+                    "token" in ask.args && takeToken(ask.args.word("token"))
                 NearbyVerdict.LetIn(nearbyFriendArgs(null, mine, if (both) "friends" else "waiting"))
             }
         }
@@ -119,13 +125,22 @@ class NearbyFriendService(
     /* ---- the owner's part ---- */
 
     /** Asks [device] to be friends. Returns what is wrong when nothing can be started; [refused] gets why not. */
-    fun ask(device: NearbyDevice, refused: (String) -> Unit): String? = when {
+    fun ask(device: NearbyDevice, refused: (String) -> Unit): String? = cannotAsk(device)
+        ?: services.open(device, NEARBY_FRIEND, nearbyFriendArgs("ask", card())) { channel, why ->
+            if (channel == null) refused(nearbyFriendRefusal(nearbyPlain(device.name), why))
+        }
+
+    /** As [ask], with the token of a scanned code. [answered] gets null when an answer came, else why not. */
+    fun askByCode(device: NearbyDevice, token: String, answered: (String?) -> Unit): String? = cannotAsk(device)
+        ?: services.open(device, NEARBY_FRIEND, nearbyFriendArgs("ask", card(), token = token)) { channel, why ->
+            answered(if (channel == null) why else null)
+        }
+
+    private fun cannotAsk(device: NearbyDevice): String? = when {
         paired(device.id) -> "That is already one of your devices."
         removed(device.id) -> "You removed that device. Allow it again first."
         friends.full(device.id) -> "You already have $NEARBY_FRIENDS_MAX friends. Remove one and try again."
-        else -> services.open(device, NEARBY_FRIEND, nearbyFriendArgs("ask", card())) { channel, why ->
-            if (channel == null) refused(nearbyFriendRefusal(nearbyPlain(device.name), why))
-        }
+        else -> null
     }
 
     /** [key]: a person id or a device id. False unless there was something to do, and saved. */

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Wifi
@@ -70,11 +71,18 @@ internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: St
 
 /** The groups of the settings; each opens its page. [onBack] only on a TV, where this is no part of the bar. */
 @Composable
-internal fun SettingsTab(settings: AppSettings, account: String?, devices: Int, onBack: (() -> Unit)? = null, onOpen: (SettingsPage) -> Unit) {
+internal fun SettingsTab(
+    settings: AppSettings, account: String?, devices: Int, onBack: (() -> Unit)? = null,
+    /** Only on a TV, which shows codes and has no `+`. */
+    onShowQr: (() -> Unit)? = null, onOpen: (SettingsPage) -> Unit
+) {
     val context = LocalContext.current
     val version = remember { ApkUpdater.currentAppVersion(context) }
     val remoteOn by rememberRemoteOn()
     SettingsFrame("Settings", onBack, gap = 10.dp) {
+        if (onShowQr != null) PageRow(Icons.Outlined.QrCode2, "Show my QR code", onShowQr) {
+            RowLine("A phone scans it to add a friend or a device")
+        }
         for (page in SettingsPage.entries) {
             val warns = page == SettingsPage.REMOTE && !remoteOn
             PageRow(

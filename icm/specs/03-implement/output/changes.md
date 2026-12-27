@@ -291,3 +291,28 @@ Deviations:
 - `u` is the device name without an account. A text over 271 bytes (what `MiniQr` holds) gives up addresses but
   the first, then the end of `u`: Android's parser must take any number of addresses from 0 to 4, and an empty `u`.
 - The page does not learn that a code was used; it keeps showing it until it ends.
+
+## Slice 12 — QR codes: Android scan and show
+
+Files: `android/.../nearby/{NearbyQr,NearbyJoin}.kt` and `ui/qr/{QrScanScreen,QrShowScreen}.kt` (new),
+`nearby/{NearbyHub,NearbyReceive,NearbyFriendService}.kt`, `AppNav.kt`, `AppRoutes.kt`, `MainActivity.kt`,
+`ui/hub/HubScreen.kt`, `ui/account/AccountScreen.kt`, `ui/settings/SettingsTab.kt`, `AndroidManifest.xml`,
+`libs.versions.toml`, `app/build.gradle.kts`, `tests/fixtures/qr-add.json` (new), `linux/tests/test_nearby_qr.c`,
+`shared/third_party/README.md`, `icm/docs/ui-kit.md`, `android/CONTEXT.md`.
+
+Tests added: `NearbyQrTest` (5: host text both ways, strict refusals, once and 5 min, five wrong, `join` token);
+`test_nearby_qr.c` compares the form of its text with the fixture.
+
+UI: Sibling: `ui/account/AccountScreen.kt` · Recipe: Detail · Components: `PageBar`, `Segments`, `GhostState`,
+`Button`, new `QrPicture`. **No pictures were taken and no screen was run on a device or emulator: the UI is not
+verified.** Camera scanning, showing, the link question and `join` against a host need a phone.
+
+Verification: the slice's Gradle tasks BUILD SUCCESSFUL, `NearbyQrTest` 5 tests 0 failures; `test_nearby_qr` 1/1.
+
+Deviations:
+- Serving `join` and `friend` with a token needs `NearbyHub`, `NearbyReceive` and `NearbyFriendService`, which the
+  slice did not list. The desk (show, hide, add, join, waiting link) is `NearbyQrDesk` in `NearbyJoin.kt`.
+- Gradle ran with `-Dorg.gradle.jvmargs=-Xmx4096m` on the command line: with the 2048m of `gradle.properties`
+  lint and dex merging ran out of heap. No file was changed for this.
+- On a TV the entry to show a code is a row in the settings, as the TV has no `+`.
+- A link with `k=d`, and a text that is no code, only show a sentence.

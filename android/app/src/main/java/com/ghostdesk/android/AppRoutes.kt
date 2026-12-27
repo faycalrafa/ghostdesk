@@ -19,13 +19,15 @@ import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.chat.PhotoScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
+import com.ghostdesk.android.ui.qr.QrScanScreen
+import com.ghostdesk.android.ui.qr.QrShowScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
 import com.ghostdesk.android.ui.screen.PictureScreen
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO, QR_SCAN, QR_SHOW }
 
 /** The parts of the app in its bar, in their order. */
 enum class MainTab(val title: String) { CHATS("Chats"), DEVICES("Devices"), FOLDERS("Folders"), SETTINGS("Settings") }
@@ -94,7 +96,11 @@ internal fun rememberRouteStack(): SnapshotStateList<AppRoute> {
 }
 
 @Composable
-internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppRoute>, onBack: () -> Unit) {
+internal fun FeatureRoute(
+    route: AppRoute.Feature, stack: SnapshotStateList<AppRoute>, onBack: () -> Unit,
+    /** Shows a sentence, from any thread. */
+    say: (String) -> Unit, onSetUp: () -> Unit
+) {
     when (route.route) {
         FeatureRoutes.CHATS -> ChatListScreen(
             onBack, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
@@ -109,5 +115,11 @@ internal fun FeatureRoute(route: AppRoute.Feature, stack: SnapshotStateList<AppR
         FeatureRoutes.AV -> AvScreen(route.id, onBack)
         FeatureRoutes.CAST -> CastScreen(route.id, onBack)
         FeatureRoutes.SCREEN -> PictureScreen(route.id, onBack)
+        FeatureRoutes.QR_SCAN -> QrScanScreen(onBack) { said ->
+            say(said)
+            stack.removeAll { it == route }
+            stack.show(MainTab.DEVICES)
+        }
+        FeatureRoutes.QR_SHOW -> QrShowScreen(onBack, onSetUp)
     }
 }

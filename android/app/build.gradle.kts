@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
 
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core) // QR codes: reading and writing
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -17,6 +17,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.DropdownMenu
@@ -91,7 +94,9 @@ fun HubScreen(
     findNearby: @Composable () -> Unit = {},
     /** What this phone casts; empty while it casts nothing. */
     castBar: @Composable () -> Unit = {},
-    personActionsFor: (HubPerson) -> PersonActions = { PersonActions() }
+    personActionsFor: (HubPerson) -> PersonActions = { PersonActions() },
+    onScanQr: () -> Unit = {},
+    onShowQr: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -138,10 +143,14 @@ fun HubScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onAddByLink) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Add by link", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    MoreMenu(listOf(Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)))
+                    ActionMenu(
+                        Icons.Outlined.Add, "Add", listOf(
+                            Triple("Scan a QR code", Icons.Outlined.QrCodeScanner, onScanQr),
+                            Triple("Show my QR code", Icons.Outlined.QrCode2, onShowQr),
+                            Triple("Add by link", Icons.Outlined.Link, onAddByLink)
+                        )
+                    )
+                    ActionMenu(Icons.Outlined.MoreVert, "More", listOf(Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)))
                 }
             )
         }
@@ -242,13 +251,13 @@ fun HubScreen(
 
 private const val PULL_SHOWN_MS = 600L
 
-/** What is needed rarely. */
+/** An icon of the bar that opens a few choices. */
 @Composable
-private fun MoreMenu(entries: List<Triple<String, ImageVector, () -> Unit>>) {
+private fun ActionMenu(icon: ImageVector, label: String, entries: List<Triple<String, ImageVector, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(
             expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

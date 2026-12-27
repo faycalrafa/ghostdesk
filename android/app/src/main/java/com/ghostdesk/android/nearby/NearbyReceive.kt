@@ -44,13 +44,15 @@ fun receiveFiles(
     clock: () -> Long = ::nearbyClock, waits: NearbyWaits = NearbyWaits(), ticket: NearbyTicket = NearbyTicket(),
     name: () -> String = { "" }, pairing: NearbyPairer? = null, services: NearbyServices? = null,
     answerIps: () -> List<String> = { emptyList() },
-    answerPeers: (String) -> List<NearbyPeerHint> = { emptyList() }
+    answerPeers: (String) -> List<NearbyPeerHint> = { emptyList() },
+    /** Answers the message `join`: peer, text, over Bluetooth, blocked. */
+    join: ((String, String, Boolean, Boolean) -> String)? = null
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
         val helloEnd = clock() + HELLO_MS
         val link = nearbyAccept(socket, identity, clock, waits.handshake)
-        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd, answerIps, answerPeers).run(visible)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd, answerIps, answerPeers, join).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -66,7 +68,8 @@ private class Receiving(
     private val events: NearbyEvents, private val clock: () -> Long, private val waits: NearbyWaits,
     private val ticket: NearbyTicket, private val name: () -> String, private val pairing: NearbyPairer?,
     private val services: NearbyServices?, private val helloEnd: Long,
-    private val answerIps: () -> List<String>, private val answerPeers: (String) -> List<NearbyPeerHint>
+    private val answerIps: () -> List<String>, private val answerPeers: (String) -> List<NearbyPeerHint>,
+    private val join: ((String, String, Boolean, Boolean) -> String)?
 ) {
     private var done = 0L
 
@@ -101,6 +104,11 @@ private class Receiving(
             !visible() || unpairedOnly && services?.welcomes(link.peerId) != true -> "hidden"
             !direct && visit.blocked(clock()) -> "limit" // an address says nothing about a known key
             else -> null
+        }
+        // Showing a code is leave enough, also while only paired devices may ask.
+        if (join != null && messageType(text) == "join") {
+            close(join.invoke(link.peerId, text, visit.bluetooth, !direct && visit.blocked(clock())), LINGER_MS)
+            return null
         }
         if (visit.bluetooth && messageType(text) == "connect") {
             close(NearbyReply.refuse("unavailable"))

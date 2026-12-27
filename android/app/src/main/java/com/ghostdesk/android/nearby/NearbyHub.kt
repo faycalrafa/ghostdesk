@@ -147,6 +147,7 @@ object NearbyHub {
     private lateinit var pairer: NearbyPairer
     private lateinit var friendStore: NearbyFriends
     private lateinit var friendService: NearbyFriendService
+    internal lateinit var qr: NearbyQrDesk; private set // only after [settings]
     private lateinit var avAsks: AvAsks
     private lateinit var owner: ChatOwner
     val person: Person? get() = owner.person() // null when none can be made; reads files the first time
@@ -178,8 +179,10 @@ object NearbyHub {
                 ensureFast = { link.ensureFast(it) }, current = ::current)
             link = createLinkService(this.context, { services }, { identity }, { listener.port ?: 0 }, ::current, { transfers.value }, { access.value }) { worker.execute { mergeDevices() } }
             services.register(link)
-            friendService = NearbyFriendService(friendStore, services, { trust.find(it) != null }, trust::removed, { owner.card() }, ::current, { identity.id })
+            friendService = NearbyFriendService(friendStore, services, { trust.find(it) != null }, trust::removed, { owner.card() }, ::current, { identity.id }, { qr.codes.take(QrKind.FRIEND, it) })
             services.register(friendService)
+            qr = NearbyQrDesk(trust, friendStore, { friendService }, { identity }, ::ownName, { listener.port },
+                { mesh.ownIps() }, ::current, { ownTailnetAddress(this.context) }, ::applyAccount)
             owner = ChatOwner(File(this.context.noBackupFilesDir, "nearby"), { identity.id },
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
@@ -353,7 +356,6 @@ object NearbyHub {
     }
 
     private fun ownName(): String = phoneName(context)
-    /* ---- receiving ---- */
     private fun dial(device: NearbyDevice, ticket: NearbyTicket, used: (NearbyRoute) -> Unit = {}): NearbyLink =
         reach(device, { ownTailnetAddress(context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), ble::connectBluetooth, used)
 
@@ -361,11 +363,10 @@ object NearbyHub {
         receiveFiles(
             socket, visit, identity, visibleNow::value, NearbyStorage(context), tracker(from = socket),
             SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer, services = services,
-            answerIps = mesh::ownIps, answerPeers = mesh::peerHints
+            answerIps = mesh::ownIps, answerPeers = mesh::peerHints, join = qr::serveJoin
         )
     }
 
-    /* ---- transfers ---- */
     /** Sends the files behind [uris] to [device]. Returns what is wrong when nothing can be started. */
     fun send(context: Context, device: NearbyDevice, uris: List<Uri>): String? {
         if (uris.isEmpty()) return "There is nothing to send."
@@ -472,8 +473,6 @@ object NearbyHub {
     fun cancelFriend(key: String): Future<*> = worker.submit { friendService.cancel(key) }
     fun endFriend(key: String): Future<*> = worker.submit { friendService.end(key) }
     fun setFriendRemote(key: String, remote: Boolean): Future<*> = worker.submit { friendStore.setRemote(key, remote) }
-
-    /* ---- control ---- */
 
     /**
      * Asks to control [device]; [access] tells how it goes, under the returned id. Null when it is no computer or too many

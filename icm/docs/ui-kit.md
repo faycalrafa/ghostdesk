@@ -62,6 +62,7 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Request of another device | `PromptDialog`, `SafeDialog` | `ui/nearby/` | guards against early and covered taps |
 | Switch with explanation | `SettingSwitchRow` in `SettingsCard`, `CardLine` between | `ui/settings/SettingRow.kt` | |
 | Nothing here | `GhostState` | `ui/ghost/GhostState.kt` | one per screen |
+| QR code | `QrPicture` | `ui/qr/QrShowScreen.kt` | black on white in both themes, 220dp; private to its page; only for what a camera scans |
 | Unread count | Material `Badge` in `primary` | `ui/chat/ChatListScreen.kt` | |
 | Message field | `ChatComposer` | `ui/chat/ChatComposer.kt` | attach, field, microphone or send; recording takes its place |
 | Message | `Bubble`, `Quote` | `ui/chat/ChatBubble.kt` | a conversation only |
