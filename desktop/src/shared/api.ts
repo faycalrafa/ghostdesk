@@ -1,7 +1,7 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, CallWhat, Level, Talk, Who } from './state.ts';
+import type { AppState, AvMode, CallWhat, Level, NodeLimit, NodeLine, Talk, Who } from './state.ts';
 
 export type * from './state.ts';
 
@@ -128,6 +128,12 @@ export interface HostCalls {
   /** `until` in Unix milliseconds; `rows` of 0 and 1 are the modules of the picture. */
   qrShow: (kind: QrKind) => { text: string; until: number; rows: string[] };
   qrHide: (kind: QrKind) => Done;
+
+  nodeSet: (change: { on?: boolean; limit?: NodeLimit }) => Done;
+  /** Deletes the jobs of strangers. */
+  nodeClear: () => Done;
+  /** Up to 100 lines, those before `before` (Unix milliseconds). */
+  nodeLog: (before?: number) => { log: NodeLine[] };
 
   directOn: (on: boolean) => Done;
   directPort: (port: number) => Done;

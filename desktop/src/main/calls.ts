@@ -269,6 +269,16 @@ const BUILDERS: Builders = {
   qrShow: (kind) => nearby('qr', { kind: oneOf(kind, CODES) }),
   qrHide: (kind) => nearby('qr-hide', { kind: oneOf(kind, CODES) }),
 
+  nodeSet: (change) => {
+    need(typeof change === 'object' && change !== null);
+    const { on, limit } = change;
+    need(on !== undefined || limit !== undefined);
+    need(limit === undefined || [50, 200, 1000].includes(limit));
+    return hub('node/set', { ...(on === undefined ? {} : { on: flag(on) }), ...(limit === undefined ? {} : { limit }) });
+  },
+  nodeClear: () => hub('node/clear'),
+  nodeLog: (before) => hub('node/log', before === undefined ? {} : { before: whole(before, 0, Number.MAX_SAFE_INTEGER) }),
+
   directOn: (on) => post('/api/direct', { enabled: flag(on) }),
   directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),
   directCode: () => post('/api/direct', { rotate: true }),

@@ -199,6 +199,36 @@
    },
    "screen": {
     "shots": []
+   },
+   "node": {
+    "on": true, "limit": 200, "used": 48000000, "jobs": 3, "mine": 1, "done": 12,
+    "nodes": [{"id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5", "name": "Office server", "online": true}],
+    "log": [
+     {"at": 1798270000000, "ev": "on"},
+     {"at": 1798270060000, "ev": "node", "device": "Z2XK-9QWE"},
+     {"at": 1798270120000, "ev": "kept", "device": "9KQ2-7HXD"},
+     {"at": 1798270180000, "ev": "delivered", "device": "3FHD-8PLM"},
+     {"at": 1798270240000, "ev": "passing", "device": "M4T8-2WZR"},
+     {"at": 1798270300000, "ev": "refused", "device": "Z2XK-9QWE", "why": "limit"},
+     {"at": 1798270360000, "ev": "expired"},
+     {"at": 1798270420000, "ev": "done"},
+     {"at": 1798270480000, "ev": "lost", "device": "Z2XK-9QWE"},
+     {"at": 1798270540000, "ev": "on"},
+     {"at": 1798270600000, "ev": "node", "device": "Z2XK-9QWE"},
+     {"at": 1798270660000, "ev": "kept", "device": "9KQ2-7HXD"},
+     {"at": 1798270720000, "ev": "delivered", "device": "3FHD-8PLM"},
+     {"at": 1798270780000, "ev": "passing", "device": "M4T8-2WZR"},
+     {"at": 1798270840000, "ev": "refused", "device": "Z2XK-9QWE", "why": "limit"},
+     {"at": 1798270900000, "ev": "expired"},
+     {"at": 1798270960000, "ev": "done"},
+     {"at": 1798271020000, "ev": "lost", "device": "Z2XK-9QWE"},
+     {"at": 1798271080000, "ev": "on"},
+     {"at": 1798271140000, "ev": "node", "device": "Z2XK-9QWE"},
+     {"at": 1798271200000, "ev": "kept", "device": "9KQ2-7HXD"},
+     {"at": 1798271260000, "ev": "delivered", "device": "3FHD-8PLM"},
+     {"at": 1798271320000, "ev": "passing", "device": "M4T8-2WZR"},
+     {"at": 1798271380000, "ev": "refused", "device": "Z2XK-9QWE", "why": "limit"}
+    ]
    }
   }
  },

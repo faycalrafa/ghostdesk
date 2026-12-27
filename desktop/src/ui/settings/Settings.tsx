@@ -11,6 +11,7 @@ import { About } from './About.tsx';
 import { Account } from './Account.tsx';
 import { AddCode } from './AddCode.tsx';
 import { DirectLink } from './DirectLink.tsx';
+import { Node, nodeLine } from './Node.tsx';
 import { Privacy } from './Privacy.tsx';
 import { Startup } from './Startup.tsx';
 import { Updates, updateLine } from './Updates.tsx';
@@ -28,6 +29,7 @@ export const PAGES: Page[] = [
     text: ({ status }) => t(status?.direct?.enabled ? 'hub.walkie.entryOn' : 'hub.walkie.entryOff'),
   },
   { id: 'code', icon: 'qr', title: 'desk.addByCode', body: (app) => <AddCode app={app} />, text: () => t('desk.addByCodeText') },
+  { id: 'node', icon: 'node', title: 'desk.node', body: (app) => <Node app={app} />, text: nodeLine },
   {
     id: 'startup', icon: 'power', title: 'desk.thisComputer', body: (app) => <Startup app={app} />,
     text: ({ system }) => t(system?.startAtLogin ? 'desk.startsAtLogin' : 'desk.startsByHand'),

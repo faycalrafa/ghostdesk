@@ -9,6 +9,8 @@ import { ownAddresses } from '../src/main/system.ts';
 import type { AppState } from '../src/shared/api.ts';
 import { reportText } from '../src/ui/settings/About.tsx';
 import { accountProblem } from '../src/ui/settings/AccountDialog.tsx';
+import { nodeLine } from '../src/ui/settings/Node.tsx';
+import { lineWords } from '../src/ui/settings/NodeLog.tsx';
 import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
 import { buildCall } from '../src/main/calls.ts';
 import { QrCode } from '../src/ui/parts/QrCode.tsx';
@@ -69,7 +71,7 @@ test('a switch that failed says so', async () => {
 });
 
 test('every page of the settings can be drawn', () => {
-  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'code', 'startup', 'updates', 'about']);
+  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'code', 'node', 'startup', 'updates', 'about']);
   for (const page of PAGES) {
     const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
     expect(html.length, page.id).toBeGreaterThan(400);
@@ -115,4 +117,28 @@ test('a QR code is asked for by its kind and drawn with a quiet zone', () => {
   expect(svg).toContain('viewBox="0 0 10 10"');
   expect(svg).toContain('M4 4h1v1h-1zM5 5h1v1h-1z');
   expect(svg).toContain('role="img"');
+});
+
+test('the node page follows the switch, and its log speaks in words', () => {
+  const page = PAGES.find((one) => one.id === 'node')!;
+  const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
+  expect(html).toContain('Office server');
+  expect(html).toContain('<progress');
+  expect(nodeLine(app)).toBe('On · 3 messages waiting');
+  const off = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, log: [] } } } };
+  const quiet = renderToStaticMarkup(<SettingsPage app={off} page={page} />);
+  expect(nodeLine(off)).toBe('Off');
+  expect(quiet).toContain('Nothing happened yet.');
+  expect(quiet).not.toContain('<progress');
+  expect(lineWords({ at: 1, ev: 'delivered', device: '3FHD-8PLM' }, app.hub)).toBe('Delivered to Karim’s Galaxy');
+  expect(lineWords({ at: 1, ev: 'refused', why: 'limit' }, app.hub)).toBe('Refused: over the limit');
+  expect(lineWords({ at: 1, ev: 'passing', device: 'AAAA-BBBB' }, app.hub)).toBe('Passing a connection on for AAAA-BBBB');
+});
+
+test('the calls of the node are checked', () => {
+  expect(buildCall('nodeSet', [{ on: true }])).toEqual({ path: '/api/hub/node/set', method: 'POST', body: { on: true } });
+  expect(buildCall('nodeSet', [{ limit: 1000 }]).body).toEqual({ limit: 1000 });
+  expect(buildCall('nodeClear', []).path).toBe('/api/hub/node/clear');
+  expect(buildCall('nodeLog', [5]).body).toEqual({ before: 5 });
+  for (const bad of [{}, { limit: 100 }, { on: 'yes' }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
 });

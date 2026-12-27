@@ -132,7 +132,17 @@ export interface Shot {
   id: string; channel: string; state: 'asking' | 'loading' | 'ready' | 'failed'; why: string;
   width: number; height: number; done: number; bytes: number;
 }
+/** One event of the node; `device` is a device code. */
+export interface NodeLine { at: number; ev: string; job?: string; device?: string; why?: string; size?: number }
+export type NodeLimit = 50 | 200 | 1000;
+/** `limit` in MiB, `used` in bytes; `log`: the last 100, oldest first. */
+export interface NodeState {
+  on: boolean; limit: NodeLimit; used: number; jobs: number; mine: number; done: number;
+  nodes: { id: string; name: string; online: boolean }[];
+  log: NodeLine[];
+}
 export interface Services {
+  node?: NodeState;
   chat?: Chat;
   call?: Call;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };

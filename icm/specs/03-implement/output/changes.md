@@ -602,3 +602,19 @@ Deviations:
 - `reach-e2e`: `two-routers` still answered a friend request as before Slice 7 and failed; it now uses
   `asked`. The run's limit is 170 s, since a message waits 10 s before it goes to a node.
 
+## Slice 22 — Desktop: node settings and log
+
+Files: `desktop/src/ui/settings/{Node,NodeLog}.tsx` (new), `Settings.tsx`, `src/shared/{api,state}.ts`,
+`src/main/calls.ts`, `src/ui/parts/Icon.tsx`, `src/ui/words/*.json`, `test/settings.test.tsx`,
+`test/sample-state.json`, `desktop/CONTEXT.md`.
+Tests added: two in `settings.test.tsx` (the page and its words; the three calls).
+
+Sibling: `settings/Privacy.tsx` · Recipe: Settings · Components: `Card`, `SwitchRow`, `Choice`, `Row`, `Button`,
+`Dialog`, `Sheet`, `.progress`. Pictures: `dist/shots/node/` (dark, 1180x760 and 420x640; no light pictures).
+
+Deviations:
+- `src/shared/state.ts` (not listed) holds the types `NodeState` and `NodeLine`.
+- A `kept` line names who gave the message (that is what the host logs), so it reads "Keeping a message from
+  {device}". Added words for `on`, `off`, the reasons of `expired` and lines without a device.
+- Sizes are decimal as elsewhere in the window ("48 MB of 200 MB"); the bar uses the real MiB limit.
+- The sheet loads older lines when its end comes into view; lines made while it is open are not added.
