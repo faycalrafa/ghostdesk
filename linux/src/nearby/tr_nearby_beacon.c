@@ -10,8 +10,16 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#ifdef TR_NEARBY_TEST_HOOKS
+static uint16_t g_port = TR_NEARBY_BEACON_PORT;
+
+void tr_nearby_test_beacon_port(uint16_t port) { g_port = port; }
+#else
+static const uint16_t g_port = TR_NEARBY_BEACON_PORT;
+#endif
+
 static struct sockaddr_in group(void) {
-    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(TR_NEARBY_BEACON_PORT)};
+    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(g_port)};
     inet_pton(AF_INET, TR_NEARBY_BEACON_GROUP, &sa.sin_addr);
     return sa;
 }

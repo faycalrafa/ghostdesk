@@ -10,6 +10,11 @@
 #define TR_NEARBY_BEACON_PORT 7445
 #define TR_NEARBY_BEACON_MAX 512
 
+#ifdef TR_NEARBY_TEST_HOOKS
+/* Another port, so that tests running at once do not hear each other. Only while no instance runs. */
+void tr_nearby_test_beacon_port(uint16_t port);
+#endif
+
 /* A socket joined and pinned to the interface that holds `addr` (network byte order); -1 when
  * that interface cannot be used. */
 int tr_nearby_beacon_open(uint32_t addr);

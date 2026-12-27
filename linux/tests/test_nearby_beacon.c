@@ -86,11 +86,14 @@ static unsigned heard(tr_nearby_t *n, tr_nearby_by_t by) {
 /* Both see each other: by the beacon, or with it off by the search, which needs one port. */
 static void test_find(bool beacon) {
     uint16_t port = free_port();
+    /* Every run uses 127.0.0.1: on one port, runs at once would fill each other's lists. */
+    tr_nearby_test_beacon_port(port);
     tr_nearby_test_discovery(true, false, beacon, port);
     tr_nearby_t *a = engine("beacon-a", beacon ? 0 : port), *b = engine("beacon-b", beacon ? 0 : port);
     if (beacon) {
         WAIT(lists(a, b) && lists(b, a));
-        assert(heard(a, TR_NEARBY_BY_BEACON) >= 1);
+        /* `b` may hear `a` and introduce itself before its own first beacon is out. */
+        WAIT(heard(a, TR_NEARBY_BY_BEACON) >= 1);
     } else { /* `a` holds the port, so `b` has another one and finds `a` */
         assert(tr_nearby_port(a) == port);
         tr_nearby_scan_now(b);
