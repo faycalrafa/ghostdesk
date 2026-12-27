@@ -618,3 +618,28 @@ Deviations:
   {device}". Added words for `on`, `off`, the reasons of `expired` and lines without a device.
 - Sizes are decimal as elsewhere in the window ("48 MB of 200 MB"); the bar uses the real MiB limit.
 - The sheet loads older lines when its end comes into view; lines made while it is open are not added.
+
+## Slice 23 — Shared: DHT, stream, Nostr events
+
+Files: `shared/reach/{lo_bencode,lo_dht,lo_dht_nodes,lo_stun,lo_meet,lo_stream,lo_nostr,lo_record}.c`,
+`lo_reach.h`, `lo_find.c`, `shared/CMakeLists.txt`, `shared/CONTEXT.md`, `linux/CMakeLists.txt`,
+`.blocks/{net-fakes.py,relay-check.py,dht-check.py,INDEX.md}`, `tests/fixtures/nostr-events.json`,
+`icm/docs/reach.md`, `findings.md` (F13, F14).
+Tests added: `linux/tests/{test_reach_dht,test_reach_stream,test_reach_nostr}.c`.
+Real network: relay-check ok (4 of 5 take both kinds); dht-check ok (put and read back). Android: the new C
+files pass an NDK syntax check for arm64 and armv7; the APK was not built. No meeting between two real NATs.
+
+Deviations:
+- A mail event carries at most **45 KiB** of sealed job, not 48: two common relays refuse an event over 64 KiB
+  (F13). The relay list of R6 stays; relay.damus.io answered 503 at every try. `reach.md` R6 and R8 say 45 KiB.
+- Not listed but needed: the new files are built in `shared/CMakeLists.txt` and the tests in
+  `linux/CMakeLists.txt`; `lo_find.c` gives out its SHA-256 as `lo_sha256`; the JSON reader and base64 live in
+  `lo_record.c`, the object's input and tick in `lo_stun.c`, the internal types in `lo_reach.h`
+  (`LO_REACH_INTERNAL`); `reach.md` changed for the limit.
+- "One UDP socket" is a `send` callback plus `lo_net_input`; the caller reads the socket and resolves the
+  names of the start and STUN servers. The device key is used through `sign` and `check` callbacks.
+- A knock dated more than 90 s ahead is dropped too.
+- A stream's datagram and keep-alive start with the inverted conv; a silent side is pinged every 2 s after
+  17 s and answers, so that one lost keep-alive does not end a stream.
+- `net-fakes.py --symmetric` only reports another port to each asker (STUN and the DHT `ip` field); it cannot
+  block a direct packet on loopback. Slice 24 needs a NAT rule in its namespaces for that.

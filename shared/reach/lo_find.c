@@ -82,6 +82,13 @@ static void sha256_end(sha256_t *s, uint8_t out[32]) {
   lo_wipe(s, sizeof(*s));
 }
 
+void lo_sha256(const void *data, size_t n, uint8_t out[32]) {
+  sha256_t s;
+  sha256_init(&s);
+  sha256_add(&s, data, n);
+  sha256_end(&s, out);
+}
+
 /* HMAC-SHA-256 with a 32-byte key over a label. */
 static void hmac_label(const uint8_t key[32], const char *label, uint8_t out[32]) {
   uint8_t ipad[64], opad[64], inner[32];

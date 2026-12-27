@@ -11,10 +11,13 @@ set(LO_UPSTREAM_SOURCES
   "${LO_TP}/secp256k1/src/precomputed_ecmult_gen.c"
 )
 
+set(LO_OWN_SOURCES)
+foreach(name lo_seal lo_trace lo_find lo_bencode lo_dht lo_dht_nodes lo_stun lo_meet lo_stream lo_nostr lo_record)
+  list(APPEND LO_OWN_SOURCES "${CMAKE_CURRENT_LIST_DIR}/reach/${name}.c")
+endforeach()
+
 add_library(lo_reach STATIC
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_seal.c"
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_trace.c"
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_find.c"
+  ${LO_OWN_SOURCES}
   ${LO_UPSTREAM_SOURCES}
 )
 set_target_properties(lo_reach PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
@@ -34,10 +37,5 @@ target_compile_definitions(lo_reach PRIVATE
 )
 target_compile_options(lo_reach PRIVATE -ffunction-sections -fdata-sections -fvisibility=hidden)
 # Our own files are held to the strict flags; upstream files are compiled as they come.
-set_source_files_properties(
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_seal.c"
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_trace.c"
-  "${CMAKE_CURRENT_LIST_DIR}/reach/lo_find.c"
-  PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror"
-)
+set_source_files_properties(${LO_OWN_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 set_source_files_properties(${LO_UPSTREAM_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")

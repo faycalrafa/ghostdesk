@@ -101,3 +101,25 @@ Answered in under 0.8 s, no fee, sign-in or restriction listed, messages of 128 
 ## F12 — Building blocks
 
 NDK 28.2.13676358 is on this computer; the app has no native code yet. Published versions seen on 2026-12-27: `io.github.webrtc-sdk:android` 150.7871.10, `com.google.zxing:core` 3.6.0, libsecp256k1 v0.8.0, Monocypher 4.0.3, KCP 2.1.1. Electron has WebRTC, echo cancellation and screen capture built in; its page is locked down today (all permissions refused, `connect-src 'none'`).
+
+## F13 — Nostr relays with our own event kinds (measured, 2026-12-27, Slice 23)
+
+`.blocks/relay-check.py`, throw-away keys, random content: a kind 20445 to a live subscriber, and a stored kind 4455 with an expiration read back over a new connection.
+
+| Relay | 20445 | 4455 of 48 KiB | 4455 of 45 KiB |
+|---|---|---|---|
+| relay.damus.io | HTTP 503 at both tries | not reached | not tried |
+| nos.lol | yes | refused, `event too large: 65981` | yes |
+| nostr.mom | yes | refused, `event too large: 65981` | yes |
+| relay.primal.net | yes | yes | yes |
+| offchain.pub | yes | yes | yes |
+| relay.snort.social | yes | yes | not tried |
+| relay.nostr.net | yes | yes | not tried |
+| nostr.oxtr.dev | refused, `blocked` | refused | not tried |
+
+With 48 KiB only two of the five relays of R6 took both kinds. Decision (made as the owner asked): the list of R6 stays and the limit of a mail event is **45 KiB** of sealed job; four of the five then take both (relay.damus.io was out of service). `relay.snort.social` and `relay.nostr.net` would do as replacements (the first does not list NIP-40, F11).
+
+## F14 — DHT through the C code (measured, 2026-12-27, Slice 23)
+
+`.blocks/dht-check.py`, one random 900-byte record under a throw-away key: three runs stored it on 9, 8 and 6 nodes and read it back through a second socket with 7, 1 and 3 copies; put took 6.0 to 12.3 s, get 5.8 to 12.0 s (a lookup ends at the latest after 12 s). The two STUN servers saw the same outside port.
+

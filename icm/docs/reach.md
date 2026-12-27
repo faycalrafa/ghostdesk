@@ -66,7 +66,7 @@ Carries other connections inside one that is open. `quiet` 0. Judge: with `who` 
 - **Meeting**: both send `LO1` + the 8 bytes of `n` over UDP to every address of the other, every 200 ms for 12 s; the first address that a valid one came **from** is used.
 - **Stream**: KCP (conv = first 32 bits of `n`, `nodelay` 1, 20 ms, resend 2, **congestion control on**, MTU 1200, window 256). In it TLS as in nearby (the knocking side is the client), then the service `reach`. Everything else are streams in it. A datagram of R3 (`0x81`) goes as it is.
 - **No meeting within 12 s**: when one of them names a node both reach, `reach` through that node (R3). Else only messages (R8).
-- **Nostr**: relays by default `relay.damus.io`, `nos.lol`, `relay.primal.net`, `nostr.mom`, `offchain.pub` over `wss`; four are kept open, the list is a setting. Events (NIP-01, Schnorr) are signed with a **new random key each**, content = base64 of the sealed bytes, tag `["p", x-only public key from the target's nostr secret]`. Kind `20445`: knock and `here` (not stored by relays). Kind `4455` with `["expiration", now + 7 days]` (NIP-40): a sealed job (R7) of at most 48 KiB; larger ones do not go this way.
+- **Nostr**: relays by default `relay.damus.io`, `nos.lol`, `relay.primal.net`, `nostr.mom`, `offchain.pub` over `wss`; four are kept open, the list is a setting. Events (NIP-01, Schnorr) are signed with a **new random key each**, content = base64 of the sealed bytes, tag `["p", x-only public key from the target's nostr secret]`. Kind `20445`: knock and `here` (not stored by relays). Kind `4455` with `["expiration", now + 7 days]` (NIP-40): a sealed job (R7) of at most 45 KiB (common relays refuse an event over 64 KiB); larger ones do not go this way.
 - Subscription: `{"kinds":[20445],"#p":[own],"since":now-90}` and `{"kinds":[4455],"#p":[own],"since":last seen - 2 days}`. An event is checked (id, signature, size) before it is opened.
 - **Switch** `internet`, off by default. Off: no DHT, STUN or relay traffic at all. A device never appears in a list because of R6 unless it is a friend, an own device, or was looked for by name.
 
@@ -88,7 +88,7 @@ Carries other connections inside one that is open. `quiet` 0. Judge: with `who` 
 
 1. As today to each device of the contact in reach (any route).
 2. After 10 s still `waiting`: the job goes to the nodes in reach, at most 3: own, then friends', then others. The state stays `waiting`, with `held` as for an own computer (one tick).
-3. After 30 s still without a `kept`, or when no node is in reach, and `internet` is on and the sealed job is at most 48 KiB: Nostr, once for each message.
+3. After 30 s still without a `kept`, or when no node is in reach, and `internet` is on and the sealed job is at most 45 KiB: Nostr, once for each message.
 4. A receiver takes the job into the chat as if it had come over a channel: a known message id is not shown again, but `done` is given every time. `done` reaching the writer makes the message `delivered`.
 
 A receiver opens a job only from an accepted contact or a friend, or treats it as a first message (question as today), never from a blocked one; `done` is given in every case, so that nodes let go.

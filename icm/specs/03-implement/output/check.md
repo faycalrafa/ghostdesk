@@ -22,3 +22,4 @@ slice 10: pass — gradle testDebugUnitTest lintDebug assembleDebug assembleDebu
 - Slice 20: pass — cmake --build build-full; ctest test_(node|reach|host_hub) 3/3, test_node 8 runs ok; ctest -E test_mdns 76/76; headless build ok; check_caps 0 violations; no run between two computers
 - Slice 21: pass — mail-vectors ok; cmake build-full and build-hooks; ctest test_(mail|node|chat|chat_store|sync|person) 7/7, -E test_mdns 77/77; headless build ok; reach-e2e ok, seven stories; gradle testDebugUnitTest assembleDebug BUILD SUCCESSFUL; check_caps 0 violations; no run on a phone
 - Slice 22: pass — bun types, 110 tests, build ok; desktop-shots 14 pictures, no error, overflow or small target; check_ui ok; check_caps 0 violations
+- Slice 23: pass — cmake --build build-full; ctest ^test_reach_ 4/4; relay-check ok, 4 of 5 relays take both kinds at 45 KiB; dht-check ok; check_caps 0 violations

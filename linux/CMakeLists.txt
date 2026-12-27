@@ -418,6 +418,17 @@ if(BUILD_TESTING)
   target_link_libraries(test_reach_find PRIVATE lo_reach)
   add_test(NAME test_reach_find COMMAND test_reach_find)
 
+  # DHT, meeting, stream, records and Nostr events (R6), on a simulated network. No socket is used.
+  foreach(t test_reach_dht test_reach_stream test_reach_nostr)
+    add_executable(${t} tests/${t}.c)
+    target_compile_definitions(${t} PRIVATE _GNU_SOURCE
+      NOSTR_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/nostr-events.json")
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
+    target_include_directories(${t} PRIVATE "${TR_SHARED_DIR}/third_party/monocypher")
+    target_link_libraries(${t} PRIVATE lo_reach)
+    add_test(NAME ${t} COMMAND ${t})
+  endforeach()
+
   add_executable(test_input_xkb
     tests/test_input_xkb.c
     src/input/tr_input_xkb.c

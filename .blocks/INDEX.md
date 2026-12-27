@@ -28,3 +28,6 @@ Index:
 - `icon-render`: render an SVG icon to square transparent PNGs; at 32 px and below it drops the halo and scales the drawing by `--small-scale`. `python3 .blocks/icon-render.py --svg web/icon.svg --out dist/icons --sizes 512,180,32`
 - `svg-vector`: write an SVG icon's drawing into an Android drawable, between its `logo` marks. `python3 .blocks/svg-vector.py --svg web/icon.svg --into <drawable.xml> --place 25.2,25.2,0.6`
 - mail-vectors: check the sealed-job test vectors (R7) with Python's `cryptography`, without the C or Kotlin code; `--write` makes them anew. `python3 .blocks/mail-vectors.py`
+- relay-check: check the real Nostr relays with throw-away keys and random content (kind 20445 live, 4455 of 45 KiB stored); network; `--write-fixture` makes the event vectors with plain Python BIP-340. `python3 .blocks/relay-check.py`
+- dht-check: put and read back one random record on the real DHT with the C code; network. `python3 .blocks/dht-check.py --bin linux/build-full/test_reach_dht`
+- net-fakes: a DHT of 20 nodes, STUN and two Nostr relays on one address for tests; prints their ports and serves until stdin closes. `python3 .blocks/net-fakes.py --loss 5 --symmetric`
