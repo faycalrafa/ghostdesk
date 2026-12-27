@@ -32,7 +32,12 @@ Faults seen in the 3.0.0 hand test, none blocking:
 - [ ] A friend still on 2.x gets a message twice, once from each of the writer's devices, in two conversations, when both are in reach. Ends when the friend updates.
 - [ ] Live talk: when one device of a person answers, the question stays on the others until it runs out. `accepted` in `gd_walkie.c` and `WalkieService.kt` forget the other invitations but do not close them; needs a new call in the channel layer.
 - [ ] Two messages sent within the clock difference of two devices can change places (follows from `sort` in contract K5).
-- [ ] Hand test on a real phone, with real microphone and speaker (3.0.0 was tried on an emulator only).
+- [x] Audit against the plan, after the release: Android shrank pictures chosen with "File" (requirement 11), pictures sent as files had no small picture (requirement 12), Linux showed no notification for photos and voice messages and only the bare word of an "ask" that came by `sync`; a phone asked "wants to chat" about a person it had just written to (requirement 4), live talk was refused to a friend's other devices (requirement 16), and the line of a voice message could not be seen. Fixed for the next release.
+- [ ] On a real phone, still to try: listening to a voice message and a live talk, files over 1 MB, the camera, sharing from another app, Bluetooth, battery after a night.
+
+## Released — 3.0.1: new logo and audit fixes
+
+- [x] `test_nearby_notify`, `test_bt_services` and `test_update_check` failed on a busy computer; fixed in the tests only.
 
 ## Later — Streaming speed
 
