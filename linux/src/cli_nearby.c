@@ -17,10 +17,14 @@
 #define POLL_US 300000
 #define SCAN_WAIT_S 6
 
+/* Weak: the tests of this command link without the rest of the program. */
+#pragma weak gd_cmd_find
+
 static const char k_nearby_help[] =
     "Usage:\n"
     "  ghostdesk nearby [--json]              List nearby devices and waiting requests\n"
     "  ghostdesk nearby scan                  Search every network now, then list\n"
+    "  ghostdesk nearby find <username> <code> Look for a device over the internet\n"
     "  ghostdesk nearby friends               List friends and requests to be friends\n"
     "  ghostdesk nearby friends accept|refuse <code>\n"
     "  ghostdesk nearby accept <request>      Accept files, or let a device control this computer\n"
@@ -279,6 +283,7 @@ int gd_cmd_nearby(int argc, char **argv) {
         tr_json_free(root);
         return ok ? 0 : 1;
     }
+    if (gd_cmd_find && !json && count == 3 && strcmp(words[0], "find") == 0) return gd_cmd_find(port, words[1], words[2]);
     if (!json && count <= 3 && strcmp(words[0], "friends") == 0) return friends(port, words[1], words[2]);
     const char *verb = !json && count < 3 ? words[0] : "", *what = count == 2 ? words[1] : NULL;
     if (!what && strcmp(verb, "scan") == 0) return scan(port);

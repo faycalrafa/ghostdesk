@@ -24,5 +24,8 @@ bool gd_chat_media_read(gd_chat_t *c, const char *contact, const char *message, 
  * Once both are made and served; the thread ends with the engine. */
 struct gd_node;
 void gd_chat_mail_start(gd_chat_t *c, struct gd_node *node);
+/* Messages that no node keeps go through the relays too (R8 step 3). After gd_chat_mail_start(). */
+struct gd_net;
+void gd_chat_mail_net(gd_chat_t *c, struct gd_net *net);
 /* The device list may have changed: what waits for a device that appeared is sent. */
 void gd_chat_devices_changed(gd_chat_t *c);

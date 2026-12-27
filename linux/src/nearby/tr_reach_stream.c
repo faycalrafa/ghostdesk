@@ -419,6 +419,14 @@ static int dial(tr_nearby_t *n, const char *through, const char *to, int64_t dea
         return -1;
     }
     pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_GIVEN_MAX && !dgram && !(through && through[0]); ++i) {
+        reach_given_t *g = &r->given[i]; /* a stream over the Internet waits for this dial */
+        if (!g->until_ms || g->fd < 0 || strcmp(g->peer.id, to) != 0) continue;
+        out = g->fd;
+        g->fd = -1;
+        pthread_mutex_unlock(&r->mu);
+        return out;
+    }
     reach_link_t *l = tr_reach_link_locked(r, through && through[0] ? through : to);
     int at = l ? tr_reach_slot_locked(l) : -1;
     if (l && at < 0) error = EDQUOT;

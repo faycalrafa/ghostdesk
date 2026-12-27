@@ -71,3 +71,18 @@ Canonical source for caller trust, tenant/scope isolation, input safety, and sec
 
 Add or extend tests for auth gates, tenant scoping, validation, and money/state transitions
 whenever a route or handler changes. Security fixes are release-critical.
+
+## 8. Reach me over the internet
+
+Off by default, and off means no socket, name lookup or packet (`test_net`, `net-e2e` story `off`).
+While on, and only with an account, this leaves the device (contract R6, `icm/docs/reach.md`):
+
+- to the DHT, sealed with a key from username and device code: the public and local addresses, the device
+  key and id, and the ids of up to two nodes. Anyone who knows username and code can read and overwrite it.
+- to STUN and DHT servers, and to relays: the public address, as with any connection.
+- to relays, sealed, under a fresh random signing key for each event: knocks (name, username, addresses)
+  and messages (end-to-end sealed for the person). Relays see the receiver's relay key, size and time.
+- to a device that was met: the ordinary nearby TLS connection. A stranger who knocks is answered only
+  while `who` is `everyone`, is not listed here, and gets no list of other devices.
+
+Never log an address, name or code from this path. Publishing and answering stop while `who` is `nobody`.

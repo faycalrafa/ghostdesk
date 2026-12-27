@@ -7,6 +7,8 @@
 #include "gd_node.h"
 
 #include "nearby/tr_nearby.h"
+#include "nearby/tr_reach.h"
+#include "net/gd_net.h"
 
 #include <poll.h>
 #include <stdio.h>
@@ -21,16 +23,26 @@
 #define TICK_MS 1000
 #define WATCHED_MAX 256
 #define PER_RUN 4 /* sealed with the chat locked */
+#define RELAY_AFTER_MS 30000 /* without a `kept`; at once after AFTER_MS with no node in reach */
+#define RELAY_RETRY_MS 30000
+#define WANTED_MAX 16
+
+#pragma weak gd_net_on
+#pragma weak gd_net_want
+#pragma weak gd_net_mail
+#pragma weak gd_net_hooks
 
 typedef struct {
     char job[GD_MAIL_JOB_LEN + 1];
     int64_t since_ms, given_ms; /* given_ms 0: not yet */
+    int64_t relay_ms;           /* not before this through a relay; INT64_MAX: gone there */
     bool here;
 } watched_t;
 
 typedef struct {
     gd_chat_t *chat;
     gd_node_t *node;
+    _Atomic(gd_net_t *) net;
     watched_t watched[WATCHED_MAX];
     size_t count;
 } mail_t;
@@ -100,12 +112,37 @@ static bool reachable(gd_chat_t *c, const gd_contact_t *k) {
     return k && !k->blocked && !k->to[0] && k->card && !gd_chat_own(c, k->id);
 }
 
+static bool node_in_reach(tr_nearby_t *n) {
+    tr_reach_peer_t peers[16];
+    size_t count = tr_reach_peers(n, peers, 16);
+    for (size_t i = 0; i < count; ++i) {
+        if (peers[i].node) return true;
+    }
+    return false;
+}
+
+/* R8 step 3: the sealed jobs that no node kept go through the relays, once each. */
+static void relay(mail_t *m, gd_net_t *net, out_t *out, size_t count, int64_t now_ms) {
+    for (size_t i = 0; i < count; ++i) {
+        watched_t *w = watched_of(m, out[i].job);
+        bool gone = out[i].len > GD_NET_MAIL_MAX ||
+                    gd_net_mail(net, out[i].job, (const char (*)[TR_NEARBY_ID_LEN + 1])out[i].to, out[i].count,
+                                out[i].data, out[i].len);
+        if (w) w->relay_ms = gone ? INT64_MAX : now_ms + RELAY_RETRY_MS;
+        free(out[i].data);
+    }
+}
+
 /* One step of R8 at `now_ms`, on the caller's clock; it takes the lock itself. */
 static void run(mail_t *m, int64_t now_ms) {
     gd_chat_t *c = m->chat;
-    out_t *out = calloc(PER_RUN, sizeof(*out));
-    size_t due = 0;
+    out_t *out = calloc(2 * PER_RUN, sizeof(*out)), *far = out ? out + PER_RUN : NULL;
+    size_t due = 0, relayed = 0, wanted = 0;
+    char want[WANTED_MAX][TR_NEARBY_ID_LEN + 1];
     if (!out) return;
+    gd_net_t *net = m->net;
+    bool online = net && gd_net_on && gd_net_on(net);
+    bool no_node = online && !node_in_reach(c->n);
     pthread_mutex_lock(&c->mu);
     tr_card_t mine;
     bool person = gd_chat_my_card(c, &mine);
@@ -126,6 +163,14 @@ static void run(mail_t *m, int64_t now_ms) {
                 memcpy(w->job, job, sizeof(job));
             }
             w->here = true;
+            if (online && wanted < WANTED_MAX && (!wanted || strcmp(want[wanted - 1], k->card->id) != 0)) {
+                memcpy(want[wanted++], k->card->id, sizeof(want[0]));
+            }
+            int64_t age = now_ms - w->since_ms;
+            if (online && relayed < PER_RUN && !msg->held && now_ms >= w->relay_ms &&
+                (age >= RELAY_AFTER_MS || (no_node && age >= AFTER_MS)) && seal(c, k, msg, &far[relayed])) {
+                ++relayed;
+            }
             if (due == PER_RUN || now_ms - w->since_ms < AFTER_MS || (w->given_ms && now_ms - w->given_ms < AGAIN_MS)) {
                 continue;
             }
@@ -148,6 +193,8 @@ static void run(mail_t *m, int64_t now_ms) {
         }
         free(out[i].data);
     }
+    for (size_t i = 0; i < wanted; ++i) (void)gd_net_want(net, want[i]); /* knock: a message waits */
+    relay(m, net, far, relayed, now_ms);
     free(out);
 }
 
@@ -284,20 +331,81 @@ static bool take(gd_chat_t *c, const gd_mail_t *mail, char name[64], char **noti
     return ok;
 }
 
-static bool on_receive(void *user, const char *from, const char *job, const uint8_t *data, size_t len) {
-    gd_chat_t *c = ((mail_t *)user)->chat;
+/* `writers` (at most `cap`) gets the devices on the writer's card, when asked for. */
+static bool receive(gd_chat_t *c, const char *job, const uint8_t *data, size_t len,
+                    char (*writers)[TR_NEARBY_ID_LEN + 1], size_t cap, size_t *count) {
     gd_mail_t mail;
-    (void)from; /* the node that carried it says nothing about who wrote it */
     if (!gd_mail_open(tr_nearby_person_of(c->n), data, len, job, &mail)) return false;
     char name[64] = "", *notice = NULL;
     pthread_mutex_lock(&c->mu);
     bool ok = take(c, &mail, name, &notice);
     pthread_mutex_unlock(&c->mu);
+    for (size_t i = 0; writers && i < mail.card.count && *count < cap; ++i) {
+        memcpy(writers[(*count)++], mail.card.devices[i], sizeof(writers[0]));
+    }
     gd_mail_close(&mail);
     if (ok) gd_services_changed(c->services);
     if (notice) tr_nearby_notify_text(c->notify, name[0] ? name : "Lightsout", notice);
     free(notice);
     return ok;
+}
+
+static bool on_receive(void *user, const char *from, const char *job, const uint8_t *data, size_t len) {
+    (void)from; /* the node that carried it says nothing about who wrote it */
+    size_t count = 0;
+    return receive(((mail_t *)user)->chat, job, data, len, NULL, 0, &count);
+}
+
+/* ---- through a relay ---- */
+
+/* A job that came through a relay: taken as one of a node, with a signed `done` to send back. */
+static bool on_net_mail(void *user, const char *job, const uint8_t *data, size_t len,
+                        char (*writers)[TR_NEARBY_ID_LEN + 1], size_t *count, tr_jb_t *done) {
+    gd_chat_t *c = ((mail_t *)user)->chat;
+    gd_node_done_t d;
+    if (!receive(c, job, data, len, writers, GD_NET_WRITERS_MAX, count) ||
+        !gd_node_done_make(&c->n->identity, job, gd_chat_clock_ms(CLOCK_REALTIME) / 1000, &d)) {
+        return false;
+    }
+    tr_jb_obj_begin(done);
+    tr_jb_kv_str(done, "job", d.job);
+    tr_jb_kv_str(done, "by", d.by);
+    tr_jb_kv_str(done, "key", d.key);
+    tr_jb_kv_int(done, "at", d.at);
+    tr_jb_kv_str(done, "sig", d.sig);
+    tr_jb_obj_end(done);
+    return true;
+}
+
+/* A `done` that came back: it counts when a device on the receiver's card signed it. */
+static void on_net_done(void *user, const tr_jv_t *v) {
+    gd_chat_t *c = ((mail_t *)user)->chat;
+    gd_node_done_t d = {.at = tr_jv_i64(tr_jv_get(v, "at"), 0)};
+    const char *job = tr_jv_str(tr_jv_get(v, "job"), ""), *by = tr_jv_str(tr_jv_get(v, "by"), "");
+    const char *key = tr_jv_str(tr_jv_get(v, "key"), ""), *sig = tr_jv_str(tr_jv_get(v, "sig"), "");
+    if (strlen(job) >= sizeof(d.job) || strlen(by) >= sizeof(d.by) || strlen(key) >= sizeof(d.key) ||
+        strlen(sig) >= sizeof(d.sig)) {
+        return;
+    }
+    snprintf(d.job, sizeof(d.job), "%s", job);
+    snprintf(d.by, sizeof(d.by), "%s", by);
+    snprintf(d.key, sizeof(d.key), "%s", key);
+    snprintf(d.sig, sizeof(d.sig), "%s", sig);
+    if (!gd_node_done_check(&d)) return;
+    thread_t *t = NULL;
+    size_t i = 0;
+    pthread_mutex_lock(&c->mu);
+    const gd_contact_t *k = message_of(c, d.job, &t, &i) ? gd_contacts_find(c->contacts, t->log.device) : NULL;
+    bool theirs = k && k->card && tr_card_names(k->card, d.by);
+    pthread_mutex_unlock(&c->mu);
+    if (theirs) changed(c, d.job, true);
+}
+
+void gd_chat_mail_net(gd_chat_t *c, gd_net_t *net) {
+    mail_t *m = c->mail;
+    if (!m || !gd_net_hooks) return;
+    gd_net_hooks(net, on_net_mail, on_net_done, m);
+    m->net = net;
 }
 
 /* ---- life ---- */

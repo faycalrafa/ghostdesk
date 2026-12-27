@@ -123,7 +123,7 @@ void gd_call_reset_locked(gd_call_t *c) {
     forget_signals(c);
     c->id[0] = c->contact[0] = c->name[0] = c->device[0] = c->why[0] = '\0';
     c->mine = c->theirs = (call_media_t){0};
-    c->incoming = c->ch_reach = c->screen = c->given = c->got = false;
+    c->incoming = c->ch_reach = c->screen = c->given = c->got = c->looking = false;
     c->ask[0] = c->asked[0] = '\0';
     c->refused = c->stops = 0;
     c->leg_count = 0;
@@ -148,7 +148,8 @@ void gd_call_open_locked(gd_call_t *c) {
 
 /* Never rang there: nothing to tell in the chat. */
 static bool never_rang(const char *why) {
-    static const char *const whys[] = {"old", "off", "hidden", "unpaired", "unreachable", "identity", "limit"};
+    static const char *const whys[] = {"old",         "off",      "hidden", "unpaired",
+                                       "unreachable", "identity", "limit",  "noway"};
     for (size_t i = 0; i < sizeof(whys) / sizeof(whys[0]); ++i) {
         if (strcmp(why, whys[i]) == 0) return true;
     }
@@ -163,7 +164,7 @@ void gd_call_end_locked(gd_call_t *c, const char *why, call_after_t *after) {
     after->over = c->state == CALL_RINGING_IN && !c->screen;
     /* Another device of this person took it: that one tells of the call. */
     after->line = !c->screen && strcmp(why, "taken") != 0 && (c->incoming || !never_rang(why));
-    c->given = c->got = false;
+    c->given = c->got = c->looking = false;
     c->ask[0] = c->asked[0] = '\0';
     after->out = !c->incoming;
     after->ms = c->state == CALL_OPEN ? gd_call_now_ms() - c->opened_ms : 0;
@@ -241,6 +242,12 @@ static void *tick(void *arg) {
         int64_t now = gd_call_now_ms(), rung = now - c->started_ms;
         call_after_t after = {0};
         if (c->quit) continue;
+        if (c->looking) {
+            pthread_mutex_unlock(&c->mu);
+            gd_call_look(c);
+            pthread_mutex_lock(&c->mu);
+            continue;
+        }
         if (c->state == CALL_RINGING_IN && c->screen && rung >= CALL_WAIT_MS) {
             gd_call_end_locked(c, "unavailable", &after); /* no desktop app took it */
         } else if ((c->state == CALL_RINGING_OUT && rung >= RING_MS) ||

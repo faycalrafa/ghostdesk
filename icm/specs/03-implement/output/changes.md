@@ -643,3 +643,49 @@ Deviations:
   17 s and answers, so that one lost keep-alive does not end a stream.
 - `net-fakes.py --symmetric` only reports another port to each asker (STUN and the DHT `ip` field); it cannot
   block a direct packet on loopback. Slice 24 needs a NAT rule in its namespaces for that.
+
+## Slice 24 — Linux: reached over the Internet
+
+Files: `linux/src/net/gd_net{.c,.h,_page.c,_send.c,_link.c,_people.c,_ws.c}`, `linux/src/cli_net.c` (new);
+`nearby/tr_reach{.c,.h,_pass.c,_stream.c}`, `services/gd_{services.c,services.h,chat_mail.c,chat.h,call_page.c,call.c,call_internal.h}`,
+`cli_{commands.h,nearby.c}`, `main.c`, `linux/CMakeLists.txt`; `.blocks/{net-e2e.py,INDEX.md}`, `linux/CONTEXT.md`,
+`icm/_rules/{05-security-and-secrets,11-stack-adapters}.md`, `icm/docs/reach.md`.
+
+Tests added: `linux/tests/test_net.c` (off sends nothing, on does, off again within 1 s; relay addresses; refusals),
+`.blocks/net-e2e.py` (`find`, `relay`, `node`, `off`). Fakes only; no real relay, DHT or STUN, no real routers,
+no call between two desktop apps.
+
+For Slice 26 (hub). State `services.net`: `{"on":bool,"state":"off"|"starting"|"ready"|"offline","relays":int,
+"dht":bool,"nat":""|"open"|"steady"|"changing","relayList":[url]}` (`nat` "": not known). On without an account is
+`offline`. `POST /api/hub/net/set {on?:bool, relays?:[url]}`: 200; 400 "This is not a relay address." or "Invalid
+request."; an empty list means the usual ones. `POST /api/hub/net/find {user, code}` (16 hex, dashes or not; blocks
+up to 18 s): 200 `{"found":{"id","name","user"}}`; 404 "Nobody was found under this name and code. They must have
+\"Reach me over the internet\" on."; 409 "Turn on \"Reach me over the internet\" first." or "Set a username and
+passkey first."; 400 "Enter a username and a device code.". "Add as a friend" is the present `friend` `{id,op:"ask"}`;
+it answers 409 while the device could not be met (routers that let nothing through). `services.call` gains
+`"looking":bool` (show "Looking for {name}…" while true), `why` may be `noway`, and `ice` is
+`[{"urls":"stun:…"},…]` while on.
+
+Deviations (Android, Slice 25, does the same; the wire part is in `reach.md`, "R6 on the wire"):
+- A node names itself first in its endpoint record's `node` list (`ep` empty). Without it nobody who never shared a
+  network with a node learns that it is one.
+- A kind 4455 content is `lo_seal` with the target's `seal` of `'J'` ‖ job id (64 hex) ‖ sealed job, or `'D'` ‖ one
+  `done` object: the receiver needs the job id to open a job. Largest sealed job: 45 KiB − 106 bytes. `done` goes
+  to the writer's devices only when none is in reach. The chat takes the job and makes the `done` itself
+  (`gd_chat_mail.c`), not `gd_node_receive`.
+- A message goes to the relays after 30 s without a `kept`, or after 10 s when no node has a channel; the knock for
+  it starts at once.
+- `call` actions and state as above; `noway` rang nowhere and makes no chat line. A call over a `reach` link sends
+  its bridged datagrams inside the channel (reliable, in order), not as bare UDP; a direct path is left to ICE.
+- Both sides need an account. A knocker sends again every 4 s while unanswered and lists the device once `here`
+  named it (after 6 s under the username). A link with a stranger gets and gives no `list`; one that a stranger
+  opened is not listed until it is a friend. `who` `nobody`: nothing is published or answered.
+- The switch, relays and last mail time are in `internet.json` (0600), not `settings.json`, whose writer keeps only
+  the keys it knows.
+- The test with symmetric routers uses `nft masquerade fully-random`, not `net-fakes --symmetric`. Only a build with
+  test hooks reads `GHOSTDESK_TEST_NET` (servers), and then never uses the real relays; certificates by `SSL_CERT_FILE`.
+- Without any relay a knock goes only as the DHT item, which is read every 60 s: a meeting then usually fails.
+- Not listed but needed: the split into six files under `net/` (line cap), `tr_reach_pass.c`/`_stream.c`/`.h`
+  (streams over the Internet; `tr_nearby_tls.c` unchanged), `gd_call.c`, `gd_call_internal.h`, `gd_chat.h`,
+  `gd_services.h`, `cli_commands.h`, `cli_nearby.c`, `main.c`. `gd_net.c` is 413 lines.
+

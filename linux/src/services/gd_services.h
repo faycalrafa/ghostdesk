@@ -50,6 +50,9 @@ typedef struct {
  * the call open. */
 bool gd_call_controls(gd_services_t *s, const char *device);
 
+/* Reached over the Internet (net/gd_net.h), or NULL. */
+struct gd_net *gd_services_net(gd_services_t *s);
+
 /* `n` and `trust` must outlive every call but gd_services_free(). */
 gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust);
 /* Stops the services. No other call may be running or follow. */

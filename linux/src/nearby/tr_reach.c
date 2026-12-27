@@ -24,7 +24,7 @@
 static bool everyone(tr_nearby_t *n) { return !n->trust || tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE; }
 
 /* {"v":1,"node":bool,"all":bool}; `all`: everybody may see us, so we may be listed to others. */
-static void args_text(struct tr_reach *r, char out[64]) {
+void tr_reach_args_text(struct tr_reach *r, char out[64]) {
     pthread_mutex_lock(&r->mu);
     bool node = r->node;
     pthread_mutex_unlock(&r->mu);
@@ -86,7 +86,7 @@ static void apply_locked(tr_nearby_t *n, const way_t *ways, size_t count) {
 }
 
 /* The route `reach` of every device: its own channel first, else who passes on to it. */
-static void sync_routes(struct tr_reach *r) {
+void tr_reach_sync_routes(struct tr_reach *r) {
     way_t *ways = calloc(TR_NEARBY_DEVICES_MAX, sizeof(*ways));
     if (!ways) return;
     size_t count = 0;
@@ -94,11 +94,15 @@ static void sync_routes(struct tr_reach *r) {
     pthread_mutex_lock(&r->mu);
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         const reach_link_t *l = r->links[i];
-        if (l && !l->dead && !l->dup) add_way(ways, &count, l->device, "", l->name, l->user, l->type);
+        if (l && !l->dead && !l->dup && !l->hidden) add_way(ways, &count, l->device, "", l->name, l->user, l->type);
+    }
+    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
+        const reach_given_t *g = &r->given[i];
+        if (g->until_ms) add_way(ways, &count, g->peer.id, "", g->peer.name, g->peer.user, g->peer.type);
     }
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         const reach_link_t *l = r->links[i];
-        for (size_t k = 0; l && !l->dead && !l->dup && k < l->claim_count; ++k) {
+        for (size_t k = 0; l && !l->dead && !l->dup && !l->far && k < l->claim_count; ++k) {
             const reach_claim_t *c = &l->claims[k];
             if (c->proved) add_way(ways, &count, c->id, l->device, c->name, c->user, c->type);
         }
@@ -193,7 +197,7 @@ static void open_wanted(struct tr_reach *r) {
         pthread_mutex_unlock(&r->mu);
         if (!go) continue;
         char args[64], id[17], err[96];
-        args_text(r, args);
+        tr_reach_args_text(r, args);
         if (!tr_nearby_channel_open(n, near[i].id, "reach", args, NULL, id, err, sizeof(err))) {
             pthread_mutex_lock(&r->mu);
             later_locked(r, near[i].id, false);
@@ -234,7 +238,7 @@ static bool prove_one(struct tr_reach *r) {
         snprintf(c->type, sizeof(c->type), "%s", peer.device);
     }
     pthread_mutex_unlock(&r->mu);
-    sync_routes(r);
+    tr_reach_sync_routes(r);
     return true;
 }
 
@@ -249,6 +253,7 @@ static void *reach_main(void *arg) {
             eventfd_t drained;
             (void)eventfd_read(r->wake_fd, &drained);
         }
+        tr_reach_review(r);
         open_wanted(r);
         tr_reach_send_lists(r);
         if (prove_one(r)) tr_reach_want(n);
@@ -267,7 +272,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         *reason = "hidden";
     } else {
         char args[64];
-        args_text(r, args);
+        tr_reach_args_text(r, args);
         *answer = strdup(args);
         return TR_NEARBY_LET_IN;
     }
@@ -307,6 +312,9 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
     l->opened_ms = l->tokens_ms = tr_nearby_now_ms();
     l->node = tr_jv_bool(tr_jv_get(theirs, "node"), false);
     l->all = tr_jv_bool(tr_jv_get(theirs, "all"), false);
+    l->wan = tr_nearby_key_is_reach(ask->addr); /* a stream passed on never carries `reach` */
+    l->far = l->wan && !tr_nearby_trusts(r->n, ask->id) && !tr_nearby_is_friend(r->n, ask->id);
+    l->hidden = l->far && incoming;
     for (int i = 0; i < REACH_STREAMS_MAX; ++i) l->st[i].fd = -1;
     memcpy(l->device, ask->id, sizeof(l->device));
     tr_nearby_display_name(ask->name, l->name, sizeof(l->name));
@@ -314,6 +322,7 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
     snprintf(l->type, sizeof(l->type), "%s", strcmp(ask->type, "phone") == 0 ? "phone" : "desktop");
     size_t at = 0;
     pthread_mutex_lock(&r->mu);
+    if (!incoming) tr_reach_forget_locked(r, l->device); /* the link lists it from here on */
     while (at < REACH_LINKS_MAX && r->links[at]) ++at;
     if (at < REACH_LINKS_MAX) {
         r->links[at] = l;
@@ -328,7 +337,7 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
         tr_nearby_channel_close(c, "ended");
         return;
     }
-    sync_routes(r);
+    tr_reach_sync_routes(r);
     tr_reach_want(r->n);
 }
 
@@ -342,7 +351,7 @@ static void on_packet(void *user, tr_nearby_channel_t *c, uint8_t kind, const ui
     tr_jv_t *m = tr_json_parse((const char *)data, len);
     if (strcmp(tr_jv_str(tr_jv_get(m, "t"), ""), "list") == 0) {
         tr_reach_take_list(r, c, tr_jv_get(m, "devices"));
-        sync_routes(r);
+        tr_reach_sync_routes(r);
         tr_reach_want(r->n);
     } else {
         tr_reach_message(r, c, m);
@@ -368,7 +377,8 @@ static void on_close(void *user, tr_nearby_channel_t *c, const char *reason) {
         tr_reach_link_unref_locked(l);
     }
     pthread_mutex_unlock(&r->mu);
-    if (l) sync_routes(r);
+    bool given = !tr_nearby_channel_incoming(c) && tr_reach_drop_given(r, tr_nearby_channel_device(c));
+    if (l || given) tr_reach_sync_routes(r);
 }
 
 void tr_reach_want(tr_nearby_t *n) {
@@ -389,6 +399,7 @@ bool tr_reach_add(tr_nearby_t *n) {
         return false;
     }
     r->n = n;
+    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) r->given[i].fd = -1;
     pthread_mutex_init(&r->mu, NULL);
     pthread_mutex_init(&r->sync_mu, NULL);
     pthread_condattr_t attr;
@@ -409,6 +420,9 @@ void tr_reach_free(tr_nearby_t *n) {
     struct tr_reach *r = n->reach;
     if (!r) return;
     n->reach = NULL;
+    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
+        if (r->given[i].until_ms) tr_reach_forget_locked(r, r->given[i].peer.id);
+    }
     close(r->wake_fd);
     pthread_cond_destroy(&r->changed);
     pthread_mutex_destroy(&r->sync_mu);

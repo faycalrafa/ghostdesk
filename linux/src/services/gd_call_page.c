@@ -2,6 +2,7 @@
 
 #include "gd_remote_wire.h"
 #include "nearby/tr_person.h"
+#include "net/gd_net.h"
 
 #include <openssl/rand.h>
 #include <stdio.h>
@@ -12,6 +13,15 @@
 
 #pragma weak tr_nearby_notify_prompts
 #pragma weak gd_remote_area
+#pragma weak gd_net_on
+#pragma weak gd_net_want
+
+#define LOOK_MS 15000
+
+static gd_net_t *net_of(gd_call_t *c) {
+    gd_net_t *net = gd_net_on ? gd_services_net(c->services) : NULL;
+    return net && gd_net_on(net) ? net : NULL;
+}
 
 void gd_call_ring(gd_call_t *c) {
     if (!tr_nearby_notify_prompts || !c->notify) return;
@@ -57,8 +67,10 @@ static void signal_json(tr_jb_t *jb, const call_signal_t *s) {
 void gd_call_state(void *self, tr_jb_t *jb) {
     static const char *const states[] = {"idle", "ringing_out", "ringing_in", "open"};
     gd_call_t *c = self;
+    bool internet = net_of(c) != NULL;
     pthread_mutex_lock(&c->mu);
     tr_jb_kv_str(jb, "state", states[c->state]);
+    tr_jb_kv_bool(jb, "looking", c->looking);
     tr_jb_kv_str(jb, "id", c->id);
     tr_jb_kv_str(jb, "mode", c->screen ? "screen" : "call");
     tr_jb_kv_str(jb, "ask", c->ask);
@@ -76,6 +88,12 @@ void gd_call_state(void *self, tr_jb_t *jb) {
     media_json(jb, "theirs", &c->theirs);
     tr_jb_kv_str(jb, "why", c->state == CALL_IDLE ? c->why : "");
     tr_jb_kv_arr_begin(jb, "ice"); /* the servers for the page; none without the Internet */
+    static const char *const servers[] = {"stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"};
+    for (size_t i = 0; internet && i < 2; ++i) {
+        tr_jb_obj_begin(jb);
+        tr_jb_kv_str(jb, "urls", servers[i]);
+        tr_jb_obj_end(jb);
+    }
     tr_jb_arr_end(jb);
     tr_jb_kv_uint(jb, "seq", c->seq);
     tr_jb_kv_arr_begin(jb, "signals");
@@ -141,6 +159,48 @@ static int find_own(gd_call_t *c, const char *device, char (*ids)[TR_NEARBY_ID_L
     return -1;
 }
 
+/* A channel to every device in `ids`; `err` says why one could not be opened. */
+static void dial_locked(gd_call_t *c, char (*ids)[TR_NEARBY_ID_LEN + 1], int count, const char *args, char *err,
+                        size_t cap) {
+    for (int i = 0; i < count; ++i) {
+        char channel[17], why[320];
+        if (!tr_nearby_channel_open(c->n, ids[i], "call", args, (void *)c->generation, channel, why, sizeof(why))) {
+            snprintf(err, cap, "%s", why);
+            continue;
+        }
+        call_leg_t *leg = &c->legs[c->leg_count++];
+        *leg = (call_leg_t){0};
+        memcpy(leg->device, ids[i], sizeof(leg->device));
+    }
+}
+
+void gd_call_look(gd_call_t *c) {
+    char ids[TR_NEARBY_DEVICES_MAX][TR_NEARBY_ID_LEN + 1], contact[TR_NEARBY_ID_LEN + 1], id[17], why[320];
+    pthread_mutex_lock(&c->mu);
+    memcpy(contact, c->contact, sizeof(contact));
+    memcpy(id, c->id, sizeof(id));
+    pthread_mutex_unlock(&c->mu);
+    int count = c->people.devices_of ? c->people.devices_of(c->people.user, contact, ids) : -1;
+    gd_net_t *net = net_of(c);
+    if (count <= 0 && net) (void)gd_net_want(net, contact);
+    char *args = count > 0 ? call_args(c, id, false) : NULL;
+    call_after_t after = {0};
+    pthread_mutex_lock(&c->mu);
+    if (c->looking && strcmp(c->id, id) == 0) {
+        if (args) {
+            c->looking = false;
+            dial_locked(c, ids, count, args, why, sizeof(why));
+            after.changed = true;
+            if (!c->leg_count) gd_call_end_locked(c, "noway", &after);
+        } else if (gd_call_now_ms() - c->started_ms >= LOOK_MS) {
+            gd_call_end_locked(c, "noway", &after);
+        }
+    }
+    pthread_mutex_unlock(&c->mu);
+    free(args);
+    gd_call_after(c, &after);
+}
+
 static int start(gd_call_t *c, const char *contact, bool screen, char *err, size_t cap) {
     char ids[TR_NEARBY_DEVICES_MAX][TR_NEARBY_ID_LEN + 1], name[64] = "";
     size_t len = strlen(contact);
@@ -152,7 +212,9 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
     if (count < 0) {
         return fail(404, screen ? "This device is not in reach." : "This chat is no longer here.", err, cap);
     }
-    if (count == 0) {
+    gd_net_t *net = count == 0 && !screen ? net_of(c) : NULL;
+    bool looking = net && gd_net_want(net, contact); /* a friend can be looked for */
+    if (count == 0 && !looking) {
         snprintf(err, cap, "%s is not in reach.", name[0] ? name : "This person");
         return 409;
     }
@@ -173,18 +235,9 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
         c->screen = screen;
         c->state = CALL_RINGING_OUT;
         gd_call_started_locked(c);
-        for (int i = 0; i < count; ++i) {
-            char channel[17], why[320];
-            if (!tr_nearby_channel_open(c->n, ids[i], "call", args, (void *)c->generation, channel, why,
-                                        sizeof(why))) {
-                snprintf(err, cap, "%s", why);
-                continue;
-            }
-            call_leg_t *leg = &c->legs[c->leg_count++];
-            *leg = (call_leg_t){0};
-            memcpy(leg->device, ids[i], sizeof(leg->device));
-        }
-        if (!c->leg_count) { /* `err` says why */
+        c->looking = looking;
+        dial_locked(c, ids, count, args, err, cap);
+        if (!c->leg_count && !looking) { /* `err` says why */
             c->state = CALL_IDLE;
             c->since = 0;
             status = 409;

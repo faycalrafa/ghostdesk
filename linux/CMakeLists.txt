@@ -298,6 +298,13 @@ set(TR_LINUX_SOURCES
   src/cli_nearby_pair.c
   src/cli_account.c
   src/cli_node.c
+  src/cli_net.c
+  src/net/gd_net.c
+  src/net/gd_net_page.c
+  src/net/gd_net_send.c
+  src/net/gd_net_link.c
+  src/net/gd_net_people.c
+  src/net/gd_net_ws.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
   src/capture/tr_capture_sway.c
@@ -1255,6 +1262,16 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     target_link_libraries(${t} PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
+  add_executable(test_net tests/test_net.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
+    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c ${NEARBY_SOURCES})
+  target_include_directories(test_net PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_net PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_net PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+  target_link_libraries(test_net PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_net COMMAND test_net)
   foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes
       test_nearby_beacon test_nearby_qr)
     target_include_directories(${t} PRIVATE

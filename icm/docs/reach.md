@@ -70,6 +70,14 @@ Carries other connections inside one that is open. `quiet` 0. Judge: with `who` 
 - Subscription: `{"kinds":[20445],"#p":[own],"since":now-90}` and `{"kinds":[4455],"#p":[own],"since":last seen - 2 days}`. An event is checked (id, signature, size) before it is opened.
 - **Switch** `internet`, off by default. Off: no DHT, STUN or relay traffic at all. A device never appears in a list because of R6 unless it is a friend, an own device, or was looked for by name.
 
+### R6 on the wire (as built in `linux/src/net/`; Android does the same)
+
+- A node names **itself** first in the `node` list of its endpoint record (`ep` empty), then up to two nodes with an open `reach` channel. Whoever is named is a node: a friend or own device that is one is knocked whenever there is no route to it.
+- A kind `4455` content is `lo_seal` (target's `seal`) of `'J'` ‖ 64 hex digits of the job ‖ sealed job, or `'D'` ‖ one `D` object of R7. The sealed job is therefore at most 45 KiB − 106 bytes. `done` is sent back this way, to every device on the writer's card, when none of them is in reach.
+- A knocking side sends the knock again every 4 s while no `here` came and no stream stands, and lists the device once `here` named it (after 6 s without one, under the username).
+- A link over the Internet with a device that is neither own nor a friend's gets no `list` and is in none; its claims are not taken. One that such a device opened is not listed here until it becomes a friend.
+- Both sides need an account: without one nothing is sent.
+
 ## R7 — The node
 
 - **Job** of a message: `J = hex SHA-256("lightsout-job-v1\n" + writer's person id + "\n" + receiver's person id + "\n" + message id)`.

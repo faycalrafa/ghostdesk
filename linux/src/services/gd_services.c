@@ -13,6 +13,7 @@
 #include "gd_sync.h"
 #include "gd_walkie.h"
 #include "nearby/tr_nearby_identity.h"
+#include "net/gd_net.h"
 
 #include <openssl/crypto.h>
 #include <pthread.h>
@@ -35,6 +36,11 @@
 #pragma weak gd_chat_people
 #pragma weak gd_chat_media_read
 #pragma weak gd_chat_mail_start
+#pragma weak gd_chat_mail_net
+#pragma weak gd_net_new
+#pragma weak gd_net_free
+#pragma weak gd_net_state
+#pragma weak gd_net_action
 #pragma weak gd_walkie_people
 #pragma weak gd_sync_new
 #pragma weak gd_sync_serve
@@ -83,6 +89,7 @@ struct gd_services {
     gd_link_t *link;
     gd_screen_t *screen;
     gd_node_t *node;
+    _Atomic(gd_net_t *) net;
     _Atomic(gd_friends_t *) friends;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
@@ -97,6 +104,19 @@ bool gd_call_controls(gd_services_t *s, const char *device) {
 
 static void revoke_friend(gd_services_t *s, const char *device_id) {
     if (s->remote) gd_remote_revoke(s->remote, device_id);
+}
+
+static void net_changed(void *user) { gd_services_changed(user); }
+
+static void net_stop(void *self) { gd_net_free(self); }
+
+/* Over the Internet: after the chat and the node, whose mail may go through it. */
+static void add_net(gd_services_t *s) {
+    gd_net_t *net = gd_net_new && s->n && s->trust ? gd_net_new(s->n, s->trust, net_changed, s) : NULL;
+    const gd_service_ops_t ops = {.name = "net", .state = gd_net_state, .action = gd_net_action, .stop = net_stop};
+    if (!net || !gd_services_add(s, &ops, net)) return;
+    s->net = net;
+    if (gd_chat_mail_net && s->chat) gd_chat_mail_net(s->chat, net);
 }
 
 gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
@@ -132,6 +152,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     s->call = call;
     if (gd_node_new && n && trust && (s->node = gd_node_new(s, trust))) gd_node_serve(s->node);
     if (gd_chat_mail_start && s->chat && s->node) gd_chat_mail_start(s->chat, s->node);
+    add_net(s);
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }
@@ -147,6 +168,7 @@ void gd_services_free(gd_services_t *s) {
     s->link = NULL;
     s->screen = NULL;
     s->node = NULL;
+    s->net = NULL;
     gd_friends_t *friends = s->friends;
     s->friends = NULL;
     for (size_t i = s->count; i-- > 0;) {
@@ -185,6 +207,8 @@ tr_nearby_t *gd_services_nearby(const gd_services_t *s) { return s->n; }
 gd_cast_t *gd_services_cast(gd_services_t *s) { return s->cast; }
 
 gd_node_t *gd_services_node(gd_services_t *s) { return s->node; }
+
+gd_net_t *gd_services_net(gd_services_t *s) { return s->net; }
 
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user) {
     if (s && s->link) gd_link_screen_probe(s->link, fn, user);

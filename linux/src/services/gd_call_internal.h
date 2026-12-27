@@ -73,6 +73,7 @@ struct gd_call {
     call_media_t mine, theirs;
     char why[16]; /* of the last end */
     bool screen;  /* mode `screen`: a look at an own device, without ringing */
+    bool looking; /* ringing out, and nobody is in reach yet: looked for over the Internet */
     /* "screen", "control" or "": the question of the other side and ours. */
     char ask[8], asked[8];
     int64_t ask_until;
@@ -101,6 +102,8 @@ bool gd_call_take(gd_call_t *c, const char *id);
 bool gd_call_hang_up(gd_call_t *c, const char *id);
 
 /* gd_call_page.c */
+/* While `looking`: calls as soon as a device is in reach, and gives up after 15 s. Without `mu`. */
+void gd_call_look(gd_call_t *c);
 void gd_call_state(void *self, tr_jb_t *jb);
 int gd_call_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
 /* Shows the notification of a ringing call, or ends it. Without `mu`. */

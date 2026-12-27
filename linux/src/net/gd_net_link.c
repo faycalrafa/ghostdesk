@@ -1,0 +1,141 @@
+/* The meetings and the streams they make, and the bytes between a stream and its socket (R6). */
+#define TR_NEARBY_INTERNAL
+#define GD_NET_INTERNAL
+#include "gd_net.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#define MEETING_MS 13000
+#define FLUSH_MS 5000
+
+/* ---- links ---- */
+
+void gd_net_link_drop(net_link_t *l) {
+    if (l->stream) lo_stream_close(l->stream);
+    l->stream = NULL;
+    if (l->fd >= 0) close(l->fd);
+    if (l->engine_fd >= 0) close(l->engine_fd);
+    l->fd = l->engine_fd = -1;
+    l->dead = true;
+    l->used = l->meets > 0; /* a meeting still points here */
+}
+
+net_link_t *gd_net_link_new(struct gd_net *net, const uint8_t n[8], const char *id, bool knocker) {
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        net_link_t *l = &net->link[i];
+        if (l->used) continue;
+        l->net = net;
+        l->used = true;
+        l->knocker = knocker;
+        l->handed = l->dead = l->answered = false;
+        l->meets = 0;
+        l->stream = NULL;
+        l->fd = l->engine_fd = -1;
+        l->out_at = l->out_len = l->in_at = l->in_len = 0;
+        l->made_ms = tr_nearby_now_ms();
+        l->resend_ms = l->made_ms + NET_RESEND_MS;
+        l->close_ms = 0;
+        memcpy(l->n, n, 8);
+        snprintf(l->id, sizeof(l->id), "%s", id);
+        l->name[0] = l->user[0] = '\0';
+        return l;
+    }
+    return NULL;
+}
+
+static void stream_ended(void *user, lo_stream_t *s) {
+    (void)s;
+    ((net_link_t *)user)->dead = true;
+}
+
+/* A meeting ended: the first that found an address gets the stream (R6). */
+static void met(void *user, const lo_addr_t *found) {
+    net_link_t *l = user;
+    l->meets--;
+    if (l->dead) {
+        l->used = l->meets > 0;
+        return;
+    }
+    if (!found || l->stream) return;
+    static const lo_stream_cb_t cb = {.ended = stream_ended};
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, pair) != 0) return;
+    l->stream = lo_net_stream(l->net->lo, found, l->n, &cb, l);
+    if (!l->stream) {
+        close(pair[0]);
+        close(pair[1]);
+        return;
+    }
+    l->fd = pair[0];
+    l->engine_fd = pair[1];
+    l->handed = true;
+    fprintf(stderr, "Internet: a device was met\n");
+}
+
+void gd_net_link_meet(struct gd_net *net, net_link_t *l, const lo_record_t *r) {
+    if (lo_net_meet(net->lo, l->n, r->ep, (size_t)r->ep_count, met, l)) l->meets++;
+}
+
+void gd_net_link_pump(struct gd_net *net, net_link_t *l, int64_t now) {
+    (void)net;
+    if (!l->used) return;
+    if (!l->stream) {
+        if (l->dead || (!l->meets && now - l->made_ms > MEETING_MS)) gd_net_link_drop(l);
+        return;
+    }
+    if (l->dead || (l->close_ms && now >= l->close_ms)) {
+        gd_net_link_drop(l);
+        return;
+    }
+    bool moved = true;
+    for (int round = 0; moved && round < 32; ++round) {
+        moved = false;
+        if (!l->out_len) {
+            l->out_at = 0;
+            l->out_len = lo_stream_recv(l->stream, l->out, NET_BUF);
+        }
+        if (l->out_len) {
+            ssize_t w = send(l->fd, l->out + l->out_at, l->out_len, MSG_DONTWAIT | MSG_NOSIGNAL);
+            if (w > 0) {
+                l->out_at += (size_t)w;
+                l->out_len -= (size_t)w;
+                moved = true;
+            } else if (w < 0 && errno != EAGAIN && errno != EINTR) {
+                l->out_len = 0; /* nobody reads there any more */
+            }
+        }
+        if (!l->in_len && !l->close_ms && lo_stream_want_write(l->stream)) {
+            ssize_t r = recv(l->fd, l->in, NET_BUF, MSG_DONTWAIT);
+            if (r > 0) {
+                l->in_at = 0;
+                l->in_len = (size_t)r;
+            } else if (r == 0 || (errno != EAGAIN && errno != EINTR)) {
+                l->close_ms = now + FLUSH_MS; /* what was taken is still to arrive */
+            }
+        }
+        if (l->in_len) {
+            size_t sent = lo_stream_send(l->stream, l->in + l->in_at, l->in_len);
+            l->in_at += sent;
+            l->in_len -= sent;
+            moved = moved || sent > 0;
+        }
+    }
+}
+
+void gd_net_people_clear(struct gd_net *net) {
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        net->link[i].meets = 0; /* the object goes and calls nothing back */
+        if (net->link[i].used) gd_net_link_drop(&net->link[i]);
+    }
+    for (size_t i = 0; i < NET_TARGETS; ++i) {
+        net_target_t *t = &net->target[i];
+        if (t->used && t->kind == NET_FIND && !t->found) t->found = -1;
+        t->looking = false;
+        t->lookup_ms = t->knock_ms = t->delay_ms = 0;
+    }
+    pthread_cond_broadcast(&net->cond);
+}

@@ -6,9 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* For others: the list of who can be reached through us, passing a stream on, and the speed
- * limit for strangers (R3). */
+ * limit for strangers (R3). Also the streams that come over the Internet (R3 c). */
 
 #define LIST_EVERY_MS 2000
 
@@ -67,7 +68,7 @@ void tr_reach_send_lists(struct tr_reach *r) {
     pthread_mutex_lock(&r->mu);
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         reach_link_t *l = r->links[i];
-        if (!l || l->dead || l->dup || (l->listed_ms && now - l->listed_ms < LIST_EVERY_MS)) continue;
+        if (!l || l->dead || l->dup || l->far || (l->listed_ms && now - l->listed_ms < LIST_EVERY_MS)) continue;
         tr_jb_t jb;
         tr_jb_init(&jb, 512);
         tr_jb_obj_begin(&jb);
@@ -76,7 +77,7 @@ void tr_reach_send_lists(struct tr_reach *r) {
         size_t count = 0;
         for (size_t k = 0; k < REACH_LINKS_MAX && count < REACH_CLAIMS_MAX; ++k) {
             const reach_link_t *o = r->links[k];
-            if (!o || o == l || o->dead || o->dup || !o->all) continue;
+            if (!o || o == l || o->dead || o->dup || o->far || !o->all) continue;
             tr_jb_obj_begin(&jb);
             tr_jb_kv_str(&jb, "id", o->device);
             tr_jb_kv_str(&jb, "name", o->name);
@@ -268,4 +269,99 @@ void tr_reach_dgram_close(tr_nearby_t *n, const char *to) {
         }
     }
     pthread_mutex_unlock(&r->mu);
+}
+
+/* ---- streams over the Internet ---- */
+
+static void forget_given_locked(reach_given_t *g) {
+    if (g->until_ms && g->fd >= 0) close(g->fd);
+    *g = (reach_given_t){.fd = -1};
+}
+
+/* The entry of the device `id`, or with NULL a free one. */
+static reach_given_t *given_locked(struct tr_reach *r, const char *id) {
+    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
+        reach_given_t *g = &r->given[i];
+        if (id ? g->until_ms && strcmp(g->peer.id, id) == 0 : !g->until_ms) return g;
+    }
+    return NULL;
+}
+
+void tr_reach_forget_locked(struct tr_reach *r, const char *id) {
+    reach_given_t *g = given_locked(r, id);
+    if (g) forget_given_locked(g);
+}
+
+/* True when there was a stream of `id`, which ends. */
+bool tr_reach_drop_given(struct tr_reach *r, const char *id) {
+    pthread_mutex_lock(&r->mu);
+    reach_given_t *g = given_locked(r, id);
+    if (g) forget_given_locked(g);
+    pthread_mutex_unlock(&r->mu);
+    return g != NULL;
+}
+
+/* Those that no channel took in time; and who became or ceased to be close. */
+void tr_reach_review(struct tr_reach *r) {
+    char ids[REACH_LINKS_MAX][TR_NEARBY_ID_LEN + 1];
+    bool close_to[REACH_LINKS_MAX];
+    size_t count = 0;
+    bool news = false;
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
+        if (!r->given[i].until_ms || tr_nearby_now_ms() < r->given[i].until_ms) continue;
+        forget_given_locked(&r->given[i]);
+        news = true;
+    }
+    for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
+        const reach_link_t *l = r->links[i];
+        if (l && l->wan) memcpy(ids[count++], l->device, sizeof(ids[0]));
+    }
+    pthread_mutex_unlock(&r->mu);
+    for (size_t i = 0; i < count; ++i) close_to[i] = tr_nearby_trusts(r->n, ids[i]) || tr_nearby_is_friend(r->n, ids[i]);
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < count; ++i) {
+        reach_link_t *l = tr_reach_link_locked(r, ids[i]);
+        if (!l || !l->wan || l->far == !close_to[i]) continue;
+        l->far = !close_to[i];
+        l->hidden = l->far && l->incoming;
+        l->list_hash = 0;
+        news = true;
+    }
+    pthread_mutex_unlock(&r->mu);
+    if (news) tr_reach_sync_routes(r);
+}
+
+bool tr_reach_link(tr_nearby_t *n, const tr_reach_peer_t *peer, int fd) {
+    struct tr_reach *r = n->reach;
+    if (!r) {
+        close(fd);
+        return false;
+    }
+    pthread_mutex_lock(&r->mu);
+    reach_given_t *g = given_locked(r, peer->id);
+    if (g) forget_given_locked(g); /* the newer stream */
+    else g = given_locked(r, NULL);
+    if (g) *g = (reach_given_t){.peer = *peer, .fd = fd, .until_ms = tr_nearby_now_ms() + REACH_GIVEN_MS};
+    pthread_mutex_unlock(&r->mu);
+    if (!g) {
+        close(fd);
+        return false;
+    }
+    tr_reach_sync_routes(r);
+    char args[64], id[17], err[96];
+    tr_reach_args_text(r, args);
+    if (tr_nearby_channel_open(n, peer->id, "reach", args, NULL, id, err, sizeof(err))) return true;
+    (void)tr_reach_drop_given(r, peer->id);
+    tr_reach_sync_routes(r);
+    return false;
+}
+
+bool tr_reach_is_node(tr_nearby_t *n) {
+    struct tr_reach *r = n->reach;
+    if (!r) return false;
+    pthread_mutex_lock(&r->mu);
+    bool node = r->node;
+    pthread_mutex_unlock(&r->mu);
+    return node;
 }

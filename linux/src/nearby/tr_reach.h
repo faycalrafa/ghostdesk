@@ -36,6 +36,12 @@ bool tr_reach_passed(tr_nearby_t *n, char from[TR_NEARBY_ID_LEN + 1]);
  * empty, else passed on by `through`. -1 with errno ENOENT (gone), EDQUOT (limit) or ECONNREFUSED. */
 int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
 
+/* A stream that reaches the device `peer` over the Internet (R3 c): it gets the route `reach` and a
+ * `reach` channel runs in it. `fd`, one end of a socket, is taken over, also on failure. */
+bool tr_reach_link(tr_nearby_t *n, const tr_reach_peer_t *peer, int fd);
+/* This computer is a node (tr_reach_set_node). */
+bool tr_reach_is_node(tr_nearby_t *n);
+
 /* ---- datagrams (R3, kind 0x81), in tr_reach_pass.c ---- */
 
 /* Called without a lock for each datagram of the device `from`. One listener; NULL: none. */
@@ -54,6 +60,8 @@ void tr_reach_dgram_close(tr_nearby_t *n, const char *to);
 
 #define REACH_LINKS_MAX 16
 #define REACH_STREAMS_MAX 32
+#define REACH_GIVEN_MAX 4
+#define REACH_GIVEN_MS 30000
 #define REACH_CLAIMS_MAX 64
 #define REACH_WINDOW (1u << 20)
 #define REACH_MORE (256u << 10)
@@ -102,6 +110,9 @@ struct reach_link {
     char name[64], user[TR_NEARBY_USER_CAP], type[8];
     bool incoming, node, all; /* what the other side says of itself */
     bool dead, dup;
+    /* Over the Internet. `far`: a device that is neither our own nor a friend's gets no list and is
+     * in none; `hidden`: and it came by itself, so it is not listed here either (R6). */
+    bool wan, far, hidden;
     int refs, wake_fd;
     uint32_t next_s, peer_s;
     size_t queued; /* packets since the channel's queue was last empty */
@@ -112,6 +123,13 @@ struct reach_link {
     uint64_t list_hash;
     size_t tokens;
 };
+
+/* A stream of tr_reach_link() until its channel is open. */
+typedef struct {
+    tr_reach_peer_t peer;
+    int fd; /* -1 once dialled */
+    int64_t until_ms; /* 0: free */
+} reach_given_t;
 
 typedef struct {
     char id[TR_NEARBY_ID_LEN + 1];
@@ -130,6 +148,7 @@ struct tr_reach {
     tr_reach_dgram_fn dgram_fn;
     void *dgram_user;
     reach_want_t wants[TR_NEARBY_DEVICES_MAX];
+    reach_given_t given[REACH_GIVEN_MAX];
     tr_reach_peer_t registry[64];
     size_t registry_count;
     char nodes[16][TR_NEARBY_ID_LEN + 1];
@@ -152,6 +171,14 @@ bool tr_reach_dgram_dial(tr_nearby_t *n, const char *through, const char *to, in
 void *tr_reach_pump(void *arg);
 void tr_reach_message(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t *m);
 void tr_reach_data(struct tr_reach *r, tr_nearby_channel_t *c, uint8_t kind, const uint8_t *data, size_t len);
+/* tr_reach.c, without the lock */
+void tr_reach_args_text(struct tr_reach *r, char out[64]);
+void tr_reach_sync_routes(struct tr_reach *r);
+/* tr_reach_pass.c, without the lock */
+bool tr_reach_drop_given(struct tr_reach *r, const char *id);
+void tr_reach_review(struct tr_reach *r);
+/* tr_reach_pass.c, with `mu` held */
+void tr_reach_forget_locked(struct tr_reach *r, const char *id);
 /* tr_reach_pass.c, without the lock */
 void tr_reach_send_lists(struct tr_reach *r);
 void tr_reach_take_list(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t *devices);

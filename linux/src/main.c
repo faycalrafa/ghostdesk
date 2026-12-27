@@ -113,6 +113,7 @@ static void print_help(void) {
         "  ghostdesk send --to <name or code> <file>...\n"
         "                             Send files to a nearby device\n"
         "  ghostdesk node [cmd]       Keep messages for others: on | off | status | log\n"
+        "  ghostdesk internet [cmd]   Reach me over the internet: on | off | status\n"
         "  ghostdesk cast <name or code> <file or address> | stop\n"
         "                             Play it on a nearby device\n"
 #ifndef GHOSTDESK_HEADLESS_ONLY
@@ -899,6 +900,9 @@ int main(int argc, char **argv) {
     }
     if (strcmp(argv[1], "nearby") == 0) {
         return gd_cmd_nearby(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "internet") == 0) {
+        return gd_cmd_internet(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "node") == 0) {
         return gd_cmd_node(argc - 2, argv + 2);

@@ -1,0 +1,172 @@
+/* Over the Internet (R6): the switch is off unless asked for, and off means that no packet and no
+ * connection leaves. A UDP socket and a TCP listener on loopback stand for the DHT, the STUN
+ * server and a relay. Also the relay addresses and the actions' refusals. */
+
+#include "test_nearby_util.h"
+
+#include "net/gd_net.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+
+static int g_udp, g_tcp;
+static uint16_t g_udp_port, g_tcp_port;
+
+static int bound(int type, uint16_t *port) {
+    int fd = socket(AF_INET, type | SOCK_CLOEXEC, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t size = sizeof(a);
+    assert(fd >= 0 && bind(fd, (struct sockaddr *)&a, size) == 0);
+    assert(getsockname(fd, (struct sockaddr *)&a, &size) == 0);
+    *port = ntohs(a.sin_port);
+    return fd;
+}
+
+static bool readable(int fd, int ms) {
+    struct pollfd p = {.fd = fd, .events = POLLIN};
+    return poll(&p, 1, ms) == 1;
+}
+
+/* Datagrams that arrive within `ms`. */
+static int packets(int ms) {
+    int count = 0;
+    char buf[2048];
+    for (int64_t end = tr_nearby_now_ms() + ms; tr_nearby_now_ms() < end;) {
+        if (readable(g_udp, 50) && recv(g_udp, buf, sizeof(buf), 0) > 0) ++count;
+    }
+    return count;
+}
+
+static int action(gd_net_t *net, const char *name, const char *body, char err[320]) {
+    tr_jv_t *v = tr_json_parse(body, strlen(body));
+    tr_jb_t out;
+    tr_jb_init(&out, 128);
+    err[0] = '\0';
+    int status = gd_net_action(net, name, v, &out, err, 320);
+    tr_jb_free(&out);
+    tr_json_free(v);
+    return status;
+}
+
+static void state_is(gd_net_t *net, bool on, const char *state) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 512);
+    tr_jb_obj_begin(&jb);
+    gd_net_state(net, &jb);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *json = tr_jb_take(&jb, &len);
+    tr_jv_t *v = tr_json_parse(json, len);
+    assert(tr_jv_bool(tr_jv_get(v, "on"), !on) == on);
+    if (state) assert(strcmp(tr_jv_str(tr_jv_get(v, "state"), ""), state) == 0);
+    tr_json_free(v);
+    free(json);
+}
+
+static void changed(void *user) { (void)user; }
+
+int main(void) {
+    snprintf(g_root, sizeof(g_root), "/tmp/tr-net-XXXXXX");
+    assert(mkdtemp(g_root));
+    assert((g_transfer = tr_transfer_create()));
+    assert(setenv("XDG_CONFIG_HOME", g_root, 1) == 0);
+    g_udp = bound(SOCK_DGRAM, &g_udp_port);
+    g_tcp = bound(SOCK_STREAM, &g_tcp_port);
+    assert(listen(g_tcp, 8) == 0);
+    char servers[96], relay[96], err[320];
+    snprintf(servers, sizeof(servers), "dht=127.0.0.1:%u;stun=127.0.0.1:%u", g_udp_port, g_udp_port);
+    assert(setenv("GHOSTDESK_TEST_NET", servers, 1) == 0);
+
+    assert(gd_net_relay_url("wss://relay.example") && gd_net_relay_url("wss://192.0.2.1:4848/path"));
+    static const char *const bad[] = {"ws://relay.example", "wss://", "wss://a b", "wss://x:0", "wss://x:70000",
+                                      "https://relay.example", "wss://x/a\r\nb"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) assert(!gd_net_relay_url(bad[i]));
+
+    tr_nearby_trust_t *trust = tr_nearby_trust_open(g_root);
+    assert(trust);
+    char key[300];
+    snprintf(key, sizeof(key), "%s/key", g_root);
+    const tr_nearby_config_t cfg = {.identity_path = key, .display_name = "Test", .transfer = g_transfer,
+                                    .trust = trust};
+    tr_nearby_t *n = tr_nearby_start(&cfg);
+    assert(n);
+    tr_nearby_account_t account;
+    assert(tr_nearby_account_make("alice", "correct horse battery", &account));
+    assert(tr_nearby_set_account(n, &account));
+    gd_net_t *net = gd_net_new(n, trust, changed, NULL);
+    assert(net);
+
+    /* Off by default: nothing leaves, nothing can be asked. */
+    state_is(net, false, "off");
+    assert(packets(1500) == 0 && !readable(g_tcp, 0));
+    assert(!gd_net_on(net) && !gd_net_want(net, "0123456789abcdef0123456789abcdef"));
+    const char to[1][TR_NEARBY_ID_LEN + 1] = {"0123456789abcdef0123456789abcdef"};
+    char job[65];
+    memset(job, 'a', 64);
+    job[64] = '\0';
+    assert(!gd_net_mail(net, job, to, 1, (const uint8_t *)"x", 1));
+    assert(action(net, "find", "{\"user\":\"bob\",\"code\":\"0123-4567-89ab-cdef\"}", err) == 409);
+    assert(strcmp(err, "Turn on \"Reach me over the internet\" first.") == 0);
+    assert(action(net, "find", "{\"user\":\"bob\",\"code\":\"0123\"}", err) == 400);
+    assert(action(net, "set", "{\"relays\":[\"http://x\"]}", err) == 400);
+    assert(strcmp(err, "This is not a relay address.") == 0);
+    assert(action(net, "set", "{}", err) == 400 && action(net, "set", "{\"on\":1}", err) == 400);
+    assert(action(net, "nothing", "{}", err) == 404);
+    assert(packets(200) == 0);
+
+    /* On: the servers and the relay are spoken to. */
+    snprintf(relay, sizeof(relay), "{\"on\":true,\"relays\":[\"wss://127.0.0.1:%u\"]}", g_tcp_port);
+    assert(action(net, "set", relay, err) == 200);
+    assert(gd_net_on(net));
+    assert(readable(g_udp, 3000) && packets(500) > 0);
+    assert(readable(g_tcp, 3000));
+    int conn = accept(g_tcp, NULL, NULL);
+    assert(conn >= 0 && readable(conn, 3000));
+    state_is(net, true, NULL);
+
+    /* Off again: the connection ends within a second and no packet follows. */
+    assert(action(net, "set", "{\"on\":false}", err) == 200);
+    char buf[4096];
+    int64_t end = tr_nearby_now_ms() + 1000;
+    ssize_t got = 1;
+    while (got > 0 && tr_nearby_now_ms() < end) {
+        if (readable(conn, 50)) got = recv(conn, buf, sizeof(buf), 0);
+    }
+    assert(got <= 0);
+    close(conn);
+    (void)packets(200);
+    assert(packets(3000) == 0 && !readable(g_tcp, 0));
+    state_is(net, false, "off");
+
+    /* On without an account: nothing either. The switch is kept in internet.json. */
+    assert(tr_nearby_set_account(n, NULL));
+    assert(action(net, "set", "{\"on\":true}", err) == 200);
+    assert(packets(2500) == 0 && !readable(g_tcp, 0) && !gd_net_on(net));
+    assert(action(net, "find", "{\"user\":\"bob\",\"code\":\"0123456789abcdef\"}", err) == 409);
+    assert(strcmp(err, "Set a username and passkey first.") == 0);
+    char path[300];
+    snprintf(path, sizeof(path), "%s/ghostdesk/internet.json", g_root);
+    FILE *f = fopen(path, "r");
+    assert(f);
+    size_t len = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[len] = '\0';
+    assert(strstr(buf, "\"on\":true") && strstr(buf, "wss://127.0.0.1:"));
+
+    tr_nearby_stop(n);
+    gd_net_free(net);
+    tr_nearby_trust_close(trust);
+    tr_transfer_destroy(g_transfer);
+    close(g_udp);
+    close(g_tcp);
+    char cmd[128];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
+    assert(system(cmd) == 0);
+    puts("test_net: ok");
+    return 0;
+}
