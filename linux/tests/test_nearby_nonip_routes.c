@@ -30,8 +30,8 @@ static void test_route_priority(void) {
     assert(TR_NEARBY_LAN == 0);
     assert(TR_NEARBY_DIRECT == 1);
     assert(TR_NEARBY_TAILNET == 2);
-    assert(TR_NEARBY_BLUETOOTH == 3);
-    assert(TR_NEARBY_ROUTES == 4);
+    assert(TR_NEARBY_REACH == 3 && TR_NEARBY_BLUETOOTH == 4);
+    assert(TR_NEARBY_ROUTES == 5);
 
     assert(strcmp(tr_nearby_route_name(TR_NEARBY_LAN), "lan") == 0);
     assert(strcmp(tr_nearby_route_name(TR_NEARBY_DIRECT), "direct") == 0);

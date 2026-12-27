@@ -1,4 +1,5 @@
-#include "tr_nearby_guard.h"
+#define TR_NEARBY_INTERNAL
+#include "tr_nearby.h"
 
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -31,6 +32,13 @@ uint32_t tr_nearby_bt_key(const uint8_t bdaddr[6]) {
 bool tr_nearby_key_is_bluetooth(uint32_t key) {
     return (ntohl(key) & 0xF0000000u) == 0xF0000000u;
 }
+
+uint32_t tr_nearby_reach_key(const char *id) {
+    uint32_t host = fnv1a32((const uint8_t *)id, strlen(id)) & 0x00FFFFFFu;
+    return htonl(host ? host : 1);
+}
+
+bool tr_nearby_key_is_reach(uint32_t key) { return key != 0 && (ntohl(key) & 0xFF000000u) == 0; }
 
 bool tr_nearby_ip_allowed(uint32_t addr) {
     if (tr_nearby_key_is_bluetooth(addr)) return false;
@@ -218,6 +226,42 @@ bool tr_nearby_peer_allowed(uint32_t addr, const tr_nearby_net_t *nets, size_t c
     if (tr_nearby_key_is_bluetooth(addr)) return false;
     if (is_loopback(addr)) return true;
     if (!tr_nearby_ip_allowed(addr)) return false;
+    for (size_t i = 0; i < count; ++i) {
+        if (((addr ^ nets[i].addr) & nets[i].mask) == 0) return true;
+    }
+    return false;
+}
+
+#ifdef TR_NEARBY_TEST_HOOKS
+static tr_nearby_net_t g_outer;
+
+void tr_nearby_test_outer(uint32_t addr, uint32_t mask) { g_outer = (tr_nearby_net_t){.addr = addr, .mask = mask}; }
+#endif
+
+static size_t outer_nets(tr_nearby_t *n, tr_nearby_net_t *out, size_t cap) {
+    size_t count = 0;
+#ifdef TR_NEARBY_TEST_HOOKS
+    if (g_outer.mask && count < cap) out[count++] = g_outer;
+#endif
+    pthread_mutex_lock(&n->mu);
+    for (size_t i = 0; i < n->search->outer_count && count < cap; ++i) out[count++] = n->search->outer[i];
+    pthread_mutex_unlock(&n->mu);
+    return count;
+}
+
+size_t tr_nearby_dial_nets(tr_nearby_t *n, tr_nearby_net_t *out, size_t cap) {
+    size_t count = tr_nearby_own_nets(out, cap);
+    return count + outer_nets(n, out + count, cap - count);
+}
+
+bool tr_nearby_dial_allowed(tr_nearby_t *n, uint32_t addr) {
+    tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
+    return tr_nearby_peer_allowed(addr, nets, tr_nearby_dial_nets(n, nets, TR_NEARBY_NETS_MAX));
+}
+
+bool tr_nearby_in_outer(tr_nearby_t *n, uint32_t addr) {
+    tr_nearby_net_t nets[4];
+    size_t count = outer_nets(n, nets, 4);
     for (size_t i = 0; i < count; ++i) {
         if (((addr ^ nets[i].addr) & nets[i].mask) == 0) return true;
     }

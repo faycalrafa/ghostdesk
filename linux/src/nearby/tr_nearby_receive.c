@@ -462,14 +462,16 @@ void *tr_nearby_listen_main(void *arg) {
             if (errno != EAGAIN && errno != EINTR && errno != ECONNABORTED) (void)poll(p, 1, 200);
             continue;
         }
-        if (!tr_nearby_accept_conn(n, fd, peer.sin_addr.s_addr)) close(fd);
+        uint32_t from = peer.sin_addr.s_addr; /* no socket peer may pass for a stream of `reach` */
+        if (tr_nearby_key_is_reach(from) || !tr_nearby_accept_conn(n, fd, from)) close(fd);
     }
     tr_nearby_worker_done(n);
     return NULL;
 }
 
 bool tr_nearby_accept_conn(tr_nearby_t *n, int fd, uint32_t addr) {
-    if (!tr_nearby_key_is_bluetooth(addr) && !may_connect(n, addr, fd)) return false;
+    /* A `reach` stream came inside a channel that was let in already. */
+    if (!tr_nearby_key_is_bluetooth(addr) && !tr_nearby_key_is_reach(addr) && !may_connect(n, addr, fd)) return false;
     tr_nearby_conn_t *c = claim_conn(n, fd, addr);
     if (c && tr_nearby_spawn(n, conn_main, c)) return true;
     if (c) release_conn(n, c);

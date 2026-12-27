@@ -51,3 +51,30 @@ Deviations:
 - `NearbyScan.run` takes the own `Inet4Address` instead of a `NearbySubnet`, whose address is private in `NearbyGuard.kt` (not to be touched).
 - The beacon also compares its interfaces every 20 s, because the network callback does not report an own hotspot.
 - `nearbyInterfaces()` leaves out interfaces that carry only mobile data, which covers the cellular rule for beacon and scan.
+
+## Slice 4 — Linux: outer router, `reach` service
+
+Files: `linux/src/nearby/tr_reach.{c,h}`, `tr_reach_stream.c`, `tr_reach_pass.c` (new),
+`tr_nearby_{route,guard,discovery,devices,mesh,scan,send,receive,service,access,channel}` files, `tr_nearby.{c,h}`,
+`linux/src/{tr_settings.c,tr_settings.h,cli_nearby.c}`, `linux/src/host/tr_host_nearby.c`,
+`linux/src/services/gd_services.{c,h}`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`,
+`icm/docs/{nearby-services.md,reach.md}`, R3 in `master-plan.md`.
+
+Tests added: `linux/tests/test_reach.c`. Changed for the new limits and route: `test_bt_services.c`,
+`test_nearby_nonip_routes.c`.
+
+Deviations:
+- R3 `args` and `accept` args get `"all":bool` (that side's `who` is `everyone`; absent: false). Without it a
+  side cannot know whom it may list. Written into R3 here and in `reach.md`; Android (Slice 5) must send it.
+- `tr_nearby_tls.c` is unchanged: `tr_nearby_send.c` calls `tr_reach_dial()` itself, as dialling needs the engine.
+- Not listed but needed: `tr_nearby_service.c` and `tr_nearby_access.c` (a stream has no address),
+  `tr_nearby_guard`/`_scan.h` (outer networks are kept in `struct tr_nearby_search`), `tr_nearby_mesh.h`,
+  `tr_settings.{c,h}`, `gd_services.{c,h}` (`through` in the hub device), `cli_nearby.c`, and the two old tests.
+- `tr_reach_run()` added: the service has its own thread, which also works without discovery.
+- The list is sent and read in `tr_reach_pass.c`. `tr_reach.c` (414) and `tr_reach_stream.c` (434) are over the
+  planned 300 and 380, under 450.
+- A claim that could not be proved is tried again after 10 s.
+- Towards an address behind the router our `hello` names no port, so that the other side does not list us at the
+  router's address.
+- `tr_settings.c` was condensed in places to stay at 500 lines; `nearbyOuter` is written only when false.
+- Transfers still report `lan` for the route `reach`; devices report `reach`.

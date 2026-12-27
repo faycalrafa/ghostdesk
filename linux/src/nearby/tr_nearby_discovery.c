@@ -1,6 +1,8 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
 #include "tr_nearby_beacon.h"
+#include "lo_reach.h"
+#include "tr_settings.h"
 
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -23,6 +25,7 @@
 #define BEACONS_PER_WAKE 32
 #define SCAN_AFTER_MS 1000
 #define SCAN_AGAIN_MS (10 * 60 * 1000)
+#define TRACE_WAIT_MS 1000
 
 static const int k_burst_ms[] = {100, 500, 2000};
 
@@ -243,6 +246,43 @@ static void start_scan(tr_nearby_t *n, const net_t nets[NETS_MAX], bool all) {
     free(job);
 }
 
+/* Finds the networks behind the router (R2) and searches them once. */
+static void *outer_main(void *arg) {
+    tr_nearby_t *n = arg;
+    uint32_t routers[TR_NEARBY_OUTER_MAX];
+    int found = tr_settings_load_look_behind() && !g_loopback ? lo_trace_outer(routers, TRACE_WAIT_MS) : 0;
+    tr_nearby_net_t own[TR_NEARBY_NETS_MAX], outer[TR_NEARBY_OUTER_MAX];
+    size_t own_count = tr_nearby_own_nets(own, TR_NEARBY_NETS_MAX), count = 0;
+    for (int i = 0; i < found; ++i) {
+        bool mine = false;
+        for (size_t k = 0; k < own_count; ++k) mine = mine || ((routers[i] ^ own[k].addr) & own[k].mask) == 0;
+        uint32_t mask = htonl(0xFFFFFF00u), net = routers[i] & mask;
+        if (!mine && !(count && outer[0].addr == net)) outer[count++] = (tr_nearby_net_t){.addr = net, .mask = mask};
+    }
+    pthread_mutex_lock(&n->mu);
+    memcpy(n->search->outer, outer, count * sizeof(outer[0]));
+    n->search->outer_count = count;
+    pthread_mutex_unlock(&n->mu);
+    /* From .0, which the search leaves out, so that the router is asked too. */
+    for (size_t i = 0; i < count; ++i) (void)tr_nearby_scan_net(n, outer[i].addr, outer[i].mask, g_scan_port);
+    pthread_mutex_lock(&n->mu);
+    n->search->tracing = false;
+    pthread_mutex_unlock(&n->mu);
+    tr_nearby_worker_done(n);
+    return NULL;
+}
+
+static void start_outer(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    bool run = !n->search->tracing;
+    n->search->tracing = true;
+    pthread_mutex_unlock(&n->mu);
+    if (!run || tr_nearby_spawn(n, outer_main, n)) return;
+    pthread_mutex_lock(&n->mu);
+    n->search->tracing = false;
+    pthread_mutex_unlock(&n->mu);
+}
+
 /* Tells at once that an address or an interface changed; -1: the 5 s look has to do. */
 static int open_changes(void) {
     int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_ROUTE);
@@ -311,6 +351,7 @@ void *tr_nearby_discovery_main(void *arg) {
             beacon_ms = now + k_burst_ms[0];
         }
         if (changed) scan_ms = now + SCAN_AFTER_MS;
+        if (changed || by_hand) start_outer(n);
         if (port != 0 && beacon_ms && now >= beacon_ms) {
             for (size_t i = 0; i < NETS_MAX; ++i) {
                 if (nets[i].addr) tr_nearby_beacon_send(nets[i].beacon_fd, n->identity.id, port);

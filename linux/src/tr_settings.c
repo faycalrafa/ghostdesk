@@ -258,8 +258,6 @@ static tr_jv_t *read_settings_doc(void) {
 
 static void parse_direct_from_doc(const tr_jv_t *root, tr_direct_settings_t *out) {
     memset(out, 0, sizeof(*out));
-    out->enabled = false;
-    out->has_enabled = false;
     out->port = TR_DIRECT_DEFAULT_PORT;
     if (!root) return;
 
@@ -281,15 +279,19 @@ static void parse_direct_from_doc(const tr_jv_t *root, tr_direct_settings_t *out
 }
 
 static bool parse_share_tab_from_doc(const tr_jv_t *root) {
-    if (!root) return false;
     const char *tab = tr_jv_str(tr_jv_get(root, "shareTab"), NULL);
     return (tab && strcmp(tab, "direct") == 0);
 }
 
 static bool parse_auto_update_from_doc(const tr_jv_t *root) {
-    if (!root) return true;
-    const tr_jv_t *au = tr_jv_get(root, "autoUpdate");
-    return (au && au->type == TR_JV_BOOL) ? au->u.b : true;
+    return tr_jv_bool(tr_jv_get(root, "autoUpdate"), true);
+}
+
+bool tr_settings_load_look_behind(void) {
+    tr_jv_t *root = read_settings_doc();
+    bool on = tr_jv_bool(tr_jv_get(root, "nearbyOuter"), true);
+    tr_json_free(root);
+    return on;
 }
 
 static bool write_settings_state_locked(const char *path,
@@ -309,6 +311,7 @@ static bool write_settings_state_locked(const char *path,
     }
     tr_jb_kv_str(&jb, "shareTab", share_tab_direct ? "direct" : "tailscale");
     tr_jb_kv_bool(&jb, "autoUpdate", auto_update);
+    if (!tr_settings_load_look_behind()) tr_jb_kv_bool(&jb, "nearbyOuter", false); /* kept */
     tr_jb_obj_end(&jb);
 
     size_t len = 0;
@@ -334,9 +337,8 @@ bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg, bool ta
 }
 
 bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {
-    if (!cfg) return false;
     char path[PATH_MAX];
-    if (!tr_settings_path(path, sizeof(path))) return false;
+    if (!cfg || !tr_settings_path(path, sizeof(path))) return false;
     int lock_fd = tr_settings_lock_acquire(path);
     if (lock_fd < 0) return false;
     tr_jv_t *root = read_settings_doc();

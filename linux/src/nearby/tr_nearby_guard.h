@@ -34,6 +34,11 @@ uint32_t tr_nearby_bt_key(const uint8_t bdaddr[6]);
 /* True for keys produced by tr_nearby_bt_key(). */
 bool tr_nearby_key_is_bluetooth(uint32_t key);
 
+/* Guard key in 0.0.0.0/8 (network byte order, never 0) for a device that came through `reach`:
+ * strikes count for the device, never for an address. */
+uint32_t tr_nearby_reach_key(const char *id);
+bool tr_nearby_key_is_reach(uint32_t key);
+
 /* Private, link-local and loopback ranges only. */
 bool tr_nearby_ip_allowed(uint32_t addr);
 
@@ -56,6 +61,19 @@ bool tr_nearby_is_lan(const char *sysfs, const char *name);
 /* May `addr` exchange files with a computer on `nets`? True for loopback, and for
  * an allowed range inside one of them: whoever is behind a router may not. */
 bool tr_nearby_peer_allowed(uint32_t addr, const tr_nearby_net_t *nets, size_t count);
+
+typedef struct tr_nearby tr_nearby_t;
+
+/* The networks that may be dialled: the own ones and those behind the router (R2). */
+size_t tr_nearby_dial_nets(tr_nearby_t *n, tr_nearby_net_t *out, size_t cap);
+/* May we connect to `addr`? Says nothing about who may connect to us. */
+bool tr_nearby_dial_allowed(tr_nearby_t *n, uint32_t addr);
+/* Is `addr` in a network behind the router? */
+bool tr_nearby_in_outer(tr_nearby_t *n, uint32_t addr);
+#ifdef TR_NEARBY_TEST_HOOKS
+/* One more network behind the router, for every instance. Only while no instance runs. */
+void tr_nearby_test_outer(uint32_t addr, uint32_t mask);
+#endif
 
 #define TR_NEARBY_TAILNET_PEERS_MAX 64
 

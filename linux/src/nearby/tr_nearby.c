@@ -2,6 +2,7 @@
 #include "tr_nearby.h"
 
 #include "mdns/tr_mdns.h"
+#include "tr_reach.h"
 
 #include <arpa/inet.h>
 #include <limits.h>
@@ -348,6 +349,7 @@ static void destroy(tr_nearby_t *n) {
     if (n->auto_wake_fd >= 0) close(n->auto_wake_fd);
     SSL_CTX_free(n->ctx);
     tr_nearby_identity_free(&n->identity);
+    tr_reach_free(n);
     free(n->search);
     pthread_cond_destroy(&n->idle);
     pthread_mutex_destroy(&n->mu);
@@ -392,6 +394,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     tr_nearby_set_name(n, cfg->display_name);
     open_friends(n, cfg->friends_dir, cfg->identity_path);
     (void)tr_nearby_friend_service_add(n); /* the first one, so there is room */
+    bool reach = tr_reach_add(n);
     n->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
     n->listen_wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
@@ -412,7 +415,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
                (n->trust && !tr_nearby_spawn(n, tr_nearby_auto_main, n)) ||
                (cfg->discovery && !tr_nearby_spawn(n, tr_nearby_discovery_main, n)) ||
                (cfg->discovery && n->tailnet && !tr_nearby_spawn(n, tr_nearby_tailnet_main, n)) ||
-               (cfg->discovery && !tr_nearby_ble_start(n))) {
+               (reach && !tr_reach_run(n)) || (cfg->discovery && !tr_nearby_ble_start(n))) {
         why = "a thread cannot be started";
     }
     if (!why) return n;

@@ -172,6 +172,9 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_card.c
   src/nearby/tr_nearby_direct.c
   src/nearby/tr_nearby_channel.c
+  src/nearby/tr_reach.c
+  src/nearby/tr_reach_stream.c
+  src/nearby/tr_reach_pass.c
   src/nearby/tr_nearby_send.c
   src/nearby/tr_nearby_pair.c
   src/nearby/tr_nearby_pair_ask.c
@@ -981,6 +984,62 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   )
   target_link_libraries(test_nearby_trust PRIVATE OpenSSL::SSL OpenSSL::Crypto pthread)
   add_test(NAME test_nearby_trust COMMAND test_nearby_trust)
+
+  add_executable(test_reach
+    tests/test_reach.c
+    src/nearby/tr_nearby.c
+    src/nearby/tr_nearby_auto.c
+    src/nearby/tr_nearby_access.c
+    src/nearby/tr_nearby_wire_access.c
+    src/nearby/tr_nearby_devices.c
+    src/nearby/tr_nearby_discovery.c
+    src/nearby/tr_nearby_beacon.c
+    src/nearby/tr_nearby_scan.c
+    src/nearby/tr_nearby_tailnet.c
+    src/nearby/tr_nearby_mesh.c
+    src/nearby/tr_nearby_receive.c
+    src/nearby/tr_nearby_service.c
+    src/nearby/tr_nearby_friends.c
+    src/nearby/tr_person.c
+    src/nearby/tr_card.c
+    src/nearby/tr_nearby_direct.c
+    src/nearby/tr_nearby_channel.c
+    src/nearby/tr_nearby_wire_service.c
+    src/nearby/tr_nearby_send.c
+    src/nearby/tr_nearby_pair.c
+    src/nearby/tr_nearby_pair_ask.c
+    src/nearby/tr_nearby_pair_asked.c
+    src/nearby/tr_nearby_text.c
+    src/nearby/tr_nearby_tls.c
+    src/nearby/tr_ble_hint.c
+    src/nearby/tr_ble_l2cap.c
+    src/nearby/tr_ble_state.c
+    src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bridge.c
+    src/nearby/tr_nearby_guard.c
+    src/nearby/tr_nearby_wire.c
+    src/nearby/tr_nearby_wire_pair.c
+    src/nearby/tr_nearby_identity.c
+    src/nearby/tr_nearby_trust.c
+    src/nearby/tr_nearby_account.c
+    src/nearby/tr_nearby_srp.c
+    src/mdns/tr_mdns.c
+    src/mdns/tr_mdns_browse.c
+    src/transfer/tr_transfer.c
+    src/tr_settings.c
+    src/tr_json.c
+  )
+  target_include_directories(test_reach PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_reach PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_reach PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_reach PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_reach COMMAND test_reach)
 
   add_executable(test_nearby
     tests/test_nearby.c
@@ -1986,6 +2045,18 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     )
   endif()
 endif()
+
+# Whatever links the nearby engine also links the service `reach` and lo_reach (the outer-network trace).
+get_property(TR_ALL_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target ${TR_ALL_TARGETS})
+  get_target_property(TR_SOURCES_OF ${target} SOURCES)
+  if(target MATCHES "^test_" AND "src/nearby/tr_nearby.c" IN_LIST TR_SOURCES_OF)
+    if(NOT "src/nearby/tr_reach.c" IN_LIST TR_SOURCES_OF)
+      target_sources(${target} PRIVATE src/nearby/tr_reach.c src/nearby/tr_reach_stream.c src/nearby/tr_reach_pass.c)
+    endif()
+    target_link_libraries(${target} PRIVATE lo_reach)
+  endif()
+endforeach()
 
 if(LIBEI_FOUND AND SYSTEMD_FOUND)
   foreach(target ${GD_TARGET_NAME} test_portal_pipewire)

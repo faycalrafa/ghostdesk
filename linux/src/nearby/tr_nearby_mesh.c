@@ -1,5 +1,6 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
+#include "tr_reach.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -229,8 +230,7 @@ void tr_nearby_heard_lan(tr_nearby_t *n, const char *id, const tr_nearby_hello_t
     pthread_mutex_unlock(&n->mu);
     if (!on_lan) return;
     if (strcmp(id, n->identity.id) == 0 || !inet_ntop(AF_INET, &in, ip, sizeof(ip))) return;
-    tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
-    if (!tr_nearby_peer_allowed(addr, nets, tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX))) return;
+    if (!tr_nearby_dial_allowed(n, addr)) return;
 
     int64_t now = tr_nearby_now_ms();
     bool changed = false;
@@ -324,7 +324,11 @@ static bool probe_lan_once(tr_nearby_t *n, uint32_t addr, uint16_t port) {
     tr_nearby_hello_t own = {.device = "desktop"}, peer;
     memcpy(own.name, n->name, sizeof(own.name));
     if (open) tr_nearby_own_user(n, own.user);
-    own.port = open && tr_nearby_open_port(n) == own_port && tr_nearby_welcomes(n, id) ? own_port : 0;
+    /* Behind a router our address is the router's: naming a port there would list us wrongly. */
+    own.port = open && tr_nearby_open_port(n) == own_port && tr_nearby_welcomes(n, id) &&
+                       !tr_nearby_in_outer(n, addr)
+                   ? own_port
+                   : 0;
     if (own.port != 0) tr_nearby_mesh_fill_hello(n, id, &own);
     int64_t left = deadline - tr_nearby_now_ms();
     bool ok = left > 0 &&
@@ -342,10 +346,36 @@ static bool probe_lan_once(tr_nearby_t *n, uint32_t addr, uint16_t port) {
     return ok;
 }
 
+bool tr_nearby_mesh_hello_reach(tr_nearby_t *n, const char *through, const char *id, tr_nearby_hello_t *peer) {
+    bool open = !n->trust || tr_nearby_trust_who(n->trust) == TR_NEARBY_WHO_EVERYONE ||
+                (tr_nearby_trusts(n, id) && tr_nearby_welcomes(n, id));
+    SSL_CTX *once = open ? NULL : tr_nearby_throwaway_context(&n->identity);
+    int64_t deadline = tr_nearby_now_ms() + MESH_LAN_ASK_LIMIT_MS;
+    tr_nearby_tls_t t = {.fd = tr_reach_dial(n, through, id, deadline), .stop_fd = {n->stop_fd, -1}};
+    char got[TR_NEARBY_ID_LEN + 1];
+    bool ok = t.fd >= 0 && (open || once) &&
+              tr_nearby_tls_handshake(&t, open ? n->ctx : once, false, deadline) == TR_NEARBY_IO_OK &&
+              tr_nearby_tls_peer_id(&t, got) && strcmp(got, id) == 0;
+    tr_nearby_hello_t own = {.device = "desktop"};
+    memcpy(own.name, n->name, sizeof(own.name));
+    if (open) tr_nearby_own_user(n, own.user);
+    int64_t left = deadline - tr_nearby_now_ms();
+    ok = ok && left > 0 &&
+         tr_nearby_frame_write(&t, tr_nearby_hello_build(&own, false), (int)left) == TR_NEARBY_IO_OK;
+    char *json = NULL;
+    size_t len = 0;
+    ok = ok && tr_nearby_frame_read(&t, &json, &len, deadline) == TR_NEARBY_IO_OK &&
+         tr_nearby_hello_parse(json, len, true, peer);
+    free(json);
+    tr_nearby_tls_close(&t, false);
+    SSL_CTX_free(once);
+    return ok;
+}
+
 bool tr_nearby_mesh_tick_lan(tr_nearby_t *n) {
     if (!n) return false;
     tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
-    size_t net_count = tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX);
+    size_t net_count = tr_nearby_dial_nets(n, nets, TR_NEARBY_NETS_MAX);
 
     struct {
         uint32_t addr;

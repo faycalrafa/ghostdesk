@@ -23,10 +23,12 @@ void tr_nearby_search_json(tr_nearby_t *n, tr_jb_t *jb);
 
 #ifdef TR_NEARBY_INTERNAL
 #include "mdns/tr_mdns_browse.h"
+#include "tr_nearby_guard.h"
 
 #include <net/if.h>
 
 #define TR_NEARBY_SEARCH_NETS 8
+#define TR_NEARBY_OUTER_MAX 2
 
 typedef enum { TR_NEARBY_BY_BEACON, TR_NEARBY_BY_MDNS, TR_NEARBY_BY_SEARCH, TR_NEARBY_BY_COUNT } tr_nearby_by_t;
 
@@ -43,6 +45,9 @@ struct tr_nearby_search {
     tr_nearby_searched_t nets[TR_NEARBY_SEARCH_NETS];
     bool now;      /* a search by hand waits */
     bool scanning; /* a worker runs */
+    tr_nearby_net_t outer[TR_NEARBY_OUTER_MAX]; /* behind the router */
+    size_t outer_count;
+    bool tracing; /* a worker looks for them */
 };
 
 /* `addr` answered or spoke; with the lock held. */

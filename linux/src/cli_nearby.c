@@ -120,6 +120,11 @@ const char *gd_nearby_shown(const tr_jv_t *obj, const char *key) {
 }
 
 const char *gd_nearby_via(const tr_jv_t *obj) {
+    if (strcmp(gd_nearby_field(obj, "via"), "reach") == 0 && gd_nearby_field(obj, "through")[0]) {
+        static char through[16 + TR_NEARBY_DISPLAY_CAP];
+        snprintf(through, sizeof(through), " · Through %s", gd_nearby_shown(obj, "through"));
+        return through;
+    }
     return strcmp(gd_nearby_field(obj, "via"), "tailscale") == 0 ? " · Tailscale" : "";
 }
 

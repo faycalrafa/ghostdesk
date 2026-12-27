@@ -270,7 +270,7 @@ static bool finished_url(const tr_nearby_tls_t *t, const tr_nearby_access_grant_
         return snprintf(out, cap, "%s", g->url) < (int)cap;
     }
     if (g->port) {
-        if (getpeername(t->fd, (struct sockaddr *)&peer, &len) != 0 ||
+        if (getpeername(t->fd, (struct sockaddr *)&peer, &len) != 0 || peer.sin_family != AF_INET ||
             !inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip))) {
             return false;
         }

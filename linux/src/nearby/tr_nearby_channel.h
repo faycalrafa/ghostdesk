@@ -14,9 +14,9 @@
 typedef struct tr_nearby tr_nearby_t;
 typedef struct tr_nearby_channel tr_nearby_channel_t;
 
-#define TR_NEARBY_SERVICES_MAX 12
-#define TR_NEARBY_CHANNELS_MAX 32
-#define TR_NEARBY_CHANNELS_PER_DEVICE 6
+#define TR_NEARBY_SERVICES_MAX 16
+#define TR_NEARBY_CHANNELS_MAX 48
+#define TR_NEARBY_CHANNELS_PER_DEVICE 8
 #define TR_NEARBY_PROMPTS_MAX 3
 #define TR_NEARBY_PACKET_MAX 262144u /* kind and payload */
 #define TR_NEARBY_JSON_MAX 65536u

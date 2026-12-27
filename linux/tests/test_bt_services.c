@@ -31,10 +31,10 @@
 
 #include "test_bt_services_util.h"
 
-/* 1. Service cap 8 -> 12 and "slow" reason wire roundtrip */
+/* 1. Service cap 12 -> 16 and "slow" reason wire roundtrip */
 static void test_caps_and_reason(void) {
-    assert(TR_NEARBY_SERVICES_MAX == 12);
-    assert(GD_SERVICES_MAX == 12);
+    assert(TR_NEARBY_SERVICES_MAX == 16);
+    assert(GD_SERVICES_MAX == 16);
     char *json = tr_nearby_reply_build("refuse", "slow", 0);
     assert(json != NULL);
     tr_nearby_reply_t r;
@@ -42,15 +42,16 @@ static void test_caps_and_reason(void) {
     assert(strcmp(r.type, "refuse") == 0 && strcmp(r.reason, "slow") == 0);
     free(json);
 
-    static const char *names[] = {"chat", "remote", "extraone", "extratwo", "extrathree", "extrafour", "extrafive"};
-    for (size_t i = 0; i < 7; ++i) {
+    static const char *names[] = {"chat", "remote", "extraone", "extratwo", "extrathree", "extrafour", "extrafive",
+                                  "extrasix", "extraseven", "extraeight"};
+    for (size_t i = 0; i < 10; ++i) {
         tr_nearby_service_t s = {.name = names[i], .judge = any_judge, .on_open = any_open,
                                  .on_packet = any_packet, .on_close = any_close,
                                  .fast_only = i == 6}; /* "extrafive": an outgoing fast service seen here */
         assert(tr_nearby_service_add(g_host, &s));
     }
-    /* Already registered: friend, walkie, folder, av, cast (5) + 7 = 12; 13th must fail. */
-    tr_nearby_service_t extra = {.name = "thirteen", .judge = any_judge, .on_open = any_open,
+    /* Already registered: friend, reach, walkie, folder, av, cast (6) + 10 = 16; 17th must fail. */
+    tr_nearby_service_t extra = {.name = "seventeen", .judge = any_judge, .on_open = any_open,
                                  .on_packet = any_packet, .on_close = any_close};
     assert(!tr_nearby_service_add(g_host, &extra));
 }

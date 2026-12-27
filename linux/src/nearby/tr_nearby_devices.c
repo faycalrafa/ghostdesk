@@ -2,6 +2,7 @@
 #include "tr_nearby.h"
 
 #include "mdns/tr_mdns.h"
+#include "tr_reach.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -119,6 +120,9 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         out[i].via_direct = best == TR_NEARBY_DIRECT;
         out[i].via_tailnet = best == TR_NEARBY_TAILNET;
         out[i].via_bluetooth = best == TR_NEARBY_BLUETOOTH;
+        out[i].via_reach = best == TR_NEARBY_REACH;
+        const tr_nearby_seen_t *by = out[i].via_reach ? tr_nearby_listed_locked(n, r[TR_NEARBY_REACH].via) : NULL;
+        snprintf(out[i].through, sizeof(out[i].through), "%s", by ? by->found.name : "");
         out[i].paired = is_named(names, f->id);
         out[i].friend_ = !out[i].paired && is_befriended(names, f->id);
         snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
@@ -147,6 +151,7 @@ size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
 static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b) {
     return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 && strcmp(a->type, b->type) == 0 &&
            a->via_direct == b->via_direct && a->via_tailnet == b->via_tailnet && a->via_bluetooth == b->via_bluetooth &&
+           a->via_reach == b->via_reach && strcmp(a->through, b->through) == 0 &&
            strcmp(a->user, b->user) == 0 && strcmp(a->address, b->address) == 0 &&
            strcmp(a->tailnet_address, b->tailnet_address) == 0 && a->mismatch == b->mismatch &&
            a->removed == b->removed && a->friend_ == b->friend_ && a->tv == b->tv;
@@ -163,6 +168,7 @@ static void unlock_and_tell(tr_nearby_t *n, const names_t *names) {
     n->told_count = count;
     pthread_mutex_unlock(&n->mu);
     if (news) tr_nearby_auto_wake(n);
+    if (news) tr_reach_want(n);
     if (news && n->on_devices) n->on_devices(n->user);
 }
 
@@ -212,11 +218,8 @@ void tr_nearby_found(tr_nearby_t *n, const tr_mdns_found_t *f) {
     char code[TR_NEARBY_CODE_LEN + 1];
     if (!tr_nearby_code(f->id, code) || strcmp(f->id, n->identity.id) == 0) return;
     struct in_addr addr = {0};
-    tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
     bool usable = !f->gone && f->port != 0 && inet_pton(AF_INET, f->ip, &addr) == 1 &&
-                  tr_nearby_ip_allowed(addr.s_addr) &&
-                  tr_nearby_peer_allowed(addr.s_addr, nets,
-                                         tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX));
+                  tr_nearby_ip_allowed(addr.s_addr) && tr_nearby_dial_allowed(n, addr.s_addr);
     bool loopback = (ntohl(addr.s_addr) >> 24) == 127;
     names_t names;
     read_names(n, &names);

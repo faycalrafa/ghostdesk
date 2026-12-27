@@ -30,7 +30,8 @@ typedef struct {
     char id[33];
     char name[64];
     char type[8];
-    bool via_direct, via_tailnet, via_bluetooth; /* best available route */
+    bool via_direct, via_tailnet, via_bluetooth, via_reach; /* best available route */
+    char through[64]; /* via_reach: who passes on, or empty */
     bool paired;
     bool friend_;             /* accepted as a friend; never when paired */
     char user[64];            /* empty when unknown */
@@ -367,6 +368,7 @@ struct tr_nearby {
     bool (*fast_hook)(void *, const char *); void *fast_user;
     struct tr_person *person;
     struct tr_nearby_search *search;
+    struct tr_reach *reach;
     bool (*welcome_hook)(void *, const char *); void *welcome_user;
 };
 
@@ -389,7 +391,7 @@ void tr_nearby_chat_forget(void);
  * this thread, which serves that one channel, for as long as the hook does. */
 bool tr_nearby_chat_admit(tr_nearby_t *n, const char *peer_id);
 
-/* Connects in B6 priority order (LAN -> DIRECT -> TAILNET -> BLUETOOTH). NULL when `t` is
+/* Connects in B6 priority order (LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH). NULL when `t` is
  * connected to the device itself; else why not, which is "" when stopped. */
 const char *tr_nearby_reach_route(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t,
                                   int *route_out);

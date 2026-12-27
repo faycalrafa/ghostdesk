@@ -329,7 +329,9 @@ static const char *request(job_t *j, tr_nearby_tls_t *t, char reason[16]) {
     }
     struct sockaddr_in peer;
     socklen_t peer_len = sizeof(peer);
-    if (getpeername(t->fd, (struct sockaddr *)&peer, &peer_len) == 0) ask->addr = peer.sin_addr.s_addr;
+    /* A `reach` stream has no address: the device's guard key stands in. */
+    if (route == TR_NEARBY_REACH) ask->addr = tr_nearby_reach_key(j->target.id);
+    else if (getpeername(t->fd, (struct sockaddr *)&peer, &peer_len) == 0) ask->addr = peer.sin_addr.s_addr;
     char *message = j->message;
     j->message = NULL;
     tr_nearby_io_t io = tr_nearby_frame_write(t, message, SAY_MS);

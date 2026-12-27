@@ -43,6 +43,8 @@ bool tr_settings_save_direct(const tr_direct_settings_t *cfg);
 bool tr_settings_load_share_tab_is_direct(void);
 bool tr_settings_save_share_tab_is_direct(bool is_direct);
 bool tr_settings_load_auto_update(void);
+/* "nearbyOuter": look behind the router (contract R2). True unless the file says false. */
+bool tr_settings_load_look_behind(void);
 bool tr_settings_save_auto_update(bool enabled);
 
 #ifdef __cplusplus

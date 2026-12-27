@@ -1,5 +1,6 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
+#include "tr_reach.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -133,7 +134,16 @@ static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *b
 static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int route, bool last) {
     const tr_nearby_route_t *r = &to->routes[route];
     int64_t start = tr_nearby_now_ms();
-    tr_nearby_io_t io = tr_nearby_dial(t, route, r, start + (last ? CONNECT_MS : FIRST_ROUTE_MS));
+    int64_t deadline = start + (last ? CONNECT_MS : FIRST_ROUTE_MS);
+    tr_nearby_io_t io;
+    if (route == TR_NEARBY_REACH) { /* a stream is a socket like any other */
+        t->ssl = NULL;
+        t->broken = false;
+        t->fd = tr_reach_dial(n, r->via, to->id, deadline);
+        io = t->fd >= 0 ? TR_NEARBY_IO_OK : TR_NEARBY_IO_LOST;
+    } else {
+        io = tr_nearby_dial(t, route, r, deadline);
+    }
     if (io == TR_NEARBY_IO_STOPPED) return "";
     uint32_t local;
     if (io != TR_NEARBY_IO_OK ||
@@ -148,7 +158,7 @@ static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby
     return tr_nearby_tls_peer_id(t, id) && strcmp(id, to->id) == 0 ? NULL : "identity";
 }
 
-/* Priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
+/* Priority order: LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH. */
 const char *tr_nearby_reach_route(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int *route_out) {
     const char *why = "unreachable";
     bool stranger = false;

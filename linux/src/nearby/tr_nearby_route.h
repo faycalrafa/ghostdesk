@@ -3,13 +3,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
+/* Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH. */
 typedef enum {
     TR_NEARBY_LAN = 0,
     TR_NEARBY_DIRECT = 1,
     TR_NEARBY_TAILNET = 2,
-    TR_NEARBY_BLUETOOTH = 3,
-    TR_NEARBY_ROUTES = 4,
+    TR_NEARBY_REACH = 3, /* inside a `reach` channel; present when seen_ms != 0 */
+    TR_NEARBY_BLUETOOTH = 4,
+    TR_NEARBY_ROUTES = 5,
 } tr_nearby_route_kind_t;
 
 /* Bluetooth L2CAP endpoint; psm == 0 means absent. */
@@ -24,6 +25,7 @@ typedef struct {
     char ip[46];
     uint16_t port;          /* 0: absent for IP routes */
     tr_nearby_bt_addr_t bt; /* psm == 0: absent for Bluetooth route */
+    char via[33];           /* REACH only: who passes on, or empty */
     int64_t seen_ms;        /* last known to work; Tailscale: a tr_nearby_tailnet_ms() time */
     int64_t asked_ms;       /* Tailscale only: when a hello was last sent there */
     int misses;             /* Tailscale only: hellos in a row without an answer */
@@ -38,6 +40,8 @@ static inline const char *tr_nearby_route_name(int kind) {
         return "direct";
     case TR_NEARBY_TAILNET:
         return "tailnet";
+    case TR_NEARBY_REACH:
+        return "reach";
     case TR_NEARBY_BLUETOOTH:
         return "bluetooth";
     default:
@@ -47,6 +51,7 @@ static inline const char *tr_nearby_route_name(int kind) {
 
 static inline bool tr_nearby_route_present(const tr_nearby_route_t *r, int kind) {
     if (!r || kind < 0 || kind >= TR_NEARBY_ROUTES) return false;
+    if (kind == TR_NEARBY_REACH) return r->seen_ms != 0;
     return kind == TR_NEARBY_BLUETOOTH ? r->bt.psm != 0 : r->port != 0;
 }
 

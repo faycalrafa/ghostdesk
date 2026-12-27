@@ -35,7 +35,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 1 — Version, contracts document, shared library
 - [x] Slice 2 — Linux: search on every interface
 - [x] Slice 3 — Android: search on every interface
-- [ ] Slice 4 — Linux: outer router, `reach` service
+- [x] Slice 4 — Linux: outer router, `reach` service
 - [ ] Slice 5 — Android: outer router, `reach` service
 - [ ] Slice 6 — Isolated network test `reach-e2e`
 
@@ -91,7 +91,7 @@ Slice 1 copies R1 to R9 word for word into `icm/docs/reach.md`. Numbers are big-
 
 Carries other connections inside one that is open. `quiet` 0. Judge: with `who` `everyone` all are let in, with `paired` OWN and FRIEND, else `hidden`.
 
-- `args` and `accept` args: `{"v":1,"node":bool}`; `node` says that this side is a node (R7).
+- `args` and `accept` args: `{"v":1,"node":bool,"all":bool}`; `node` says that this side is a node (R7), `all` that its `who` is `everyone` (absent: false; only then is it listed to others).
 - **Who opens it**: (a) a device that reached another one in an outer network; (b) every device to each node in reach, at most 4, own ones first, then friends', then others; (c) both ends of an Internet link (R6), by the caller. One for each pair; when both open one, the one opened by the smaller device id stays, the other closes with `ended`.
 - `{"t":"list","devices":[{"id","name","user","type","node":bool}]}`, at most 64: who else can be reached through this side: devices with an open `reach` channel here whose `who` is `everyone`, and, from a node, its registry (R7). Sent after opening and at each change, at most once in 2 s. An entry is a claim until a stream to it proved its key.
 - **Streams**: `{"t":"open","s":int,"to":device id?,"from":device id?}`; the opener of the channel uses odd numbers, the other side even ones, from 1 and 2 upwards, never twice. Without `to` the stream is for the receiver itself. With `to` the receiver, when it has a `reach` channel to that device, opens a stream there with `from`, and passes everything on; else `shut` with `gone`. Answer `{"t":"ok","s"}` or `{"t":"shut","s","why"}`; `why`: `ended`, `gone`, `limit`, `hidden`.

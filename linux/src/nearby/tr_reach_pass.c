@@ -1,0 +1,139 @@
+#define TR_NEARBY_INTERNAL
+#define TR_REACH_INTERNAL
+#include "tr_reach.h"
+#include "tr_nearby_text.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* For others: the list of who can be reached through us, passing a stream on, and the speed
+ * limit for strangers (R3). */
+
+#define LIST_EVERY_MS 2000
+
+/* Streams this channel asked to be passed on for a stranger. */
+static int limited_count(const reach_link_t *l) {
+    int count = 0;
+    for (int i = 0; i < REACH_STREAMS_MAX; ++i) {
+        const reach_stream_t *st = &l->st[i];
+        count += st->state != REACH_FREE && st->limited && (st->s & 1) != (l->next_s & 1);
+    }
+    return count;
+}
+
+/* `from_close`, `to_close`: that end is an own device or a friend. */
+void tr_reach_pass_locked(reach_link_t *from, uint32_t s, const char *to, bool from_close, bool to_close) {
+    struct tr_reach *r = from->r;
+    bool close_ones = from_close && to_close;
+    const char *why = NULL;
+    reach_link_t *next = tr_reach_link_locked(r, to);
+    int a = tr_reach_slot_locked(from), b = next ? tr_reach_slot_locked(next) : -1;
+    if (!r->node && !close_ones) why = "limit"; /* no node: only between our own and friends */
+    else if (!next || next == from) why = "gone";
+    else if (a < 0 || b < 0 || (!close_ones && limited_count(from) >= REACH_STRANGER_STREAMS)) why = "limit";
+    if (why) {
+        tr_reach_say_locked(from, "shut", s, "why", why);
+        return;
+    }
+    uint32_t onward = next->next_s;
+    next->next_s += 2;
+    from->st[a] = (reach_stream_t){
+        .state = REACH_OPENING, .s = s, .fd = -1, .other = next, .other_at = b, .limited = !close_ones};
+    next->st[b] = (reach_stream_t){
+        .state = REACH_OPENING, .s = onward, .fd = -1, .other = from, .other_at = a, .limited = !close_ones};
+    tr_reach_say_locked(next, "open", onward, "from", from->device);
+}
+
+/* How many of `want` bytes may go now, for both directions of what `l` asked for. */
+size_t tr_reach_tokens_locked(reach_link_t *l, size_t want) {
+    int64_t now = tr_nearby_now_ms(), passed = now - l->tokens_ms;
+    if (passed > 0) {
+        size_t more = passed >= 1000 ? REACH_STRANGER_RATE : (size_t)passed * REACH_STRANGER_RATE / 1000;
+        l->tokens = l->tokens + more > REACH_CHUNK ? REACH_CHUNK : l->tokens + more;
+        l->tokens_ms = now;
+    }
+    size_t got = want < l->tokens ? want : l->tokens;
+    if (got < 1024 && got < want) return 0; /* not worth a packet */
+    l->tokens -= got;
+    return got;
+}
+
+/* ---- the list ---- */
+
+void tr_reach_send_lists(struct tr_reach *r) {
+    int64_t now = tr_nearby_now_ms();
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
+        reach_link_t *l = r->links[i];
+        if (!l || l->dead || l->dup || (l->listed_ms && now - l->listed_ms < LIST_EVERY_MS)) continue;
+        tr_jb_t jb;
+        tr_jb_init(&jb, 512);
+        tr_jb_obj_begin(&jb);
+        tr_jb_kv_str(&jb, "t", "list");
+        tr_jb_kv_arr_begin(&jb, "devices");
+        size_t count = 0;
+        for (size_t k = 0; k < REACH_LINKS_MAX && count < REACH_CLAIMS_MAX; ++k) {
+            const reach_link_t *o = r->links[k];
+            if (!o || o == l || o->dead || o->dup || !o->all) continue;
+            tr_jb_obj_begin(&jb);
+            tr_jb_kv_str(&jb, "id", o->device);
+            tr_jb_kv_str(&jb, "name", o->name);
+            tr_jb_kv_str(&jb, "user", o->user);
+            tr_jb_kv_str(&jb, "type", o->type);
+            tr_jb_kv_bool(&jb, "node", o->node);
+            tr_jb_obj_end(&jb);
+            count++;
+        }
+        tr_jb_arr_end(&jb);
+        tr_jb_obj_end(&jb);
+        size_t len = 0;
+        char *json = tr_jb_take(&jb, &len);
+        uint64_t hash = 14695981039346656037u;
+        for (size_t k = 0; json && k < len; ++k) hash = (hash ^ (uint8_t)json[k]) * 1099511628211u;
+        if (json && hash != l->list_hash &&
+            tr_nearby_channel_send(l->ch, TR_NEARBY_PACKET_JSON, json, len, false)) {
+            l->list_hash = hash;
+            l->listed_ms = now;
+        }
+        free(json);
+    }
+    pthread_mutex_unlock(&r->mu);
+}
+
+void tr_reach_take_list(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t *devices) {
+    reach_claim_t *next = calloc(REACH_CLAIMS_MAX, sizeof(*next));
+    if (!next || !tr_jv_is_arr(devices)) {
+        free(next);
+        return;
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < tr_jv_len(devices) && count < REACH_CLAIMS_MAX; ++i) {
+        const tr_jv_t *d = tr_jv_at(devices, i);
+        const char *id = tr_jv_str(tr_jv_get(d, "id"), "");
+        char code[TR_NEARBY_CODE_LEN + 1];
+        if (!tr_nearby_code(id, code) || strcmp(id, r->n->identity.id) == 0) continue;
+        reach_claim_t *k = &next[count++];
+        snprintf(k->id, sizeof(k->id), "%s", id);
+        tr_nearby_display_name(tr_jv_str(tr_jv_get(d, "name"), ""), k->name, sizeof(k->name));
+        (void)tr_nearby_user_clean(tr_jv_str(tr_jv_get(d, "user"), ""), k->user);
+        snprintf(k->type, sizeof(k->type), "%s",
+                 strcmp(tr_jv_str(tr_jv_get(d, "type"), ""), "phone") == 0 ? "phone" : "desktop");
+        k->node = tr_jv_bool(tr_jv_get(d, "node"), false);
+    }
+    pthread_mutex_lock(&r->mu);
+    reach_link_t *l = tr_reach_link_of_locked(r, c);
+    if (l) {
+        for (size_t i = 0; i < count; ++i) {
+            for (size_t k = 0; k < l->claim_count; ++k) {
+                if (strcmp(next[i].id, l->claims[k].id) != 0) continue;
+                next[i].proved = l->claims[k].proved;
+                next[i].tried_ms = l->claims[k].tried_ms;
+            }
+        }
+        memcpy(l->claims, next, count * sizeof(*next));
+        l->claim_count = count;
+    }
+    pthread_mutex_unlock(&r->mu);
+    free(next);
+}
