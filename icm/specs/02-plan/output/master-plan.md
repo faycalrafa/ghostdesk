@@ -57,7 +57,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 19 — Screen and control in calls
 
 **Part D — node and Internet**
-- [ ] Slice 20 — Linux: node store and service
+- [x] Slice 20 — Linux: node store and service
 - [ ] Slice 21 — Messages through nodes, both
 - [ ] Slice 22 — Desktop: node settings and log
 - [ ] Slice 23 — Shared: DHT, stream, Nostr events

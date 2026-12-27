@@ -533,3 +533,45 @@ Deviations:
 - The desktop finds the shared display by its size; two displays of one size are taken as the whole desktop.
 - On Android, a keyboard sends typed characters and Enter, Backspace, Delete, Tab, Escape and the arrows; there is no
   button for the soft keyboard.
+
+## Slice 20 — Linux: node store and service
+
+Files: `linux/src/services/gd_node{.h,_internal.h,.c,_store.c,_log.c,_peers.c,_page.c,_done.c,_take.c,_tick.c}`
+(new), `linux/src/cli_node.c` (new), `gd_services.c`, `nearby/tr_reach{.c,.h,_pass.c}`, `cli_commands.h`,
+`main.c`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+Tests added: `linux/tests/test_node.c`, `test_node_raw.h`. No run between two computers.
+
+For Slice 22 (hub):
+- State `services.node`: `{"on":bool,"limit":50|200|1000 (MiB),"used":bytes,"jobs":int,"mine":int,
+  "done":int,"nodes":[{"id","name","online"}],"log":[last 100, oldest first]}`. `mine`: held jobs of own
+  devices or this computer; `done`: done records of the last 14 days.
+- Log line: `{"at":ms,"ev","job"?:8 hex,"device"?:code,"why"?,"size"?}`; `ev`: `on`, `off`, `kept`,
+  `delivered`, `done`, `expired` (`why` `full` or `cleared` when not by time), `refused` (`why` `full` or
+  `limit`), `node`, `lost`, `passing` (`device`: who asked).
+- `POST /api/hub/node/set {"on"?:bool,"limit"?:50|200|1000}`; `node/clear {}` (strangers' jobs only);
+  `node/log {"before"?:ms}` -> `{"log":[up to 100]}`. CLI: `ghostdesk node on|off|status|log [--port N]`.
+
+For Slice 21 (`gd_node.h`):
+- `gd_services_node(services)`; it is made after the chat, so set the hooks once `gd_services_new` has made
+  both. `gd_node_hooks(node, receive, kept, done, user)`, called without a lock.
+  `receive(from, job, sealed, len)`: return true once taken (also a known or blocked one); the node then
+  signs and sends `done`. Without a hook it answers `no`, `off`. `kept(job, node device)`;
+  `done(job, receiver device)`, only for a job held or given here, so give waiting jobs again after a
+  restart (a node that knows the done answers with it).
+- `gd_node_give(node, job, to, count, till_s, sealed, len)` (R8 step 2; works with the switch off too; a
+  node keeps it itself, else at most 64 wait in memory for up to 3 nodes). Sealing and `J` are Slice 21's;
+  sealed at most 1 200 000 bytes (Android must use the same bound).
+- Android: a node opens the `node` channel to devices (args `node:true`); one `put` at a time on each
+  channel, in each direction, answered by `kept`, `no` or `done`.
+
+Deviations:
+- Not listed but needed: `gd_node_done.c`, `_take.c`, `_tick.c` (350-line cap), `test_node_raw.h`,
+  `main.c` and `cli_commands.h` (the command is dispatched there; `cli_commands.c` is unchanged), and
+  `tr_reach{.c,.h,_pass.c}`: `tr_reach_peers/_registry/_nodes/_passed` (who is a node, the registry in the
+  `list`, a channel to a node found by `node`, the `passing` log line).
+- `gd_node_store_open` also takes the time and a callback for expired jobs; `_find`, `_expire`, `_used`,
+  `_rev`, `_done_list`, `_done_save` added.
+- `limit` is in MiB, `used` in bytes. A job got from another node counts for that node as its giver.
+- A sealed job is at most 1 200 000 bytes. A `get` is answered from nodes only.
+- `have` sends a node newly met every job and the newest 600 `done`; later only what is new.
+- A refused or unanswered delivery is tried again after 60 s.

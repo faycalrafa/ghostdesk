@@ -32,6 +32,9 @@ int gd_cmd_session(int argc, char **argv);
 /* Devices on this network and waiting requests: list | accept | refuse | on | off. */
 int gd_cmd_nearby(int argc, char **argv);
 
+/* This computer as a node: on | off | status | log. */
+int gd_cmd_node(int argc, char **argv);
+
 /* Username and passkey of the owner's devices: show | set | remove. */
 int gd_cmd_account(int argc, char **argv);
 

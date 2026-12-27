@@ -234,6 +234,14 @@ set(TR_LINUX_SOURCES
   src/services/gd_call_page.c
   src/services/gd_call_bridge.c
   src/services/gd_call_serve.c
+  src/services/gd_node.c
+  src/services/gd_node_store.c
+  src/services/gd_node_log.c
+  src/services/gd_node_peers.c
+  src/services/gd_node_page.c
+  src/services/gd_node_done.c
+  src/services/gd_node_take.c
+  src/services/gd_node_tick.c
   src/services/gd_sync.c
   src/services/gd_sync_records.c
   src/services/gd_sync_store.c
@@ -286,6 +294,7 @@ set(TR_LINUX_SOURCES
   src/cli_nearby.c
   src/cli_nearby_pair.c
   src/cli_account.c
+  src/cli_node.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
   src/capture/tr_capture_sway.c
@@ -1294,6 +1303,33 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   )
   target_link_libraries(test_call PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_call COMMAND test_call)
+
+  add_executable(test_node
+    tests/test_node.c
+    src/services/gd_node.c
+    src/services/gd_node_store.c
+    src/services/gd_node_log.c
+    src/services/gd_node_peers.c
+    src/services/gd_node_page.c
+    src/services/gd_node_done.c
+    src/services/gd_node_take.c
+    src/services/gd_node_tick.c
+    src/services/gd_services.c
+    src/services/gd_friends.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_node PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_node PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_node PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_node PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread)
+  add_test(NAME test_node COMMAND test_node)
 
   add_executable(test_chat
     tests/test_chat.c

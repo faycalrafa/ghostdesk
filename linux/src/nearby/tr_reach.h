@@ -18,6 +18,20 @@ void tr_reach_free(tr_nearby_t *n);
 void tr_reach_want(tr_nearby_t *n);
 /* A node passes on for others (R7). False until the node exists. */
 void tr_reach_set_node(tr_nearby_t *n, bool node);
+/* A device with an open channel here, or one that a node saw (R7). */
+typedef struct {
+    char id[TR_NEARBY_ID_LEN + 1];
+    char name[64], user[TR_NEARBY_USER_CAP], type[8];
+    bool node, all; /* it is a node; everybody may see it */
+} tr_reach_peer_t;
+/* Those with an open channel; returns how many. */
+size_t tr_reach_peers(tr_nearby_t *n, tr_reach_peer_t *out, size_t cap);
+/* A node's registry (at most 64), listed to others besides them. */
+void tr_reach_registry(tr_nearby_t *n, const tr_reach_peer_t *list, size_t count);
+/* Devices known as nodes otherwise (at most 16): a channel is opened to them too. */
+void tr_reach_nodes(tr_nearby_t *n, const char (*ids)[TR_NEARBY_ID_LEN + 1], size_t count);
+/* True once after a stream was passed on; `from`: who asked. */
+bool tr_reach_passed(tr_nearby_t *n, char from[TR_NEARBY_ID_LEN + 1]);
 /* One end of a socket whose bytes reach the device `to`: over its own channel when `through` is
  * empty, else passed on by `through`. -1 with errno ENOENT (gone), EDQUOT (limit) or ECONNREFUSED. */
 int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
@@ -116,6 +130,11 @@ struct tr_reach {
     tr_reach_dgram_fn dgram_fn;
     void *dgram_user;
     reach_want_t wants[TR_NEARBY_DEVICES_MAX];
+    tr_reach_peer_t registry[64];
+    size_t registry_count;
+    char nodes[16][TR_NEARBY_ID_LEN + 1];
+    size_t node_count;
+    char passed_from[TR_NEARBY_ID_LEN + 1]; /* empty: nothing to tell */
 };
 
 /* tr_reach_stream.c, all with `mu` held */

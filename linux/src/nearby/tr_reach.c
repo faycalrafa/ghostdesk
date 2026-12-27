@@ -139,6 +139,9 @@ static void later_locked(struct tr_reach *r, const char *id, bool stable) {
 }
 
 static bool is_node_locked(const struct tr_reach *r, const char *id) {
+    for (size_t i = 0; i < r->node_count; ++i) {
+        if (strcmp(r->nodes[i], id) == 0) return true;
+    }
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         const reach_link_t *l = r->links[i];
         for (size_t k = 0; l && k < l->claim_count; ++k) {

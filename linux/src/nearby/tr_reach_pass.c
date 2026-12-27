@@ -43,6 +43,7 @@ void tr_reach_pass_locked(reach_link_t *from, uint32_t s, const char *to, bool f
     next->st[b] = (reach_stream_t){
         .state = REACH_OPENING, .s = onward, .fd = -1, .other = from, .other_at = a, .limited = !close_ones};
     tr_reach_say_locked(next, "open", onward, "from", from->device);
+    memcpy(r->passed_from, from->device, sizeof(r->passed_from));
 }
 
 /* How many of `want` bytes may go now, for both directions of what `l` asked for. */
@@ -82,6 +83,19 @@ void tr_reach_send_lists(struct tr_reach *r) {
             tr_jb_kv_str(&jb, "user", o->user);
             tr_jb_kv_str(&jb, "type", o->type);
             tr_jb_kv_bool(&jb, "node", o->node);
+            tr_jb_obj_end(&jb);
+            count++;
+        }
+        /* A node also lists what other nodes saw. */
+        for (size_t k = 0; r->node && k < r->registry_count && count < REACH_CLAIMS_MAX; ++k) {
+            const tr_reach_peer_t *e = &r->registry[k];
+            if (strcmp(e->id, l->device) == 0 || tr_reach_link_locked(r, e->id)) continue;
+            tr_jb_obj_begin(&jb);
+            tr_jb_kv_str(&jb, "id", e->id);
+            tr_jb_kv_str(&jb, "name", e->name);
+            tr_jb_kv_str(&jb, "user", e->user);
+            tr_jb_kv_str(&jb, "type", e->type);
+            tr_jb_kv_bool(&jb, "node", false);
             tr_jb_obj_end(&jb);
             count++;
         }
@@ -136,6 +150,56 @@ void tr_reach_take_list(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_
     }
     pthread_mutex_unlock(&r->mu);
     free(next);
+}
+
+/* ---- for the node (R7) ---- */
+
+size_t tr_reach_peers(tr_nearby_t *n, tr_reach_peer_t *out, size_t cap) {
+    struct tr_reach *r = n->reach;
+    if (!r) return 0;
+    size_t count = 0;
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_LINKS_MAX && count < cap; ++i) {
+        const reach_link_t *l = r->links[i];
+        if (!l || l->dead || l->dup) continue;
+        tr_reach_peer_t *p = &out[count++];
+        *p = (tr_reach_peer_t){.node = l->node, .all = l->all};
+        memcpy(p->id, l->device, sizeof(p->id));
+        memcpy(p->name, l->name, sizeof(p->name));
+        memcpy(p->user, l->user, sizeof(p->user));
+        memcpy(p->type, l->type, sizeof(p->type));
+    }
+    pthread_mutex_unlock(&r->mu);
+    return count;
+}
+
+void tr_reach_registry(tr_nearby_t *n, const tr_reach_peer_t *list, size_t count) {
+    struct tr_reach *r = n->reach;
+    if (!r) return;
+    pthread_mutex_lock(&r->mu);
+    r->registry_count = count < 64 ? count : 64;
+    if (r->registry_count) memcpy(r->registry, list, r->registry_count * sizeof(*list));
+    pthread_mutex_unlock(&r->mu);
+}
+
+void tr_reach_nodes(tr_nearby_t *n, const char (*ids)[TR_NEARBY_ID_LEN + 1], size_t count) {
+    struct tr_reach *r = n->reach;
+    if (!r) return;
+    pthread_mutex_lock(&r->mu);
+    r->node_count = count < 16 ? count : 16;
+    if (r->node_count) memcpy(r->nodes, ids, r->node_count * sizeof(ids[0]));
+    pthread_mutex_unlock(&r->mu);
+}
+
+bool tr_reach_passed(tr_nearby_t *n, char from[TR_NEARBY_ID_LEN + 1]) {
+    struct tr_reach *r = n->reach;
+    if (!r) return false;
+    pthread_mutex_lock(&r->mu);
+    bool passed = r->passed_from[0] != '\0';
+    memcpy(from, r->passed_from, sizeof(r->passed_from));
+    r->passed_from[0] = '\0';
+    pthread_mutex_unlock(&r->mu);
+    return passed;
 }
 
 /* ---- datagrams ---- */

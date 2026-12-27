@@ -6,6 +6,7 @@
 #include "gd_chat.h"
 #include "gd_friends.h"
 #include "gd_link.h"
+#include "gd_node.h"
 #include "gd_remote.h"
 #include "gd_screen.h"
 #include "gd_share.h"
@@ -57,6 +58,8 @@
 #pragma weak gd_screen_serve
 #pragma weak gd_screen_source
 #pragma weak gd_screen_picture
+#pragma weak gd_node_new
+#pragma weak gd_node_serve
 void tr_nearby_ble_wake(tr_nearby_t *n); /* internal to the engine: looks again */
 
 #pragma weak tr_nearby_ble_state
@@ -78,6 +81,7 @@ struct gd_services {
     gd_cast_t *cast;
     gd_link_t *link;
     gd_screen_t *screen;
+    gd_node_t *node;
     _Atomic(gd_friends_t *) friends;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
@@ -125,6 +129,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (call && s->chat && gd_chat_people) gd_call_people(call, gd_chat_people(s->chat));
     if (call) gd_call_serve(call);
     s->call = call;
+    if (gd_node_new && n && trust && (s->node = gd_node_new(s, trust))) gd_node_serve(s->node);
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }
@@ -139,6 +144,7 @@ void gd_services_free(gd_services_t *s) {
     s->cast = NULL;
     s->link = NULL;
     s->screen = NULL;
+    s->node = NULL;
     gd_friends_t *friends = s->friends;
     s->friends = NULL;
     for (size_t i = s->count; i-- > 0;) {
@@ -175,6 +181,8 @@ bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self) 
 tr_nearby_t *gd_services_nearby(const gd_services_t *s) { return s->n; }
 
 gd_cast_t *gd_services_cast(gd_services_t *s) { return s->cast; }
+
+gd_node_t *gd_services_node(gd_services_t *s) { return s->node; }
 
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user) {
     if (s && s->link) gd_link_screen_probe(s->link, fn, user);
