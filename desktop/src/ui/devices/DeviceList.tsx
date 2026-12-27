@@ -4,11 +4,12 @@ import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Button } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
-import { Badge, Row } from '../parts/Row.tsx';
+import { Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
-import { contactOf, deviceGroups, deviceIcon, peerStateLine, stateLine, tailscalePeers } from './deviceModel.ts';
+import { FriendRows, RequestRows, StrangerRows } from './PeopleRows.tsx';
+import { deviceIcon, peerStateLine, peopleGroups, stateLine, tailscalePeers } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
 
 /** What happens with a device now, in place of its state. */
@@ -44,7 +45,7 @@ function OwnComputer({ hub, who }: { hub: HubState; who: string }) {
 export function DeviceList({ app, devices, chosen }: { app: AppState; devices: Known[]; chosen: string }) {
   const { go } = useNav();
   const { hub, nearby, status } = app;
-  const unread = new Map((hub?.services.chat?.threads ?? []).filter((thread) => !thread.blocked).map((thread) => [thread.id, thread.unread]));
+  const people = peopleGroups(app);
   const tsPeers = tailscalePeers(app.peers, devices, nearby);
   const shownIds = new Set([...devices.map((d) => d.id.toLowerCase()), ...tsPeers.map((p) => p.id.toLowerCase())]);
   const shownNames = new Set([...devices.map((d) => d.name.toLowerCase()), ...tsPeers.map((p) => p.name.toLowerCase())]);
@@ -70,24 +71,25 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           </span>
         </section>
       )}
-      {devices.length === 0 && tsPeers.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
-      {deviceGroups(devices).map((group) => (
-        <section key={group.key} aria-label={t(group.title)}>
-          <h2 className="listTitle">{t(group.title)}</h2>
-          {group.devices.map((device) => {
+      {devices.length === 0 && people.friends.length === 0 && people.requests.length === 0 && tsPeers.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
+      <RequestRows requests={people.requests} />
+      {people.own.length > 0 && (
+        <section aria-label={t('desk.myDevices')}>
+          <h2 className="listTitle">{t('desk.myDevices')}</h2>
+          {people.own.map((device) => {
             const activity = activityOf(device, app);
-            const count = device.relation === 'own' ? 0 : unread.get(contactOf(hub?.services.chat?.threads, device.id)) ?? 0;
             return (
               <Row
                 key={device.id} icon={deviceIcon(device)} presence={presenceOf(device, Boolean(activity))} title={shownName(device.name)}
                 text={activity || stateLine(device)} current={device.id === chosen} dim={!device.online}
-                end={<Badge count={count} label={t('hub.chat.unread', { count })} />}
                 onClick={() => go({ device: device.id })}
               />
             );
           })}
         </section>
-      ))}
+      )}
+      <FriendRows app={app} friends={people.friends} chosen={chosen} />
+      <StrangerRows app={app} strangers={people.strangers} chosen={chosen} />
       {tsPeers.length > 0 && (
         <section aria-label={t('desk.tailscalePeers')}>
           <h2 className="listTitle">{t('desk.tailscalePeers')}</h2>

@@ -32,3 +32,8 @@
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .actionTile { height: 76px; padding: 12px; }
 }
+
+.personLine { display: flex; align-items: center; gap: var(--space-2); }
+.personLine > .row { flex: 1; min-width: 0; }
+.personLine > .iconButton { flex: none; margin-right: var(--space-2); }
+.personRequests .rowText { white-space: normal; }

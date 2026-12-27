@@ -110,8 +110,11 @@ type Builders = { [K in keyof HostCalls]: (...values: Parameters<HostCalls[K]>) 
 const BUILDERS: Builders = {
   prompt: (prompt, accept) => hub('prompt', { id: id(prompt), accept: flag(accept) }),
   friendAsk: (device) => hub('friend', { id: id(device), op: 'ask' }),
-  friendEnd: (device) => hub('friend', { id: id(device), op: 'end' }),
-  friendRemote: (device, on) => hub('friend', { id: id(device), op: 'remote', on: flag(on) }),
+  friendAccept: (key) => hub('friend', { key: id(key), op: 'accept' }),
+  friendRefuse: (key) => hub('friend', { key: id(key), op: 'refuse' }),
+  friendCancel: (key) => hub('friend', { key: id(key), op: 'cancel' }),
+  friendEnd: (key) => hub('friend', { key: id(key), op: 'end' }),
+  friendRemote: (key, on) => hub('friend', { key: id(key), op: 'remote', on: flag(on) }),
 
   chatOpen: (contact, limit) => hub('chat/open', {
     id: contact === '' ? '' : id(contact), ...(limit === undefined ? {} : { limit: whole(limit, 100, 1000) }),

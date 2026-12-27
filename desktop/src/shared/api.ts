@@ -19,8 +19,11 @@ export interface PhotoInfo { text?: string; w?: number; h?: number; thumb?: stri
 export interface HostCalls {
   prompt: (id: string, accept: boolean) => Done;
   friendAsk: (id: string) => Done;
-  friendEnd: (id: string) => Done;
-  friendRemote: (id: string, on: boolean) => Done;
+  friendAccept: (key: string) => Done;
+  friendRefuse: (key: string) => Done;
+  friendCancel: (key: string) => Done;
+  friendEnd: (key: string) => Done;
+  friendRemote: (key: string, on: boolean) => Done;
 
   chatOpen: (id: string, limit?: number) => Done;
   chatSend: (id: string, text: string, reply?: string) => Done;

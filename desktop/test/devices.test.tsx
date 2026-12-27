@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { AppState, TailscalePeer } from '../src/shared/api.ts';
 import { DeviceList } from '../src/ui/devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../src/ui/devices/DevicePage.tsx';
-import { askWords, contactOf, deviceGroups, deviceTiles, knownDevices, outcome, requestQueue, tailscalePeers } from '../src/ui/devices/deviceModel.ts';
+import { PersonPage } from '../src/ui/devices/PersonPage.tsx';
+import { askWords, contactOf, deviceTiles, knownDevices, outcome, peopleGroups, requestQueue, tailscalePeers } from '../src/ui/devices/deviceModel.ts';
 import { START, moved } from '../src/ui/nav.ts';
 import { Requests } from '../src/ui/requests/Requests.tsx';
 import sample from './sample-state.json';
@@ -15,10 +16,47 @@ const named = (name: string) => devices.find((device) => device.name === name)!;
 const actions = (name: string) => deviceTiles(named(name), app.hub!.services).map((tile) => tile.action);
 const size = (bytes: number) => `${bytes} B`;
 
-test('devices stand in three groups, those that are online first', () => {
-  expect(deviceGroups(devices).map((group) => [group.key, group.devices.map((d) => d.name)])).toEqual([
-    ['own', ['Pixel 8', 'ThinkPad X1', 'Living room']], ['friend', ['Karim’s Galaxy', 'Samira’s laptop']], ['stranger', ['Nokia G42']],
-  ]);
+test('the list has requests, my devices, friends and who else is near', () => {
+  const people = peopleGroups(app);
+  expect(people.requests.map((request) => request.user)).toEqual(['nouh']);
+  expect(people.own.map((d) => d.name)).toEqual(['Pixel 8', 'ThinkPad X1', 'Living room']);
+  expect(people.friends.map((friend) => [friend.title, friend.online, friend.unread])).toEqual([['karim', true, 1], ['Samira’s laptop', false, 0]]);
+  expect(people.strangers.map((row) => [row.title, row.asked])).toEqual([['Nokia G42', false]]);
+});
+
+const nokia = app.hub!.devices.find((device) => device.name === 'Nokia G42')!;
+const nouh = (ask: 'sent' | 'none', user = 'nouh') => ({
+  ...app,
+  hub: { ...app.hub!, asked: [], devices: [nokia, { ...nokia, id: '8'.repeat(32), code: 'QQQQ-2222', name: 'nouh’s laptop' }].map((d) => ({ ...d, person: '7'.repeat(32), ask })) },
+  nearby: { ...app.nearby!, devices: [nokia.id, '8'.repeat(32)].map((id) => ({ ...app.nearby!.devices[0]!, id, user, paired: false })) },
+}) as AppState;
+
+test('two devices of one person are one row, and a claimed user name stands with a code', () => {
+  expect(peopleGroups(nouh('none')).strangers.map((row) => [row.title, row.code, row.devices.length])).toEqual([['nouh', 'Z2XK-9QWE', 2]]);
+  const add = renderToStaticMarkup(<DeviceList app={nouh('none')} devices={knownDevices(nouh('none').hub, nouh('none').nearby)} chosen="" />);
+  expect(add).toContain('aria-label="Add nouh as a friend"');
+  const asked = renderToStaticMarkup(<DeviceList app={nouh('sent')} devices={knownDevices(nouh('sent').hub, nouh('sent').nearby)} chosen="" />);
+  expect(asked).toContain('Asked · waits for an answer');
+  expect(asked).toContain('aria-label="Take the request back"');
+});
+
+test('a request has two named buttons, and a long name stays whole for the ellipsis', () => {
+  const long = 'n'.repeat(60);
+  const asked = { ...app, hub: { ...app.hub!, asked: [{ ...app.hub!.asked![0]!, user: long }] } };
+  const html = renderToStaticMarkup(<DeviceList app={asked} devices={devices} chosen="" />);
+  expect(html).toContain(`aria-label="Accept ${long}"`);
+  expect(html).toContain(`aria-label="Refuse ${long}"`);
+  expect(html).toContain('Wants to be friends');
+});
+
+test('a friend’s page has their devices and what counts for all of them', () => {
+  const [karim, samira] = app.hub!.friends!;
+  const page = renderToStaticMarkup(<PersonPage app={app} person={karim!} devices={devices} />);
+  expect(page).toContain('Karim’s Galaxy');
+  expect(page).toContain('May control my devices without asking');
+  expect(page).not.toContain('Update the app');
+  expect(renderToStaticMarkup(<PersonPage app={app} person={samira!} devices={devices} />))
+    .toContain('Update the app on Samira’s laptop&#x27;s device.');
 });
 
 test('the actions keep the order of the phone app', () => {
@@ -134,4 +172,11 @@ test('peer page renders peer metadata, control button, and three-dots menu', () 
   expect(html).toContain('linux · Direct · 14 ms');
   expect(html).toContain('data-action="control"');
   expect(html).toContain('aria-haspopup="menu"');
+});
+
+test('a device of somebody else is headed by their user name, and a friend is chosen by key', () => {
+  expect(renderToStaticMarkup(<DevicePage app={app} device={named('Karim’s Galaxy')} />)).toContain('karim · Online');
+  const there = moved(moved(START, { device: 'x' }), { person: 'p' });
+  expect([there.person, there.device, there.opened]).toEqual(['p', '', true]);
+  expect(moved(there, { device: 'x' }).person).toBe('');
 });

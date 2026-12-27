@@ -49,8 +49,7 @@
     "relation": "friend",
     "online": true,
     "remote": true,
-    "route": "bluetooth"
-   },
+    "route": "bluetooth", "person": "99999999999999999999999999999999", "ask": "none" },
    {
     "id": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6",
     "code": "6RVY-4TGB",
@@ -60,8 +59,7 @@
     "relation": "friend",
     "online": false,
     "remote": false,
-    "route": ""
-   },
+    "route": "", "person": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6", "ask": "none" },
    {
     "id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
     "code": "Z2XK-9QWE",
@@ -74,7 +72,10 @@
     "route": ""
    }
   ],
-  "prompts": [],
+  "friends": [{"key": "99999999999999999999999999999999", "user": "karim", "name": "Karim’s Galaxy", "code": "3FHD-8PLM", "online": true, "remote": true, "devices": ["d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"], "old": false}, {"key": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6", "user": "", "name": "Samira’s laptop", "code": "6RVY-4TGB", "online": false, "remote": false, "devices": ["f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"], "old": true}],
+    "asked": [{"key": "77777777777777777777777777777777", "user": "nouh", "name": "Nouh’s phone", "code": "H4TG-7WQN", "at": 1798270000}],
+    "asks": [],
+    "prompts": [],
   "ble": {
    "state": "ready",
    "on": true

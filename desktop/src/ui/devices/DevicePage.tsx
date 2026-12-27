@@ -82,6 +82,10 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
     cast: () => go({ view: 'cast' }),
   };
   const warn = device.removed || device.mismatch || device.lookalike;
+  const friend = app.hub?.friends?.find((entry) => entry.key === device.person);
+  const owner = device.relation === 'own' ? '' : shownName(friend?.user || device.user);
+  const about = owner ? [owner, stateLine(device)]
+    : [stateLine(device), t(kindKey(device)), device.relation !== 'stranger' && t(`hub.${device.relation}`)];
   return (
     <div className={over ? 'page dropping' : 'page'} {...handlers}>
       <PageHead>
@@ -90,7 +94,7 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
           <h1 dir="auto">{name}</h1>
           <p className={warn ? 'headState warn' : 'headState'}>
             {!warn && <span className={device.online ? 'dot on' : 'dot'} />}
-            <span>{[stateLine(device), t(kindKey(device)), device.relation !== 'stranger' && t(`hub.${device.relation}`)].filter(Boolean).join(' · ')}</span>
+            <span>{(warn ? [stateLine(device)] : about).filter(Boolean).join(' · ')}</span>
           </p>
         </div>
         {device.code && <span className="codeChip plainChip">{device.code}</span>}

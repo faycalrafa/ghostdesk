@@ -9,6 +9,7 @@ import { TalkLine } from '../chat/TalkStrip.tsx';
 import { ThreadPage } from '../chat/Thread.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
+import { PersonPage } from '../devices/PersonPage.tsx';
 import type { Known } from '../devices/deviceModel.ts';
 import { Browse } from '../folders/Browse.tsx';
 import { FolderList, MINE } from '../folders/FolderList.tsx';
@@ -39,8 +40,16 @@ function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
     const list = <DeviceList app={app} devices={devices} chosen={peer ? place.device : ''} />;
     return { list, page: peer ? <PeerPage key={place.device} peer={peer} /> : nothing(t('hub.gone')) };
   }
-  const device = devices.find((entry) => entry.id === place.device) ?? (wide && !place.device ? devices[0] : undefined);
-  const list = <DeviceList app={app} devices={devices} chosen={device?.id ?? ''} />;
+  if (place.person) {
+    // A card can give a friend another key: the device that was the key leads to them.
+    const person = app.hub?.friends?.find((entry) => entry.key === place.person || entry.devices.includes(place.person));
+    const list = <DeviceList app={app} devices={devices} chosen={person?.key ?? ''} />;
+    return { list, page: person ? <PersonPage key={person.key} app={app} person={person} devices={devices} /> : nothing(t('hub.gone')) };
+  }
+  const first = devices.find((entry) => entry.relation === 'own') ?? devices[0];
+  const device = devices.find((entry) => entry.id === place.device) ?? (wide && !place.device ? first : undefined);
+  const chosen = device?.relation === 'friend' && device.person ? device.person : device?.id ?? '';
+  const list = <DeviceList app={app} devices={devices} chosen={chosen} />;
   if (!device) return { list, page: nothing(t(place.device ? 'hub.gone' : 'hub.choose')) };
   const props = { app, device, key: device.id };
   const { key, ...rest } = props;

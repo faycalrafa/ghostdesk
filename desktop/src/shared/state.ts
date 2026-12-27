@@ -8,7 +8,17 @@ export type Who = 'everyone' | 'paired' | 'nobody';
 export interface Device {
   id: string; code: string; name: string; type: string; form: string; relation: Relation;
   online: boolean; remote: boolean; route: string;
+  /** Who passes on to it, or "". */
+  through?: string;
+  /** The key of its person ("" for none), and whether one of the two has asked to be friends. */
+  person?: string; ask?: 'none' | 'sent' | 'got';
 }
+/** A friend. `key` is the person's id, or the device's when that person has no card; `old` then. */
+export interface Person {
+  key: string; user: string; name: string; code: string; online: boolean; remote: boolean; devices: string[]; old: boolean;
+}
+/** A request to be friends that waits: from them (`asked`) or from here (`asks`). */
+export interface PersonRequest { key: string; user: string; name: string; code: string; at: number }
 export interface Prompt {
   id: string; service: string; device: string; code: string; name: string; user: string; type: string;
   form: string; relation: Relation; args: string;
@@ -102,6 +112,9 @@ export interface HubState {
   version: number;
   self: { name: string; code: string };
   devices: Device[];
+  friends?: Person[];
+  asked?: PersonRequest[];
+  asks?: PersonRequest[];
   prompts: Prompt[];
   services: Services;
   ble?: { state: string; on: boolean };

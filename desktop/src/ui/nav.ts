@@ -9,6 +9,8 @@ export type DeviceView = 'home' | 'remote' | 'screen' | 'av' | 'cast';
 export interface Place {
   tab: Tab;
   device: string;
+  /** The key of a friend whose page is shown in place of a device. */
+  person: string;
   view: DeviceView;
   chat: string;
   /** The Chats part shows the walkie-talkie channels. */
@@ -19,7 +21,7 @@ export interface Place {
   opened: boolean;
 }
 
-export const START: Place = { tab: 'chats', device: '', view: 'home', chat: '', channels: false, folder: '', setting: '', opened: false };
+export const START: Place = { tab: 'chats', device: '', person: '', view: 'home', chat: '', channels: false, folder: '', setting: '', opened: false };
 
 /** The place after a move. Another part starts with its list, unless something in it was named. */
 export function moved(place: Place, to: Partial<Place>): Place {
@@ -28,8 +30,10 @@ export function moved(place: Place, to: Partial<Place>): Place {
   const next = { ...place, ...to };
   if (to.chat && to.channels === undefined) next.channels = false;
   if (to.device !== undefined && to.view === undefined) next.view = 'home';
+  if (to.device !== undefined && to.person === undefined) next.person = '';
+  if (to.person) Object.assign(next, { device: '', view: 'home' });
   if (to.opened === undefined) {
-    if (to.device || to.chat || to.folder || to.setting || (to.view && to.view !== 'home')) next.opened = true;
+    if (to.device || to.person || to.chat || to.folder || to.setting || (to.view && to.view !== 'home')) next.opened = true;
     else if (to.tab) next.opened = false;
   }
   return next;

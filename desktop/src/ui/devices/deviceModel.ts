@@ -1,6 +1,6 @@
 // What the device pages and the queue of requests show, as pure functions.
 
-import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Prompt, TailscalePeer, Thread, Transfer } from '../../shared/api.ts';
+import type { Access, AppState, Device, HubState, NearbyDevice, NearbyState, Person, PersonRequest, Prompt, TailscalePeer, Thread, Transfer } from '../../shared/api.ts';
 import { t } from '../i18n.ts';
 import type { IconName } from '../parts/Icon.tsx';
 import { routeKey, shownName, sortDevices } from '../web.ts';
@@ -76,15 +76,47 @@ export function tailscalePeers(peers: TailscalePeer[], devices: Known[], nearby:
   return peers.filter((peer) => peer.available === true && !peerMatchesNearby(peer, devices, tailnetAddrs));
 }
 
-export interface Group { key: string; title: string; devices: Known[] }
+/** A friend as one row: the devices of theirs that the host shows. */
+export interface FriendRow { person: Person; title: string; devices: Known[]; online: boolean; through: string; unread: number }
+/** Somebody nearby who is no friend; one row for the devices of one person. */
+export interface StrangerRow { key: string; title: string; code: string; devices: Known[]; asked: boolean }
+export interface People { requests: PersonRequest[]; own: Known[]; friends: FriendRow[]; strangers: StrangerRow[] }
 
-export function deviceGroups(devices: Known[]): Group[] {
-  const groups = [
-    { key: 'own', title: 'desk.myDevices', devices: devices.filter((d) => d.relation === 'own') },
-    { key: 'friend', title: 'desk.friends', devices: devices.filter((d) => d.relation === 'friend') },
-    { key: 'stranger', title: 'desk.nearby', devices: devices.filter((d) => d.relation === 'stranger') },
-  ];
-  return groups.filter((group) => group.devices.length > 0);
+export const personTitle = (entry: { user: string; name: string }) => shownName(entry.user || entry.name);
+
+export const devicesOf = (person: Person, devices: Known[]): Known[] =>
+  devices.filter((d) => person.devices.includes(d.id) || d.person === person.key);
+
+/** Unread messages of a person's chats, whether they stand under the person or under a device. */
+function unreadOf(person: Person, threads: Thread[]): number {
+  const theirs = new Set([person.key, ...person.devices]);
+  return threads.filter((thread) => !thread.blocked && [thread.id, ...thread.devices, ...thread.ids ?? []].some((id) => theirs.has(id)))
+    .reduce((sum, thread) => sum + thread.unread, 0);
+}
+
+/** The people of the device list: who asks, my own devices, friends, and who else is near. */
+export function peopleGroups({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>): People {
+  const devices = knownDevices(hub, nearby);
+  const requests = hub?.asked ?? [];
+  const friends = (hub?.friends ?? []).map((person): FriendRow => {
+    const theirs = devicesOf(person, devices);
+    const through = theirs.find((d) => d.online && d.through)?.through ?? '';
+    const unread = unreadOf(person, hub?.services.chat?.threads ?? []);
+    return { person, title: personTitle(person), devices: theirs, online: person.online, through, unread };
+  }).sort((a, b) => Number(b.online) - Number(a.online) || a.title.localeCompare(b.title));
+  const strangers = new Map<string, StrangerRow>();
+  for (const device of devices) {
+    if (device.relation !== 'stranger' || device.ask === 'got') continue;
+    const key = device.person || device.id;
+    const row = strangers.get(key);
+    if (row) row.devices.push(device);
+    else {
+      strangers.set(key, {
+        key, title: shownName(device.user || device.name), code: device.user ? device.code : '', devices: [device], asked: device.ask === 'sent',
+      });
+    }
+  }
+  return { requests, own: devices.filter((d) => d.relation === 'own'), friends, strangers: [...strangers.values()] };
 }
 
 export const deviceIcon = (device: { type: string; form?: string } | undefined): IconName =>

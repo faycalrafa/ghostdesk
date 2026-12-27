@@ -190,3 +190,44 @@ Deviations:
 - `NearbyHub` also has `cancelFriend`; each takes a person id or a device id.
 - `NearbyFriends.kt` is over the planned budget (472 lines, 260), under 500.
 - `test_nearby_beacon` aborted once in a full `ctest -j4` run and passed alone; the code it tests is unchanged.
+
+## Fix — beacon test abort
+
+`test_nearby_beacon` aborted when several ran at once. Both faults were in the test, not in the product.
+
+- All runs shared the beacon port on 127.0.0.1, so they heard each other. With more than 8 engines at one
+  address (`DEVICES_PER_ADDRESS`), a run's own peer could be left off the list and the wait timed out.
+- `b` can hear `a` and introduce itself before `b` has sent its first beacon (100 ms after it starts), so both
+  lists are full while `a` has heard none. Other runs' beacons hid this.
+
+Fix: `tr_nearby_test_beacon_port` (test builds only) gives each run its own port, and the test waits for the
+beacon instead of asserting it at once. Files: `linux/src/nearby/tr_nearby_beacon.{c,h}`,
+`linux/tests/test_nearby_beacon.c`. Verified: 300 runs, 6 at a time, no failure; the 21 nearby, reach and mDNS
+browse tests pass with `-j4`.
+
+## Slice 9 — Desktop: people in the list
+
+Files: `desktop/src/ui/devices/{deviceModel.ts,DeviceList.tsx,DevicePage.tsx,devices.css}`, `PeopleRows.tsx` and
+`PersonPage.tsx` (new), `ui/{nav.ts,shell/Shell.tsx,parts/Icon.tsx}`, `shared/{api.ts,state.ts}`, `main/calls.ts`, the
+nine `ui/words/*.json`, `test/{devices.test.tsx,sample-state.json}`, `desktop/CONTEXT.md`, `icm/docs/ui-kit.md`.
+
+Tests added: `devices.test.tsx` (groups; two devices of one person in one row; named request buttons with a
+60-character name; friend page, `old` sentence; `<username> · <state>` head and `nav.person`).
+
+UI: Sibling: `devices/DeviceList.tsx`, `DevicePage.tsx` · Recipe: List, Detail · Components: `Row`, `Avatar`,
+`IconButton`, `Badge`, `Card`, `SwitchRow`, `Menu`, `Dialog`, `Button`. Pictures: `dist/shots/people-steps/`
+(the block's default step shows Chats, so the list, friend page, menu and dialog were stepped through too). The
+desktop app has one theme. 200 % type was not tried.
+
+Deviations:
+- Also edited: `DevicePage.tsx` (head line of step 5), `shared/state.ts` (hub `friends`, `asked`, `asks`, device
+  `person`, `ask`, `through`), `devices.css`, `sample-state.json` (people, so that pictures and tests have them).
+- `nav.ts` has a field `person` for the friend page; `friendEnd` and `friendRemote` now send `key`.
+- A stranger's row keeps opening the device page; its button stands beside the row (a button cannot hold one).
+- A friend or stranger row shows what a device is doing now (sending, controls this computer) in place of its state.
+- Card devices that the host does not list have no name and are not shown on the friend page. A request to somebody
+  out of reach (`asks` without a device) is not listed until Slice 26.
+- Strings not named by the slice: `desk.updateApp`; `desk.devicesOf` is the card title "Devices".
+- `personAdd` has the drawing of the present `friend` icon.
+- The request's text wraps to two lines; "Wants to be friends" was cut off beside two buttons.
+- The stepped pictures report "Wake 90x36" on the wide window: the present Asleep row, not changed here.

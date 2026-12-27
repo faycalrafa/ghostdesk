@@ -42,7 +42,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 **Part B — people**
 - [x] Slice 7 — Linux: friends are people
 - [x] Slice 8 — Android: friends are people
-- [ ] Slice 9 — Desktop: people in the list
+- [x] Slice 9 — Desktop: people in the list
 - [ ] Slice 10 — Android: people in the list
 - [ ] Slice 11 — QR codes: host and desktop
 - [ ] Slice 12 — QR codes: Android scan and show
