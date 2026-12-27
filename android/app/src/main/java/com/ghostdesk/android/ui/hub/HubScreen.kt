@@ -90,7 +90,8 @@ fun HubScreen(
     /** What helps to find devices without a network; shown while none is nearby. */
     findNearby: @Composable () -> Unit = {},
     /** What this phone casts; empty while it casts nothing. */
-    castBar: @Composable () -> Unit = {}
+    castBar: @Composable () -> Unit = {},
+    personActionsFor: (HubPerson) -> PersonActions = { PersonActions() }
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -119,7 +120,7 @@ fun HubScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = "Lightsout", style = MaterialTheme.typography.titleLarge)
-                        val count = groups.sumOf { it.items.size }
+                        val count = groups.sumOf { it.entries.size }
                         if (count > 0) {
                             Spacer(Modifier.width(8.dp))
                             Surface(
@@ -146,7 +147,7 @@ fun HubScreen(
         }
     ) { padding ->
         val onAir = walkie.found.takeIf { walkie.on }.orEmpty().map { "d:${it.device}" }.toSet()
-        val large = groups.sumOf { it.items.size } <= LARGE_CARDS_MAX
+        val large = groups.sumOf { it.entries.size } <= LARGE_CARDS_MAX
         // Only a pull shows the sign of one: the app also looks by itself.
         var pulled by remember { mutableStateOf(false) }
         val refreshing by rememberUpdatedState(isRefreshing)
@@ -200,7 +201,7 @@ fun HubScreen(
                 }
             }
             for (group in groups) {
-                item(key = "group:${group.title}:${group.items.first().key}") {
+                item(key = "group:${group.title}") {
                     Text(
                         text = group.title,
                         style = MaterialTheme.typography.labelMedium,
@@ -208,7 +209,11 @@ fun HubScreen(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { heading() }
                     )
                 }
-                items(group.items, key = { it.key }) { item ->
+                items(group.entries, key = { if (it is HubPerson) "p:${it.key}" else it.key }) { item ->
+                    if (item !is HubItem) {
+                        PersonCard(item as HubPerson, statuses, waiting, actionsFor, personActionsFor(item), item.items.any { it.key in onAir })
+                        return@items
+                    }
                     val status = item.machine?.let { statuses[it.id] }
                     if (large && !item.removed) LargeDeviceCard(item, status, item.key in waiting, actionsFor(item), item.key in onAir)
                     else DeviceCard(item, status, item.key in waiting, actionsFor(item), item.key in onAir)

@@ -3,8 +3,10 @@ package com.ghostdesk.android.ui.hub
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyFriendAsk
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyRouteKind
+import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.nearby.nearbySameUser
 import com.ghostdesk.android.nearby.tailnetHost
@@ -13,19 +15,50 @@ import java.net.URI
 
 /* What is one device, decided in one place for the hub and for the share dialog. */
 
+internal const val HUB_REQUESTS = "Requests"
 internal const val HUB_OWN = "My devices"
 internal const val HUB_FRIENDS = "Friends"
-internal const val HUB_OTHER = "Other devices"
+internal const val HUB_NEARBY = "Nearby"
 internal const val HUB_SAVED = "Saved computers"
 
-data class HubGroup(val title: String, val items: List<HubItem>)
+data class HubGroup(val title: String, val entries: List<HubEntry>) {
+    /** Every device and saved computer of the group, also those of its people. */
+    val items: List<HubItem> get() = entries.flatMap { if (it is HubPerson) it.items else listOf(it as HubItem) }
+}
+
+/** One row of the hub. */
+sealed interface HubEntry {
+    val key: String
+}
+
+/** Whether there is a request to be friends: [SENT] by this phone, [GOT] from them. */
+enum class Ask { NONE, SENT, GOT }
+
+/** A friend, somebody who asks, or a stranger nearby: one row for all devices of one person. */
+data class HubPerson(
+    /** The person id, or else a device id. */
+    override val key: String,
+    val name: String,
+    /** A stranger's code, shown when the name is only a claimed username; else empty. */
+    val code: String,
+    val online: Boolean,
+    val asked: Ask,
+    val items: List<HubItem>,
+    val friend: Boolean = false,
+    /** A friend that may control this device without asking. */
+    val remote: Boolean = false,
+    /** Through whom it is reached; empty when directly. */
+    val through: String = "",
+    /** A friend with an older app, which shows no person card. */
+    val old: Boolean = false
+) : HubEntry
 
 /**
  * One card: a saved computer, a device, or both when they are the same. [own] means paired, which alone is trusted:
  * a username proves nothing. A paired device that is not nearby has no [device].
  */
 data class HubItem(
-    val key: String,
+    override val key: String,
     val name: String,
     val machine: SavedMachine? = null,
     val device: NearbyDevice? = null,
@@ -39,19 +72,39 @@ data class HubItem(
     val user: String = "",
     /** Accepted as a friend. Never [own]: it still has to ask. */
     val friend: Boolean = false
-)
+) : HubEntry
+
+/**
+ * The groups as devices alone, for the share dialog and the TV; a friend's device also says whose it is.
+ */
+internal fun hubDevices(groups: List<HubGroup>): List<Pair<String, List<HubItem>>> = groups.map { group ->
+    group.title to group.entries.flatMap { entry ->
+        if (entry !is HubPerson) listOf(entry as HubItem)
+        else if (!entry.friend) entry.items
+        else entry.items.map { it.copy(name = "${it.name} · ${entry.name}") }
+    }
+}.filter { it.second.isNotEmpty() }
 
 /** Every device id and every saved computer appears exactly once. */
 internal fun hubGroups(
     machines: List<SavedMachine>, devices: List<NearbyDevice>, paired: List<NearbyPaired>, ownUser: String?,
-    friends: List<NearbyFriend> = emptyList()
+    friends: List<NearbyFriend> = emptyList(), asked: List<NearbyFriendAsk> = emptyList(), asks: List<NearbyFriendAsk> = emptyList()
 ): List<HubGroup> {
     val nearby = devices.distinctBy { it.id }
     val stored = paired.associateBy { it.id }
-    val befriended = friends.filter { it.id !in stored }.associateBy { it.id }
-    val ids = (nearby.map { it.id } + paired.map { it.id } + befriended.keys).distinct()
+    val befriended = friends.filter { it.id !in stored }
+    // Whose device it is: the friend or request that names it, on its own or on its card.
+    val friendOf = mutableMapOf<String, NearbyFriend>()
+    for (friend in befriended) {
+        friendOf[friend.id] = friend
+        for (id in friend.card?.devices.orEmpty()) if (nearby.any { it.id == id } && id !in stored) friendOf.getOrPut(id) { friend }
+    }
+    fun requestOf(list: List<NearbyFriendAsk>, id: String) =
+        list.find { (it.id == id || it.card?.names(id) == true) && it.id !in stored && it.id !in friendOf }
+    val askers = asked.filter { it.id !in stored && it.id !in friendOf }
+    val ids = (nearby.map { it.id } + paired.map { it.id } + friendOf.keys + askers.map { it.id }).distinct()
     val present = nearby.associateBy { it.id }
-    fun computer(id: String) = (present[id]?.type ?: stored[id]?.type ?: befriended[id]?.type) != "phone"
+    fun computer(id: String) = (present[id]?.type ?: stored[id]?.type ?: friendOf[id]?.type ?: requestOf(asked, id)?.type) != "phone"
 
     val joined = mutableMapOf<String, SavedMachine>()
     val taken = mutableSetOf<String>()
@@ -71,24 +124,57 @@ internal fun hubGroups(
         val device = present[id]
         val known = stored[id]
         val machine = joined[id]
-        val friend = befriended[id]
-        HubItem(
-            key = "d:$id", name = machine?.name ?: nearbyPlain(known?.name ?: friend?.name ?: device?.name.orEmpty()),
+        val friend = friendOf[id]
+        val request = requestOf(asked, id)
+        val entry = friend?.takeIf { it.id == id }?.name ?: request?.takeIf { it.id == id }?.name
+        id to HubItem(
+            key = "d:$id", name = machine?.name ?: nearbyPlain(known?.name ?: entry ?: device?.name.orEmpty()),
             machine = machine, device = device, own = known != null, computer = computer(id),
             mismatch = device?.mismatch == true, removed = device?.removed == true,
-            user = known?.user?.ifEmpty { null } ?: device?.user?.ifEmpty { null } ?: friend?.user.orEmpty(),
+            user = known?.user?.ifEmpty { null } ?: device?.user?.ifEmpty { null } ?: friend?.user ?: request?.user.orEmpty(),
             friend = friend != null,
             lookalike = known == null && nearbySameUser(device?.user, ownUser)
         )
     }
-    val mine = items.filter { it.own || !it.friend && nearbySameUser(it.user, ownUser) }
-    val theirs = items.filter { it.friend }
-    val rest = items - mine.toSet() - theirs.toSet()
-    val users = rest.filter { it.user.isNotEmpty() }.groupBy { folded(it.user) }.toSortedMap()
-    return listOf(HubGroup(HUB_OWN, mine), HubGroup(HUB_FRIENDS, theirs)).plus(users.values.map { HubGroup(nearbyPlain(it.first().user), it) })
-        .plus(HubGroup(HUB_OTHER, rest.filter { it.user.isEmpty() }))
-        .plus(HubGroup(HUB_SAVED, machines.filter { it.id !in taken }.map { HubItem("m:${it.id}", it.name, machine = it) }))
-        .filter { it.items.isNotEmpty() }
+    fun title(user: String, name: String) = nearbyPlain(user.ifEmpty { name })
+    fun through(of: List<HubItem>) = of.firstNotNullOfOrNull { item ->
+        hubBadge(item.device)?.takeIf { it.startsWith("Through ") }?.removePrefix("Through ")
+    }.orEmpty()
+
+    val people = befriended.map { friend ->
+        val theirs = items.filter { friendOf[it.first] === friend }.map { it.second }
+        HubPerson(
+            friend.key, title(friend.user, friend.name), "", theirs.any { it.device != null }, Ask.NONE, theirs,
+            friend = true, remote = friend.remote, through = through(theirs), old = friend.card == null
+        )
+    }.filter { it.items.isNotEmpty() }.sortedWith(compareBy<HubPerson> { !it.online }.thenBy { folded(it.name) })
+    val requests = askers.map { request ->
+        val theirs = items.filter { requestOf(asked, it.first)?.key == request.key }.map { it.second }
+        HubPerson(request.key, title(request.user, request.name), "", theirs.any { it.device != null }, Ask.GOT, theirs)
+    }.distinctBy { it.key }
+
+    val taking = (people + requests).flatMap { person -> person.items.map { it.key } }.toSet()
+    val free = items.filter { it.second.key !in taking }
+    val mine = free.filter { (id, item) -> item.own || requestOf(asks, id) == null && nearbySameUser(item.user, ownUser) }
+    // A computer that is saved, or removed, keeps its own card for what only that offers.
+    val strangers = (free - mine.toSet()).groupBy { (id, item) ->
+        val request = requestOf(asks, id)
+        request?.key ?: if (item.machine != null || item.removed) item.key else id
+    }.map { (key, of) ->
+        val theirs = of.map { it.second }
+        val first = theirs.first()
+        val sent = requestOf(asks, of.first().first)
+        if (sent == null && key == first.key) first
+        else HubPerson(
+            key, title(first.user, first.name), first.device?.takeIf { first.user.isNotEmpty() }?.let(::nearbyCodeLine).orEmpty(),
+            theirs.any { it.device != null }, if (sent == null) Ask.NONE else Ask.SENT, theirs
+        )
+    }
+    return listOf(
+        HubGroup(HUB_REQUESTS, requests), HubGroup(HUB_OWN, mine.map { it.second }), HubGroup(HUB_FRIENDS, people),
+        HubGroup(HUB_NEARBY, strangers),
+        HubGroup(HUB_SAVED, machines.filter { it.id !in taken }.map { HubItem("m:${it.id}", it.name, machine = it) })
+    ).filter { it.entries.isNotEmpty() }
 }
 
 /**

@@ -161,7 +161,7 @@ internal fun ActionRow(action: SheetAction, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EndFriendDialog(name: String, onDismiss: () -> Unit, onEnd: () -> Unit) = AlertDialog(
+internal fun EndFriendDialog(name: String, onDismiss: () -> Unit, onEnd: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     modifier = Modifier.dialogHairline(),
     containerColor = MaterialTheme.colorScheme.surfaceContainer,

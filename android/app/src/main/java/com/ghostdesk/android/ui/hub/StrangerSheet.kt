@@ -25,15 +25,15 @@ import com.ghostdesk.android.ui.shell.AppSheet
 @Composable
 fun StrangerSheet(
     item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit,
-    onAddFriend: (() -> Unit)? = null
+    onAddFriend: (() -> Unit)? = null, onChat: (() -> Unit)? = null
 ) {
-    AppSheet(onDismiss) { StrangerContent(item, waiting, onSendFiles, onAsk, onAddFriend, onCancel) }
+    AppSheet(onDismiss) { StrangerContent(item, waiting, onSendFiles, onAsk, onAddFriend, onChat, onCancel) }
 }
 
 @Composable
 internal fun StrangerContent(
     item: HubItem, waiting: Boolean, onSendFiles: () -> Unit, onAsk: () -> Unit, onAddFriend: (() -> Unit)? = null,
-    onCancel: () -> Unit
+    onChat: (() -> Unit)? = null, onCancel: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -61,8 +61,15 @@ internal fun StrangerContent(
             }
         } else {
             Button(onClick = onSendFiles, modifier = button, shape = MaterialTheme.shapes.small) { Text("Send files") }
-            OutlinedButton(onClick = onAsk, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
-                Text("Ask to connect")
+            if (item.computer) {
+                OutlinedButton(onClick = onAsk, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
+                    Text("Ask to connect")
+                }
+            }
+            if (onChat != null) {
+                OutlinedButton(onClick = onChat, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {
+                    Text("Chat")
+                }
             }
             if (onAddFriend != null) {
                 OutlinedButton(onClick = onAddFriend, modifier = button, shape = MaterialTheme.shapes.small, border = hairlineBorder()) {

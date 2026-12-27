@@ -4,10 +4,16 @@ import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
 import com.ghostdesk.android.ui.hub.hubStatus
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyFriendAsk
+import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyRouteKind
+import com.ghostdesk.android.ui.hub.Ask
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPerson
+import com.ghostdesk.android.ui.hub.hubDevices
 import com.ghostdesk.android.ui.hub.hubBadge
 import com.ghostdesk.android.ui.hub.hubGroups
 import com.ghostdesk.android.ui.hub.hubTailnetUrl
@@ -84,8 +90,8 @@ class HubDevicesTest {
         )
         assertEquals(
             listOf(
-                "My devices" to listOf("Laptop", "Borrowed", "Away"), "Ann" to listOf("Ann's", "Also Ann's"),
-                "zoe" to listOf("Zed's"), "Other devices" to listOf("Stranger"), "Saved computers" to listOf("M9")
+                "My devices" to listOf("Laptop", "Borrowed", "Away"),
+                "Nearby" to listOf("Stranger", "Zed's", "Ann's", "Also Ann's"), "Saved computers" to listOf("M9")
             ), groups
         )
         val borrowed = items(hubGroups(emptyList(), listOf(device(5, user = "KARIM")), emptyList(), "karim")).single()
@@ -95,6 +101,44 @@ class HubDevicesTest {
         val mine = items(hubGroups(emptyList(), listOf(device(5, user = "karim")), listOf(paired(5)), "karim")).single()
         assertEquals("an own device is not", false, mine.lookalike)
         assertEquals(emptyList<Any>(), shape(emptyList(), emptyList()))
+    }
+
+    private fun card(vararg devices: Int) = PersonCard("ab".repeat(33), "Nouh", 1, devices.map(::id), emptyList(), "")
+
+    private fun people(groups: List<com.ghostdesk.android.ui.hub.HubGroup>) =
+        groups.flatMap { group -> group.entries.filterIsInstance<HubPerson>().map { group.title to it } }
+
+    @Test
+    fun aFriendWithTwoDevicesIsOneRow() {
+        val card = card(1, 2)
+        val friend = NearbyFriend(id(1), "D1", "Nouh", "desktop", 0, remote = true, person = card.id, card = card)
+        val groups = hubGroups(emptyList(), listOf(device(1), device(2)), emptyList(), "karim", listOf(friend))
+        val (title, person) = people(groups).single()
+        assertEquals("Friends", title)
+        assertEquals("Nouh" to 2, person.name to person.items.size)
+        assertEquals(card.id, person.key)
+        assertTrue(person.friend && person.remote && person.online && !person.old)
+        assertEquals(listOf("D1 · Nouh", "D2 · Nouh"), hubDevices(groups).single().second.map(HubItem::name))
+        val away = people(hubGroups(emptyList(), emptyList(), emptyList(), "karim", listOf(friend.copy(card = null, person = "")))).single()
+        assertTrue("an older app", away.second.old && !away.second.online && away.second.items.size == 1)
+    }
+
+    @Test
+    fun requestsBothWays() {
+        val long = "N".repeat(60)
+        val got = NearbyFriendAsk(id(1), "D1", long, "desktop", 0)
+        val sent = NearbyFriendAsk(id(2), "D2", "", "desktop", 0)
+        val groups = hubGroups(
+            emptyList(), listOf(device(2), device(3, user = "Lina")), emptyList(), "karim",
+            asked = listOf(got), asks = listOf(sent)
+        )
+        assertEquals(listOf("Requests", "Nearby"), groups.map { it.title })
+        val (request, asked, other) = people(groups).map { it.second }
+        assertEquals(Triple(long, Ask.GOT, false), Triple(request.name, request.asked, request.online))
+        assertEquals("", request.code)
+        assertEquals(Triple("D2", Ask.SENT, ""), Triple(asked.name, asked.asked, asked.code))
+        assertEquals("Lina" to Ask.NONE, other.name to other.asked)
+        assertTrue("a claimed username stands with the code", other.code.isNotEmpty())
     }
 
     @Test

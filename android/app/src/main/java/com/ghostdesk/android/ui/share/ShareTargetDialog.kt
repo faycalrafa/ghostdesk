@@ -45,6 +45,7 @@ import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.hubDevices
 import com.ghostdesk.android.ui.hub.hubIcon
 import com.ghostdesk.android.ui.nearby.DialogCover
 import com.ghostdesk.android.ui.nearby.FileLines
@@ -114,7 +115,7 @@ fun ShareFlow(
     onMessage: (String) -> Unit
 ) {
     val people = sharePeople()
-    if (share.uris.isNotEmpty() || castLink(share) != null || people.isNotEmpty() || groups.any { group -> group.items.any { shareTarget(it, false) != null } }) {
+    if (share.uris.isNotEmpty() || castLink(share) != null || people.isNotEmpty() || hubDevices(groups).any { group -> group.second.any { shareTarget(it, false) != null } }) {
         ShareTargetDialog(share, groups, onSelect, onDismiss, onMessage)
     } else {
         LaunchedEffect(share) {
@@ -151,8 +152,8 @@ fun ShareTargetDialog(
     val casting = castable && cast
     val everybody = sharePeople()
     val people = if (casting) emptyList() else everybody
-    val shown = groups.map { group ->
-        group.title to group.items.mapNotNull { item ->
+    val shown = hubDevices(groups).map { (title, items) ->
+        title to items.mapNotNull { item ->
             val target = if (!casting) shareTarget(item, files > 0)
             else item.device?.takeIf { (item.own || item.friend) && !item.removed }?.let(ShareTarget::Nearby)
             target?.let { item to it }

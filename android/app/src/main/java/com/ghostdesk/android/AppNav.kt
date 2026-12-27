@@ -29,9 +29,11 @@ import com.ghostdesk.android.ui.chat.LocalAsk
 import com.ghostdesk.android.ui.folders.FoldersTab
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
+import com.ghostdesk.android.ui.hub.PersonActions
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
@@ -103,6 +105,33 @@ fun AppNav(
             }
         }
 
+    // One's own devices are nobody to write to; a device leads to its person's chat.
+    fun chatOf(item: HubItem): (() -> Unit)? = item.takeIf { it.key.startsWith("d:") && !it.removed && !it.own }?.let {
+        {
+            val id = it.key.removePrefix("d:")
+            stack.showChat(chats.find { thread -> id in thread.ids || id in thread.devices }?.id ?: id)
+        }
+    }
+
+    fun personActions(person: HubPerson): PersonActions {
+        val near = person.items.firstOrNull { it.device != null }
+        val devices = person.items.map { it.key.removePrefix("d:") }
+        return PersonActions(
+            onStranger = { open.stranger = (near ?: person.items.firstOrNull())?.key },
+            onAdd = near?.let(::addFriendOf),
+            onAccept = { NearbyHub.acceptFriend(person.key) },
+            onRefuse = { NearbyHub.refuseFriend(person.key) },
+            onTakeBack = { NearbyHub.cancelFriend(person.key) },
+            onChat = {
+                val own = chats.find { it.id == person.key }
+                    ?: chats.find { thread -> (devices + person.key).any { it in thread.ids || it in thread.devices } }
+                stack.showChat(own?.id ?: (near ?: person.items.first()).key.removePrefix("d:"))
+            },
+            onControl = { NearbyHub.setFriendRemote(person.key, it) },
+            onEnd = { NearbyHub.endFriend(person.key) }
+        )
+    }
+
     fun itemActions(item: HubItem): HubActions {
         val device = item.device
         val machine = item.machine
@@ -157,13 +186,7 @@ fun AppNav(
             onScreen = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, it.key.removePrefix("d:"))) }
             },
-            // One's own devices are nobody to write to; a device leads to its person's chat.
-            onChat = item.takeIf { it.key.startsWith("d:") && !it.removed && !it.own }?.let {
-                {
-                    val id = it.key.removePrefix("d:")
-                    stack.showChat(chats.find { thread -> id in thread.ids || id in thread.devices }?.id ?: id)
-                }
-            },
+            onChat = chatOf(item),
             onCopyUrl = when {
                 !item.computer || item.removed -> null
                 device != null && (item.own || machine == null) -> { { viewModel.connect.start(item, HubPurpose.CopyUrl) } }
@@ -271,6 +294,7 @@ fun AppNav(
                         waiting = (pending.map { it.key } + groups.flatMap { it.items }
                             .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
                         actionsFor = ::itemActions,
+                        personActionsFor = ::personActions,
                         onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
                         onAddByLink = {
                             open.editing = null
@@ -308,7 +332,7 @@ fun AppNav(
         is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) { FeatureRoute(route, stack, ::back) }
     }
 
-    AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, onLaunchViewer, onSendFiles)
+    AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, ::chatOf, onLaunchViewer, onSendFiles)
 }
 
 fun launchViewerActivity(

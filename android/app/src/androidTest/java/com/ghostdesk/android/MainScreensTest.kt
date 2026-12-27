@@ -32,6 +32,7 @@ import com.ghostdesk.android.folders.Share
 import com.ghostdesk.android.folders.ShareLevel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyFriendAsk
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.ui.av.AvScreen
@@ -47,6 +48,8 @@ import com.ghostdesk.android.ui.hub.DeviceSheet
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPerson
+import com.ghostdesk.android.ui.hub.PersonActions
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.hubGroups
 import com.ghostdesk.android.ui.settings.AboutPage
@@ -111,12 +114,21 @@ class MainScreensTest {
         )
     }
 
+    private fun personActions(person: HubPerson): PersonActions {
+        fun say(what: String): () -> Unit = { log += "$what ${person.name}" }
+        return PersonActions(
+            onStranger = say("stranger"), onAdd = say("add").takeIf { person.online }, onAccept = say("accept"),
+            onRefuse = say("refuse"), onTakeBack = say("take back"), onChat = say("chat"),
+            onControl = { log += "control $it" }, onEnd = say("end")
+        )
+    }
+
     private fun hub(groups: List<HubGroup>, mode: ThemeMode = ThemeMode.DARK, onAir: Boolean = false) = screens.show(mode) {
         var tab by remember { mutableStateOf(MainTab.DEVICES) }
         MainShell(tab, unread = 3, onTab = { log += "tab $it"; tab = it }, onAir = onAir) {
             if (tab == MainTab.DEVICES) HubScreen(
                 groups, emptyMap(), TransferUiState(), false, null, {}, emptySet(), ::actions, {}, { log += "add" }, {}, emptyList(),
-                "5C08-E2F1-6B7A-90D4", {}, {}, {}
+                "5C08-E2F1-6B7A-90D4", {}, {}, {}, personActionsFor = ::personActions
             )
         }
     }
@@ -147,6 +159,31 @@ class MainScreensTest {
         hub(emptyList())
         screens.await("Looking for devices")
         screens.picture("hub-0")
+    }
+
+    @Test
+    fun people() {
+        val long = "A person with a rather long name that does not fit in a row"
+        val asking = hubGroups(
+            emptyList(), listOf(device(5, "Lina's phone", "phone", "")), emptyList(), "faycal",
+            asked = listOf(NearbyFriendAsk("7".repeat(32), "PC", long, "desktop", System.currentTimeMillis() / 1000))
+        )
+        hub(asking)
+        screens.await("Wants to be friends")
+        screens.assertUsable("Accept $long", "Refuse $long", "Add Lina's phone as a friend")
+        screens.picture("hub-requests")
+        for (name in listOf("Accept $long", "Refuse $long", "Add Lina's phone as a friend")) screens.tap(screens.control(name))
+        assertEquals(listOf("accept $long", "refuse $long", "add Lina's phone"), log.toList())
+        screens.close()
+        log.clear()
+        val sent = hubGroups(
+            emptyList(), listOf(device(5, "Lina's phone", "phone", "")), emptyList(), "faycal",
+            asks = listOf(NearbyFriendAsk("5".repeat(32), "Lina's phone", "", "phone", System.currentTimeMillis() / 1000))
+        )
+        hub(sent)
+        screens.await("Asked · waits for an answer")
+        screens.tap(screens.control("Take the request back"))
+        assertEquals(listOf("take back Lina's phone"), log.toList())
     }
 
     private fun parts(tab: MainTab, content: @Composable () -> Unit) {
@@ -259,20 +296,17 @@ class MainScreensTest {
         screens.picture("sheet-own")
         screens.tap(screens.control("Cast"))
         assertEquals(listOf("cast Living room PC"), log.toList())
-        screens.tap(screens.control("Options for Karim's laptop"))
-        screens.await("End friendship")
+        screens.tap(screens.await("Karim", exact = true))
+        screens.await("Remove friend")
         screens.picture("sheet-friend")
-        screens.close()
-        screens.show { DeviceSheet(five[1].items.first(), null, false, actions(five[1].items.first())) {} }
-        screens.await("Karim's laptop")
         log.clear()
         // Below the edge in large type.
-        if (screens.control("End friendship").height() < 40) return
-        screens.tap(screens.control("End friendship"))
-        screens.await("End friendship with Karim's laptop?")
+        if (screens.control("Remove friend").height() < 40) return
+        screens.tap(screens.control("Remove friend"))
+        screens.await("End friendship with Karim?")
         assertEquals("asked first", emptyList<String>(), log.toList())
         screens.tap(screens.control("End friendship"))
-        assertEquals(listOf("end Karim's laptop"), log.toList())
+        assertEquals(listOf("end Karim"), log.toList())
     }
 
     @Test

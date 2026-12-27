@@ -231,3 +231,33 @@ Deviations:
 - `personAdd` has the drawing of the present `friend` icon.
 - The request's text wraps to two lines; "Wants to be friends" was cut off beside two buttons.
 - The stepped pictures report "Wake 90x36" on the wide window: the present Asleep row, not changed here.
+
+## Slice 10 — Android: people in the list
+
+Files: `android/.../ui/hub/{HubDevices,HubScreen,HubViewModel,StrangerSheet}.kt`, `PersonCard.kt` and `PersonSheet.kt`
+(new), `AppNav.kt`, `ui/share/ShareTargetDialog.kt`, `ui/tv/TvHome.kt`, `android/CONTEXT.md`, and those under
+"Deviations".
+
+Tests added: `HubDevicesTest` (two devices of one person in one row, friend without a card; requests both ways with a
+60-character name), `MainScreensTest` (`people`: the three buttons by name, take back; `deviceSheet` goes through the
+friend's sheet).
+
+UI: Sibling: `ui/hub/DeviceCard.kt`, `DeviceSheet.kt` · Recipe: List, Sheet · Components: `Avatar`, `AppSheet`,
+`ActionTile`, `ActionRow`, `SettingSwitchRow`, `AlertDialog` with `dialogHairline()`. Pictures:
+`dist/shots/android-people/`, `dist/shots/android-people-main/` (dark, light list, large type). TV was not tried.
+
+Verification: gradle `BUILD SUCCESSFUL`; `android-shots` 0 failed. Also run `MainScreensTest`: 6 of 7 pass at 360dp
+and large type pictures pass; `theApp` fails because the emulator finds real devices of the network, so the chat list
+it expects to be empty is not (the chat list is unchanged). Two emulators at once make tests time out; run one.
+
+Deviations:
+- Edits to files not listed: `AppDialogs.kt` (passes chat to the stranger sheet, no second ask), `nearby/NearbyHub.kt`
+  (one method `setFriendRemote`: the switch had nothing to call), `ui/hub/DeviceSheet.kt` (`EndFriendDialog` internal),
+  `ui/settings/SettingRow.kt` (`subtitle` optional).
+- A stranger that is a saved computer, or was removed by the owner, keeps its device card, which alone opens, edits or
+  pairs it again.
+- `StrangerSheet` has `Chat`, which the stranger's device sheet offered before; a phone has no "Ask to connect".
+- `HubPerson` also has `friend`, `remote`, `through` and `old`. `HubGroup.items` stays as the group's devices.
+- `PersonCard` draws its own dot and line: `StatusLine` takes a device. It shows no unread count.
+- A username lookalike with no request stays under `My devices`, with its warning, as before.
+- The question to remove a friend is the present one, so its button says "End friendship".

@@ -14,8 +14,10 @@ import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.hub.AddEditMachineDialog
+import com.ghostdesk.android.ui.hub.Ask
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.StrangerSheet
@@ -46,7 +48,7 @@ internal fun rememberOpenDialogs(): OpenDialogs {
 @Composable
 internal fun AppDialogs(
     viewModel: HubViewModel, open: OpenDialogs, groups: List<HubGroup>,
-    pickFilesFor: (ShareTarget) -> Unit, addFriendOf: (HubItem) -> (() -> Unit)?,
+    pickFilesFor: (ShareTarget) -> Unit, addFriendOf: (HubItem) -> (() -> Unit)?, chatOf: (HubItem) -> (() -> Unit)?,
     onLaunchViewer: (SavedMachine) -> Unit, onSendFiles: (ShareTarget, List<Uri>) -> Unit
 ) {
     val tv = LocalTv.current
@@ -82,6 +84,8 @@ internal fun AppDialogs(
     }
 
     groups.flatMap { it.items }.find { it.key == open.stranger }?.let { item ->
+        // Not asked twice, and whoever asked is answered on the card.
+        val asked = groups.flatMap { it.entries }.any { it is HubPerson && it.asked != Ask.NONE && item in it.items }
         StrangerSheet(
             item = item,
             waiting = pending.any { it.key == item.key },
@@ -95,7 +99,8 @@ internal fun AppDialogs(
                 open.stranger = null
                 viewModel.connect.cancel(item.key)
             },
-            onAddFriend = addFriendOf(item)?.let { add -> { open.stranger = null; add() } }
+            onAddFriend = addFriendOf(item)?.takeUnless { asked }?.let { add -> { open.stranger = null; add() } },
+            onChat = chatOf(item)?.let { chat -> { open.stranger = null; chat() } }
         )
     }
 

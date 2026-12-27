@@ -47,6 +47,7 @@ import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubGroup
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.hubDevices
 import com.ghostdesk.android.ui.hub.hubIcon
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -114,7 +115,7 @@ internal fun TvHome(
         ending = false
         chosen = item.key
     }
-    val items = groups.flatMap { it.items }
+    val items = hubDevices(groups).flatMap { it.second }
     val mine = items.filter { it.own || !it.friend && it.machine != null }.map(::entry)
     val friends = items.filter { it.friend && !it.own }.map(::entry)
     val here = shown.map { cast ->

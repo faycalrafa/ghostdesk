@@ -471,6 +471,7 @@ object NearbyHub {
     fun refuseFriend(key: String): Future<*> = worker.submit { friendService.refuse(key) }
     fun cancelFriend(key: String): Future<*> = worker.submit { friendService.cancel(key) }
     fun endFriend(key: String): Future<*> = worker.submit { friendService.end(key) }
+    fun setFriendRemote(key: String, remote: Boolean): Future<*> = worker.submit { friendStore.setRemote(key, remote) }
 
     /* ---- control ---- */
 
