@@ -95,6 +95,9 @@ target_compile_options(tailopus PRIVATE
   $<$<AND:$<CONFIG:Release>,$<C_COMPILER_ID:GNU>>:-flto=auto>
 )
 
+# Reach: find keys, sealing and the outer-network trace (icm/docs/reach.md)
+add_subdirectory("${TR_SHARED_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/shared")
+
 add_library(tailhttp STATIC
   src/tailhttp/tailhttp.c
   src/tailhttp/tailhttp_request.c
@@ -321,7 +324,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "3.0.1")
+  set(GHOSTDESK_VERSION "3.1.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -349,6 +352,7 @@ target_link_options(${GD_TARGET_NAME} PRIVATE
 )
 find_package(OpenSSL REQUIRED)
 target_link_libraries(${GD_TARGET_NAME} PRIVATE
+  lo_reach
   tailrtc
   tailopus
   tailhttp
@@ -373,6 +377,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(test_reach_find tests/test_reach_find.c)
+  target_compile_definitions(test_reach_find PRIVATE
+    REACH_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/reach-find.json")
+  target_compile_options(test_reach_find PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_reach_find PRIVATE lo_reach)
+  add_test(NAME test_reach_find COMMAND test_reach_find)
+
   add_executable(test_input_xkb
     tests/test_input_xkb.c
     src/input/tr_input_xkb.c

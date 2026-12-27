@@ -32,7 +32,7 @@ Release 3.1.0: discovery on every network and across two routers, friends as peo
 Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-change-pipeline.md` §4).
 
 **Part A — finding devices**
-- [ ] Slice 1 — Version, contracts document, shared library
+- [x] Slice 1 — Version, contracts document, shared library
 - [ ] Slice 2 — Linux: search on every interface
 - [ ] Slice 3 — Android: search on every interface
 - [ ] Slice 4 — Linux: outer router, `reach` service

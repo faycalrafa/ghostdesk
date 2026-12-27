@@ -217,7 +217,7 @@ jobs:
             exit 1
           fi
           yes | "${SDK_MGR}" --licenses >/dev/null 2>&1 || true
-          "${SDK_MGR}" "platforms;android-36" "build-tools;36.0.0"
+          "${SDK_MGR}" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.6"
       - name: Prepare signing keystore
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

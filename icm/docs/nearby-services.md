@@ -1,5 +1,7 @@
 # Nearby services — protocol
 
+The additions of 3.1.0 (discovery beacon, `reach`, people, QR codes, node, `call`) are in [`reach.md`](reach.md).
+
 Numbers are big-endian unless stated. "Asker" opens the connection, "host" is the device that is asked.
 
 ## C1 — Opening a service, and packets

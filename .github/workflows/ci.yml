@@ -83,6 +83,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: NDK and CMake for the native library
+        run: |
+          SDK_MGR="$(ls -d "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n1)"
+          yes | "${SDK_MGR}" --licenses >/dev/null 2>&1 || true
+          "${SDK_MGR}" "ndk;28.2.13676358" "cmake;3.31.6"
       # These tasks sign nothing, so no key is needed here.
       - name: Unit tests, lint and release shrinking
         working-directory: android
