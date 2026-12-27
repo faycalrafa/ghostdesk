@@ -96,5 +96,9 @@ void gd_node_hooks(gd_node_t *n, gd_node_receive_fn receive, gd_node_event_fn ke
  * nodes in reach, own first. False for a bad job or when 64 wait already. */
 bool gd_node_give(gd_node_t *n, const char *job, const char (*to)[TR_NEARBY_ID_LEN + 1], size_t count,
                   int64_t till_s, const uint8_t *data, size_t len);
+#ifdef TR_NEARBY_TEST_HOOKS
+/* What the receive hook says to a job for this device. */
+bool gd_node_test_receive(gd_node_t *n, const char *job, const uint8_t *data, size_t len);
+#endif
 /* The registry of the services, or NULL. */
 gd_node_t *gd_services_node(gd_services_t *s);

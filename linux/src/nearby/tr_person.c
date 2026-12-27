@@ -1,4 +1,4 @@
-#include "tr_person.h"
+#include "tr_person_state.h"
 
 #include "tr_settings.h"
 
@@ -17,46 +17,25 @@
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/err.h>
-
-#define FILE_MAX 32768 /* more than the largest person we write, which is under JSON_ROOM */
-#define JSON_ROOM 16384 /* given at once: growing would leave copies of the secret behind */
-
-/* What person.json holds. */
-typedef struct {
-    uint8_t secret[32];
-    int64_t since;
-    uint32_t gen;
-    tr_card_t card; /* its `was` is the person's */
-    tr_person_drop_t dropped[TR_PERSON_DROPPED_MAX]; /* the longest unchanged first */
-    size_t dropped_count;
-} person_state_t;
-
-struct tr_person {
-    pthread_mutex_t mu;
-    char path[PATH_MAX];
-    char own[TR_NEARBY_ID_LEN + 1];
-    person_state_t now;
-};
-
-typedef enum { LOAD_OK, LOAD_MISSING, LOAD_DAMAGED, LOAD_FAILED } load_t;
+#include <openssl/x509.h>
 
 static int by_id(const void *a, const void *b) { return strcmp(a, b); }
 
-static uint32_t noted(const person_state_t *s, const char *id) {
+uint32_t tr_person_noted(const person_state_t *s, const char *id) {
     for (size_t i = 0; i < s->dropped_count; ++i) {
         if (strcmp(s->dropped[i].id, id) == 0) return s->dropped[i].n;
     }
     return 0;
 }
 
-static bool is_dropped(const person_state_t *s, const char *id) { return noted(s, id) % 2 == 1; }
+static bool is_dropped(const person_state_t *s, const char *id) { return tr_person_noted(s, id) % 2 == 1; }
 
 static void forget(person_state_t *s, size_t i) {
     memmove(s->dropped + i, s->dropped + i + 1, (--s->dropped_count - i) * sizeof(s->dropped[0]));
 }
 
 /* `id` is now at `n`. A full list gives up an allowed one first, then the oldest. */
-static void note(person_state_t *s, const char *id, uint32_t n) {
+void tr_person_note(person_state_t *s, const char *id, uint32_t n) {
     for (size_t i = 0; i < s->dropped_count; ++i) {
         if (strcmp(s->dropped[i].id, id) == 0) {
             forget(s, i);
@@ -145,103 +124,38 @@ static bool new_secret(uint8_t out[32]) {
     return ok;
 }
 
-static bool write_state(const char *path, const person_state_t *s) {
-    char secret[65];
-    tr_card_to_hex(s->secret, 32, secret);
-    tr_jb_t jb;
-    tr_jb_init(&jb, JSON_ROOM);
-    tr_jb_obj_begin(&jb);
-    tr_jb_kv_int(&jb, "v", 1);
-    tr_jb_kv_str(&jb, "secret", secret);
-    tr_jb_kv_int(&jb, "since", s->since);
-    tr_jb_kv_uint(&jb, "gen", s->gen);
-    tr_card_was_json(&jb, s->card.was, s->card.was_count);
-    tr_jb_kv_arr_begin(&jb, "dropped");
-    for (size_t i = 0; i < s->dropped_count; ++i) {
-        tr_jb_obj_begin(&jb);
-        tr_jb_kv_str(&jb, "id", s->dropped[i].id);
-        tr_jb_kv_uint(&jb, "n", s->dropped[i].n);
-        tr_jb_obj_end(&jb);
+static void wipe_secrets(person_state_t *s) {
+    OPENSSL_cleanse(s->secret, sizeof(s->secret));
+    OPENSSL_cleanse(s->old, sizeof(s->old));
+}
+
+/* The present key is about to give way to another one: kept for what is still sealed for it. */
+static void keep_old(person_state_t *s) {
+    int64_t now = (int64_t)time(NULL);
+    size_t kept = 0;
+    for (size_t i = 0; i < s->old_count; ++i) {
+        if (s->old[i].at + TR_PERSON_OLD_S > now && strcmp(s->old[i].key, s->card.key) != 0) s->old[kept++] = s->old[i];
     }
-    tr_jb_arr_end(&jb);
-    tr_jb_key(&jb, "card");
-    tr_card_json(&jb, &s->card);
-    tr_jb_obj_end(&jb);
-    size_t len = 0;
-    char *json = tr_jb_take(&jb, &len);
-    bool ok = json && len < FILE_MAX && tr_settings_write_atomic_0600(path, json, len);
-    if (json) OPENSSL_cleanse(json, len);
-    free(json);
-    OPENSSL_cleanse(secret, sizeof(secret));
-    return ok;
+    if (kept == TR_PERSON_OLD_MAX) memmove(s->old, s->old + 1, --kept * sizeof(s->old[0]));
+    person_old_t *o = &s->old[kept];
+    memcpy(o->key, s->card.key, sizeof(o->key));
+    memcpy(o->secret, s->secret, sizeof(o->secret));
+    o->at = now;
+    s->old_count = kept + 1;
+}
+
+static void forget_old(person_state_t *s) {
+    OPENSSL_cleanse(s->old, sizeof(s->old));
+    s->old_count = 0;
 }
 
 /* With the lock held: `next` replaces the state once it is on disk. `next` is wiped. */
 static bool commit(tr_person_t *p, person_state_t *next, bool ok) {
-    ok = ok && write_state(p->path, next);
+    ok = ok && tr_person_write_state(p->path, next);
     if (ok) p->now = *next;
     else ERR_clear_error();
-    OPENSSL_cleanse(next->secret, sizeof(next->secret));
+    wipe_secrets(next);
     return ok;
-}
-
-static bool parse_state(const tr_jv_t *root, person_state_t *s) {
-    const tr_jv_t *secret = tr_jv_get(root, "secret"), *dropped = tr_jv_get(root, "dropped");
-    if (tr_jv_i64(tr_jv_get(root, "v"), 0) != 1 || !tr_jv_is_str(secret) || secret->u.str.len != 64 ||
-        !tr_card_from_hex(secret->u.str.s, s->secret, 32) || !tr_jv_is_arr(dropped) ||
-        tr_jv_len(dropped) > TR_PERSON_DROPPED_MAX || !tr_card_parse(tr_jv_get(root, "card"), &s->card)) {
-        return false;
-    }
-    s->since = tr_jv_i64(tr_jv_get(root, "since"), -1);
-    int64_t gen = tr_jv_i64(tr_jv_get(root, "gen"), -1);
-    if (gen < 0 || gen > TR_PERSON_GEN_MAX) return false;
-    s->gen = (uint32_t)gen;
-    for (size_t i = 0; i < tr_jv_len(dropped); ++i) {
-        const tr_jv_t *v = tr_jv_at(dropped, i), *id = tr_jv_get(v, "id");
-        int64_t n = tr_jv_i64(tr_jv_get(v, "n"), 0);
-        if (!tr_jv_is_str(id) || id->u.str.len != TR_NEARBY_ID_LEN || !tr_card_is_id(id->u.str.s) || n < 1 ||
-            n > UINT32_MAX || noted(s, id->u.str.s)) {
-            return false;
-        }
-        note(s, id->u.str.s, (uint32_t)n);
-    }
-    char public_hex[131];
-    EVP_PKEY *pair = tr_card_key(s->secret, public_hex);
-    EVP_PKEY_free(pair);
-    return pair && strcmp(public_hex, s->card.key) == 0 && s->since >= 0 && s->since <= TR_PERSON_SINCE_MAX;
-}
-
-static load_t load(const char *path, person_state_t *s) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
-    if (fd < 0) {
-        if (errno == ENOENT) return LOAD_MISSING;
-        return errno == ELOOP || errno == ENXIO ? LOAD_DAMAGED : LOAD_FAILED;
-    }
-    struct stat st;
-    char *buf = malloc(FILE_MAX);
-    load_t res = buf && fstat(fd, &st) == 0 ? LOAD_OK : LOAD_FAILED;
-    if (res == LOAD_OK && (!S_ISREG(st.st_mode) || st.st_uid != geteuid())) res = LOAD_DAMAGED;
-    if (res == LOAD_OK && (st.st_mode & 077) != 0 && fchmod(fd, 0600) != 0) res = LOAD_FAILED;
-    size_t len = 0;
-    while (res == LOAD_OK && len < FILE_MAX) {
-        ssize_t n = read(fd, buf + len, FILE_MAX - len);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) res = LOAD_FAILED;
-        if (n <= 0) break;
-        len += (size_t)n;
-    }
-    close(fd);
-    if (res == LOAD_OK) {
-        tr_jv_t *root = len < FILE_MAX ? tr_json_parse(buf, len) : NULL;
-        if (!root || !parse_state(root, s)) res = LOAD_DAMAGED;
-        const tr_jv_t *secret = tr_jv_get(root, "secret");
-        if (tr_jv_is_str(secret)) OPENSSL_cleanse(secret->u.str.s, secret->u.str.len);
-        tr_json_free(root);
-    }
-    if (buf) OPENSSL_cleanse(buf, len);
-    free(buf);
-    if (res != LOAD_OK) OPENSSL_cleanse(s, sizeof(*s));
-    return res;
 }
 
 static bool create(tr_person_t *p) {
@@ -256,7 +170,7 @@ static bool create(tr_person_t *p) {
 
 /* With the file lock: two processes may start together, and only one may create. */
 static bool load_or_create(tr_person_t *p) {
-    load_t res = load(p->path, &p->now);
+    load_t res = tr_person_load(p->path, &p->now);
     if (res == LOAD_DAMAGED) {
         char aside[PATH_MAX + 16];
         snprintf(aside, sizeof(aside), "%s.damaged", p->path);
@@ -317,6 +231,7 @@ bool tr_person_refresh(tr_person_t *p, const char *name, const char (*paired)[TR
 /* A new key that the present one vouches for, one generation later. */
 static bool rotate(person_state_t *s) {
     uint8_t secret[32];
+    forget_old(s); /* a device was removed: it may have had them */
     s->since = (int64_t)time(NULL);
     if (s->gen < TR_PERSON_GEN_MAX) ++s->gen;
     bool ok = new_secret(secret) && move_to(s, secret, true);
@@ -330,7 +245,7 @@ bool tr_person_drop(tr_person_t *p, const char *device_id) {
     bool ok = is_dropped(&p->now, device_id);
     if (!ok) {
         person_state_t next = p->now;
-        note(&next, device_id, noted(&next, device_id) + 1); /* the next odd number */
+        tr_person_note(&next, device_id, tr_person_noted(&next, device_id) + 1); /* the next odd number */
         set_devices(&next, p->own, NULL, 0);
         ok = commit(p, &next, rotate(&next));
     }
@@ -344,7 +259,7 @@ bool tr_person_allow(tr_person_t *p, const char *device_id) {
     bool ok = !is_dropped(&p->now, device_id);
     if (!ok) {
         person_state_t next = p->now;
-        note(&next, device_id, noted(&next, device_id) + 1); /* the next even number */
+        tr_person_note(&next, device_id, tr_person_noted(&next, device_id) + 1); /* the next even number */
         ok = commit(p, &next, true);
     }
     pthread_mutex_unlock(&p->mu);
@@ -365,6 +280,7 @@ bool tr_person_renew(tr_person_t *p) {
     pthread_mutex_lock(&p->mu);
     person_state_t next = p->now;
     next.dropped_count = 0;
+    forget_old(&next); /* they were the other person's */
     next.gen = 0;
     next.card.count = 0; /* the devices were the other person's: refresh names the paired ones */
     set_devices(&next, p->own, NULL, 0);
@@ -422,8 +338,8 @@ static bool take_dropped(person_state_t *s, const char *own, const tr_person_sha
     bool news = false;
     for (size_t i = 0; i < t->dropped_count; ++i) {
         const tr_person_drop_t *d = &t->dropped[i];
-        if (strcmp(d->id, own) == 0 || d->n <= noted(s, d->id)) continue;
-        note(s, d->id, d->n);
+        if (strcmp(d->id, own) == 0 || d->n <= tr_person_noted(s, d->id)) continue;
+        tr_person_note(s, d->id, d->n);
         news = news || d->n % 2 == 1;
         *changed = true;
     }
@@ -448,6 +364,7 @@ bool tr_person_adopt(tr_person_t *p, const tr_person_share_t *theirs) {
             set_devices(&next, p->own, theirs->devices, theirs->count);
             next.since = theirs->since;
             next.gen = theirs->gen;
+            keep_old(&next);
             ok = move_to(&next, raw, true);
             if (ok) {
                 tr_card_unite_was(&next.card, theirs->was, theirs->was_count);
@@ -484,7 +401,58 @@ bool tr_person_unite(tr_person_t *p, const tr_person_share_t *theirs) {
     } else if (changed) {
         ok = commit(p, &next, true);
     }
-    OPENSSL_cleanse(next.secret, sizeof(next.secret));
+    wipe_secrets(&next);
     pthread_mutex_unlock(&p->mu);
+    return ok;
+}
+
+bool tr_person_sign(tr_person_t *p, const void *data, size_t len, char sig_hex[145]) {
+    if (!p) return false;
+    char public_hex[131];
+    pthread_mutex_lock(&p->mu);
+    EVP_PKEY *pair = tr_card_key(p->now.secret, public_hex);
+    pthread_mutex_unlock(&p->mu);
+    uint8_t sig[72];
+    size_t n = sizeof(sig);
+    EVP_MD_CTX *md = EVP_MD_CTX_new();
+    bool ok = pair && md && EVP_DigestSignInit(md, NULL, EVP_sha256(), NULL, pair) == 1 &&
+              EVP_DigestSign(md, sig, &n, data, len) == 1;
+    if (ok) tr_card_to_hex(sig, n, sig_hex);
+    else ERR_clear_error();
+    EVP_MD_CTX_free(md);
+    EVP_PKEY_free(pair);
+    return ok;
+}
+
+/* SubjectPublicKeyInfo of an uncompressed P-256 point, up to the point. */
+static const uint8_t k_spki[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06,
+                                 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00};
+
+bool tr_person_open_ecdh(tr_person_t *p, size_t index, const uint8_t point[65], uint8_t shared[32], char id[33]) {
+    if (!p || point[0] != 0x04) return false;
+    uint8_t secret[32];
+    pthread_mutex_lock(&p->mu);
+    const person_state_t *s = &p->now;
+    const person_old_t *o = index && index <= s->old_count ? &s->old[s->old_count - index] : NULL;
+    bool ok = !index || (o && o->at + TR_PERSON_OLD_S > (int64_t)time(NULL));
+    if (ok) memcpy(secret, o ? o->secret : s->secret, sizeof(secret));
+    pthread_mutex_unlock(&p->mu);
+    if (!ok) return false;
+    char public_hex[131];
+    EVP_PKEY *pair = tr_card_key(secret, public_hex);
+    OPENSSL_cleanse(secret, sizeof(secret));
+    uint8_t der[sizeof(k_spki) + 65];
+    memcpy(der, k_spki, sizeof(k_spki));
+    memcpy(der + sizeof(k_spki), point, 65);
+    const uint8_t *at = der;
+    EVP_PKEY *peer = d2i_PUBKEY(NULL, &at, (long)sizeof(der)); /* refuses a point off the curve */
+    EVP_PKEY_CTX *ctx = pair ? EVP_PKEY_CTX_new(pair, NULL) : NULL;
+    size_t n = 32;
+    ok = peer && ctx && EVP_PKEY_derive_init(ctx) == 1 && EVP_PKEY_derive_set_peer(ctx, peer) == 1 &&
+         EVP_PKEY_derive(ctx, shared, &n) == 1 && n == 32 && tr_card_id(public_hex, id);
+    if (!ok) ERR_clear_error();
+    EVP_PKEY_CTX_free(ctx);
+    EVP_PKEY_free(peer);
+    EVP_PKEY_free(pair);
     return ok;
 }

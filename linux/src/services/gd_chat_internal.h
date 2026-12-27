@@ -111,6 +111,7 @@ struct gd_chat {
     } asked[ASKED_MAX];
     size_t asked_next;
     gd_chat_files_t files;
+    void *mail; /* gd_chat_mail.c's: what waits to go to the nodes; freed with the chat */
 };
 
 int64_t gd_chat_clock_ms(clockid_t id);
@@ -154,6 +155,13 @@ void gd_chat_deliver(gd_chat_t *c, const thread_t *t);
 bool gd_chat_viewed(gd_chat_t *c, const char *contact);
 /* The oldest message that waits, or else what was read here and not yet told. */
 void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l);
+/* Whether this message still has to be sent, to a peer of this version. */
+bool gd_chat_may_go(const gd_chat_t *c, const gd_chat_msg_t *m, bool v2);
+/* The `msg` of contract C4, over a channel or sealed. */
+void gd_chat_msg_wire(tr_jb_t *jb, const gd_chat_msg_t *m, bool v2);
+/* Reads a received `msg`: 1 with `m` to be freed, 0 a kind of a later version that is taken and
+ * not kept, -1 nothing to be taken. */
+int gd_chat_msg_take(const tr_jv_t *root, bool v2, gd_chat_msg_t *m);
 /* Is there something to send over a channel of this version? */
 bool gd_chat_waits(const gd_chat_t *c, const thread_t *t, bool v2);
 void gd_chat_acknowledged(gd_chat_t *c, thread_t *t, const link_t *l, const char *id);

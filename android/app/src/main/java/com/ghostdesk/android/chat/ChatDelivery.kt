@@ -25,7 +25,7 @@ internal class ChatLink(val channel: NearbyChannel, var contact: String, val v2:
  * A version 1 peer gets only plain text. A message of another own device whose small file is not here yet waits for it,
  * or its reader would be told that the file is lost.
  */
-private fun ChatService.mayGo(m: ChatMessage, v2: Boolean): Boolean {
+internal fun ChatService.mayGo(m: ChatMessage, v2: Boolean): Boolean {
     if (!m.out || m.state != ChatState.WAITING || m.gone) return false
     if (m.file != null && m.file.sha.isNotEmpty() && !files.media.has(m.file.sha)) return false
     return v2 || m.kind == ChatKind.TEXT && m.reply.isEmpty()
@@ -42,23 +42,45 @@ private fun sendIds(channel: NearbyChannel, type: String, ids: List<String>) {
     })
 }
 
+/** The `msg` of contract C4, over a channel or sealed. */
+internal fun chatWire(m: ChatMessage, v2: Boolean): JsonObject = buildJsonObject {
+    put("t", "msg")
+    put("id", m.id)
+    put("text", m.text)
+    put("at", m.at)
+    if (v2) {
+        put("kind", m.kind.name.lowercase())
+        if (m.reply.isNotEmpty()) put("reply", m.reply)
+        m.file?.let { put("file", Json.encodeToJsonElement(ChatFile.serializer(), it)) }
+    }
+}
+
+/**
+ * A received `msg` as a line of the store holds it, from the fields the other side may set; a version 1 channel carries
+ * text and nothing else. Null when it is none.
+ */
+internal fun readMessage(root: JsonObject, v2: Boolean): ChatMessage? {
+    val fields = listOf("id", "at", "text", "kind", "reply", "file").take(if (v2) 6 else 3)
+    val line = buildJsonObject {
+        // A line of a call is only ever one's own: from the other side it is text.
+        fields.forEach { key -> root[key]?.takeUnless { key == "kind" && it == JsonPrimitive("call") }?.let { put(key, it) } }
+        put("out", false)
+        put("state", "new")
+    }
+    return ChatMessage.parse(line.jsonObject)
+}
+
+/** A kind of a later version, without text: nothing to keep, and nothing to send again. */
+internal fun laterKind(root: JsonObject, v2: Boolean): Boolean =
+    v2 && "text" !in root && ((root["kind"] as? JsonPrimitive)?.content ?: "text") !in KNOWN
+
 /** One message at a time: its acknowledgement brings the next one. Else what was read here and not yet told. */
 internal fun ChatService.flush(link: ChatLink) {
     if (book.find(link.contact)?.blocked != false) return
     val log = log(link.contact)
     val m = log.messages.firstOrNull { mayGo(it, link.v2) }
     if (m != null) {
-        link.channel.send(buildJsonObject {
-            put("t", "msg")
-            put("id", m.id)
-            put("text", m.text)
-            put("at", m.at)
-            if (link.v2) {
-                put("kind", m.kind.name.lowercase())
-                if (m.reply.isNotEmpty()) put("reply", m.reply)
-                m.file?.let { put("file", Json.encodeToJsonElement(ChatFile.serializer(), it)) }
-            }
-        })
+        link.channel.send(chatWire(m, link.v2))
         return
     }
     if (!link.v2) return
@@ -150,24 +172,13 @@ internal fun ChatService.receive(link: ChatLink, root: JsonObject) {
     if (book.find(link.contact)?.blocked != false) return
     var stored = log(link.contact).messages.any { it.id == id }
     if (!stored) {
-        // The message as a line of the store holds it, from the fields the other side may set. A version 1 channel
-        // carries text and nothing else.
-        val fields = listOf("id", "at", "text", "kind", "reply", "file").take(if (link.v2) 6 else 3)
-        val line = buildJsonObject {
-            // A line of a call is only ever one's own: from the other side it is text.
-            fields.forEach { key -> root[key]?.takeUnless { key == "kind" && it == JsonPrimitive("call") }?.let { put(key, it) } }
-            put("out", false)
-            put("state", "new")
-        }
-        val m = ChatMessage.parse(line.jsonObject)
+        val m = readMessage(root, link.v2)
         if (m != null) {
             // A small file is stored and acknowledged only with its bytes.
             if (m.file != null && m.file.size <= CHAT_SMALL) return blobs.want(link, m)
             stored = keep(link.contact, m)
         } else {
-            // A kind of a later version, without text: nothing to keep, and nothing to send again.
-            val kind = (root["kind"] as? JsonPrimitive)?.content ?: "text"
-            stored = link.v2 && "text" !in root && kind !in KNOWN
+            stored = laterKind(root, link.v2)
         }
     }
     if (!stored) return

@@ -48,6 +48,7 @@ class ChatService(
 
     /** After each change of the history, before anything is sent: for `sync`. */
     internal var onChange: () -> Unit = {}
+    internal var onPublish: () -> Unit = {} // for the messages that go through nodes
 
     private var opened: ChatContacts? = null
 
@@ -143,6 +144,7 @@ class ChatService(
             .filter { it.blocked || log(it.id).messages.isNotEmpty() }
             .map(::thread)
         onChange()
+        onPublish()
     }
 
     /** Shows the owner what arrived. Without the lock. */

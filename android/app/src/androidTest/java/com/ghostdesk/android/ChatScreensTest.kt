@@ -122,7 +122,7 @@ class ChatScreensTest {
             screens.picture("conversation-${mode.name.lowercase()}")
         }
         screens.await("Waiting")
-        screens.await("On your computer")
+        screens.await("Waiting on a node")
         screens.await("Delivered")
     }
 

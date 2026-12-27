@@ -20,5 +20,9 @@ gd_walkie_people_t gd_chat_people(gd_chat_t *c);
 /* A small file of a message, read whole; false when it is not here, else what `fn` says. No lock is
  * held while `fn` runs. */
 bool gd_chat_media_read(gd_chat_t *c, const char *contact, const char *message, gd_chat_media_fn fn, void *user);
+/* Hooks into the node and starts the thread that hands it what waits too long (gd_chat_mail.c).
+ * Once both are made and served; the thread ends with the engine. */
+struct gd_node;
+void gd_chat_mail_start(gd_chat_t *c, struct gd_node *node);
 /* The device list may have changed: what waits for a device that appeared is sent. */
 void gd_chat_devices_changed(gd_chat_t *c);

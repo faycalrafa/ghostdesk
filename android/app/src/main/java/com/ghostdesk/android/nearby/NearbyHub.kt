@@ -16,9 +16,11 @@ import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.cast.createFolderHost
 import com.ghostdesk.android.chat.CHAT_SERVICE
 import com.ghostdesk.android.chat.ChatOwner
+import com.ghostdesk.android.chat.ChatMail
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.chat.ChatVoice
 import com.ghostdesk.android.chat.createChat
+import com.ghostdesk.android.chat.createMail
 import com.ghostdesk.android.chat.forCall
 import com.ghostdesk.android.chat.forWalkie
 import com.ghostdesk.android.data.AppLog
@@ -147,7 +149,7 @@ object NearbyHub {
     private lateinit var friendService: NearbyFriendService
     internal lateinit var qr: NearbyQrDesk; private set // only after [settings]
     private lateinit var avAsks: AvAsks
-    private lateinit var owner: ChatOwner
+    private lateinit var owner: ChatOwner; private lateinit var mail: ChatMail
     val person: Person? get() = owner.person() // null when none can be made; reads files the first time
 
     // Only on the worker.
@@ -185,6 +187,7 @@ object NearbyHub {
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
                 notifications::showChat, notifications::removeChat, ::forget) { repository.settings.value.who }.also(services::register)
+            mail = createMail(services, chat, { identity }, { owner.person() }) { repository.settings.value.who }.also { services.register(it.node) }
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find) { ::calls.isInitialized && calls.controls(it) }
             services.register(RemoteLinks)
             walkie = WalkieService(
@@ -331,7 +334,7 @@ object NearbyHub {
 
     private fun mergeDevices() {
         val merged = mesh.merge(trust.devices.value, trust.removedDevices.value, pairer::mismatched, link.direct, ble.devices.value)
-        deviceList.value = merged; chat.devicesChanged(merged); look()
+        deviceList.value = merged; chat.devicesChanged(merged); mail.devicesChanged(merged); look()
         friendService.flush(); notifications.showRequests(friendStore.asked.value, trust.user.value)
     }
 
@@ -395,7 +398,6 @@ object NearbyHub {
         }
         return null
     }
-
     /** Of a transfer or of a service. False when the request has already ended or been answered. */
     fun answer(id: String, accept: Boolean): Boolean {
         if (kept.ticket(id)?.answer(accept) == true) return true
@@ -418,7 +420,6 @@ object NearbyHub {
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
     fun cancel(id: String): Unit = kept.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit
-
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = kept.dismiss(id)
     /* ---- the account and pairing ---- */
@@ -428,7 +429,6 @@ object NearbyHub {
         nearbyAccountProblem(user, passkey)?.let { return done(it) }
         thread(name = "nearby-account", isDaemon = true) { done(applyAccount(NearbyAccount.make(user, passkey))) }
     }
-
     /** As [setAccount]. */
     fun removeAccount(done: (String?) -> Unit): Unit =
         thread(name = "nearby-account", isDaemon = true) { done(applyAccount(null)) }.let {}
@@ -452,7 +452,6 @@ object NearbyHub {
 
     /** Pairs with a device that was removed or whose pairing is gone. Returns what is wrong when it cannot start. */
     fun pairAgain(device: NearbyDevice): String? = pairer.pairAgain(device)
-
     /** Removes a paired device, which stays away until [pairAgain]. */
     fun unpair(id: String) = worker.execute {
         if (trust.find(id) == null || !trust.block(id)) return@execute

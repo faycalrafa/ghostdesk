@@ -65,6 +65,12 @@ bool tr_person_parted(tr_person_t *p, const char *device_id, tr_nearby_parted_t 
 bool tr_person_allow(tr_person_t *p, const char *device_id);
 bool tr_person_dropped(tr_person_t *p, const char *device_id);
 
+/* A signature of the person's present key, as DER in lower-case hex. */
+bool tr_person_sign(tr_person_t *p, const void *data, size_t len, char sig_hex[145]);
+/* For opening what was sealed to this person: ECDH of `point` with the present key (`index` 0) or an
+ * earlier one (1 is the newest), and the person id of that key. False when there is no such key. */
+bool tr_person_open_ecdh(tr_person_t *p, size_t index, const uint8_t point[65], uint8_t shared[32], char id[33]);
+
 /* For sync between own devices; the caller wipes the whole struct. */
 typedef struct {
     char id[TR_NEARBY_ID_LEN + 1];
@@ -92,7 +98,7 @@ bool tr_person_adopt(tr_person_t *p, const tr_person_share_t *theirs);
  * `theirs->secret` is ignored. */
 bool tr_person_unite(tr_person_t *p, const tr_person_share_t *theirs);
 
-/* ---- shared by tr_card.c and tr_person.c only ---- */
+/* ---- shared by tr_card.c, tr_person.c and tr_person_file.c only ---- */
 
 bool tr_card_is_hex(const char *s, size_t min, size_t max); /* lower case, an even number of digits */
 void tr_card_to_hex(const uint8_t *in, size_t len, char *out);

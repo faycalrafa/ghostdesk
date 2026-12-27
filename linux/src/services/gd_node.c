@@ -281,6 +281,16 @@ void gd_node_hooks(gd_node_t *n, gd_node_receive_fn receive, gd_node_event_fn ke
     pthread_mutex_unlock(&n->mu);
 }
 
+#ifdef TR_NEARBY_TEST_HOOKS
+bool gd_node_test_receive(gd_node_t *n, const char *job, const uint8_t *data, size_t len) {
+    pthread_mutex_lock(&n->mu);
+    gd_node_receive_fn receive = n->receive;
+    void *user = n->user;
+    pthread_mutex_unlock(&n->mu);
+    return receive && receive(user, "", job, data, len);
+}
+#endif
+
 bool gd_node_give(gd_node_t *n, const char *job, const char (*to)[TR_NEARBY_ID_LEN + 1], size_t count,
                   int64_t till_s, const uint8_t *data, size_t len) {
     if (!n || !gd_node_job_valid(job) || !count || count > GD_NODE_TO_MAX || !len || len > GD_NODE_DATA_MAX) {

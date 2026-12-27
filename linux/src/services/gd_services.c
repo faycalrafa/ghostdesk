@@ -34,6 +34,7 @@
 #pragma weak gd_chat_block
 #pragma weak gd_chat_people
 #pragma weak gd_chat_media_read
+#pragma weak gd_chat_mail_start
 #pragma weak gd_walkie_people
 #pragma weak gd_sync_new
 #pragma weak gd_sync_serve
@@ -130,6 +131,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (call) gd_call_serve(call);
     s->call = call;
     if (gd_node_new && n && trust && (s->node = gd_node_new(s, trust))) gd_node_serve(s->node);
+    if (gd_chat_mail_start && s->chat && s->node) gd_chat_mail_start(s->chat, s->node);
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }

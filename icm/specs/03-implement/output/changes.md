@@ -575,3 +575,30 @@ Deviations:
 - A sealed job is at most 1 200 000 bytes. A `get` is answered from nodes only.
 - `have` sends a node newly met every job and the newest 600 `done`; later only what is new.
 - A refused or unanswered delivery is tried again after 60 s.
+
+## Slice 21 — Messages through nodes, both
+
+Files: `linux/src/services/gd_mail.{c,h}`, `gd_chat_mail.c` (new), `gd_chat{.c,.h,_deliver.c,_internal.h}`,
+`gd_services.c`, `gd_node{.c,.h,_take.c}`, `nearby/tr_person{.c,.h}`, `tr_person_file.c`, `tr_person_state.h`
+(new), `linux/CMakeLists.txt`; `A/chat/{ChatMail,ChatMailSeal}.kt`, `A/nearby/NodeService.kt` (new),
+`A/chat/{ChatDelivery,ChatService}.kt`, `A/nearby/{Person,PersonCard,NearbyHub}.kt`,
+`A/ui/chat/{ChatBubble,ChatMessageSheet,ConversationView}.kt`; `tests/fixtures/mail.json`,
+`.blocks/mail-vectors.py` (new), `.blocks/{reach-e2e.py,INDEX.md}`, `linux/CONTEXT.md`, `android/CONTEXT.md`.
+Tests added: `linux/tests/test_mail.c`, `AT/MailTest.kt`, reach-e2e `node-mail`, `two-nodes`, `node-pass`.
+No run on a phone or between two computers; the screen test `ChatScreensTest` was compiled, not run.
+
+Deviations:
+- A stranger's first message has no question to answer (there is no channel to ask over): it is kept and
+  shown, with its notification, and the contact stays not accepted; writing back accepts, `Block` blocks.
+  While only paired devices may ask, a stranger's job is taken and dropped.
+- A job of a writer's given-up key is not taken (no `done`), so the writer's message keeps waiting.
+- One tick has one name on Android, `Waiting on a node`, also when an own computer holds it, and the
+  message's sheet says it. Desktop and web keep `On your computer` (their UI is not in this slice).
+- Not listed but needed: `gd_services.c` starts `gd_chat_mail_start` once chat and node exist; `gd_chat.c`
+  frees its state; `gd_chat.h` declares it; `gd_node_take.c` now says `{"t":"no","why":"limit"}` to a job
+  for this computer that it does not take (before: nothing); `gd_node` gained a test hook;
+  `tr_person_state.h` for the split; `PersonCard.kt` (ECDH); the three UI files.
+- R8 step 3 (Nostr) is not here (later slice). A given job is given again after 6 hours.
+- `reach-e2e`: `two-routers` still answered a friend request as before Slice 7 and failed; it now uses
+  `asked`. The run's limit is 170 s, since a message waits 10 s before it goes to a node.
+

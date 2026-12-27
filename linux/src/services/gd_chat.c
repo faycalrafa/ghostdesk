@@ -425,6 +425,7 @@ static void stop(void *self) {
     }
     free(c->threads);
     gd_contacts_close(c->contacts);
+    free(c->mail);
     pthread_mutex_destroy(&c->mu);
     free(c);
 }

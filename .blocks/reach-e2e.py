@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 name: reach-e2e
-summary: Run built hosts in isolated networks and check that they find and reach each other: two interfaces, no multicast, behind a second router (chat both ways and a file over the `reach` service), and a default route on the other interface.
-params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --jobs N (stories at once, default 4), --stories a,b (default all four; `one-net` is a control that any build passes), --fake-sysfs (for a build without the test hooks: show the test interfaces as hardware), --log-dir DIR (keep the hosts' logs)
+summary: Run built hosts in isolated networks and check that they find and reach each other: two interfaces, no multicast, behind a second router (chat both ways and a file over the `reach` service), and a default route on the other interface; and that nodes carry messages: kept while either side is off, held by two nodes, and passed between two networks.
+params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --jobs N (stories at once, default 4), --stories a,b (default all seven; `one-net` is a control that any build passes), --fake-sysfs (for a build without the test hooks: show the test interfaces as hardware), --log-dir DIR (keep the hosts' logs)
 effects: read, exec; own user, network and mount namespaces and temporary folders, away from the installed GhostDesk; exits 77 when namespaces are not allowed
 example: python3 .blocks/reach-e2e.py --bin linux/build-hooks/ghostdesk-cli
 """
@@ -13,7 +13,7 @@ import reach_net
 import nearby_e2e_chat
 from reach_net import e2e, Net
 
-DEADLINE = 85  # seconds for all stories; the whole run ends within 90
+DEADLINE = 170  # seconds for all stories; a message waits 10 s before it goes to a node
 MB = 2
 
 
@@ -48,6 +48,21 @@ def no_multicast(net):
     listed(a, "two"); listed(b, "one")
 
 
+def send_file(net, sender, receiver, to):
+    """A 2 MiB file from one host to another, checked by its hash."""
+    file = net.folder / net.story / "sent.bin"
+    file.write_bytes(os.urandom(MB << 20))
+    send = sender.spawn("send", "--to", to, file)
+    try:
+        req = e2e.wait("file request", receiver.waiting)
+        code, text = receiver.run("nearby", "accept", req["id"]); e2e.need("accept", code == 0, text)
+        text = send.communicate(timeout=30)[0]; e2e.need("send", send.returncode == 0 and "Sent." in text, text)
+    finally:
+        if send.poll() is None: send.kill(); send.wait()
+    digest = lambda path: hashlib.sha256(path.read_bytes()).digest()
+    e2e.need("SHA-256", digest(receiver.down / file.name) == digest(file), file.name)
+
+
 def two_routers(net):
     """inner -- router -- outer network -- the router above -- beyond"""
     inner, outer, beyond = net.switch("s-inner"), net.switch("s-outer"), net.switch("s-beyond")
@@ -72,8 +87,8 @@ def two_routers(net):
     pc, far = nearby_e2e_chat.Hub(e2e, a), nearby_e2e_chat.Hub(e2e, b)
     friend = e2e.wait("chat sees outer", lambda: pc.device("outer"))
     pc.post("friend", id=friend["id"], op="ask")
-    ask = e2e.wait("outer is asked", lambda: next((p for p in far.state()["prompts"] if p["service"] == "friend"), None))
-    far.post("prompt", id=ask["id"], accept=True)
+    ask = e2e.wait("outer is asked", lambda: next(iter(far.state().get("asked", [])), None))
+    far.post("friend", key=ask["key"], op="accept")
     e2e.wait("friends", lambda: (pc.device("outer") or {}).get("relation") == "friend")
 
     def heard(hub, name, text):
@@ -88,17 +103,7 @@ def two_routers(net):
     far.post("chat/send", id=e2e.wait("thread", lambda: far.thread("inner"))["id"], text="from outside")
     heard(pc, "outer", "from outside")
 
-    file = net.folder / net.story / "from outer.bin"
-    file.write_bytes(os.urandom(MB << 20))
-    send = b.spawn("send", "--to", "inner", file)
-    try:
-        req = e2e.wait("file request", a.waiting)
-        code, text = a.run("nearby", "accept", req["id"]); e2e.need("accept", code == 0, text)
-        text = send.communicate(timeout=30)[0]; e2e.need("send", send.returncode == 0 and "Sent." in text, text)
-    finally:
-        if send.poll() is None: send.kill(); send.wait()
-    digest = lambda path: hashlib.sha256(path.read_bytes()).digest()
-    e2e.need("SHA-256", digest(a.down / file.name) == digest(file), file.name)
+    send_file(net, b, a, "inner")
 
 
 def hotspot(net):
@@ -113,7 +118,88 @@ def hotspot(net):
     listed(a, "friend"); listed(b, "laptop")
 
 
-STORIES = {"two-nets": two_nets, "no-multicast": no_multicast, "two-routers": two_routers, "hotspot": hotspot, "one-net": one_net}
+def befriend(a, b):
+    """Two hubs become friends and each writes once, so that each has the other's card."""
+    pc, far = nearby_e2e_chat.Hub(e2e, a), nearby_e2e_chat.Hub(e2e, b)
+    listed(a, b.home.name); listed(b, a.home.name)
+    friend = e2e.wait("chat sees the friend", lambda: pc.device(b.home.name))
+    pc.post("friend", id=friend["id"], op="ask")
+    ask = e2e.wait("asked", lambda: next(iter(far.state().get("asked", [])), None))
+    far.post("friend", key=ask["key"], op="accept")
+    e2e.wait("friends", lambda: (pc.device(b.home.name) or {}).get("relation") == "friend")
+    pc.post("chat/send", id=friend["id"], text="hello")
+    heard(far, a.home.name, "hello")
+    far.post("chat/send", id=e2e.wait("thread", lambda: far.thread(a.home.name))["id"], text="hello back")
+    heard(pc, b.home.name, "hello back")
+    return pc, far
+
+
+def heard(hub, name, text, seconds=20):
+    def look():
+        for p in hub.state()["prompts"]:
+            if p["service"] == "chat": hub.post("prompt", id=p["id"], accept=True)
+        return hub.said(name, text)
+    e2e.wait(f"{hub.h.home.name} has {text!r}", look, seconds)
+
+
+def node_on(host):
+    code, text = host.run("node", "on"); e2e.need("node on", code == 0, text)
+
+
+def jobs(host):
+    return nearby_e2e_chat.Hub(e2e, host).state()["services"].get("node", {}).get("jobs", -1)
+
+
+def state_of(hub, name, text):
+    return [m["state"] for m in hub.said(name, text)]
+
+
+def mail(net, nodes):
+    """A writes while B is off, the nodes keep it, A goes off, B comes, and A learns it later."""
+    s = net.switch("s1")
+    names = ["writer", "reader", *nodes]
+    for i, n in enumerate(names): net.link(n, f"192.168.1.{i + 2}/24", s)
+    a, b, *keep = (net.host(n) for n in names)
+    a.start(); b.start()
+    pc, far = befriend(a, b)
+    b.stop()
+    for n in keep: n.start(); node_on(n)
+    pc.post("chat/send", id=pc.thread("reader")["id"], text="while you were away")
+    e2e.wait("every node keeps it", lambda: all(jobs(n) == 1 for n in keep), 40)
+    e2e.wait("one tick", lambda: any(m.get("held") and m["state"] == "waiting" for m in pc.said("reader", "while you were away")), 20)
+    a.stop()
+    t = time.monotonic()
+    b.start()
+    heard(far, "writer", "while you were away", 30)
+    e2e.wait("the nodes are empty", lambda: all(jobs(n) == 0 for n in keep), max(1, 30 - (time.monotonic() - t)))
+    time.sleep(1)
+    e2e.need("once", len(far.said("writer", "while you were away")) == 1, far.messages("writer"))
+    b.stop()
+    a.start()
+    e2e.wait("delivered", lambda: state_of(pc, "reader", "while you were away") in (["delivered"], ["seen"]), 40)
+
+
+def node_mail(net): mail(net, ["node"])
+
+
+def two_nodes(net): mail(net, ["first-node", "second-node"])
+
+
+def node_pass(net):
+    """Two networks that cannot reach each other, and a node in both: it passes their connections on."""
+    s1, s2 = net.switch("s1"), net.switch("s2")
+    net.link("middle", "192.168.1.2/24", s1); net.link("middle", "10.0.0.2/24", s2)
+    net.link("first", "192.168.1.3/24", s1); net.link("second", "10.0.0.3/24", s2)
+    middle, a, b = (net.host(n) for n in ("middle", "first", "second"))
+    middle.start(); node_on(middle)
+    a.start(); b.start()
+    befriend(a, b)
+    via = next(d for d in a.state()["devices"] if d["name"] == "second")["via"]
+    e2e.need("the way between the networks", via == "reach", via)
+    send_file(net, b, a, "first")
+
+
+STORIES = {"node-mail": node_mail, "two-nodes": two_nodes, "node-pass": node_pass, "two-nets": two_nets, "no-multicast": no_multicast, "two-routers": two_routers, "hotspot": hotspot, "one-net": one_net}
 
 
 def inside(args):
@@ -159,7 +245,7 @@ def inside(args):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bin", required=True); p.add_argument("--jobs", type=int, default=4)
-    p.add_argument("--stories", default="two-nets,no-multicast,two-routers,hotspot")
+    p.add_argument("--stories", default="two-nets,no-multicast,two-routers,hotspot,node-mail,two-nodes,node-pass")
     p.add_argument("--fake-sysfs", action="store_true"); p.add_argument("--log-dir")
     p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args()

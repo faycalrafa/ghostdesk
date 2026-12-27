@@ -60,11 +60,16 @@ internal val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏"
 /** The choices for one message; null means it does not apply. */
 internal class MessageChoices(
     val mine: String = "", val react: ((String) -> Unit)? = null, val reply: (() -> Unit)? = null, val copy: (() -> Unit)? = null,
-    val save: (() -> Unit)? = null, val delete: () -> Unit = {}
+    val save: (() -> Unit)? = null, val delete: () -> Unit = {},
+    /** What the tick of this message stands for, when it needs words. */
+    val note: String? = null
 )
 
 @Composable
 internal fun MessageSheet(choices: MessageChoices, onDismiss: () -> Unit) = AppSheet(onDismiss) {
+    choices.note?.let {
+        Text(it, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     val react = choices.react
     if (react != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         for (emoji in REACTIONS) Box(

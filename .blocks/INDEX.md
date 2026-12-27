@@ -27,3 +27,4 @@ Index:
 - person-vectors: verify the person card test vectors with `openssl`; `--write` signs them anew from two fixed test secrets. `python3 .blocks/person-vectors.py`
 - `icon-render`: render an SVG icon to square transparent PNGs; at 32 px and below it drops the halo and scales the drawing by `--small-scale`. `python3 .blocks/icon-render.py --svg web/icon.svg --out dist/icons --sizes 512,180,32`
 - `svg-vector`: write an SVG icon's drawing into an Android drawable, between its `logo` marks. `python3 .blocks/svg-vector.py --svg web/icon.svg --into <drawable.xml> --place 25.2,25.2,0.6`
+- mail-vectors: check the sealed-job test vectors (R7) with Python's `cryptography`, without the C or Kotlin code; `--write` makes them anew. `python3 .blocks/mail-vectors.py`

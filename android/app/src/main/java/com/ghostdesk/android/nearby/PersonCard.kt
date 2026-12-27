@@ -155,6 +155,31 @@ internal object PersonKeys {
         return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), curve))
     }
 
+    private fun point(key: PublicKey): ByteArray =
+        (key as ECPublicKey).w.let { byteArrayOf(4) + it.affineX.fixed() + it.affineY.fixed() }
+
+    /** ECDH of [point], checked to be on the curve, with [secret]; null when either is none. */
+    fun agree(secret: ByteArray, point: ByteArray): ByteArray? {
+        val peer = publicKey(point.toHex()) ?: return null
+        return KeyAgreement.getInstance("ECDH").run {
+            init(privateKey(secret) ?: return null)
+            doPhase(peer, true)
+            generateSecret()
+        }
+    }
+
+    /** A key pair for one message to [to]: its point, and the ECDH secret with [to]. */
+    fun ephemeral(to: String): Pair<ByteArray, ByteArray>? {
+        val generator = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
+        val pair = generator.generateKeyPair()
+        val shared = KeyAgreement.getInstance("ECDH").run {
+            init(pair.private)
+            doPhase(publicKey(to) ?: return null, true)
+            generateSecret()
+        }
+        return point(pair.public) to shared
+    }
+
     private fun privateKey(secret: ByteArray): PrivateKey? {
         val d = BigInteger(1, secret)
         if (secret.size != 32 || d.signum() == 0 || d >= curve.order) return null

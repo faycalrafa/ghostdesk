@@ -47,7 +47,7 @@ bool gd_chat_viewed(gd_chat_t *c, const char *contact) {
 
 /* A version 1 peer gets only plain text. A message of another own device whose small file is not
  * here yet waits for it, or its reader would be told that the file is lost. */
-static bool may_go(const gd_chat_t *c, const gd_chat_msg_t *m, bool v2) {
+bool gd_chat_may_go(const gd_chat_t *c, const gd_chat_msg_t *m, bool v2) {
     if (!m->out || m->state != GD_CHAT_WAITING || m->gone) return false;
     if (m->file && m->file->sha[0] && !gd_chat_media_here(c, m->file->sha)) return false;
     return v2 || (m->kind == GD_KIND_TEXT && !m->reply[0]);
@@ -55,7 +55,7 @@ static bool may_go(const gd_chat_t *c, const gd_chat_msg_t *m, bool v2) {
 
 bool gd_chat_waits(const gd_chat_t *c, const thread_t *t, bool v2) {
     for (size_t i = 0; i < t->log.count; ++i) {
-        if (may_go(c, &t->log.msg[i], v2)) return true;
+        if (gd_chat_may_go(c, &t->log.msg[i], v2)) return true;
     }
     return false;
 }
@@ -74,26 +74,30 @@ static void send_ids(tr_nearby_channel_t *ch, const char *type, const char (*ids
     (void)tr_nearby_channel_json(ch, &jb);
 }
 
+void gd_chat_msg_wire(tr_jb_t *jb, const gd_chat_msg_t *m, bool v2) {
+    tr_jb_obj_begin(jb);
+    tr_jb_kv_str(jb, "t", "msg");
+    tr_jb_kv_str(jb, "id", m->id);
+    tr_jb_kv_str(jb, "text", m->text);
+    tr_jb_kv_int(jb, "at", m->at);
+    if (v2) {
+        tr_jb_kv_str(jb, "kind", KINDS[m->kind]);
+        if (m->reply[0]) tr_jb_kv_str(jb, "reply", m->reply);
+        if (m->file) put_file(jb, m->file);
+    }
+    tr_jb_obj_end(jb);
+}
+
 /* One message at a time: its acknowledgement brings the next one. */
 void gd_chat_flush(gd_chat_t *c, const thread_t *t, const link_t *l) {
     const gd_contact_t *k = gd_contacts_find(c->contacts, t->log.device);
     if (!k || k->blocked) return;
     for (size_t i = 0; i < t->log.count; ++i) {
         const gd_chat_msg_t *m = &t->log.msg[i];
-        if (!may_go(c, m, l->v2)) continue;
+        if (!gd_chat_may_go(c, m, l->v2)) continue;
         tr_jb_t jb;
         tr_jb_init(&jb, 128);
-        tr_jb_obj_begin(&jb);
-        tr_jb_kv_str(&jb, "t", "msg");
-        tr_jb_kv_str(&jb, "id", m->id);
-        tr_jb_kv_str(&jb, "text", m->text);
-        tr_jb_kv_int(&jb, "at", m->at);
-        if (l->v2) {
-            tr_jb_kv_str(&jb, "kind", KINDS[m->kind]);
-            if (m->reply[0]) tr_jb_kv_str(&jb, "reply", m->reply);
-            if (m->file) put_file(&jb, m->file);
-        }
-        tr_jb_obj_end(&jb);
+        gd_chat_msg_wire(&jb, m, l->v2);
         (void)tr_nearby_channel_json(l->ch, &jb);
         return;
     }
@@ -227,6 +231,31 @@ bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name
     return true;
 }
 
+int gd_chat_msg_take(const tr_jv_t *root, bool v2, gd_chat_msg_t *m) {
+    /* The message as a line of the store holds it, from the fields the other side may set. A
+     * version 1 channel carries text and nothing else. */
+    static const char *const fields[] = {"id", "at", "text", "kind", "reply", "file"};
+    tr_jv_t out = {.type = TR_JV_BOOL}, state = {.type = TR_JV_STRING, .u.str = {.s = "new", .len = 3}};
+    tr_jv_pair_t pairs[8];
+    size_t count = 0;
+    for (size_t i = 0; i < (v2 ? 6u : 3u); ++i) {
+        const tr_jv_t *v = tr_jv_get(root, fields[i]);
+        if (v) pairs[count++] = (tr_jv_pair_t){.key = (char *)fields[i], .val = (tr_jv_t *)v};
+    }
+    pairs[count++] = (tr_jv_pair_t){.key = "out", .val = &out};
+    pairs[count++] = (tr_jv_pair_t){.key = "state", .val = &state};
+    const tr_jv_t line = {.type = TR_JV_OBJECT, .u.obj = {.pairs = pairs, .count = count}};
+    if (gd_chat_msg_parse(&line, m)) {
+        if (m->kind == GD_KIND_CALL) m->kind = GD_KIND_TEXT; /* only this person's devices tell of calls */
+        return 1;
+    }
+    /* A kind of a later version, without text: nothing to keep, and nothing to send again. */
+    const char *kind = tr_jv_str(tr_jv_get(root, "kind"), "text");
+    bool later = v2 && !tr_jv_get(root, "text");
+    for (size_t i = 0; i < 5; ++i) later = later && strcmp(kind, KINDS[i]) != 0;
+    return later ? 0 : -1;
+}
+
 /* A message received; `notice` gets what to show of it, if anything. */
 void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char name[64], char **notice) {
     const char *id = tr_jv_str(tr_jv_get(root, "id"), "");
@@ -236,22 +265,9 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
     if (!t || !gd_chat_id_ok(id) || !tr_jv_is_int(at)) return;
     bool stored = false;
     for (size_t i = 0; i < t->log.count; ++i) stored = stored || !strcmp(t->log.msg[i].id, id);
-    /* The message as a line of the store holds it, from the fields the other side may set. A
-     * version 1 channel carries text and nothing else. */
-    static const char *const fields[] = {"id", "at", "text", "kind", "reply", "file"};
-    tr_jv_t out = {.type = TR_JV_BOOL}, state = {.type = TR_JV_STRING, .u.str = {.s = "new", .len = 3}};
-    tr_jv_pair_t pairs[8];
-    size_t count = 0;
-    for (size_t i = 0; i < (l->v2 ? 6u : 3u); ++i) {
-        const tr_jv_t *v = tr_jv_get(root, fields[i]);
-        if (v) pairs[count++] = (tr_jv_pair_t){.key = (char *)fields[i], .val = (tr_jv_t *)v};
-    }
-    pairs[count++] = (tr_jv_pair_t){.key = "out", .val = &out};
-    pairs[count++] = (tr_jv_pair_t){.key = "state", .val = &state};
-    const tr_jv_t line = {.type = TR_JV_OBJECT, .u.obj = {.pairs = pairs, .count = count}};
     gd_chat_msg_t m;
-    if (!stored && gd_chat_msg_parse(&line, &m)) {
-        if (m.kind == GD_KIND_CALL) m.kind = GD_KIND_TEXT; /* only this person's devices tell of calls */
+    int read = stored ? -1 : gd_chat_msg_take(root, l->v2, &m);
+    if (read > 0) {
         /* A small file is stored and acknowledged only with its bytes. */
         if (m.file && m.file->size <= GD_CHAT_SMALL) {
             gd_chat_want(c, l, &m, name, notice);
@@ -260,11 +276,7 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
         stored = gd_chat_keep(c, l->contact, &m, name, notice);
         gd_chat_msg_free(&m);
     } else if (!stored) {
-        /* A kind of a later version, without text: nothing to keep, and nothing to send again. */
-        static const char *const known[] = {"text", "file", "voice", "react", "ask"};
-        const char *kind = tr_jv_str(tr_jv_get(root, "kind"), "text");
-        stored = l->v2 && !tr_jv_get(root, "text");
-        for (size_t i = 0; i < 5; ++i) stored = stored && strcmp(kind, known[i]) != 0;
+        stored = read == 0;
     }
     if (stored) {
         tr_jb_t jb;

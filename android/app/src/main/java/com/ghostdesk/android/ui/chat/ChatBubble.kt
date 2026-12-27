@@ -128,7 +128,7 @@ internal fun tickName(m: ChatMessage): String? = when {
     !m.out || m.kind == ChatKind.CALL -> null // a call is not sent
     m.state == ChatState.SEEN -> "Read"
     m.state == ChatState.DELIVERED -> "Delivered"
-    m.held -> "On your computer"
+    m.held -> "Waiting on a node" // an own computer or a node has it
     else -> "Waiting"
 }
 

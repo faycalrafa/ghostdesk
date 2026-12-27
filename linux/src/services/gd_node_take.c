@@ -111,6 +111,8 @@ void gd_node_take_end(gd_node_t *n, tr_nearby_channel_t *ch, node_link_t *l, con
         bool taken = receive(user, from, j->job, data, j->size);
         pthread_mutex_lock(&n->mu);
         gd_node_done_t d;
+        /* Not taken: said as a refusal, so that no node forgets the job for a broken copy. */
+        if (!taken && l->ch == ch) answer(l, "no", j->job, "limit");
         if (taken && l->ch == ch && gd_node_done_make(&n->n->identity, j->job, gd_node_wall_ms() / 1000, &d)) {
             if (gd_node_store_done_add(n->store, &d)) gd_node_store_done_save(n->store);
             if (gd_node_store_drop(n->store, j->job)) {

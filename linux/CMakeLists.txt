@@ -179,6 +179,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_friends_file.c
   src/nearby/tr_nearby_friend_service.c
   src/nearby/tr_person.c
+  src/nearby/tr_person_file.c
   src/nearby/tr_card.c
   src/nearby/tr_nearby_direct.c
   src/nearby/tr_nearby_channel.c
@@ -230,6 +231,8 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat_blob.c
   src/services/gd_chat_fetch.c
   src/services/gd_chat_sync.c
+  src/services/gd_chat_mail.c
+  src/services/gd_mail.c
   src/services/gd_call.c
   src/services/gd_call_page.c
   src/services/gd_call_bridge.c
@@ -1028,6 +1031,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
@@ -1089,6 +1093,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
@@ -1146,6 +1151,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     tests/test_person.c
     tests/test_person_sync.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/tr_settings.c
     src/tr_json.c
@@ -1453,12 +1459,38 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_sync PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_sync COMMAND test_sync)
 
+  get_target_property(MAIL_SOURCES test_chat SOURCES)
+  list(FILTER MAIL_SOURCES EXCLUDE REGEX "test_chat\\.c$")
+  add_executable(test_mail
+    tests/test_mail.c
+    src/services/gd_mail.c
+    src/services/gd_chat_mail.c
+    src/services/gd_node.c
+    src/services/gd_node_store.c
+    src/services/gd_node_log.c
+    src/services/gd_node_peers.c
+    src/services/gd_node_page.c
+    src/services/gd_node_done.c
+    src/services/gd_node_take.c
+    src/services/gd_node_tick.c
+    ${MAIL_SOURCES})
+  get_target_property(MAIL_INCLUDES test_chat INCLUDE_DIRECTORIES)
+  target_include_directories(test_mail PRIVATE ${MAIL_INCLUDES})
+  target_compile_definitions(test_mail PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS
+    MAIL_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/mail.json")
+  get_target_property(MAIL_OPTIONS test_chat COMPILE_OPTIONS)
+  target_compile_options(test_mail PRIVATE ${MAIL_OPTIONS})
+  get_target_property(MAIL_LIBRARIES test_chat LINK_LIBRARIES)
+  target_link_libraries(test_mail PRIVATE ${MAIL_LIBRARIES})
+  add_test(NAME test_mail COMMAND test_mail)
+
   add_executable(test_chat_store
     tests/test_chat_store.c
     src/services/gd_chat_store.c
     src/services/gd_chat_msg.c
     src/services/gd_chat_contacts.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/tr_settings.c
     src/tr_json.c
@@ -1731,6 +1763,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
@@ -1797,6 +1830,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
@@ -1856,6 +1890,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c
@@ -2007,6 +2042,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/host/tr_host_nearby_pair.c
     src/host/tr_host_nearby_access.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_trust.c
     src/nearby/tr_nearby_account.c
@@ -2054,6 +2090,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_friends_file.c
     src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
+    src/nearby/tr_person_file.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
     src/nearby/tr_nearby_channel.c

@@ -22,6 +22,14 @@ internal const val PERSON_DROPPED_MAX = 64
 internal const val PERSON_GEN_MAX = 0x7FFFFFFFL
 private const val N_MAX = 0xFFFFFFFFL
 private const val FILE_MAX = 32768L
+private const val OLD_MAX = 4
+private const val OLD_S = 14 * 24 * 3600L // how long an earlier key still opens what was sealed for it
+
+/** An earlier key of this device's person, kept after it took another device's key. */
+@Serializable
+private data class PersonOld(val key: String, val secret: String, val at: Long) {
+    fun fresh() = at + OLD_S > System.currentTimeMillis() / 1000
+}
 
 /** How a device stopped being paired, as tr_nearby_parted_t. */
 enum class NearbyParted { HERE, LEFT, THERE, ACCOUNT }
@@ -55,7 +63,8 @@ private fun beats(gen: Long, since: Long, id: String, otherGen: Long, otherSince
 class Person(private val folder: File, private val ownId: String) {
     /** What person.json holds. The card's `was` is the person's. */
     private data class State(
-        val secret: ByteArray, val since: Long, val gen: Long, val card: PersonCard, val dropped: List<PersonDrop>
+        val secret: ByteArray, val since: Long, val gen: Long, val card: PersonCard, val dropped: List<PersonDrop>,
+        val old: List<PersonOld> = emptyList() // the oldest first
     ) {
         fun noted(id: String): Long = dropped.find { it.id == id }?.n ?: 0
 
@@ -116,7 +125,7 @@ class Person(private val folder: File, private val ownId: String) {
         // Never older than the key before it: with an equal `gen` this one gives way.
         val since = if (clock > state.since) clock else minOf(state.since + 1, PERSON_AT_MAX)
         // The devices were the other person's: refresh names the paired ones.
-        val alone = state.copy(dropped = emptyList(), gen = 0, since = since, card = state.card.copy(devices = emptyList()))
+        val alone = state.copy(dropped = emptyList(), gen = 0, since = since, card = state.card.copy(devices = emptyList()), old = emptyList())
             .devices(ownId, emptyList())
         return commit(moveTo(alone, PersonKeys.newSecret(), remember = false))
     }
@@ -137,6 +146,23 @@ class Person(private val folder: File, private val ownId: String) {
     @Synchronized
     fun dropped(id: String): Boolean = state.isDropped(id)
 
+    /** A signature of the present key, as DER in hex. */
+    @Synchronized
+    fun sign(data: ByteArray): String? = PersonKeys.sign(state.secret, data)
+
+    /**
+     * For opening what was sealed to this person: ECDH of [point] with the present key ([index] 0) or an earlier one (1 is
+     * the newest), and the person id of that key. Null when there is no such key.
+     */
+    @Synchronized
+    fun agree(index: Int, point: ByteArray): Pair<ByteArray, String>? {
+        val (secret, key) = if (index == 0) state.secret to state.card.key else {
+            val old = state.old.getOrNull(state.old.size - index)?.takeIf { it.fresh() } ?: return null
+            PersonKeys.bytes(old.secret) to old.key
+        }
+        return PersonKeys.agree(secret, point)?.let { it to personId(key) }
+    }
+
     @Synchronized
     fun share(): PersonShare = PersonShare(
         state.card.id, state.secret.toHex(), state.since, state.gen, state.card.was, state.dropped, state.card.devices
@@ -154,7 +180,9 @@ class Person(private val folder: File, private val ownId: String) {
         ) return false
         // News of a removal is for the side that stays.
         val next = takeDropped(state, theirs).devices(ownId, theirs.devices).copy(since = theirs.since, gen = theirs.gen)
-        val moved = moveTo(next, secret, remember = true) ?: return false
+        val kept = state.old.filter { it.fresh() && it.key != mine && it.key != state.card.key } +
+            PersonOld(state.card.key, state.secret.toHex(), System.currentTimeMillis() / 1000)
+        val moved = moveTo(next.copy(old = kept.takeLast(OLD_MAX)), secret, remember = true) ?: return false
         val was = PersonKeys.uniteWas(moved.card.was, theirs.was, moved.card.key)
         return commit(issue(moved.copy(card = moved.card.copy(was = was))))
     }
@@ -208,7 +236,8 @@ class Person(private val folder: File, private val ownId: String) {
 
     /** A new key that the present one vouches for, one generation later. */
     private fun rotate(s: State): State? = moveTo(
-        s.copy(since = System.currentTimeMillis() / 1000, gen = minOf(s.gen + 1, PERSON_GEN_MAX)),
+        // A device was removed: it may have had the earlier keys.
+        s.copy(since = System.currentTimeMillis() / 1000, gen = minOf(s.gen + 1, PERSON_GEN_MAX), old = emptyList()),
         PersonKeys.newSecret(), remember = true
     )
 
@@ -256,7 +285,15 @@ class Person(private val folder: File, private val ownId: String) {
             PersonDrop(id, number(o, "n")?.takeIf { n -> n in 1..N_MAX } ?: return null)
         }
         val raw = PersonKeys.bytes(secret)
-        State(raw, since, gen, card, dropped).takeIf {
+        // One that is not right or too old is left out, which loses nothing else.
+        val old = (root["old"] as? JsonArray).orEmpty().mapNotNull {
+            val o = it as? JsonObject ?: return@mapNotNull null
+            val before = string(o, "secret")?.takeIf { s -> personHex(s, 64, 64) } ?: return@mapNotNull null
+            val at = number(o, "at")?.takeIf { n -> n in 0..PERSON_AT_MAX } ?: return@mapNotNull null
+            PersonOld(string(o, "key").orEmpty(), before, at)
+                .takeIf { k -> k.fresh() && PersonKeys.publicOf(PersonKeys.bytes(before)) == k.key }
+        }.take(OLD_MAX)
+        State(raw, since, gen, card, dropped, old).takeIf {
             number(root, "v") == 1L && dropped.size <= PERSON_DROPPED_MAX && dropped.distinctBy(PersonDrop::id).size == dropped.size &&
                 PersonKeys.publicOf(raw) == card.key
         }
@@ -265,7 +302,7 @@ class Person(private val folder: File, private val ownId: String) {
     @Serializable
     private class Stored(
         val v: Int, val secret: String, val since: Long, val gen: Long, val was: List<PersonMove>,
-        val dropped: List<PersonDrop>, val card: PersonCard
+        val dropped: List<PersonDrop>, val card: PersonCard, val old: List<PersonOld> = emptyList()
     )
 
     private fun write(s: State): Boolean = try {
@@ -277,7 +314,7 @@ class Person(private val folder: File, private val ownId: String) {
         next.setWritable(false, false)
         next.setReadable(true, true)
         next.setWritable(true, true)
-        val stored = Stored(1, s.secret.toHex(), s.since, s.gen, s.card.was, s.dropped, s.card)
+        val stored = Stored(1, s.secret.toHex(), s.since, s.gen, s.card.was, s.dropped, s.card, s.old.filter { it.fresh() })
         FileOutputStream(next).use {
             it.write(Json.encodeToString(Stored.serializer(), stored).toByteArray())
             it.fd.sync()

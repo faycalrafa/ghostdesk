@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatFetchState
 import com.ghostdesk.android.chat.ChatKind
+import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.chat.VoiceState
@@ -179,7 +180,8 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
                 reply = { actions.reply(m) }.takeIf { answerable && m.kind != ChatKind.CALL },
                 copy = { actions.copy(m) }.takeIf { m.text.isNotEmpty() && m.kind != ChatKind.CALL },
                 save = { actions.bubble.save(m) }.takeIf { !m.out && m.file?.sha?.isNotEmpty() == true && !m.lost },
-                delete = { deleting = m }
+                delete = { deleting = m },
+                note = "Waiting on a node".takeIf { m.out && m.state == ChatState.WAITING && m.held }
             )
         ) { more = null }
     }
