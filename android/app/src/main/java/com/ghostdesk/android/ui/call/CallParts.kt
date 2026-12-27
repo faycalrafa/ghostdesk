@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.call.CallPhase
+import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.call.CallState
 import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.tvFocus
@@ -52,6 +53,7 @@ internal fun callTime(state: CallState): String {
             delay(500)
         }
     }
+    if (state.looking) return "Looking for ${nearbyPlain(state.name)}…"
     if (state.phase != CallPhase.OPEN) return "Ringing…"
     val seconds = ((now - state.since) / 1000).coerceAtLeast(0)
     return "%02d:%02d".format(seconds / 60, seconds % 60)

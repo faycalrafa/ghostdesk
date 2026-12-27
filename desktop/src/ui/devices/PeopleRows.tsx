@@ -9,7 +9,7 @@ import { IconButton } from '../parts/Button.tsx';
 import { Badge, Row } from '../parts/Row.tsx';
 import { activityOf } from './DeviceList.tsx';
 import { deviceIcon, personTitle, stateLine } from './deviceModel.ts';
-import type { FriendRow, StrangerRow } from './deviceModel.ts';
+import type { AskedRow, FriendRow, StrangerRow } from './deviceModel.ts';
 
 export const friendState = ({ online, through }: { online: boolean; through: string }) =>
   (through ? t('desk.through', { name: through }) : t(online ? 'hub.online' : 'hub.offline'));
@@ -37,9 +37,9 @@ export function RequestRows({ requests }: { requests: PersonRequest[] }) {
   );
 }
 
-export function FriendRows({ app, friends, chosen }: { app: AppState; friends: FriendRow[]; chosen: string }) {
+export function FriendRows({ app, friends, asked = [], chosen }: { app: AppState; friends: FriendRow[]; asked?: AskedRow[]; chosen: string }) {
   const { go } = useNav();
-  if (friends.length === 0) return null;
+  if (friends.length === 0 && asked.length === 0) return null;
   return (
     <section aria-label={t('desk.friends')}>
       <h2 className="listTitle">{t('desk.friends')}</h2>
@@ -53,6 +53,18 @@ export function FriendRows({ app, friends, chosen }: { app: AppState; friends: F
             end={<Badge count={unread} label={t('hub.chat.unread', { count: unread })} />}
             onClick={() => go({ person: person.key })}
           />
+        );
+      })}
+      {asked.map(({ request, device }) => {
+        const name = personTitle(request);
+        return (
+          <div key={request.key} className="personLine">
+            <Row
+              lead={<Avatar name={name} presence={device?.online ? 'on' : 'off'} />} title={name} text={t('desk.askedFriend')}
+              current={device?.id === chosen} dim={!device?.online} onClick={device && (() => go({ device: device.id }))}
+            />
+            <IconButton icon="close" label={t('desk.takeBack')} onClick={() => void act('friendCancel', request.key)} />
+          </div>
         );
       })}
     </section>

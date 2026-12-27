@@ -14,6 +14,8 @@ import { lineWords } from '../src/ui/settings/NodeLog.tsx';
 import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
 import { buildCall } from '../src/main/calls.ts';
 import { QrCode } from '../src/ui/parts/QrCode.tsx';
+import { codeReady, groupedCode } from '../src/ui/devices/FindPerson.tsx';
+import { relayLines } from '../src/ui/settings/Internet.tsx';
 import { PAGES, SettingsPage } from '../src/ui/settings/Settings.tsx';
 import { updateLine } from '../src/ui/settings/Updates.tsx';
 import sample from './sample-state.json';
@@ -71,7 +73,7 @@ test('a switch that failed says so', async () => {
 });
 
 test('every page of the settings can be drawn', () => {
-  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'code', 'node', 'startup', 'updates', 'about']);
+  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'internet', 'code', 'node', 'startup', 'updates', 'about']);
   for (const page of PAGES) {
     const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
     expect(html.length, page.id).toBeGreaterThan(400);
@@ -141,4 +143,28 @@ test('the calls of the node are checked', () => {
   expect(buildCall('nodeClear', []).path).toBe('/api/hub/node/clear');
   expect(buildCall('nodeLog', [5]).body).toEqual({ before: 5 });
   for (const bad of [{}, { limit: 100 }, { on: 'yes' }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
+});
+
+test('the Internet page follows the switch and needs an account', () => {
+  const page = PAGES.find((one) => one.id === 'internet')!;
+  const net = { on: true, state: 'ready', relays: 4, dht: true, nat: 'open', relayList: ['wss://relay.example'] } as const;
+  const on = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList] } } } };
+  const html = renderToStaticMarkup(<SettingsPage app={on} page={page} />);
+  expect(html).toContain('Reach me over the internet');
+  expect(html).toContain('Ready');
+  expect(html).toContain(on.hub.self.code);
+  expect(page.text(on)).toBe('On');
+  const without = renderToStaticMarkup(<SettingsPage app={{ ...on, nearby: { ...app.nearby!, account: null } }} page={page} />);
+  expect(without).toContain('Set a username and passkey first.');
+  expect(page.text(app)).toBe('Off');
+});
+
+test('a device code is grouped, dashes or not, and the calls of the search are checked', () => {
+  expect(groupedCode('3f9a-0b1c 22ee4d5f99')).toBe('3F9A-0B1C-22EE-4D5F');
+  expect(codeReady('3f9a0b1c22ee4d5f')).toBe(true);
+  expect(codeReady('3f9a0b1c')).toBe(false);
+  expect(relayLines(' wss://a.example \n\nwss://b.example:8443\n')).toEqual(['wss://a.example', 'wss://b.example:8443']);
+  expect(buildCall('netFind', ['karim', '3F9A-0B1C-22EE-4D5F']).path).toBe('/api/hub/net/find');
+  expect(buildCall('netSet', [{ relays: [] }]).body).toEqual({ relays: [] });
+  expect(() => buildCall('netSet', [{}])).toThrow();
 });

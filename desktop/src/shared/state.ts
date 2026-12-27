@@ -19,6 +19,11 @@ export interface Person {
 }
 /** A request to be friends that waits: from them (`asked`) or from here (`asks`). */
 export interface PersonRequest { key: string; user: string; name: string; code: string; at: number }
+/** Reached over the Internet. `nat` "": not known. */
+export interface NetState {
+  on: boolean; state: 'off' | 'starting' | 'ready' | 'offline'; relays: number; dht: boolean;
+  nat: '' | 'open' | 'steady' | 'changing'; relayList: string[];
+}
 export interface Prompt {
   id: string; service: string; device: string; code: string; name: string; user: string; type: string;
   form: string; relation: Relation; args: string;
@@ -53,6 +58,8 @@ export interface Call {
   media: CallMedia; theirs: CallMedia;
   /** Of the last end, only while idle. */
   why: string;
+  /** Still looked for over the Internet, before it can ring. */
+  looking?: boolean;
   ice: unknown[]; seq: number; signals: CallSignal[];
 }
 export interface ChatMessage {
@@ -143,6 +150,7 @@ export interface NodeState {
 }
 export interface Services {
   node?: NodeState;
+  net?: NetState;
   chat?: Chat;
   call?: Call;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };

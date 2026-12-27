@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -96,7 +97,8 @@ fun HubScreen(
     castBar: @Composable () -> Unit = {},
     personActionsFor: (HubPerson) -> PersonActions = { PersonActions() },
     onScanQr: () -> Unit = {},
-    onShowQr: () -> Unit = {}
+    onShowQr: () -> Unit = {},
+    onAddByUsername: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -147,6 +149,7 @@ fun HubScreen(
                         Icons.Outlined.Add, "Add", listOf(
                             Triple("Scan a QR code", Icons.Outlined.QrCodeScanner, onScanQr),
                             Triple("Show my QR code", Icons.Outlined.QrCode2, onShowQr),
+                            Triple("Add by username", Icons.Outlined.PersonSearch, onAddByUsername),
                             Triple("Add by link", Icons.Outlined.Link, onAddByLink)
                         )
                     )

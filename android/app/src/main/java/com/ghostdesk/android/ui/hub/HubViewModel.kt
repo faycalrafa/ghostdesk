@@ -84,6 +84,9 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
 
     val connect = HubConnect(viewModelScope, NearbyHub.access, NearbyHub::connect, NearbyHub::cancelConnect, ::postMessage, ::open)
 
+    /** "Add by username", kept here to go on behind a new screen. */
+    internal val finder = FindPerson { user, code, done -> NearbyHub.net.find(user, code, done) }
+
     /** The screen to change the username and passkey is open. Kept here, to close also after a rotation. */
     val changingAccount = MutableStateFlow(false)
 

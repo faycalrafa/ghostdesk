@@ -23,6 +23,7 @@ export function useCallTime(call: Call): string {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  if (call.looking) return t('desk.finding', { name: call.name });
   return call.state === 'open' ? duration(Math.max(0, now - call.since)) : t('desk.callRinging');
 }
 

@@ -24,3 +24,6 @@
   .linkPlace { flex-direction: column; align-items: stretch; }
   .linkText { flex: none; }
 }
+
+/* The relays of the Internet page, one per line. */
+.relayInput { height: auto; padding: 10px 14px; resize: vertical; }

@@ -23,6 +23,7 @@ export function endWords(why: string, name: string, incoming: boolean): string {
   if (why === 'timeout') return t('desk.callUnanswered', { name });
   if (why === 'declined') return t('desk.callRefused', { name });
   if (why === 'busy') return t('desk.callBusy', { name });
+  if (why === 'noway') return t('desk.callNoway', { name });
   if (why === 'unreachable') return t('desk.callNoWay', { name });
   return ['off', 'hidden', 'unpaired', 'old'].includes(why) ? t('desk.callImpossible', { name }) : '';
 }

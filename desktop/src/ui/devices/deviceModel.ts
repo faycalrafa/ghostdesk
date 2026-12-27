@@ -80,7 +80,9 @@ export function tailscalePeers(peers: TailscalePeer[], devices: Known[], nearby:
 export interface FriendRow { person: Person; title: string; devices: Known[]; online: boolean; through: string; unread: number }
 /** Somebody nearby who is no friend; one row for the devices of one person. */
 export interface StrangerRow { key: string; title: string; code: string; devices: Known[]; asked: boolean }
-export interface People { requests: PersonRequest[]; own: Known[]; friends: FriendRow[]; strangers: StrangerRow[] }
+/** A request from here that waits; `device`: one of theirs that is listed now. */
+export interface AskedRow { request: PersonRequest; device: Known | undefined }
+export interface People { requests: PersonRequest[]; own: Known[]; friends: FriendRow[]; asked: AskedRow[]; strangers: StrangerRow[] }
 
 export const personTitle = (entry: { user: string; name: string }) => shownName(entry.user || entry.name);
 
@@ -104,10 +106,16 @@ export function peopleGroups({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>):
     const unread = unreadOf(person, hub?.services.chat?.threads ?? []);
     return { person, title: personTitle(person), devices: theirs, online: person.online, through, unread };
   }).sort((a, b) => Number(b.online) - Number(a.online) || a.title.localeCompare(b.title));
+  const asked = (hub?.asks ?? []).map((request): AskedRow => {
+    const theirs = devices.filter((d) => d.ask === 'sent' && (d.person === request.key || d.id === request.key));
+    return { request, device: theirs.find((d) => d.online) ?? theirs[0] };
+  });
+  const listed = new Set(asked.map((row) => row.request.key));
   const strangers = new Map<string, StrangerRow>();
   for (const device of devices) {
     if (device.relation !== 'stranger' || device.ask === 'got') continue;
     const key = device.person || device.id;
+    if (device.ask === 'sent' && (listed.has(key) || listed.has(device.id))) continue; // stands under Friends
     const row = strangers.get(key);
     if (row) row.devices.push(device);
     else {
@@ -116,7 +124,7 @@ export function peopleGroups({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>):
       });
     }
   }
-  return { requests, own: devices.filter((d) => d.relation === 'own'), friends, strangers: [...strangers.values()] };
+  return { requests, own: devices.filter((d) => d.relation === 'own'), friends, asked, strangers: [...strangers.values()] };
 }
 
 export const deviceIcon = (device: { type: string; form?: string } | undefined): IconName =>

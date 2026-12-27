@@ -132,13 +132,22 @@ class HubDevicesTest {
             emptyList(), listOf(device(2), device(3, user = "Lina")), emptyList(), "karim",
             asked = listOf(got), asks = listOf(sent)
         )
-        assertEquals(listOf("Requests", "Nearby"), groups.map { it.title })
+        assertEquals("whom this phone asked stands with the friends", listOf("Requests", "Friends", "Nearby"), groups.map { it.title })
+        assertEquals("in the share dialog still nearby", listOf("Requests" to 1, "Nearby" to 2), hubDevices(groups).map { it.first to it.second.size })
         val (request, asked, other) = people(groups).map { it.second }
         assertEquals(Triple(long, Ask.GOT, false), Triple(request.name, request.asked, request.online))
         assertEquals("", request.code)
         assertEquals(Triple("D2", Ask.SENT, ""), Triple(asked.name, asked.asked, asked.code))
         assertEquals("Lina" to Ask.NONE, other.name to other.asked)
         assertTrue("a claimed username stands with the code", other.code.isNotEmpty())
+    }
+
+    @Test
+    fun whomThisPhoneAskedStaysWhileOutOfReach() {
+        val sent = NearbyFriendAsk(id(2), "D2", "Lina", "desktop", 0)
+        val (title, person) = people(hubGroups(emptyList(), emptyList(), emptyList(), "karim", asks = listOf(sent))).single()
+        assertEquals("Friends" to "Lina", title to person.name)
+        assertEquals(Triple(Ask.SENT, false, 0), Triple(person.asked, person.online, person.items.size))
     }
 
     @Test

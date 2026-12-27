@@ -279,6 +279,17 @@ const BUILDERS: Builders = {
   nodeClear: () => hub('node/clear'),
   nodeLog: (before) => hub('node/log', before === undefined ? {} : { before: whole(before, 0, Number.MAX_SAFE_INTEGER) }),
 
+  netSet: (change) => {
+    need(typeof change === 'object' && change !== null);
+    const { on, relays } = change;
+    need(on !== undefined || relays !== undefined);
+    return hub('net/set', {
+      ...(on === undefined ? {} : { on: flag(on) }),
+      ...(relays === undefined ? {} : { relays: list(relays, 64, (url) => text(url, 300), 0) }),
+    });
+  },
+  netFind: (user, code) => post('/api/hub/net/find', { user: text(user, 64), code: text(code, 40) }, 20_000),
+
   directOn: (on) => post('/api/direct', { enabled: flag(on) }),
   directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),
   directCode: () => post('/api/direct', { rotate: true }),

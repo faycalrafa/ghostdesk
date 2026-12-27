@@ -43,6 +43,7 @@ import com.ghostdesk.android.ui.chat.LocalAsk
 import com.ghostdesk.android.ui.folders.FoldersTab
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
+import com.ghostdesk.android.ui.hub.FindPersonSheet
 import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubScreen
@@ -340,6 +341,7 @@ fun AppNav(
                                 },
                                 onScanQr = { scanQr() },
                                 onShowQr = { showQr() },
+                                onAddByUsername = viewModel.finder::show,
                                 onRefresh = viewModel::refreshAllStatuses,
                                 nearbyTransfers = shownTransfers(nearbyTransfers),
                                 ownCode = ownCode,
@@ -390,6 +392,8 @@ fun AppNav(
     QrLinkQuestion { said ->
         viewModel.postMessage(said)
     }
+
+    FindPersonSheet(viewModel.finder, settings.internet, account != null, viewModel::updateSettings, viewModel::postMessage)
 
     AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, ::chatOf, onLaunchViewer, onSendFiles)
 }

@@ -720,3 +720,28 @@ Deviations:
 - A phone names no node of its own in its record, only nodes with an open `reach` channel.
 - Mail through a relay is sent once for each message and process, as Linux.
 - `internet-mail` (newest mail event) and `dht-nodes` are files in `noBackupFilesDir/nearby`.
+
+## Slice 26 — Add by username, both apps
+
+Files: `desktop/src/ui/{settings/Internet.tsx,devices/FindPerson.tsx}` (new), `ui/settings/{Settings.tsx,settings.css}`,
+`ui/devices/{DeviceList.tsx,PeopleRows.tsx,deviceModel.ts}`, `ui/call/{CallBar.tsx,useCall.ts}`, `ui/words/*.json`,
+`main/calls.ts`, `shared/{api.ts,state.ts}`, `desktop/CONTEXT.md`; `A/ui/hub/FindPersonSheet.kt`,
+`A/ui/settings/InternetPage.kt` (new), `A/ui/hub/{HubDevices,HubScreen,HubViewModel}.kt`, `A/ui/settings/SettingsTab.kt`,
+`A/ui/call/CallParts.kt`, `A/AppNav.kt`, `android/CONTEXT.md`.
+
+Sibling: `settings/DirectLink.tsx`, `AccountDialog.tsx`; `DeviceSheet.kt` · Recipe: Settings, Dialog, Sheet ·
+Components: `Card`, `SwitchRow`, `Row`, `Dialog`, `.field`; `AppSheet`, `SettingSwitchRow`, `Button`.
+
+Tests: `desktop/test/settings.test.tsx` (Internet page, code groups, the two calls), `HubDevicesTest` (asked stands
+under Friends, also out of reach; still nearby in the share dialog). Pictures: `dist/shots/internet/` (desktop only).
+No Android picture, no run on a device, no search between two apps; dark theme only.
+
+Deviations:
+- Files not listed but needed: `PeopleRows.tsx`, `deviceModel.ts`, `state.ts`, `settings.css` (the relay field),
+  `InternetPage.kt` (line cap; the plan named `SettingsPages.kt`), `SettingsTab.kt` (the group and its page are
+  there), `HubDevices.kt`, `AppNav.kt` (opens the sheet). `calls.ts` of the plan is `main/calls.ts`.
+- Every outgoing request stands under `Friends`, also one to somebody nearby: the state of the computers does not
+  say whether a device is reached over the Internet.
+- The desktop list has no add menu: "Add by username" is a second icon button beside the QR one.
+- Also added, from the Slice 24 and 25 notes: "Looking for {name}…" on a call in both apps, and the words for
+  `noway` in the desktop app.

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TouchApp
@@ -48,6 +49,7 @@ enum class SettingsPage(val title: String, internal val icon: ImageVector) {
     PRIVACY("Privacy", Icons.Outlined.Lock),
     REMOTE("Remote control", Icons.Outlined.TouchApp),
     CONNECTION("Connection", Icons.Outlined.Wifi),
+    INTERNET("Over the internet", Icons.Outlined.Public),
     APPEARANCE("Appearance", Icons.Outlined.Palette),
     UPDATES("Updates", Icons.Outlined.SystemUpdate),
     ABOUT("About and logs", Icons.Outlined.Info)
@@ -64,6 +66,7 @@ internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: St
         }
         SettingsPage.REMOTE -> if (remoteOn) "On" else "Off · this phone cannot be controlled"
         SettingsPage.CONNECTION -> if (settings.bluetoothWithoutNetwork) "Bluetooth on" else "Bluetooth off"
+        SettingsPage.INTERNET -> if (settings.internet) "On" else "Off"
         SettingsPage.APPEARANCE -> if (settings.themeMode == ThemeMode.DARK) "Dark" else "Light"
         SettingsPage.UPDATES -> "v$version"
         SettingsPage.ABOUT -> "Source code, licence and app logs"
@@ -128,6 +131,7 @@ internal fun SettingsPageScreen(page: SettingsPage, viewModel: HubViewModel, onB
             SettingsPage.PRIVACY -> PrivacyPage(settings, viewModel::updateSettings)
             SettingsPage.REMOTE -> RemotePage()
             SettingsPage.CONNECTION -> ConnectionPage(settings, viewModel::updateSettings)
+            SettingsPage.INTERNET -> InternetPage(settings, account, ownCode, viewModel::updateSettings)
             SettingsPage.APPEARANCE -> AppearancePage(settings, viewModel::updateSettings)
             SettingsPage.UPDATES -> UpdatePage()
             SettingsPage.ABOUT -> AboutPage(onOpenLogs)

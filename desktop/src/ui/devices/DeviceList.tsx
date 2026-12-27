@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import type { AppState, HubState } from '../../shared/api.ts';
 import { act, copy, say } from '../act.ts';
 import { t } from '../i18n.ts';
@@ -8,6 +10,7 @@ import { Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
+import { FindPerson } from './FindPerson.tsx';
 import { FriendRows, RequestRows, StrangerRows } from './PeopleRows.tsx';
 import { deviceIcon, peerStateLine, peopleGroups, stateLine, tailscalePeers } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
@@ -44,6 +47,7 @@ function OwnComputer({ hub, who }: { hub: HubState; who: string }) {
 
 export function DeviceList({ app, devices, chosen }: { app: AppState; devices: Known[]; chosen: string }) {
   const { go } = useNav();
+  const [finding, setFinding] = useState(false);
   const { hub, nearby, status } = app;
   const people = peopleGroups(app);
   const tsPeers = tailscalePeers(app.peers, devices, nearby);
@@ -59,7 +63,12 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
   return (
     <ListPane
       title={t('hub.devices')}
-      actions={<IconButton icon="qr" label={t('desk.addByCode')} onClick={() => go({ tab: 'settings', setting: 'code' })} />}
+      actions={(
+        <>
+          <IconButton icon="personAdd" label={t('desk.addByName')} onClick={() => setFinding(true)} />
+          <IconButton icon="qr" label={t('desk.addByCode')} onClick={() => go({ tab: 'settings', setting: 'code' })} />
+        </>
+      )}
       foot={hub && <OwnComputer hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
     >
       {setUp && (
@@ -72,7 +81,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           </span>
         </section>
       )}
-      {devices.length === 0 && people.friends.length === 0 && people.requests.length === 0 && tsPeers.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
+      {devices.length === 0 && people.friends.length === 0 && people.requests.length === 0 && people.asked.length === 0 && tsPeers.length === 0 && asleep.length === 0 && <Empty small mood="searching" title={t('hub.none')} text={t('desk.noneText')} />}
       <RequestRows requests={people.requests} />
       {people.own.length > 0 && (
         <section aria-label={t('desk.myDevices')}>
@@ -89,7 +98,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           })}
         </section>
       )}
-      <FriendRows app={app} friends={people.friends} chosen={chosen} />
+      <FriendRows app={app} friends={people.friends} asked={people.asked} chosen={chosen} />
       <StrangerRows app={app} strangers={people.strangers} chosen={chosen} />
       {tsPeers.length > 0 && (
         <section aria-label={t('desk.tailscalePeers')}>
@@ -117,6 +126,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           ))}
         </section>
       )}
+      {finding && <FindPerson app={app} onClose={() => setFinding(false)} />}
     </ListPane>
   );
 }

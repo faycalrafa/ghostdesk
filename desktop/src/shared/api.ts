@@ -135,6 +135,10 @@ export interface HostCalls {
   /** Up to 100 lines, those before `before` (Unix milliseconds). */
   nodeLog: (before?: number) => { log: NodeLine[] };
 
+  netSet: (change: { on?: boolean; relays?: string[] }) => Done;
+  /** Looks for somebody by username and device code; takes up to 20 s. */
+  netFind: (user: string, code: string) => { found: { id: string; name: string; user: string } };
+
   directOn: (on: boolean) => Done;
   directPort: (port: number) => Done;
   directCode: () => Done;

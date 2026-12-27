@@ -77,13 +77,21 @@ data class HubItem(
 /**
  * The groups as devices alone, for the share dialog and the TV; a friend's device also says whose it is.
  */
-internal fun hubDevices(groups: List<HubGroup>): List<Pair<String, List<HubItem>>> = groups.map { group ->
-    group.title to group.entries.flatMap { entry ->
-        if (entry !is HubPerson) listOf(entry as HubItem)
-        else if (!entry.friend) entry.items
-        else entry.items.map { it.copy(name = "${it.name} · ${entry.name}") }
+internal fun hubDevices(groups: List<HubGroup>): List<Pair<String, List<HubItem>>> {
+    // Who was asked stands under Friends in the hub, but is a device nearby until the answer.
+    fun waits(entry: HubEntry) = entry is HubPerson && entry.asked == Ask.SENT
+    val waiting = groups.flatMap { it.entries }.filter(::waits).flatMap { (it as HubPerson).items }
+    val listed = groups.associate { group ->
+        group.title to group.entries.filterNot(::waits).flatMap { entry ->
+            if (entry !is HubPerson) listOf(entry as HubItem)
+            else if (!entry.friend) entry.items
+            else entry.items.map { it.copy(name = "${it.name} · ${entry.name}") }
+        }
     }
-}.filter { it.second.isNotEmpty() }
+    return listOf(HUB_REQUESTS, HUB_OWN, HUB_FRIENDS, HUB_NEARBY, HUB_SAVED)
+        .map { it to listed[it].orEmpty() + if (it == HUB_NEARBY) waiting else emptyList() }
+        .filter { it.second.isNotEmpty() }
+}
 
 /** Every device id and every saved computer appears exactly once. */
 internal fun hubGroups(
@@ -170,9 +178,15 @@ internal fun hubGroups(
             theirs.any { it.device != null }, if (sent == null) Ask.NONE else Ask.SENT, theirs
         )
     }
+    // Whom this phone asked stands with the friends, also while none of their devices is in reach.
+    val (sent, others) = strangers.partition { it is HubPerson && it.asked == Ask.SENT }
+    val absent = asks.filter { ask ->
+        ask.id !in stored && ask.id !in friendOf && ask.key !in taking && requests.none { it.key == ask.key } &&
+            sent.none { it.key == ask.key }
+    }.map { HubPerson(it.key, title(it.user, it.name), "", false, Ask.SENT, emptyList()) }.distinctBy { it.key }
     return listOf(
-        HubGroup(HUB_REQUESTS, requests), HubGroup(HUB_OWN, mine.map { it.second }), HubGroup(HUB_FRIENDS, people),
-        HubGroup(HUB_NEARBY, strangers),
+        HubGroup(HUB_REQUESTS, requests), HubGroup(HUB_OWN, mine.map { it.second }), HubGroup(HUB_FRIENDS, people + sent + absent),
+        HubGroup(HUB_NEARBY, others),
         HubGroup(HUB_SAVED, machines.filter { it.id !in taken }.map { HubItem("m:${it.id}", it.name, machine = it) })
     ).filter { it.entries.isNotEmpty() }
 }
