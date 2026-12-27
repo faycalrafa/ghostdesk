@@ -33,7 +33,9 @@ enum class ChatKind {
     @SerialName("file") FILE,
     @SerialName("voice") VOICE,
     @SerialName("react") REACT,
-    @SerialName("ask") ASK
+    @SerialName("ask") ASK,
+    /** A line about a call: of this person's devices only, never sent to the other one. */
+    @SerialName("call") CALL
 }
 
 @Serializable
@@ -73,7 +75,10 @@ data class ChatMessage(
     val lost: Boolean = false,
     val held: Boolean = false,
     /** The store's number of the last change. */
-    val c: Long = 0
+    val c: Long = 0,
+    /** Of a call: how long it was open, 0 for never, and why it ended. */
+    val ms: Long = 0,
+    val why: String = ""
 ) {
     companion object {
         /** A line of a file, or a record of another own device. Null unless every field that is there has its form. */
@@ -90,11 +95,13 @@ data class ChatMessage(
             val carries = kind == ChatKind.FILE || kind == ChatKind.VOICE
             val file = if (carries && !gone) file(v["file"]) ?: return null else null
             if (kind == ChatKind.REACT && reply.isEmpty()) return null
+            val ms = v["ms"]?.let { it.number()?.takeIf { n -> n in 0..CHAT_NUMBER_MAX } ?: return null } ?: 0
+            val why = v["why"]?.let { it.string()?.takeIf { s -> s.length <= 15 && s.all { c -> c in 'a'..'z' } } ?: return null }.orEmpty()
             val raw = v["text"].string() ?: return null
             val text = if (gone) "" else text(raw, kind) ?: return null
             return ChatMessage(
                 id, out, text, at, state, kind, reply, file, v["sort"].number() ?: at, v["told"].bool() == true, gone,
-                v["lost"].bool() == true, v["held"].bool() == true, c
+                v["lost"].bool() == true, v["held"].bool() == true, c, ms, why
             )
         }
 
@@ -108,7 +115,7 @@ data class ChatMessage(
                     ChatKind.FILE, ChatKind.VOICE -> it.codePointCount(0, it.length) <= CHAT_CAPTION_MAX
                     ChatKind.REACT -> it.toByteArray().size <= 32
                     ChatKind.ASK -> it == "control" || it == "screen" || it == "folders"
-                    ChatKind.TEXT -> true
+                    ChatKind.TEXT, ChatKind.CALL -> true
                 }
             }
         }

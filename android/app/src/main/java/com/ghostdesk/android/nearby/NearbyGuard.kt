@@ -161,6 +161,7 @@ class NearbyGuard(
     inner class Visit internal constructor(internal val peerKey: PeerKey, internal val drop: () -> Unit) : Closeable {
         internal val address: InetAddress? get() = (peerKey as? PeerKey.Ip)?.address
         internal val bluetooth: Boolean get() = peerKey is PeerKey.Bluetooth
+        internal val reach: Boolean get() = peerKey is PeerKey.Reach
         private var waitingFor: String? = null
         internal var settled = false
             private set

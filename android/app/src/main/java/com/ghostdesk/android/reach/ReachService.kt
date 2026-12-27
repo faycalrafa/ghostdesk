@@ -1,5 +1,6 @@
 package com.ghostdesk.android.reach
 
+import com.ghostdesk.android.call.CallDatagrams
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHello
@@ -61,7 +62,7 @@ internal class ReachService(
     private val hello: (Socket, String) -> NearbyHello?,
     private val clock: () -> Long = ::nearbyClock,
     private val onDevices: (List<NearbyDevice>) -> Unit
-) : NearbyServiceHandler, ReachDial {
+) : NearbyServiceHandler, ReachDial, CallDatagrams {
     private class Want {
         var pending = false
         var nextMs: Long? = null
@@ -74,6 +75,9 @@ internal class ReachService(
     private val wants = HashMap<String, Want>()
     private var shown = emptyList<NearbyDevice>()
     private val proving = AtomicBoolean()
+
+    /** Told of every datagram for this phone, with who sent it. */
+    var onDatagram: (String, ByteArray) -> Unit = { _, _ -> }
 
     override val name = REACH_SERVICE
 
@@ -129,7 +133,8 @@ internal class ReachService(
 
     fun packet(wire: ReachWire, kind: Int, data: ByteArray) {
         if (kind == REACH_DATA) return data(wire, data)
-        if (kind != REACH_JSON) return // datagrams are for others to pass on
+        if (kind == REACH_DGRAM) return datagram(wire, data)
+        if (kind != REACH_JSON) return
         val message = runCatching { Json.parseToJsonElement(String(data)) as? JsonObject }.getOrNull() ?: return
         var give: Pair<Socket, String>? = null
         synchronized(lock) {
@@ -174,7 +179,10 @@ internal class ReachService(
             link.say("shut", s) { put("why", "limit") }
             return null
         }
-        val stream = ReachStream(link, s).also { it.open = true }
+        val stream = ReachStream(link, s).also {
+            it.open = true
+            it.peer = from.ifEmpty { link.device }
+        }
         link.streams[s] = stream
         link.say("ok", s)
         return stream.socket to from.ifEmpty { link.device }
@@ -201,11 +209,14 @@ internal class ReachService(
     /* ---- streams that we open ---- */
 
     /** A socket whose bytes reach the device [id]: over its own channel when [via] is empty, else passed on by [via]. */
-    override fun dial(via: String, id: String): Socket? = synchronized(lock) {
+    override fun dial(via: String, id: String): Socket? = openStream(via, id)?.socket
+
+    private fun openStream(via: String, id: String): ReachStream? = synchronized(lock) {
         val link = linkTo(via.ifEmpty { id }) ?: return null
         if (link.streams.size >= REACH_STREAMS_MAX) return null
         val stream = ReachStream(link, link.nextS)
         link.nextS += 2
+        stream.peer = id
         link.streams[stream.s] = stream
         link.say("open", stream.s) { if (via.isNotEmpty()) put("to", id) }
         val end = nearbyClock() + DIAL_MS
@@ -214,9 +225,53 @@ internal class ReachService(
             if (left <= 0) break
             lock.wait(left)
         }
-        if (stream.open && !link.dead) return stream.socket
+        if (stream.open && !link.dead) return stream
         stream.drop()
         null
+    }
+
+    /* ---- datagrams, for a call ---- */
+
+    private fun datagram(wire: ReachWire, data: ByteArray) {
+        if (data.size <= 4 || data.size - 4 > REACH_DGRAM_MAX) return
+        var s = 0L
+        for (i in 0..3) s = s shl 8 or (data[i].toLong() and 0xFF)
+        val from = synchronized(lock) {
+            val stream = links.find { it.wire == wire }?.streams?.get(s)?.takeIf { it.open && !it.gone } ?: return
+            // The first one: what waits there for TLS ends.
+            if (!stream.dgram) stream.carryDatagrams()
+            stream.peer
+        }
+        onDatagram(from, data.copyOfRange(4, data.size))
+    }
+
+    /** On the stream this side opened, else on the other's. */
+    override fun send(to: String, data: ByteArray): Boolean = synchronized(lock) {
+        if (data.isEmpty() || data.size > REACH_DGRAM_MAX) return false
+        val found = links.filter { !it.dead }
+            .flatMap { link -> link.streams.values.filter { it.dgram && !it.gone && it.peer == to }.map { link to it } }
+        val (link, stream) = found.find { (link, stream) -> stream.s % 2 == link.nextS % 2 } ?: found.firstOrNull() ?: return false
+        val frame = ByteArray(4 + data.size)
+        for (i in 0..3) frame[i] = (stream.s ushr (24 - 8 * i)).toByte()
+        data.copyInto(frame, 4)
+        link.wire.send(REACH_DGRAM, frame)
+        true
+    }
+
+    /** A stream of its own for datagrams. Blocks. */
+    override fun open(to: String): Boolean {
+        val via = synchronized(lock) {
+            if (linkTo(to) != null) "" else links.find { link -> !link.dead && link.claims.any { it.id == to && it.proved } }?.device.orEmpty()
+        }
+        val stream = openStream(via, to) ?: return false
+        stream.carryDatagrams()
+        return true
+    }
+
+    override fun close(to: String) {
+        synchronized(lock) {
+            links.flatMap { link -> link.streams.values.filter { it.dgram && it.peer == to } }.forEach { it.drop() }
+        }
     }
 
     /* ---- who to open a channel to, and who is listed ---- */

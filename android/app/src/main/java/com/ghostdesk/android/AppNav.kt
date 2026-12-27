@@ -7,6 +7,11 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -16,13 +21,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.ghostdesk.android.call.CallPhase
 import com.ghostdesk.android.data.SavedMachine
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.nearby.BleStatus
 import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
+import com.ghostdesk.android.ui.call.CallBar
+import com.ghostdesk.android.ui.call.RingDialog
+import com.ghostdesk.android.ui.call.RingScreen
+import com.ghostdesk.android.ui.call.askThen
+import com.ghostdesk.android.ui.call.callTime
 import com.ghostdesk.android.ui.cast.CastBar
 import com.ghostdesk.android.ui.chat.ChatListScreen
 import com.ghostdesk.android.ui.chat.LocalAsk
@@ -235,115 +248,137 @@ fun AppNav(
 
     val scanQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SCAN)) }
     val showQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SHOW)) }
-    // The first start may scan instead of typing.
-    val scanning = (stack.last() as? AppRoute.Feature)?.route == FeatureRoutes.QR_SCAN
-    if ((!settings.setupDone || changingAccount) && !scanning) {
-        AccountScreen(
-            current = account,
-            changing = changingAccount,
-            busy = accountBusy,
-            error = accountError,
-            onSave = viewModel::saveAccount,
-            onLater = {
-                viewModel.clearAccountError()
-                if (changingAccount) viewModel.changingAccount.value = false else NearbyHub.setupLater()
-            },
-            onScan = if (changingAccount || tv) null else ({ scanQr(); Unit })
-        )
-    } else when (val route = stack.last()) {
-        is AppRoute.Main -> if (tv && route.tab == MainTab.SETTINGS) {
-            BackHandler { stack.show(MainTab.DEVICES) }
-            SettingsTab(settings, account, paired.size, { stack.show(MainTab.DEVICES) }, onShowQr = { showQr() }) {
-                stack.add(AppRoute.Settings(it))
-            }
-        } else if (tv) {
-            TvHome(
-                groups = groups,
-                actionsFor = ::itemActions,
-                shown = castShown,
-                onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                onOpenShares = { stack.add(AppRoute.Feature(FeatureRoutes.SHARES)) },
-                onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
-                onOpenSettings = { stack.show(MainTab.SETTINGS) },
-                focus = tvFocus,
-                onFocus = { tvFocus = it },
-                message = message,
-                onClearMessage = viewModel::clearMessage
-            )
-        } else {
-            val bleSetup = rememberBluetoothSetup(viewModel::updateSettings)
-            val scanNearby: () -> Unit = {
-                NearbyHub.scanNow()
-                viewModel.refreshAllStatuses()
-                viewModel.postMessage("Scanning for nearby devices…")
-                val bleState = NearbyHub.bleStatus.value
-                if (bleState == BleStatus.NO_PERMISSION || bleState == BleStatus.OFF) bleSetup()
-            }
-            MainShell(
-                route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread }, onTab = stack::show,
-                onAir = walkie.channel != null
-            ) {
-                when (route.tab) {
-                    MainTab.CHATS -> CompositionLocalProvider(LocalAsk provides ::ask) {
-                        ChatListScreen(
-                            null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                            onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
-                        )
+    // A call that begins shows its page; it is left with Back and found again through the bar.
+    val call by NearbyHub.calls.state.collectAsState()
+    val callRoute = AppRoute.Feature(FeatureRoutes.CALL)
+    LaunchedEffect(call.live) {
+        if (!call.live) stack.removeAll { it == callRoute }
+        else if (stack.lastOrNull() != callRoute) stack.add(callRoute)
+    }
+    val bar = call.live && stack.lastOrNull() != callRoute
+    val answering = askThen()
+    fun answer() = answering { NearbyHub.calls.answer() }
+    Column {
+        if (bar) CallBar(nearbyPlain(call.name), callTime(call)) { stack.add(callRoute) }
+        Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
+            // The first start may scan instead of typing.
+            val scanning = (stack.last() as? AppRoute.Feature)?.route == FeatureRoutes.QR_SCAN
+            if ((!settings.setupDone || changingAccount) && !scanning) {
+                AccountScreen(
+                    current = account,
+                    changing = changingAccount,
+                    busy = accountBusy,
+                    error = accountError,
+                    onSave = viewModel::saveAccount,
+                    onLater = {
+                        viewModel.clearAccountError()
+                        if (changingAccount) viewModel.changingAccount.value = false else NearbyHub.setupLater()
+                    },
+                    onScan = if (changingAccount || tv) null else ({ scanQr(); Unit })
+                )
+            } else when (val route = stack.last()) {
+                is AppRoute.Main -> if (tv && route.tab == MainTab.SETTINGS) {
+                    BackHandler { stack.show(MainTab.DEVICES) }
+                    SettingsTab(settings, account, paired.size, { stack.show(MainTab.DEVICES) }, onShowQr = { showQr() }) {
+                        stack.add(AppRoute.Settings(it))
                     }
-                    MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
-                    MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
-                    MainTab.DEVICES -> HubScreen(
+                } else if (tv) {
+                    TvHome(
                         groups = groups,
-                        statuses = statuses,
-                        transferState = transferState,
-                        isRefreshing = isRefreshing,
-                        message = message,
-                        onClearMessage = viewModel::clearMessage,
-                        waiting = (pending.map { it.key } + groups.flatMap { it.items }
-                            .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
                         actionsFor = ::itemActions,
-                        personActionsFor = ::personActions,
-                        onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
-                        onAddByLink = {
-                            open.editing = null
-                            open.adding = true
-                        },
-                        onScanQr = { scanQr() },
-                        onShowQr = { showQr() },
-                        onRefresh = viewModel::refreshAllStatuses,
-                        nearbyTransfers = shownTransfers(nearbyTransfers),
-                        ownCode = ownCode,
-                        onCancelNearby = NearbyHub::cancel,
-                        onDismissNearby = viewModel::dismissTransfer,
-                        onOpenDownloads = {
-                            runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                                .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
-                        },
-                        onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
-                        onScanNearby = scanNearby,
-                        walkie = walkie,
-                        onScanWalkie = NearbyHub.walkie::scan,
-                        findNearby = {
-                            FindWithoutNetwork(
-                                settings.bluetoothWithoutNetwork,
-                                viewModel::updateSettings,
-                                hasDevices = groups.any { g -> g.items.any { it.device != null } }
-                            )
-                        },
-                        castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                        shown = castShown,
+                        onOpenWalkie = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                        onOpenShares = { stack.add(AppRoute.Feature(FeatureRoutes.SHARES)) },
+                        onOpenChats = { stack.add(AppRoute.Feature(FeatureRoutes.CHATS)) },
+                        onOpenSettings = { stack.show(MainTab.SETTINGS) },
+                        focus = tvFocus,
+                        onFocus = { tvFocus = it },
+                        message = message,
+                        onClearMessage = viewModel::clearMessage
                     )
+                } else {
+                    val bleSetup = rememberBluetoothSetup(viewModel::updateSettings)
+                    val scanNearby: () -> Unit = {
+                        NearbyHub.scanNow()
+                        viewModel.refreshAllStatuses()
+                        viewModel.postMessage("Scanning for nearby devices…")
+                        val bleState = NearbyHub.bleStatus.value
+                        if (bleState == BleStatus.NO_PERMISSION || bleState == BleStatus.OFF) bleSetup()
+                    }
+                    MainShell(
+                        route.tab, unread = chats.filterNot { it.blocked }.sumOf { it.unread }, onTab = stack::show,
+                        onAir = walkie.channel != null
+                    ) {
+                        when (route.tab) {
+                            MainTab.CHATS -> CompositionLocalProvider(LocalAsk provides ::ask) {
+                                ChatListScreen(
+                                    null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                                    onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+                                )
+                            }
+                            MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
+                            MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
+                            MainTab.DEVICES -> HubScreen(
+                                groups = groups,
+                                statuses = statuses,
+                                transferState = transferState,
+                                isRefreshing = isRefreshing,
+                                message = message,
+                                onClearMessage = viewModel::clearMessage,
+                                waiting = (pending.map { it.key } + groups.flatMap { it.items }
+                                    .filter { opening != null && it.machine?.id == opening }.map { it.key }).toSet(),
+                                actionsFor = ::itemActions,
+                                personActionsFor = ::personActions,
+                                onCancelTransfer = { TransferStateStore.cancelRequested.set(true) },
+                                onAddByLink = {
+                                    open.editing = null
+                                    open.adding = true
+                                },
+                                onScanQr = { scanQr() },
+                                onShowQr = { showQr() },
+                                onRefresh = viewModel::refreshAllStatuses,
+                                nearbyTransfers = shownTransfers(nearbyTransfers),
+                                ownCode = ownCode,
+                                onCancelNearby = NearbyHub::cancel,
+                                onDismissNearby = viewModel::dismissTransfer,
+                                onOpenDownloads = {
+                                    runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                        .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
+                                },
+                                onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
+                                onScanNearby = scanNearby,
+                                walkie = walkie,
+                                onScanWalkie = NearbyHub.walkie::scan,
+                                findNearby = {
+                                    FindWithoutNetwork(
+                                        settings.bluetoothWithoutNetwork,
+                                        viewModel::updateSettings,
+                                        hasDevices = groups.any { g -> g.items.any { it.device != null } }
+                                    )
+                                },
+                                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                            )
+                        }
+                    }
+                }
+                is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, onOpenLogs = { stack.add(AppRoute.Logs) })
+                AppRoute.Logs -> {
+                    LogsScreen(onBack = ::back)
+                }
+                is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) {
+                    FeatureRoute(route, stack, ::back, viewModel::postMessage) {
+                        viewModel.clearAccountError()
+                        viewModel.changingAccount.value = true
+                    }
                 }
             }
         }
-        is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, onOpenLogs = { stack.add(AppRoute.Logs) })
-        AppRoute.Logs -> {
-            LogsScreen(onBack = ::back)
-        }
-        is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) {
-            FeatureRoute(route, stack, ::back, viewModel::postMessage) {
-                viewModel.clearAccountError()
-                viewModel.changingAccount.value = true
-            }
+    }
+    if (call.phase == CallPhase.RINGING_IN) {
+        val name = nearbyPlain(call.name)
+        if (tv) RingDialog(name, ::answer, NearbyHub.calls::hangUp) else {
+            BackHandler {} // answered or declined, not left
+            RingScreen(name, ::answer, NearbyHub.calls::hangUp)
         }
     }
 

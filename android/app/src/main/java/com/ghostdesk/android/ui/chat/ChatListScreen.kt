@@ -72,8 +72,8 @@ internal data class ChatEntry(
 /** What the list shows: conversations, the newest first, and the people one could write to. */
 internal data class ChatListState(
     val open: List<ChatEntry> = emptyList(), val others: List<ChatEntry> = emptyList(),
-    /** Who is being talked with live, and the channel one is in. */
-    val talking: ChatEntry? = null, val channel: String? = null
+    /** The channel one is in. */
+    val channel: String? = null
 )
 
 /** Who one could write to for the first time: nobody who is already a conversation, on any of their devices. */
@@ -108,7 +108,7 @@ fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: 
     val others = newPeople(threads, devices, own, friends)
     val channel = walkie.channel
     val state = ChatListState(
-        open, others, open.find { it.id == channel?.direct },
+        open, others,
         channel?.takeIf { it.direct.isEmpty() }?.let { nearbyPlain(it.name) }
     )
 
@@ -149,7 +149,6 @@ internal fun ChatListView(state: ChatListState, onBack: (() -> Unit)?, onOpen: (
                 )
             }
         } else LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            state.talking?.let { entry -> item(key = "talk") { StateRow(entry.name, "Talk live") { onOpen(entry.id) } } }
             state.channel?.let { name -> item(key = "channel") { StateRow(name, "You are in this channel", onChannels) } }
             items(state.open, key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
             if (state.others.isNotEmpty()) item(key = "new") {
@@ -203,7 +202,7 @@ internal fun ChatRow(entry: ChatEntry, onOpen: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!entry.blocked && last != null) {
-                    if (last.out && last.kind != ChatKind.ASK) Text("You:", style = MaterialTheme.typography.bodyMedium, color = ink)
+                    if (last.out && last.kind != ChatKind.ASK && last.kind != ChatKind.CALL) Text("You:", style = MaterialTheme.typography.bodyMedium, color = ink)
                     val icon = when {
                         last.kind == ChatKind.VOICE -> Icons.Outlined.Mic
                         isPicture(last) -> Icons.Outlined.Image

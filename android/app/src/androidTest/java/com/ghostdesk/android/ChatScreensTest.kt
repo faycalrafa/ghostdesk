@@ -22,8 +22,6 @@ import com.ghostdesk.android.ui.chat.ComposerActions
 import com.ghostdesk.android.ui.chat.Conversation
 import com.ghostdesk.android.ui.chat.ConversationActions
 import com.ghostdesk.android.ui.chat.ConversationView
-import com.ghostdesk.android.ui.chat.HoldButton
-import com.ghostdesk.android.ui.chat.TalkStripView
 import com.ghostdesk.android.ui.shell.MainShell
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -113,8 +111,6 @@ class ChatScreensTest {
         show { ChatListView(ChatListState(), null, {}, {}) }
         screens.await("No chats yet")
         screens.picture("chats-none")
-        show { ChatListView(ChatListState(open, talking = open[0]), null, {}, {}) }
-        screens.await("Talk live")
     }
 
     @Test
@@ -122,7 +118,7 @@ class ChatScreensTest {
         for (mode in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
             show(mode) { ConversationView(conversation(), ConversationActions()) }
             screens.await("See you soon.")
-            screens.assertUsable("Back", "Talk live", "Options for this chat", "Attach", "Record a voice message")
+            screens.assertUsable("Back", "Call Karim", "Options for this chat", "Attach", "Record a voice message")
             screens.picture("conversation-${mode.name.lowercase()}")
         }
         screens.await("Waiting")
@@ -175,18 +171,8 @@ class ChatScreensTest {
         screens.picture("dialog-delete")
         show { ConversationView(conversation(), ConversationActions()) }
         screens.tap(screens.control("Options for this chat"))
-        screens.tap(screens.await("Talk live", exact = true))
-    }
-
-    @Test
-    fun talkStrip() {
-        val hold = HoldButton(true, false, {}, {}, {})
-        for (mode in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
-            show(mode) { ConversationView(conversation(), ConversationActions()) { TalkStripView("Karim is talking", level = 55, hold = hold) {} } }
-            screens.assertUsable("Hold to talk", "End")
-            screens.picture("talk-${mode.name.lowercase()}")
-        }
-        show { ConversationView(conversation(), ConversationActions()) { TalkStripView("Karim can hear you", onAir = true, level = 80, hold = hold) {} } }
-        screens.picture("talk-air")
+        screens.tap(screens.await("Calls from Karim", exact = true))
+        screens.await("Ring", exact = true)
+        screens.picture("dialog-calls")
     }
 }

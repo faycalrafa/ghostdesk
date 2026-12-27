@@ -110,20 +110,19 @@ internal fun AttachSheet(
     }
 }
 
-/** Whether this contact may talk live at once, only after a question, or not at all. */
+/** Whether a call of this contact rings. */
 @Composable
-internal fun TalkDialog(name: String, talk: ChatTalk, onSave: (ChatTalk) -> Unit, onDismiss: () -> Unit) {
-    var chosen by remember { mutableStateOf(talk) }
+internal fun CallsDialog(name: String, talk: ChatTalk, onSave: (ChatTalk) -> Unit, onDismiss: () -> Unit) {
+    var chosen by remember { mutableStateOf(if (talk == ChatTalk.OFF) ChatTalk.OFF else ChatTalk.ASK) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.dialogHairline(),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
-        title = { Text("Talk live") },
+        title = { Text("Calls from $name") },
         text = {
             Column(Modifier.selectableGroup()) {
-                val choices = listOf(ChatTalk.ASK to "Ask me each time", ChatTalk.ON to "Let $name talk at once", ChatTalk.OFF to "Off")
-                for ((value, words) in choices) Row(
+                for ((value, words) in listOf(ChatTalk.ASK to "Ring", ChatTalk.OFF to "Off")) Row(
                     Modifier.fillMaxWidth().tvFocus().heightIn(min = 48.dp).selectable(chosen == value, role = Role.RadioButton) { chosen = value },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

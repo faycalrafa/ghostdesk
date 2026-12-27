@@ -154,7 +154,8 @@ internal fun ChatService.receive(link: ChatLink, root: JsonObject) {
         // carries text and nothing else.
         val fields = listOf("id", "at", "text", "kind", "reply", "file").take(if (link.v2) 6 else 3)
         val line = buildJsonObject {
-            fields.forEach { key -> root[key]?.let { put(key, it) } }
+            // A line of a call is only ever one's own: from the other side it is text.
+            fields.forEach { key -> root[key]?.takeUnless { key == "kind" && it == JsonPrimitive("call") }?.let { put(key, it) } }
             put("out", false)
             put("state", "new")
         }

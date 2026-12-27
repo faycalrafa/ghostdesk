@@ -66,7 +66,9 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Unread count | Material `Badge` in `primary` | `ui/chat/ChatListScreen.kt` | |
 | Message field | `ChatComposer` | `ui/chat/ChatComposer.kt` | attach, field, microphone or send; recording takes its place |
 | Message | `Bubble`, `Quote` | `ui/chat/ChatBubble.kt` | a conversation only |
-| Live talk | `TalkStripView` | `ui/chat/TalkStrip.kt` | directly above the composer |
+| A call that goes on | `CallBar` | `ui/call/CallParts.kt` | on top of every page but the call's own, leads back |
+| A ringing call | `RingScreen`, `RingDialog` | `ui/call/RingScreen.kt` | the whole screen; on a TV the dialog |
+| Picture of a call | `VideoView` | `ui/call/CallParts.kt` | a call only |
 | Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
 | TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
 
@@ -75,7 +77,7 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Recipe | Frame and slots | Best example to open |
 |---|---|---|
 | List | `Scaffold(containerColor = background)` → `PageBar` → `LazyColumn` or `GhostState` | `ui/chat/ChatListScreen.kt` |
-| Conversation | `Scaffold` → `PageBar` with `Avatar` → `LazyColumn(reverseLayout = true)` → talk strip → composer with `imePadding()` | `ui/chat/ConversationView.kt` |
+| Conversation | `Scaffold` → `PageBar` with `Avatar` → `LazyColumn(reverseLayout = true)` → composer with `imePadding()` | `ui/chat/ConversationView.kt` |
 | Settings | `Scaffold` → `PageBar` → scrolling column of `SettingsCard` | `ui/settings/SettingsPages.kt` |
 | Sheet about one thing | `AppSheet` → head with `IconTile` → tiles → rows | `ui/hub/DeviceSheet.kt` |
 

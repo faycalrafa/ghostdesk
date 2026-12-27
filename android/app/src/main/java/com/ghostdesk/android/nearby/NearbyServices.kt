@@ -33,7 +33,9 @@ data class NearbyServiceAsk(
     /** Of the answer, sent by whoever was asked; empty before there is one. */
     val accepted: JsonObject = JsonObject(emptyMap()),
     /** True when this request or channel runs over Bluetooth. */
-    val overBluetooth: Boolean = false
+    val overBluetooth: Boolean = false,
+    /** True when this request came through a stream of `reach`. */
+    val overReach: Boolean = false
 )
 
 sealed interface NearbyVerdict {
@@ -237,7 +239,7 @@ class NearbyServices(
         val known = paired(link.peerId)
         var ask = NearbyServiceAsk(
             link.peerId, known?.name ?: open.name, known?.user?.ifEmpty { null } ?: open.user, open.device, open.form,
-            relation(link.peerId), !overBt && isTailnetAddress(visit.address), open.args, overBluetooth = overBt
+            relation(link.peerId), !overBt && isTailnetAddress(visit.address), open.args, overBluetooth = overBt, overReach = visit.reach
         )
         val wasRemoved = removed(ask.id)
         var verdict = handler.judge(ask)

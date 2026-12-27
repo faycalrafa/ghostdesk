@@ -445,3 +445,34 @@ Deviations:
   screen made the offer with three lines, H.264 first.
 
 - `main/calls.ts` was 252 lines before the slice and is 280 now; it stays one closed list, under 500.
+
+## Slice 17 — Android: the call
+
+Files: `android/app/src/main/java/com/ghostdesk/android/call/{CallService,CallState,CallPeer,CallBridge,CallHub,CallSound,
+CallForegroundService}.kt` and `ui/call/{CallScreen,CallParts,RingScreen}.kt` (new), `AppNav.kt`, `AppRoutes.kt`,
+`AndroidManifest.xml`, `nearby/{NearbyHub,NearbyServices,NearbyGuard}.kt`, `reach/{ReachService,ReachStreams}.kt`,
+`chat/{ChatHub,ChatMessage,ChatDelivery}.kt`, `ui/chat/{ChatScreen,ConversationView,ChatBubble,ChatListScreen,
+ChatMessageSheet}.kt`, `ui/chat/TalkStrip.kt` (deleted), `libs.versions.toml`, `app/build.gradle.kts`,
+`proguard-rules.pro`, `shared/third_party/README.md`, `android/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`,
+`icm/docs/ui-kit.md`.
+
+Tests: `CallTest.kt` (new, 5), `ChatScreensTest.kt` (call button and dialog; the live talk left it).
+Debug APK: 28 941 427 bytes before, 63 961 429 after (+35.0 MB).
+
+UI — Sibling: `ui/screen/PictureScreen.kt`, `ui/chat/ConversationView.kt` · Recipe: Detail · Components: `PageBar`,
+`Avatar`, `IconButton`, `Button`, `AlertDialog`. Pictures: `dist/shots/android-call/` (chat bar with the call button and
+"Calls from" dialog). **No picture of the call page, the ringing screen or the call bar, and no call was run on a device:
+sound, camera and ringing are untried.**
+
+Deviations:
+- Not listed but needed: `reach/` (datagrams of kind `0x81`), `NearbyServices`/`NearbyGuard` (`overReach` of a request),
+  `chat/` (the line of a call, its record with `ms` and `why`), `ChatListScreen` (its "Talk live" row is gone),
+  `ChatMessageSheet` (`CallsDialog` in place of `TalkDialog`). `CallState.kt` and `CallSound.kt` are extra files (line cap).
+- `CallRingActivity` (in `RingScreen.kt`) rings over the lock screen; `Decline` of the notification is `CallDeclineReceiver`.
+- On a TV a ringing call is an `AlertDialog` over the app, without a notification.
+- Without the microphone permission there is no foreground service (Android refuses the type): the muted call runs on
+  screen. A projection type is only declared, for Slice 19.
+- The disabled call button says "<name> cannot be reached now." to screen readers; on screen the present note stays.
+- A headset that is connected keeps the sound of a call.
+- `check_caps` reports `desktop/test/sample-state.json` (670 lines): this slice did not touch it; it was changed in the
+  working tree while the slice ran.

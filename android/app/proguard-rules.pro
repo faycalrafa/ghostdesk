@@ -19,3 +19,6 @@
 -keepclassmembers class com.ghostdesk.android.ui.** {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# The WebRTC library is called from its own native code.
+-keep class org.webrtc.** { *; }

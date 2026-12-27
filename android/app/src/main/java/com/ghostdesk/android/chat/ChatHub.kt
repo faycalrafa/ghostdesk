@@ -17,6 +17,8 @@ import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.Person
 import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.walkie.WalkiePeople
+import com.ghostdesk.android.call.CallContact
+import com.ghostdesk.android.call.CallPeople
 import com.ghostdesk.android.walkie.WalkieReach
 import java.io.File
 import java.io.IOException
@@ -168,6 +170,49 @@ internal fun ChatService.forWalkie(): WalkiePeople = object : WalkiePeople {
             k == null -> WalkieReach(id, emptyList(), CHAT_GONE)
             k.blocked -> WalkieReach(k.id, emptyList(), "You blocked this device.")
             else -> WalkieReach(k.id, near(k), null)
+        }
+    }
+}
+
+/** What a call asks the chat, as the functions "for calls" of gd_chat_page.c. */
+internal fun ChatService.forCall(): CallPeople {
+    val walkie = forWalkie()
+    val chat = this
+    return object : CallPeople {
+        override fun talkOf(device: String) = walkie.talkOf(device)
+        override fun knows(device: String) = walkie.knows(device)
+
+        override fun contact(id: String): CallContact? = synchronized(chat) {
+            val k = if (load() && chatIdOk(id)) resolve(id)?.let(book::find) else null
+            k?.let { CallContact(it.name, it.blocked, near(it)) }
+        }
+
+        override fun line(contact: String, call: String, out: Boolean, ms: Long, why: String) {
+            synchronized(chat) {
+                if (!load() || !chatIdOk(contact) || call.length != 16) return
+                val id = resolve(contact) ?: return
+                val k = chat.contact(id) ?: return
+                if (k.blocked) return
+                val log = log(k.id)
+                // The call's id twice, so that two own devices tell of one call once.
+                val line = call + call
+                if (log.messages.any { it.id == line }) return
+                val missed = !out && ms == 0L && why != "declined" && !viewed(k.id)
+                val state = if (out) ChatState.DELIVERED else if (missed) ChatState.NEW else ChatState.READ
+                val text = when {
+                    ms > 0 -> "Call · ${(ms + 59_999) / 60_000} min"
+                    out -> "No answer"
+                    why == "declined" -> "Declined call"
+                    else -> "Missed call"
+                }
+                val at = System.currentTimeMillis()
+                log.add(ChatMessage(line, out, text, at, state, ChatKind.CALL, sort = at, told = true, ms = ms, why = why))
+                log.save()
+                book.save()
+                if (missed) notices.add(k.id)
+                publish()
+            }
+            tell()
         }
     }
 }

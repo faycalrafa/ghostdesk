@@ -13,9 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -38,8 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatFetchState
+import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.chat.VoiceState
@@ -55,7 +57,7 @@ import kotlinx.coroutines.launch
 /** What a conversation shows. */
 internal data class Conversation(
     val title: String, val online: Boolean, val blocked: Boolean = false,
-    /** The other app knows photos, files, voice and live talk. */
+    /** The other app knows photos, files and voice. */
     val full: Boolean = true,
     /** Null before there is a conversation to set it for. */
     val talk: ChatTalk? = null,
@@ -71,7 +73,7 @@ internal data class Conversation(
 )
 
 internal class ConversationActions(
-    val back: () -> Unit = {}, val talkLive: () -> Unit = {}, val setTalk: (ChatTalk) -> Unit = {}, val clear: () -> Unit = {},
+    val back: () -> Unit = {}, val call: () -> Unit = {}, val setTalk: (ChatTalk) -> Unit = {}, val clear: () -> Unit = {},
     val block: (Boolean) -> Unit = {}, val react: (ChatMessage, String) -> Unit = { _, _ -> }, val reply: (ChatMessage) -> Unit = {},
     val copy: (ChatMessage) -> Unit = {}, val delete: (ChatMessage) -> Unit = {}, val bubble: BubbleActions = BubbleActions(),
     val composer: ComposerActions = ComposerActions(), val photos: () -> Unit = {}, val camera: () -> Unit = {}, val files: () -> Unit = {},
@@ -100,9 +102,9 @@ private fun entries(messages: List<ChatMessage>, day: (Long) -> String): List<En
     return result
 }
 
-/** Bar, messages with the newest at the bottom, the talk strip and the composer. */
+/** Bar, messages with the newest at the bottom and the composer. */
 @Composable
-internal fun ConversationView(state: Conversation, actions: ConversationActions, talk: @Composable () -> Unit = {}) {
+internal fun ConversationView(state: Conversation, actions: ConversationActions) {
     var menu by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var talking by remember { mutableStateOf(false) }
@@ -119,9 +121,10 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
             PageBar(
                 title, actions.back, lead = { Avatar(title, state.online, 36.dp) }, state = if (state.online) "Online" else "Offline"
             ) {
-                if (state.talk != null && answerable) IconButton(actions.talkLive, Modifier.tvFocus(), enabled = state.online) {
-                    Icon(Icons.Outlined.SettingsInputAntenna, contentDescription = "Talk live")
-                }
+                if (state.talk != null && answerable) IconButton(
+                    actions.call, Modifier.tvFocus().semantics { if (!state.online) stateDescription = "$title cannot be reached now." },
+                    enabled = state.online
+                ) { Icon(Icons.Outlined.Call, contentDescription = "Call $title") }
                 IconButton({ menu = true }, Modifier.tvFocus()) { Icon(Icons.Outlined.MoreVert, contentDescription = "Options for this chat") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
                     fun choose(action: () -> Unit) = {
@@ -129,7 +132,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
                         action()
                     }
                     if (state.talk != null && answerable) DropdownMenuItem(
-                        { Text("Talk live") }, choose { talking = true }, Modifier.tvFocus()
+                        { Text("Calls from $title") }, choose { talking = true }, Modifier.tvFocus()
                     )
                     DropdownMenuItem(
                         { Text("Clear history") }, choose { clearing = true }, Modifier.tvFocus(), enabled = state.messages.isNotEmpty()
@@ -148,7 +151,6 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
                 )
                 else Messages(state, actions, answerable) { more = it }
             }
-            talk()
             val note = state.problem ?: when {
                 state.blocked -> "You blocked this device."
                 !state.full -> "Update the app on $title's device."
@@ -173,9 +175,9 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
         MessageSheet(
             MessageChoices(
                 state.reactions[m.id]?.first.orEmpty(),
-                react = { emoji: String -> actions.react(m, emoji) }.takeIf { answerable },
-                reply = { actions.reply(m) }.takeIf { answerable },
-                copy = { actions.copy(m) }.takeIf { m.text.isNotEmpty() },
+                react = { emoji: String -> actions.react(m, emoji) }.takeIf { answerable && m.kind != ChatKind.CALL },
+                reply = { actions.reply(m) }.takeIf { answerable && m.kind != ChatKind.CALL },
+                copy = { actions.copy(m) }.takeIf { m.text.isNotEmpty() && m.kind != ChatKind.CALL },
                 save = { actions.bubble.save(m) }.takeIf { !m.out && m.file?.sha?.isNotEmpty() == true && !m.lost },
                 delete = { deleting = m }
             )
@@ -186,7 +188,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
     }
     if (clearing) LossDialog("Clear this history?", "The messages are removed from your devices only.", "Clear", actions.clear) { clearing = false }
     val talkRule = state.talk
-    if (talking && talkRule != null) TalkDialog(title, talkRule, actions.setTalk) { talking = false }
+    if (talking && talkRule != null) CallsDialog(title, talkRule, actions.setTalk) { talking = false }
     if (attaching) AttachSheet(actions.photos, actions.camera, actions.files, state.asks, actions.ask) { attaching = false }
 }
 

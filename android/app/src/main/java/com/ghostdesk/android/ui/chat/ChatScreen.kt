@@ -49,6 +49,7 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.ui.hub.ActionRow
+import com.ghostdesk.android.ui.call.askThen
 import com.ghostdesk.android.ui.hub.SheetAction
 import com.ghostdesk.android.ui.shell.AppSheet
 import com.ghostdesk.android.walkie.WalkieMic
@@ -198,9 +199,14 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
         if (!it) problem = NO_MIC
     }
 
+    // Without the microphone the call opens muted, and says so.
+    val calling = askThen()
     val actions = ConversationActions(
         back = onBack,
-        talkLive = { act { NearbyHub.walkie.direct(contact) } },
+        call = {
+            problem = null
+            calling { NearbyHub.calls.call(contact) { problem = it } }
+        },
         setTalk = { talk: ChatTalk -> act { setTalk(id, talk) } },
         clear = { act { clear(id) } },
         block = { blocked -> act { if (blocked) block(id) else unblock(id) } },
@@ -259,7 +265,7 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
             draft, quote, problem, fetches, voice, recording, canRecord, saves, asks.keys.toList()
         ),
         actions
-    ) { TalkStrip(contact, title, online) }
+    )
     val choices = asks[choosing].orEmpty()
     if (choices.isNotEmpty()) AppSheet({ choosing = "" }) {
         Text("Which device?", Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)

@@ -1,0 +1,343 @@
+package com.ghostdesk.android.call
+
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyRouteKind
+import com.ghostdesk.android.nearby.NearbyServiceAsk
+import com.ghostdesk.android.nearby.NearbyVerdict
+import com.ghostdesk.android.nearby.PersonCard
+import java.security.SecureRandom
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/* The service "call" (contract R9), as linux/src/services/gd_call*.c: what a call is at any time, who is let in and what
+ * comes over the channels. Sound and pictures are CallPeer's. */
+
+internal const val CALL_SERVICE = "call"
+internal const val CALL_RING_MS = 45_000L
+internal const val CALL_RUNG_MS = 50_000L // the caller ends it first
+private const val SIGNALS_MAX = 64
+private const val SDP_MAX = 60_000
+private const val ICE_MAX = 1000
+private const val MID_MAX = 16
+
+/** Any thread. */
+internal class CallService(
+    private val people: CallPeople, private val lines: CallLines,
+    private val clock: () -> Long, private val wall: () -> Long = System::currentTimeMillis
+) {
+    private class Leg(val device: String) {
+        var wire: CallWire? = null
+        var done = false
+    }
+
+    private class After(val line: Boolean, val contact: String, val id: String, val out: Boolean, val ms: Long, val why: String)
+
+    /** Guards what follows. Nothing outside is called with it but the wires. */
+    private val lock = Any()
+    private var call = CallState()
+    private var wire: CallWire? = null
+    private var legs = mutableListOf<Leg>()
+    private var bridge: CallDatagramBridge? = null
+    private var reach = false
+    private var generation = 0L
+    private var startedMs = 0L
+    private var openedMs = 0L
+    private var bestWhy = ""
+
+    private val now = MutableStateFlow(CallState())
+    val state: StateFlow<CallState> = now.asStateFlow()
+
+    private fun publish() {
+        now.value = call
+    }
+
+    fun judge(ask: NearbyServiceAsk): NearbyVerdict =
+        judgeCall(people, ask, synchronized(lock) { call.phase != CallPhase.IDLE })
+
+    /* ---- the owner ---- */
+
+    /** Calls a contact or a device. Returns what is wrong, or null. */
+    fun start(contact: String): String? {
+        val known = people.contact(contact)
+        if (known?.blocked == true) return "You blocked this device."
+        val listed = lines.devices()
+        val ids = known?.devices ?: listed.filter { it.id == contact && !it.paired }.map { it.id }
+        if (known == null && ids.isEmpty()) return "This chat is no longer here."
+        val name = known?.name?.ifEmpty { null } ?: listed.find { it.id == ids.firstOrNull() }?.name.orEmpty()
+        val devices = ids.mapNotNull { id -> listed.find { it.id == id } }
+        if (devices.isEmpty()) return "${name.ifEmpty { "This person" }} is not in reach."
+        val id = ByteArray(8).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val args = buildJsonObject {
+            put("v", 1)
+            put("call", id)
+            put("mode", "call")
+            lines.card()?.let { put("person", Json.encodeToJsonElement(PersonCard.serializer(), it)) }
+        }
+        val tag = synchronized(lock) {
+            if (call.phase != CallPhase.IDLE) return "You are in a call already."
+            reset()
+            generation++
+            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq)
+            startedMs = clock()
+            devices.forEach { legs.add(Leg(it.id)) }
+            publish()
+            generation
+        }
+        var wrong: String? = null
+        var asked = 0
+        for (device in devices) {
+            val problem = lines.open(device, args, tag) { why -> failed(tag, device.id, why) }
+            if (problem == null) asked++ else {
+                wrong = problem
+                synchronized(lock) { legs.removeAll { it.device == device.id } }
+            }
+        }
+        if (asked > 0) return null
+        synchronized(lock) {
+            if (generation == tag) {
+                reset()
+                call = CallState(seq = call.seq)
+                publish()
+            }
+        }
+        return wrong
+    }
+
+    /** Answers the ringing call. False when none rings. */
+    fun take(): Boolean = synchronized(lock) {
+        if (call.phase != CallPhase.RINGING_IN) return false
+        wire?.send(buildJsonObject { put("t", "take") })
+        open()
+        publish()
+        true
+    }
+
+    /** Declines a ringing call, or ends any. */
+    fun hangUp() {
+        val after = synchronized(lock) {
+            val declined = call.phase == CallPhase.RINGING_IN
+            if (declined) wire?.send(buildJsonObject { put("t", "no") })
+            end(if (declined) "declined" else "ended")
+        }
+        tell(after)
+    }
+
+    /** Hands a signal on; false unless the call is open. */
+    fun signal(signal: CallSignal): Boolean = synchronized(lock) {
+        if (call.phase != CallPhase.OPEN) return false
+        wire?.send(buildJsonObject {
+            when (signal) {
+                is CallSignal.Sdp -> { put("t", "sdp"); put("type", signal.type); put("sdp", signal.sdp) }
+                is CallSignal.Ice -> { put("t", "ice"); put("c", signal.c); put("mid", signal.mid); put("line", signal.line) }
+            }
+        }) == true
+    }
+
+    /** What is sent from here now; the other side is told. */
+    fun media(media: CallMedia) = synchronized(lock) {
+        if (call.phase == CallPhase.IDLE) return
+        call = call.copy(media = media)
+        if (call.phase == CallPhase.OPEN) sendMedia()
+        publish()
+    }
+
+    /** Call now and then: nobody rings for ever. */
+    fun tick() {
+        val after = synchronized(lock) {
+            val rung = clock() - startedMs
+            val over = call.phase == CallPhase.RINGING_OUT && rung >= CALL_RING_MS ||
+                call.phase == CallPhase.RINGING_IN && rung >= CALL_RUNG_MS
+            if (over) end("timeout") else null
+        }
+        tell(after)
+    }
+
+    /** A datagram that came through `reach` from [from]. */
+    fun datagram(from: String, data: ByteArray) = synchronized(lock) {
+        if (from == call.device) bridge?.give(data)
+        Unit
+    }
+
+    /* ---- the channels ---- */
+
+    fun opened(channel: CallWire, ask: NearbyServiceAsk) {
+        if (!channel.incoming) {
+            synchronized(lock) {
+                val leg = legOf(channel)
+                if (leg != null) leg.wire = channel else channel.close(if (call.phase == CallPhase.OPEN) "taken" else "ended")
+            }
+            return
+        }
+        val contact = contactOf(people, ask).first
+        val name = people.contact(contact)?.name?.ifEmpty { null } ?: ask.user.ifEmpty { ask.name }
+        synchronized(lock) {
+            if (call.phase != CallPhase.IDLE) return channel.close("busy")
+            reset()
+            call = CallState(
+                CallPhase.RINGING_IN, ask.args.str("call").orEmpty(), contact, name, channel.device, incoming = true,
+                since = wall(), seq = call.seq
+            )
+            wire = channel
+            reach = ask.overReach
+            startedMs = clock()
+            publish()
+        }
+    }
+
+    fun packet(channel: CallWire, message: JsonObject) {
+        val type = message.str("t")
+        // Before the lock: the list is another's.
+        val overReach = type == "take" && lines.devices().find { it.id == channel.device }
+            ?.routes?.firstOrNull()?.kind == NearbyRouteKind.REACH
+        val after = synchronized(lock) {
+            val leg = legOf(channel)
+            when {
+                leg != null && type == "take" && leg.wire != null -> {
+                    chosen(leg, overReach)
+                    null
+                }
+                leg != null && type == "no" -> end("declined")
+                channel == wire && call.phase == CallPhase.OPEN -> {
+                    when (type) {
+                        "sdp", "ice" -> takeSignal(type, message)
+                        "media" -> takeMedia(message)
+                    }
+                    null
+                }
+                else -> null
+            }.also { publish() }
+        }
+        tell(after)
+    }
+
+    fun closed(channel: CallWire, reason: String) {
+        val after = synchronized(lock) {
+            if (channel == wire) end(reason)
+            else if (legOf(channel) != null) legEnded(channel.device, reason)
+            else null
+        }
+        tell(after)
+    }
+
+    /** A channel that never opened. */
+    private fun failed(tag: Long, device: String, reason: String) {
+        val after = synchronized(lock) {
+            if (call.phase == CallPhase.RINGING_OUT && generation == tag) legEnded(device, reason) else null
+        }
+        tell(after)
+    }
+
+    /* ---- locked ---- */
+
+    private fun legOf(channel: CallWire): Leg? =
+        if (call.phase != CallPhase.RINGING_OUT || channel.incoming || channel.tag != generation) null
+        else legs.find { it.device == channel.device }
+
+    private fun legEnded(device: String, reason: String): After? {
+        val leg = legs.find { it.device == device && !it.done } ?: return null
+        leg.done = true
+        leg.wire = null
+        // An app without calls does not know the service.
+        val why = if (reason == "unavailable" || reason == "invalid") "old" else reason
+        bestWhy = if (bestWhy.isEmpty()) why else telling(bestWhy, why)
+        return if (why == "declined") end("declined") else if (legs.all { it.done }) end(bestWhy) else null
+    }
+
+    /** One device took it: the others are told. */
+    private fun chosen(leg: Leg, overReach: Boolean) {
+        wire = leg.wire
+        leg.wire = null
+        reach = overReach
+        call = call.copy(device = leg.device)
+        legs.forEach { it.wire?.close("taken") }
+        legs.clear()
+        open()
+    }
+
+    private fun open() {
+        openedMs = clock()
+        call = call.copy(phase = CallPhase.OPEN, since = wall())
+        sendMedia()
+        if (reach) {
+            bridge = lines.bridge(call.device)
+            // One of the other side's, for this side's connection.
+            bridge?.let { add(CallSignal.Ice(it.candidate, "0", 0)) }
+        }
+    }
+
+    private fun sendMedia() {
+        val m = call.media
+        wire?.send(buildJsonObject {
+            put("t", "media")
+            put("mic", m.mic)
+            put("cam", m.cam)
+            put("screen", m.screen)
+            if (m.w > 0 && m.h > 0) {
+                put("w", m.w)
+                put("h", m.h)
+            }
+        })
+    }
+
+    private fun add(signal: CallSignal) {
+        val n = call.seq + 1
+        call = call.copy(signals = (call.signals + (n to signal)).takeLast(SIGNALS_MAX), seq = n)
+    }
+
+    private fun takeSignal(type: String, m: JsonObject) {
+        if (type == "sdp") {
+            val sdp = m.str("sdp")
+            val word = m.str("type")
+            if (sdp != null && sdp.toByteArray().size <= SDP_MAX && (word == "offer" || word == "answer")) add(CallSignal.Sdp(word, sdp))
+        } else {
+            val c = m.str("c")
+            val mid = m.str("mid")
+            val line = m.num("line")
+            if (c != null && c.length <= ICE_MAX && mid != null && mid.length <= MID_MAX && line != null && line in 0..255) {
+                add(CallSignal.Ice(c, mid, line.toInt()))
+            }
+        }
+    }
+
+    private fun takeMedia(m: JsonObject) {
+        fun size(key: String) = m.num(key)?.takeIf { it in 1..32768 }?.toInt() ?: 0
+        call = call.copy(theirs = CallMedia(m.yes("mic"), m.yes("cam"), m.yes("screen"), size("w"), size("h")))
+    }
+
+    private fun reset() {
+        legs = mutableListOf()
+        wire = null
+        reach = false
+        openedMs = 0
+        bestWhy = ""
+    }
+
+    private fun end(why: String): After? {
+        val old = call
+        if (old.phase == CallPhase.IDLE) return null
+        val ms = if (old.phase == CallPhase.OPEN) maxOf(1, clock() - openedMs) else 0
+        legs.forEach { it.wire?.close(why) }
+        wire?.close(why)
+        bridge?.stop()
+        bridge = null
+        reset()
+        call = CallState(
+            contact = old.contact, name = old.name, incoming = old.incoming, why = why, seq = old.seq
+        )
+        publish()
+        // Another device of this person took it: that one tells of the call.
+        val line = why != "taken" && (old.incoming || why !in NEVER_RANG)
+        return After(line, old.contact, old.id, !old.incoming, ms, why)
+    }
+
+    private fun tell(after: After?) {
+        if (after != null && after.line && after.contact.isNotEmpty()) {
+            people.line(after.contact, after.id, after.out, after.ms, after.why)
+        }
+    }
+}

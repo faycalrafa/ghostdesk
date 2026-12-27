@@ -7,6 +7,7 @@ androidxComposeBom = "2026.03.01"
 camerax = "1.4.2"
 media3 = "1.8.0"
 zxing = "3.6.0"
+webrtc = "150.7871.10"
 coroutines = "1.10.2"
 junit = "4.13.2"
 androidxTestRunner = "1.7.0"
@@ -17,6 +18,7 @@ lifecycleViewmodelNav3 = "2.10.0"
 kotlinxSerializationJson = "1.8.0"
 
 [libraries]
+webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }

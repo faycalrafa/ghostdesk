@@ -14,6 +14,7 @@ All licences go with AGPL-3.0-only. Built by `shared/CMakeLists.txt` into the st
 | Name | Version | Address | Licence | SHA-256 of the archive |
 |---|---|---|---|---|
 | ZXing core | 3.6.0 | https://repo1.maven.org/maven2/com/google/zxing/core/3.6.0/core-3.6.0.jar | Apache-2.0 | `79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392` |
+| WebRTC (webrtc-sdk/android) | 150.7871.10 | https://repo1.maven.org/maven2/io/github/webrtc-sdk/android/150.7871.10/android-150.7871.10.aar | BSD-3-Clause (WebRTC), MIT (build) | `a7fce0bd117e52e7dcf5f89a8a706ff4b7c03fb54f496fb404a03f87b215e343` |
 
 ## What is left out
 

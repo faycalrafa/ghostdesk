@@ -125,7 +125,7 @@ internal fun summary(m: ChatMessage, name: String): String = when {
 
 /** The name of the tick of an own message, which is also what is read out; null for a received one. */
 internal fun tickName(m: ChatMessage): String? = when {
-    !m.out -> null
+    !m.out || m.kind == ChatKind.CALL -> null // a call is not sent
     m.state == ChatState.SEEN -> "Read"
     m.state == ChatState.DELIVERED -> "Delivered"
     m.held -> "On your computer"
@@ -224,7 +224,7 @@ internal fun Bubble(m: ChatMessage, quoted: ChatMessage?, reactions: Pair<String
     val pills = listOfNotNull(reactions?.second?.ifEmpty { null }, reactions?.first?.ifEmpty { null })
     var drag by remember { mutableFloatStateOf(0f) }
     val answer by rememberUpdatedState { around.actions.reply(m) }
-    val swipe = if (!around.answerable) Modifier else Modifier.pointerInput(m.id) {
+    val swipe = if (!around.answerable || m.kind == ChatKind.CALL) Modifier else Modifier.pointerInput(m.id) {
         val far = 48.dp.toPx()
         detectHorizontalDragGestures(
             onDragEnd = { if (drag > far) answer(); drag = 0f }, onDragCancel = { drag = 0f }
@@ -244,7 +244,7 @@ internal fun Bubble(m: ChatMessage, quoted: ChatMessage?, reactions: Pair<String
                     onLongClickLabel = "More",
                     onLongClick = { around.actions.more(m) }
                 ).semantics {
-                    if (around.answerable) customActions = listOf(CustomAccessibilityAction("Reply") { around.actions.reply(m); true })
+                    if (around.answerable && m.kind != ChatKind.CALL) customActions = listOf(CustomAccessibilityAction("Reply") { around.actions.reply(m); true })
                 },
                 shape = MaterialTheme.shapes.medium,
                 color = when {

@@ -10,6 +10,7 @@ import com.ghostdesk.android.av.AvAsks
 import com.ghostdesk.android.av.AvForegroundService
 import com.ghostdesk.android.av.AvService
 import com.ghostdesk.android.av.avNeedsConsent
+import com.ghostdesk.android.call.CallHub
 import com.ghostdesk.android.cast.CastService
 import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.cast.createFolderHost
@@ -18,6 +19,7 @@ import com.ghostdesk.android.chat.ChatOwner
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.chat.ChatVoice
 import com.ghostdesk.android.chat.createChat
+import com.ghostdesk.android.chat.forCall
 import com.ghostdesk.android.chat.forWalkie
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
@@ -94,13 +96,11 @@ object NearbyHub {
     lateinit var chat: ChatService
         private set
 
-    /** Voice messages. Only after [settings]. */
-    lateinit var voice: ChatVoice
-        private set
+    lateinit var voice: ChatVoice private set // voice messages; only after [settings]
 
-    /** The walkie-talkie. Only after [settings]. */
-    lateinit var walkie: WalkieService
-        private set
+    lateinit var walkie: WalkieService private set // only after [settings]
+
+    lateinit var calls: CallHub private set // only after [settings]
 
     /** Shared folders, both directions. Only after [settings]. */
     lateinit var folders: FolderHost
@@ -109,15 +109,13 @@ object NearbyHub {
     /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
     lateinit var av: AvService
         private set
-    /** Casting, both directions. Only after [settings]. */
-    lateinit var cast: CastService
-        private set
+    lateinit var cast: CastService private set // casting; only after [settings]
 
     /** Pictures of screens, both directions. Only after [settings]. */
     lateinit var screen: ScreenService
         private set
 
-    /** The temporary direct network. Only after [settings]. */
+    /** The temporary direct network. */
     lateinit var link: LinkService
         private set
 
@@ -210,6 +208,8 @@ object NearbyHub {
                 { trust.find(it) != null }, ::isFriend, { needs.browse }, deviceList::value, { mesh.outer() },
                 { socket, id -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }) { mesh.onReach(it) }
             services.register(reach); nearbyReachDial = reach
+            calls = CallHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach).also(services::register)
+            reach.onDatagram = calls::datagram
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,

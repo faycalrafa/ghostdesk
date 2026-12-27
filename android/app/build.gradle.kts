@@ -152,6 +152,7 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core) // QR codes: reading and writing
+    implementation(libs.webrtc) // calls: sound and pictures
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

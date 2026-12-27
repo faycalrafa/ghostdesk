@@ -1,0 +1,331 @@
+package com.ghostdesk.android.call
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.nearby.NearbyChannel
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.NearbyPacket
+import com.ghostdesk.android.nearby.NearbyServiceAsk
+import com.ghostdesk.android.nearby.NearbyServiceHandler
+import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.PersonCard
+import com.ghostdesk.android.nearby.nearbyPlain
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
+import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStreamTrack
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
+
+private const val TICK_MS = 200L
+
+private data class ChannelCallWire(val channel: NearbyChannel) : CallWire {
+    override val device: String get() = channel.peer
+    override val incoming: Boolean get() = channel.incoming
+    override val tag: Any? get() = channel.tag
+    override fun send(message: JsonObject) = channel.send(message)
+    override fun close(why: String) = channel.close(why)
+}
+
+/** What the screens show of the call beside its [CallState]. */
+data class CallView(
+    val mic: Boolean = false, val cam: Boolean = false, val own: VideoTrack? = null,
+    val theirCam: VideoTrack? = null, val theirScreen: VideoTrack? = null
+)
+
+/**
+ * The call of this phone, once per process: [CallService] with the microphone, camera, connection, ringing and sound
+ * that belong to it. Its own parts run on the main thread.
+ */
+class CallHub internal constructor(
+    private val context: Context, services: NearbyServices, people: CallPeople, devices: () -> List<NearbyDevice>,
+    card: () -> PersonCard?, reach: CallDatagrams
+) : NearbyServiceHandler {
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** The chat reads and writes files: not on the screen's thread. */
+    private val files = Executors.newSingleThreadExecutor { Thread(it, "nearby-call").apply { isDaemon = true } }
+    private val kept = object : CallPeople by people {
+        override fun line(contact: String, call: String, out: Boolean, ms: Long, why: String) =
+            files.execute { people.line(contact, call, out, ms, why) }
+    }
+    private val service: CallService = CallService(kept, object : CallLines {
+        override fun devices() = devices()
+        override fun card() = card()
+
+        override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? =
+            services.open(device, CALL_SERVICE, args, tag) { channel, why -> if (channel == null) failed(why) }
+
+        override fun bridge(device: String): CallDatagramBridge? = runCatching { CallBridge(reach, device) }
+            .onFailure { AppLog.w("Call", "No way through another device: ${it.javaClass.simpleName}") }.getOrNull()
+    }, android.os.SystemClock::elapsedRealtime)
+
+    val state: StateFlow<CallState> get() = service.state
+    private val shown = MutableStateFlow(CallView())
+    val view: StateFlow<CallView> = shown.asStateFlow()
+
+    private val engine by lazy { CallEngine(context) }
+    private var peer: CallPeer? = null
+    private var peerCall = ""
+    private var seen = 0L
+    private var micSource: AudioSource? = null
+    private var mic: AudioTrack? = null
+    private var camSource: VideoSource? = null
+    private var cam: VideoTrack? = null
+    private var capturer: CameraVideoCapturer? = null
+    private var helper: SurfaceTextureHelper? = null
+    private val sound = CallSound(context)
+    private val ringer = CallRinger(context)
+    private var last = CallState()
+
+    /* ---- the service ---- */
+
+    override val name = CALL_SERVICE
+    override val requiresFast = true
+    override fun judge(ask: NearbyServiceAsk) = service.judge(ask)
+    override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) = service.opened(ChannelCallWire(channel), ask)
+
+    override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
+        if (kind != NearbyPacket.JSON) return
+        val message = runCatching { Json.parseToJsonElement(String(data)) as? JsonObject }.getOrNull() ?: return
+        service.packet(ChannelCallWire(channel), message)
+    }
+
+    override fun onClose(channel: NearbyChannel, reason: String) = service.closed(ChannelCallWire(channel), reason)
+
+    internal fun datagram(from: String, data: ByteArray) = service.datagram(from, data)
+
+    init {
+        scope.launch { service.state.collect(::follow) }
+        scope.launch {
+            while (true) {
+                delay(TICK_MS)
+                if (service.state.value.phase != CallPhase.IDLE) service.tick()
+            }
+        }
+    }
+
+    /* ---- the owner; main thread ---- */
+
+    /** Calls [contact]; [wrong] gets why nothing rings. */
+    fun call(contact: String, wrong: (String) -> Unit) {
+        files.execute {
+            val problem = service.start(contact)
+            main.post { if (problem != null) wrong(problem) else CallForegroundService.start(context) }
+        }
+    }
+
+    fun answer() {
+        if (service.take()) CallForegroundService.start(context)
+    }
+
+    fun hangUp() = service.hangUp()
+
+    fun toggleMic() {
+        val track = mic
+        if (track == null) takeMic() else {
+            track.setEnabled(!shown.value.mic) // sends silence; the microphone stays open
+            shown.value = shown.value.copy(mic = !shown.value.mic)
+        }
+        tell()
+        CallForegroundService.start(context)
+    }
+
+    fun toggleCam() {
+        if (cam != null) stopCam() else takeCam()
+        tell()
+        sound.route(shown.value.cam, state.value.theirs)
+        CallForegroundService.start(context)
+    }
+
+    fun switchCamera() {
+        capturer?.switchCamera(null)
+    }
+
+    /** For the pictures. */
+    internal val eglContext get() = engine.egl.eglBaseContext
+
+    /* ---- following the state ---- */
+
+    private fun say(words: String) = main.post { Toast.makeText(context, words, Toast.LENGTH_LONG).show() }
+
+    private fun allowed(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun follow(state: CallState) {
+        val before = last
+        last = state
+        ringer.show(state)
+        if (state.phase != CallPhase.IDLE && before.phase == CallPhase.IDLE && !state.incoming) quiet()
+        if (state.phase == CallPhase.OPEN && before.phase == CallPhase.RINGING_IN) quiet()
+        if (state.live && !before.live) {
+            sound.start(shown.value.cam, state.theirs)
+            if (allowed(Manifest.permission.RECORD_AUDIO)) takeMic() else say("The microphone is not allowed.")
+            tell()
+        }
+        if (state.phase == CallPhase.OPEN && peerCall != state.id) connect(state)
+        if (state.phase == CallPhase.OPEN) {
+            for ((n, signal) in state.signals) if (n > seen) {
+                seen = n
+                peer?.take(signal)
+            }
+        }
+        if (state.live && (state.theirs != before.theirs || state.phase != before.phase)) sound.route(shown.value.cam, state.theirs)
+        if (state.phase == CallPhase.IDLE && before.phase != CallPhase.IDLE) {
+            val words = callEndWords(state.why, nearbyPlain(state.name), before.incoming)
+            if (words.isNotEmpty()) say(words)
+            finish()
+        }
+    }
+
+    /** The walkie-talkie and a voice message give up the microphone. */
+    private fun quiet() {
+        NearbyHub.walkie.leave()
+        NearbyHub.inChat {
+            NearbyHub.voice.finish(false)
+            NearbyHub.voice.stop()
+        }
+    }
+
+    private fun connect(state: CallState) {
+        peerCall = state.id
+        var connected = false
+        try {
+            val made = CallPeer(
+                engine, send = { service.signal(it) },
+                tracks = { next -> main.post { theirs(next) } },
+                connection = { ok ->
+                    main.post {
+                        if (ok) connected = true else {
+                            say(callEndWords(if (connected) "connection" else "unreachable", nearbyPlain(state.name), false))
+                            hangUp()
+                        }
+                    }
+                }
+            )
+            peer = made
+            mic?.let { made.set(MIC_LINE, it) }
+            cam?.let { made.set(CAM_LINE, it) }
+            if (!state.incoming) made.offer()
+        } catch (e: Exception) {
+            AppLog.e("Call", "The connection cannot be made: $e")
+            hangUp()
+        }
+    }
+
+    private fun theirs(tracks: List<MediaStreamTrack?>) {
+        if (peer == null) return
+        shown.value = shown.value.copy(
+            theirCam = tracks.getOrNull(CAM_LINE) as? VideoTrack, theirScreen = tracks.getOrNull(SCREEN_LINE) as? VideoTrack
+        )
+    }
+
+    private fun tell() = service.media(CallMedia(mic = shown.value.mic, cam = shown.value.cam))
+
+    private fun takeMic() {
+        if (mic != null || !allowed(Manifest.permission.RECORD_AUDIO)) return say("The microphone is not allowed.").let {}
+        try {
+            val source = engine.factory.createAudioSource(MediaConstraints())
+            val track = engine.factory.createAudioTrack("mic", source)
+            micSource = source
+            mic = track
+            peer?.set(MIC_LINE, track)
+            shown.value = shown.value.copy(mic = true)
+        } catch (e: Exception) {
+            AppLog.w("Call", "The microphone cannot be used: ${e.javaClass.simpleName}")
+            say("The microphone cannot be used.")
+        }
+    }
+
+    private fun takeCam() {
+        if (!state.value.live || !allowed(Manifest.permission.CAMERA)) return
+        try {
+            val cameras = Camera2Enumerator(context)
+            val first = cameras.deviceNames.sortedByDescending(cameras::isFrontFacing).firstOrNull()
+                ?: return say("The camera cannot be used.").let {}
+            val next = cameras.createCapturer(first, null)
+            val texture = SurfaceTextureHelper.create("call-camera", engine.egl.eglBaseContext)
+            val source = engine.factory.createVideoSource(false)
+            next.initialize(texture, context, source.capturerObserver)
+            next.startCapture(1280, 720, 30)
+            val track = engine.factory.createVideoTrack("cam", source)
+            capturer = next
+            helper = texture
+            camSource = source
+            cam = track
+            peer?.set(CAM_LINE, track)
+            shown.value = shown.value.copy(cam = true, own = track)
+        } catch (e: Exception) {
+            AppLog.w("Call", "The camera cannot be used: ${e.javaClass.simpleName}")
+            say("The camera cannot be used.")
+        }
+    }
+
+    private fun stopCam() {
+        peer?.set(CAM_LINE, null)
+        shown.value = shown.value.copy(cam = false, own = null)
+        val capture = capturer
+        val track = cam
+        val source = camSource
+        val texture = helper
+        capturer = null
+        cam = null
+        camSource = null
+        helper = null
+        val free = {
+            runCatching {
+                capture?.stopCapture()
+                capture?.dispose()
+                track?.dispose()
+                source?.dispose()
+                texture?.dispose()
+            }.onFailure { AppLog.w("Call", "The camera did not close: ${it.javaClass.simpleName}") }
+        }
+        // After the sender let go of the track.
+        peer?.let { p -> main.postDelayed({ free() }, 500) } ?: free()
+    }
+
+    private fun finish() {
+        CallForegroundService.stop()
+        val connection = peer
+        peer = null
+        peerCall = ""
+        seen = last.seq
+        val track = mic
+        val source = micSource
+        mic = null
+        micSource = null
+        if (cam != null) stopCam()
+        shown.value = CallView()
+        val free = {
+            runCatching {
+                track?.dispose()
+                source?.dispose()
+            }
+            Unit
+        }
+        connection?.close { main.post(free) } ?: free()
+        sound.end()
+    }
+}

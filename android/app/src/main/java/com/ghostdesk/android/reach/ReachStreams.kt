@@ -29,6 +29,8 @@ private const val TICK_MS = 500L
 private const val HELLO_MS = 10_000L
 internal const val REACH_JSON = 1
 internal const val REACH_DATA = 0x80
+internal const val REACH_DGRAM = 0x81
+internal const val REACH_DGRAM_MAX = 1400
 internal const val REACH_CHUNK = 65536
 internal const val REACH_WINDOW = 1 shl 20
 internal const val REACH_MORE = 256 shl 10
@@ -49,7 +51,7 @@ internal interface ReachWire {
 /** A [NearbyChannel] as a wire; equal for the same channel. */
 internal data class ChannelWire(val channel: NearbyChannel) : ReachWire {
     override val backlog: Int get() = channel.backlog
-    override fun send(kind: Int, data: ByteArray) = channel.send(kind, data)
+    override fun send(kind: Int, data: ByteArray) = channel.send(kind, data, droppable = kind == REACH_DGRAM)
     override fun close(why: String) = channel.close(why)
 }
 
@@ -120,6 +122,21 @@ internal class ReachStream(private val link: ReachLink, val s: Long) {
     private var taken = 0
     var unconfirmed = 0
 
+    /** Who is at the far end. */
+    var peer = ""
+
+    /** For datagrams alone: its socket reads the end, and closing that socket leaves the stream. */
+    var dgram = false
+        private set
+
+    fun carryDatagrams() = synchronized(lock) {
+        dgram = true
+        chunks.clear()
+        held = 0
+        offset = 0
+        lock.notifyAll()
+    }
+
     /** False when the far side sent more than the window allows. */
     fun put(data: ByteArray): Boolean {
         if (held + data.size > REACH_WINDOW) return false
@@ -144,7 +161,7 @@ internal class ReachStream(private val link: ReachLink, val s: Long) {
         override fun read(buffer: ByteArray, at: Int, length: Int): Int = synchronized(lock) {
             if (length == 0) return 0
             while (chunks.isEmpty()) {
-                if (gone || closed) return -1
+                if (gone || closed || dgram) return -1
                 lock.wait()
             }
             val chunk = chunks.first()
@@ -174,7 +191,7 @@ internal class ReachStream(private val link: ReachLink, val s: Long) {
         override fun write(buffer: ByteArray, at: Int, length: Int) = synchronized(lock) {
             var done = 0
             while (done < length) {
-                if (gone || closed || link.dead) throw IOException("The stream is closed")
+                if (gone || closed || dgram || link.dead) throw IOException("The stream is closed")
                 val room = REACH_WINDOW - unconfirmed
                 if (room <= 0 || !link.maySend()) {
                     lock.wait(DRAIN_MS) // the channel drains without telling
@@ -188,7 +205,7 @@ internal class ReachStream(private val link: ReachLink, val s: Long) {
         }
     }
 
-    val socket: Socket = StreamSocket(input, output) { drop() }
+    val socket: Socket = StreamSocket(input, output) { if (!dgram) drop() }
 }
 
 /**

@@ -16,3 +16,4 @@ slice 10: pass — gradle testDebugUnitTest lintDebug assembleDebug assembleDebu
 - Slice 14: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug, assembleDebugAndroidTest BUILD SUCCESSFUL; WalkieTest 11/11, WalkieRoomTest 4/4; emulator screen tests 9/9; check_ui ok; check_caps 0 violations
 - Slice 15: pass — cmake --build build-full; ctest test_(call|chat|chat_store|sync|reach|walkie) 6/6; ctest -E test_mdns 75/75; headless build ok; check_caps 0 violations
 - Slice 16: pass — bun types, 105 tests, build ok; desktop-start camera and screen refused without a call; desktop-shots 22 pictures, no error or overflow; check_ui ok; check_caps 0 violations
+- Slice 17: pass — gradle testDebugUnitTest lintDebug assembleDebug minifyReleaseWithR8 BUILD SUCCESSFUL; CallTest 5/5; ChatScreensTest 5 runs ok on an emulator; APK +35 MB; check_ui ok; check_caps 1 violation from a file the slice did not touch (desktop/test/sample-state.json); no call run on a device
