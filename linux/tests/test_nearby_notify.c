@@ -263,6 +263,7 @@ static void test_direct(void) {
 
     /* A result ends the wait for a click and takes its place. */
     clear();
+    snprintf(t.id, sizeof(t.id), "00000000000000dd"); /* another transfer: the last may not be put away yet */
     t.state = TR_NEARBY_ACTIVE;
     tr_nearby_notify_change(n, &t);
     WAIT(logged("cancel=Cancel"));

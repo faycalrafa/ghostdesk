@@ -549,7 +549,7 @@ static void test_http_update_contract(const char *host_bin) {
     char resp[8192];
     const char *body = NULL;
     int st = -1;
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 400; ++i) { /* a busy computer starts the host slowly */
         st = http_req(host_port, "GET", "/api/status", NULL, NULL, NULL, resp, sizeof(resp), &body);
         if (st == 401) break;
         nap_ms(50);

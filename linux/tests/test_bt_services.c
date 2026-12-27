@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -228,7 +229,8 @@ static void test_bt_limits(peer_t peers[5]) {
     uint8_t big[4096];
     memset(big, 'x', sizeof(big));
     bool hit_cap = false;
-    for (int i = 0; i < 40; ++i) {
+    /* The writer empties the queue into the socket meanwhile; nobody reads, so that fills too. */
+    for (int i = 0; i < 8192; ++i) {
         if (!tr_nearby_channel_send(ch, 0x22, big, sizeof(big), false)) { hit_cap = true; break; }
     }
     assert(hit_cap);
@@ -387,6 +389,7 @@ static void test_paced_60kbs_chat_latency(void) {
 }
 
 int main(void) {
+    signal(SIGPIPE, SIG_IGN); /* as the host does */
     setup();
     peer_t peers[5];
     for (int i = 0; i < 5; ++i) {

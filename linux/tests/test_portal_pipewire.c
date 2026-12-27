@@ -8,6 +8,7 @@
 #include "input/tr_input_portal.h"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -315,6 +316,7 @@ static void test_after_failure(void) {
 }
 
 int main(void) {
+    signal(SIGPIPE, SIG_IGN); /* as the host does */
     test_after_failure();
     test_restore_token_persistence();
     test_virtual_restore_token_isolation();
