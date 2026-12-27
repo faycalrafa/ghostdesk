@@ -72,7 +72,7 @@
           </g>
         </svg>
         <span class="truncate">Lightsout</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v2.5.1</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v3.0.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -131,24 +131,11 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v2.5.1" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v3.0.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v2.5.1 Release Notes</span>
+          <span id="releaseBtnLabel">v3.0.0 Release Notes</span>
         </a>
-      </div>
-    </section>
-
-    <section id="next" data-after="2.5.1" class="py-6">
-      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
-        <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink mb-1">Coming in the next release</h2>
-        <p class="text-sm text-muted">GhostDesk becomes Lightsout: a new name and a new icon. An installed GhostDesk will update to it.</p>
-        <ul class="mt-3 space-y-2 text-sm text-muted leading-relaxed">
-          <li data-feature="chat"><span class="text-ink font-medium">Chat with people.</span> One conversation for each person, with emoji, photos, files and voice messages, and the first thing you see.</li>
-          <li data-feature="chat-sync"><span class="text-ink font-medium">Your own computers deliver.</span> Your devices share one history. A computer of yours that has your message delivers it after your phone is gone.</li>
-          <li data-feature="talk-live"><span class="text-ink font-medium">Talk live.</span> Hold a button inside a chat and the other person hears you, if they let you.</li>
-        </ul>
-        <p class="mt-3 text-xs text-muted leading-relaxed">People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi. There is no server on the Internet. Files above 1 MB need both devices on. <a href="features.html#chat" class="text-accent hover:underline">Details and limits</a></p>
       </div>
     </section>
 
@@ -157,12 +144,15 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v2.5.1</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v3.0.0</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
-        <p class="text-sm text-muted mb-4">Mesh LAN/Tailscale peer discovery with multi-IP sharing, always-online Android background receiving, Walkie-Talkie notification Reply, BLE Scan nearby, and Trackpad default. <a href="features.html" class="text-accent hover:underline">Details and limits</a></p>
+        <p class="text-sm text-muted mb-4">GhostDesk is now Lightsout, with a new name and icon; an installed GhostDesk updates to it. Chat is between people and is the first thing you see. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi; there is no server on the Internet. Files above 1 MB need both devices on. Update all your own devices. <a href="features.html#chat" class="text-accent hover:underline">Details and limits</a></p>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="chat"><span class="text-ink font-medium">Chat with people.</span> One conversation for each person, with emoji, photos, files and voice messages.</li>
+          <li data-feature="chat-sync"><span class="text-ink font-medium">Your own computers deliver.</span> Your devices share one history. A computer of yours that has your message delivers it after your phone is gone.</li>
+          <li data-feature="talk-live"><span class="text-ink font-medium">Talk live.</span> Hold a button inside a chat and the other person hears you, if they let you.</li>
           <li data-feature="nearby"><span class="text-ink font-medium">Mesh peer discovery &amp; multi-IP sharing.</span> Devices share all local and Tailscale IPs plus verified online peers via TLS <code class="font-mono text-xs text-ink">hello</code> gossip, and Android remembers paired/friend Tailscale IPs so phones find each other over 4G or LAN without a PC.</li>
           <li data-feature="android-app"><span class="text-ink font-medium">Always-online background receiving.</span> <code class="font-mono text-xs text-ink">Ready to receive</code> is now on by default on Android, keeping your device and other users visible and online even after leaving the app.</li>
           <li data-feature="no-network"><span class="text-ink font-medium">BLE on by default &amp; Scan nearby.</span> Bluetooth nearby fallback is enabled by default, with a dedicated <span class="text-ink">Scan nearby</span> button on the Devices tab to re-probe LAN, Tailscale, mesh, and BLE peers on demand.</li>
@@ -174,9 +164,8 @@
           <li data-feature="bluetooth"><span class="text-ink font-medium">Bluetooth controller keys.</span> Added <code class="font-mono text-xs text-ink">PrintScreen</code> and all 8 left/right modifier DOM codes with clean HID report filtering.</li>
           <li data-feature="nearby"><span class="text-ink font-medium">Tailscale fallback grants.</span> Remote control over Tailscale now works even when <code class="font-mono text-xs text-ink">tailscale serve</code> is unavailable via an IP-bound direct token grant.</li>
           <li data-feature="friends"><span class="text-ink font-medium">Friends.</span> Let someone else use a few things, without your account.</li>
-          <li data-feature="chat"><span class="text-ink font-medium">Chat.</span> Messages between devices nearby, with history.</li>
           <li data-feature="remote"><span class="text-ink font-medium">Remote control.</span> Remote, gamepad, or keyboard with trackpad, Ctrl and Esc.</li>
-          <li data-feature="walkie"><span class="text-ink font-medium">Walkie-talkie.</span> One swipe away on the phone, up to 16 in a channel.</li>
+          <li data-feature="walkie"><span class="text-ink font-medium">Walkie-talkie.</span> Channels on the Chats page, up to 16 in one.</li>
           <li data-feature="folders"><span class="text-ink font-medium">Shared folders.</span> You tick who sees which folder.</li>
           <li data-feature="av"><span class="text-ink font-medium">Speaker, microphone and webcam.</span> Lend a device or use your phone.</li>
           <li data-feature="cast"><span class="text-ink font-medium">Casting to a browser.</span> <span data-feature="cast-hub">From Linux: pick a file or a link and the devices.</span></li>
@@ -221,11 +210,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v2.5.1</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v3.0.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/ghostdesk_2.5.1_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/ghostdesk_3.0.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -240,7 +229,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/ghostdesk-headless_2.5.1_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/ghostdesk-headless_3.0.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -255,7 +244,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/GhostDesk-2.5.1-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/GhostDesk-3.0.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -288,9 +277,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Desktop app, ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/ghostdesk_2.5.1_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/ghostdesk-desktop_2.5.1_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v2.5.1/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/ghostdesk_3.0.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/ghostdesk-desktop_3.0.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.0.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>
@@ -430,8 +419,6 @@
           if (btn && rel.html_url) btn.href = rel.html_url;
           document.getElementById('releaseBtnLabel').textContent = ver + ' Release Notes';
           document.getElementById('releaseMeta').textContent = 'Latest: ' + ver;
-          const next = document.getElementById('next');
-          if (next && ver !== 'v' + next.dataset.after) next.remove();
           const wv = document.getElementById('whatsNewVer');
           if (wv) wv.textContent = ver;
           const wd = document.getElementById('whatsNewDate');

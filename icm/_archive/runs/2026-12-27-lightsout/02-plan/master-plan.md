@@ -1,7 +1,7 @@
 # Master plan — Lightsout 3.0.0
 
 - Run slug: `lightsout-people-chat`
-- Spec: `icm/specs/01-spec/output/spec.md`
+- Spec: `icm/_archive/runs/2026-12-27-lightsout/01-spec/spec.md`
 - Status: approved 2026-12-26 by Faycal Rafa (`continue`)
 - Branch: `lightout`, worktree `.claude/worktrees/lightout`. Never commit on `main` in this run.
 
@@ -55,7 +55,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 17 — Android: conversation, composer, tabs
 - [x] Slice 18 — Ask from a chat (assumed requirement 19)
 - [x] Slice 19 — Docs, site, contexts
-- [ ] Slice 20 — Hand test on phone and desktop
+- [x] Slice 20 — Hand test on phone and desktop (emulator and hosts passed, no blocker; real Pixel 5 not run: locked)
 
 ---
 
@@ -241,7 +241,7 @@ Pass when: exit 0, `"ok": true`, `0 broken`.
 
 ## Slice 2 — Logo and icons
 
-The owner's choice stands in the line `Logo:` of `icm/specs/02-plan/output/logo/CHOICE.md`; without that file use `lightsout-b-lights-out.svg`.
+The owner's choice stands in the line `Logo:` of `icm/_archive/runs/2026-12-27-lightsout/02-plan/logo/CHOICE.md`; without that file use `lightsout-b-lights-out.svg`.
 
 **Files and symbols**
 

@@ -23,9 +23,16 @@ Built: new phone app structure, `View screen`, the desktop app. Automated tests 
 - Desktop Tailscale peers (`GET /api/peers` polling, non-nearby online peers list, `PeerPage`, and `Asleep` deduplication).
 - Retired `web/hub/` browser UI (pure JS models moved to `desktop/src/shared/hub/`, `/api/hub/*` restricted to loopback + `X-GhostDesk-Local` key) and retired the Cairo Wayland panel (`ghostdesk-desktop` is the single desktop UI).
 
-## Built, not yet released — 3.0.0: Lightsout
+## Released — 3.0.0: Lightsout
 
 The new name and icon, chat between people with media, one history on a person's devices with delivery by any of them, `Talk live` inside a chat.
+
+Faults seen in the 3.0.0 hand test, none blocking:
+
+- [ ] A friend still on 2.x gets a message twice, once from each of the writer's devices, in two conversations, when both are in reach. Ends when the friend updates.
+- [ ] Live talk: when one device of a person answers, the question stays on the others until it runs out. `accepted` in `gd_walkie.c` and `WalkieService.kt` forget the other invitations but do not close them; needs a new call in the channel layer.
+- [ ] Two messages sent within the clock difference of two devices can change places (follows from `sort` in contract K5).
+- [ ] Hand test on a real phone, with real microphone and speaker (3.0.0 was tried on an emulator only).
 
 ## Later — Streaming speed
 
