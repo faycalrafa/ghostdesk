@@ -111,3 +111,11 @@ and uninstalling loses app data, so a phone fault is fixed forward with 3.0.1. K
 ## Verdict
 
 pass — no blocking defect. The real phone is still open. The release result is not yet known.
+
+## Release result (2026-12-27)
+
+- v3.0.0 published from `b88c754`; CI and Release green. The first Release run (`2203872`) failed on two racing tests
+  (`test_false_cards`, `SyncTest.aRemovalReachesTheThirdDevice`), fixed in the tests only; nothing was published by it.
+- This computer's host updated over the air from 2.5.1 to 3.0.0 and runs. `ghostdesk-desktop` stays 2.4.0 until its
+  `.deb` is installed with root rights.
+- Not run on the real phone (locked). Rollback: see above; Android cannot go back without losing data.
