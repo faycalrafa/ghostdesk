@@ -289,6 +289,17 @@ static void test_two_devices(void) {
     stop_side(&g_c);
 }
 
+/* The chat of `s` has saved this contact, which it does as it takes over a channel. */
+static bool knows(const side_t *s, const char *contact) {
+    char path[600], text[8192];
+    snprintf(path, sizeof(path), "%s/ghostdesk/chat/contacts.json", s->config);
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+    fclose(f);
+    return strstr(text, contact) != NULL;
+}
+
 /* Neither a card of somebody else nor a card that claims another one's device opens their
  * conversation. */
 static void test_false_cards(void) {
@@ -319,7 +330,8 @@ static void test_false_cards(void) {
     tr_nearby_prompt_t p;
     WAIT(tr_nearby_prompts(g_b.n, &p, 1) == 1); /* a stranger, whatever it shows */
     assert(answer_page(&g_b, p.id, true) == 200);
-    WAIT(connected(&g_e));
+    /* Its chat has to hold this channel: before that it would open another one, with its own card. */
+    WAIT(knows(&g_e, g_b.who));
     assert(act(&g_e, "send", g_b.id, "it is fa, honest") == 200);
     WAIT(stored_for(&g_b, g_e.id));
     assert(said(&g_b, "it is fa, honest") == 0 && !stored_for(&g_b, g_e.who));

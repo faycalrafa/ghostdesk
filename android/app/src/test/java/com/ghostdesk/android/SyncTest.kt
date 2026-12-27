@@ -261,12 +261,15 @@ class SyncTest {
     @Test
     fun aRemovedDeviceThatHeardOfItNeverWinsAlsoWhenItComesFirst() = told(first = true)
 
+    /** Whom C meets first after the removal. */
+    private enum class First { REMOVER, REMOVED, BOTH_AT_ONCE }
+
     /** C still has the old key and is paired with E, which A removed while both were away. */
-    private fun removal(first: Boolean) {
-        val a = net.peer("xa$first")
-        val b = net.peer("xb$first")
-        val c = net.peer("xc$first")
-        val e = net.peer("xe$first")
+    private fun removal(first: First) {
+        val a = net.peer("xa")
+        val b = net.peer("xb")
+        val c = net.peer("xc")
+        val e = net.peer("xe")
         net.pair(a, c)
         net.pair(a, e)
         net.pair(c, e)
@@ -283,14 +286,15 @@ class SyncTest {
         net.until("a new key") { a.key != old }
         val kept = a.key
         assertNull(a.chat.send(b.id, "without it"))
-        if (first) {
+        if (first == First.REMOVED) {
             meet(c, e)
             assertNull(c.chat.send(b.id, "not known yet"))
             net.until("not known yet") { e.has(b, "not known yet") }
         }
         e.heard.clear()
-        c.sees(a, e)
+        if (first == First.REMOVER) c.sees(a) else c.sees(a, e)
         net.until("A's key stays") { oneKey(a, c) && c.has(b, "without it") && !paired(c, e) }
+        c.sees(a, e)
         e.sees(a, c)
         assertNull(e.chat.send(b.id, "let me in"))
         assertNull(c.chat.send(b.id, "nor this"))
@@ -299,10 +303,13 @@ class SyncTest {
         assertEquals(kept, a.key)
         assertTrue(!oneKey(a, e) && c.person.dropped(e.id) && !names(c, e))
         assertFalse(a.has(b, "let me in") || e.has(b, "without it") || e.has(b, "nor this"))
-        if (!first) assertFalse("secret" in e.heard || "rec" in e.heard)
+        assertFalse("the new key stays from it: ${e.heard}", "secret" in e.heard)
+        // Until C has heard of the removal, E is an own device and gets what C had before.
+        if (first == First.REMOVER) assertFalse("nothing at all: ${e.heard}", "rec" in e.heard)
 
         // `Pair again` on A.
-        net.until("told") { !paired(e, c) }
+        // C tells E once, and only when E was in reach as C heard of the removal.
+        if (first != First.REMOVER) net.until("told") { !paired(e, c) }
         assertTrue(a.trust.allow(e.id))
         net.pair(a, e)
         a.owner.allow(e.id)
@@ -312,10 +319,13 @@ class SyncTest {
     }
 
     @Test
-    fun aRemovalReachesTheThirdDevice() = removal(first = false)
+    fun aRemovalReachesTheThirdDevice() = removal(First.REMOVER)
 
     @Test
-    fun aRemovalReachesTheThirdDeviceAlsoWhenItMetTheRemovedOneFirst() = removal(first = true)
+    fun aRemovalReachesTheThirdDeviceAlsoWhenItMetTheRemovedOneFirst() = removal(First.REMOVED)
+
+    @Test
+    fun aRemovalReachesTheThirdDeviceAlsoWhenItMeetsBothAtOnce() = removal(First.BOTH_AT_ONCE)
 
     @Test
     fun theOthersStayThePersonWhenOneLeaves() {
