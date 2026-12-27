@@ -16,6 +16,8 @@
 .aboutHead h2 { font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.015em; }
 .aboutHead p { color: var(--text-muted); }
 .aboutHead .aboutBy { margin-top: 6px; color: var(--text-dim); font-size: 13px; }
+.codePlace { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: 24px 16px; text-align: center; }
+.qrCode { border-radius: 8px; }
 @media (max-width: 719px) {
   .card > :is(div, form).row { flex-wrap: wrap; }
   .card > :is(div, form).row .rowWords { flex: 1 1 170px; }

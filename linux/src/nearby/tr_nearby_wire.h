@@ -61,7 +61,8 @@ typedef enum {
     TR_NEARBY_MESSAGE_PAIR,
     TR_NEARBY_MESSAGE_CONNECT,
     TR_NEARBY_MESSAGE_UNPAIR,
-    TR_NEARBY_MESSAGE_SERVICE
+    TR_NEARBY_MESSAGE_SERVICE,
+    TR_NEARBY_MESSAGE_JOIN
 } tr_nearby_message_t;
 
 typedef struct {
@@ -95,6 +96,10 @@ bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out)
 /* Caller frees. `reason` is used by "refuse" and "error", `saved` by "done".
  * NULL for an unknown type or reason, or a negative count. */
 char *tr_nearby_reply_build(const char *type, const char *reason, int64_t saved);
+
+/* {"v":1,"type":"join","token","name","device"}: the token of a shown QR code, 32 hex digits.
+ * `token` is empty on failure. */
+bool tr_nearby_join_parse(const char *json, size_t len, char token[33]);
 
 /* ---- pairing (tr_nearby_wire_pair.c) ---- */
 

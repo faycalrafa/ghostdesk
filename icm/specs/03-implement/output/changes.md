@@ -261,3 +261,33 @@ Deviations:
 - `PersonCard` draws its own dot and line: `StatusLine` takes a device. It shows no unread count.
 - A username lookalike with no request stays under `My devices`, with its warning, as before.
 - The question to remove a friend is the present one, so its button says "End friendship".
+
+## Slice 11 — QR codes: host and desktop
+
+Files: `linux/src/nearby/tr_nearby_qr.{c,h}` and `tr_nearby_receive_files.{c,h}` (new), `tr_nearby_wire.{c,h}`,
+`tr_nearby_receive.c`, `tr_nearby_friend_service.c`, `linux/src/host/tr_host_nearby_pair.c`, `linux/CMakeLists.txt`,
+`desktop/src/ui/parts/{QrCode,Icon}.tsx`, `desktop/src/ui/settings/{AddCode.tsx,Settings.tsx,settings.css}`,
+`devices/DeviceList.tsx`, `main/calls.ts`, `shared/api.ts`, words (nine), `icm/docs/ui-kit.md`, `linux/CONTEXT.md`,
+`desktop/CONTEXT.md`, `icm/_rules/11-stack-adapters.md`.
+
+Tests added: `linux/tests/test_nearby_qr.c` (store: once, wrong, 5 min, five wrong; `friend` with a token; `join`
+without account, over Bluetooth, wrong, under `paired`), one case in `desktop/test/settings.test.tsx`.
+
+UI: Sibling: `settings/DirectLink.tsx` · Recipe: Settings · Components: `Card`, `Tabs`, `Button`, `QrCode`.
+Pictures: `dist/shots/desktop-qr/` (dark, narrow and wide; no light theme picture).
+
+Verification: `cmake --build linux/build-full`, ctest `^test_(nearby|host_nearby)` 20/20; desktop types, 94 tests,
+build ok; check_ui ok; check_caps 0 violations.
+
+Deviations:
+- The routes are in `tr_host_nearby_pair.c`, which holds the route table (`tr_host_nearby.c` is at its cap).
+- `join` and the text of the code are in `tr_nearby_qr.c`; `tr_nearby.h` got the field `qr`.
+- `qr-hide` takes `{"kind":"f"|"d"}`; `until` is Unix time in ms. `parts/Icon.tsx` got `qr`, `settings.css`
+  two rules.
+- `join` is let in also while only paired devices may ask (showing the code is leave enough), and it allows a
+  removed device again. Refusals are `invalid`, or `limit` for a blocked address. Android must do both the same.
+- `friend` with a token from a stranger stays refused `hidden` while only paired devices may ask (the service layer
+  decides that before the token is seen). A wrong token is an ordinary request. Android: the same.
+- `u` is the device name without an account. A text over 271 bytes (what `MiniQr` holds) gives up addresses but
+  the first, then the end of `u`: Android's parser must take any number of addresses from 0 to 4, and an empty `u`.
+- The page does not learn that a code was used; it keeps showing it until it ends.

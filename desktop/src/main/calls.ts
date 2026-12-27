@@ -1,7 +1,7 @@
 // Every request that the window can cause, as one function each. A value that does not look right never
 // reaches the host, and no text of an error repeats a value: one of them is a passkey.
 
-import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, Talk, Who } from '../shared/api.ts';
+import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, QrKind, Talk, Who } from '../shared/api.ts';
 
 export interface HostCall {
   path: string;
@@ -97,6 +97,7 @@ const TALKS: readonly Talk[] = ['ask', 'on', 'off'];
 const LEVELS: readonly Level[] = ['read', 'add', 'full'];
 const MODES: readonly AvMode[] = ['speaker', 'mic', 'camera'];
 const WHO: readonly Who[] = ['everyone', 'paired', 'nobody'];
+const CODES: readonly QrKind[] = ['f', 'd'];
 
 const post = (path: string, body: Record<string, unknown> = {}, timeoutMs?: number): HostCall =>
   ({ path, method: 'POST', body, ...(timeoutMs ? { timeoutMs } : {}) });
@@ -212,6 +213,8 @@ const BUILDERS: Builders = {
   account: (user, passkey) => nearby('account', { user: text(user, 64), passkey: text(passkey, 128) }),
   accountRemove: () => nearby('account', { user: null }),
   accountLater: () => nearby('account', { later: true }),
+  qrShow: (kind) => nearby('qr', { kind: oneOf(kind, CODES) }),
+  qrHide: (kind) => nearby('qr-hide', { kind: oneOf(kind, CODES) }),
 
   directOn: (on) => post('/api/direct', { enabled: flag(on) }),
   directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),

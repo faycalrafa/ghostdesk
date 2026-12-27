@@ -102,7 +102,10 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         return ask->relation == TR_NEARBY_FRIEND ? TR_NEARBY_LET_IN : TR_NEARBY_ASK_OWNER;
     } else {
         const bool friends = ask->relation == TR_NEARBY_FRIEND || known(n, TR_NEARBY_FRIENDS, ask->id, theirs) ||
-                             known(n, TR_NEARBY_ASKS, ask->id, theirs);
+                             known(n, TR_NEARBY_ASKS, ask->id, theirs) ||
+                             (tr_jv_get(ask->args, "token") && /* the one of a shown QR code */
+                              tr_nearby_qr_take(&n->qr, TR_NEARBY_QR_FRIEND, tr_jv_str(tr_jv_get(ask->args, "token"), ""),
+                                                tr_nearby_now_ms()));
         *answer = message(n, NULL, friends ? "friends" : "waiting");
         return TR_NEARBY_LET_IN;
     }

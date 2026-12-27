@@ -10,6 +10,9 @@ export type AskWhat = 'control' | 'screen' | 'folders';
 
 type Done = Record<string, never>;
 
+/** What a shown QR code is for: to become friends, or to join this account. */
+export type QrKind = 'f' | 'd';
+
 /** What the page knows of a file it sends in a chat; `thumb` is a small JPEG in base64. */
 export interface FileInfo { photo: boolean; w?: number; h?: number; thumb?: string; mime?: string }
 /** The same for a photo that the page made itself, with its caption. */
@@ -102,6 +105,9 @@ export interface HostCalls {
   account: (user: string, passkey: string) => Done;
   accountRemove: () => Done;
   accountLater: () => Done;
+  /** `until` in Unix milliseconds; `rows` of 0 and 1 are the modules of the picture. */
+  qrShow: (kind: QrKind) => { text: string; until: number; rows: string[] };
+  qrHide: (kind: QrKind) => Done;
 
   directOn: (on: boolean) => Done;
   directPort: (port: number) => Done;

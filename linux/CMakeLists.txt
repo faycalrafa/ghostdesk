@@ -171,6 +171,9 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_mesh.c
   src/nearby/tr_nearby_receive.c
+  src/nearby/tr_nearby_receive_files.c
+  src/nearby/tr_nearby_qr.c
+  "${TR_SHARED_DIR}/MiniQr.c"
   src/nearby/tr_nearby_service.c
   src/nearby/tr_nearby_friends.c
   src/nearby/tr_nearby_friends_file.c
@@ -1151,6 +1154,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     ${NEARBY_SOURCES})
   add_executable(test_nearby_friends tests/test_nearby_friends.c ${NEARBY_SOURCES})
   add_executable(test_nearby_beacon tests/test_nearby_beacon.c ${NEARBY_SOURCES})
+  add_executable(test_nearby_qr tests/test_nearby_qr.c ${NEARBY_SOURCES})
   add_executable(test_nearby_routes tests/test_nearby_nonip_routes.c ${NEARBY_SOURCES})
   target_compile_definitions(test_nearby_routes PRIVATE TR_NEARBY_TLS_NO_WEAK_BLE=1)
   target_link_options(test_nearby_routes PRIVATE -Wl,--wrap=tr_ble_connect)
@@ -1220,7 +1224,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
   foreach(t test_nearby_account test_nearby_access test_nearby_auto test_nearby_channel test_nearby_friends test_nearby_routes
-      test_nearby_beacon)
+      test_nearby_beacon test_nearby_qr)
     target_include_directories(${t} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/include"
       "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -1920,8 +1924,10 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_services.c
     src/services/gd_friends.c
     src/tr_json.c
+    "${TR_SHARED_DIR}/MiniQr.c"
   )
   target_include_directories(test_host_nearby PRIVATE
+    "${TR_SHARED_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc/include"
@@ -2079,11 +2085,13 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   endif()
 endif()
 
-# Whatever links the nearby engine also links the service `reach` and lo_reach (the outer-network trace).
+# Whatever links the nearby engine also links its later parts, the service `reach` and lo_reach (the
+# outer-network trace).
 get_property(TR_ALL_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target ${TR_ALL_TARGETS})
   get_target_property(TR_SOURCES_OF ${target} SOURCES)
   if(target MATCHES "^test_" AND "src/nearby/tr_nearby.c" IN_LIST TR_SOURCES_OF)
+    target_sources(${target} PRIVATE src/nearby/tr_nearby_receive_files.c src/nearby/tr_nearby_qr.c)
     if(NOT "src/nearby/tr_reach.c" IN_LIST TR_SOURCES_OF)
       target_sources(${target} PRIVATE src/nearby/tr_reach.c src/nearby/tr_reach_stream.c src/nearby/tr_reach_pass.c)
     endif()

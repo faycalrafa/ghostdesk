@@ -190,9 +190,24 @@ tr_nearby_message_t tr_nearby_message_type(const char *json, size_t len) {
                               : tr_nearby_wire_is(type, "connect") ? TR_NEARBY_MESSAGE_CONNECT
                               : tr_nearby_wire_is(type, "unpair")  ? TR_NEARBY_MESSAGE_UNPAIR
                               : tr_nearby_wire_is(type, "service") ? TR_NEARBY_MESSAGE_SERVICE
+                              : tr_nearby_wire_is(type, "join")    ? TR_NEARBY_MESSAGE_JOIN
                                                                    : TR_NEARBY_MESSAGE_OTHER;
     tr_json_free(root);
     return out;
+}
+
+bool tr_nearby_join_parse(const char *json, size_t len, char token[33]) {
+    token[0] = '\0';
+    tr_jv_t *root = tr_nearby_wire_parse(json, len);
+    if (!root) return false;
+    const tr_jv_t *v = tr_jv_get(root, "v"), *t = tr_jv_get(root, "token");
+    char name[64];
+    bool ok = tr_jv_is_int(v) && v->u.num.i == 1 && tr_nearby_wire_is(tr_jv_get(root, "type"), "join") &&
+              copy_text_jv(tr_jv_get(root, "name"), name, sizeof(name)) && tr_jv_is_str(tr_jv_get(root, "device")) &&
+              tr_jv_is_str(t) && t->u.str.len == 32 && strspn(t->u.str.s, "0123456789abcdef") == 32;
+    if (ok) memcpy(token, t->u.str.s, 33);
+    tr_json_free(root);
+    return ok;
 }
 
 static bool wire_ipv4_shareable(const char *s, size_t len, char out[16]) {

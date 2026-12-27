@@ -1,9 +1,16 @@
 #include "tr_host_nearby_internal.h"
 
 #include "nearby/tr_nearby_identity.h"
+#include "nearby/tr_nearby_qr.h"
 #include "nearby/tr_nearby_text.h"
+#include "MiniQr.h"
 
 #include <string.h>
+#include <time.h>
+
+/* Weak: tests that fake the nearby engine show no QR code. */
+#pragma weak tr_nearby_qr_new
+#pragma weak tr_nearby_qr_end
 
 /* ---- callbacks ---- */
 
@@ -117,6 +124,54 @@ static void handle_who(struct tr_host_nearby *h, tailhttp_conn_t *conn, const tr
     }
 }
 
+static bool qr_kind(const tr_jv_t *body, tr_nearby_qr_kind_t *kind) {
+    const char *k = tr_jv_str(tr_jv_get(body, "kind"), "");
+    *kind = strcmp(k, "d") == 0 ? TR_NEARBY_QR_DEVICE : TR_NEARBY_QR_FRIEND;
+    return strcmp(k, "d") == 0 || strcmp(k, "f") == 0;
+}
+
+/* {"text","until" in Unix ms,"rows":["0101…"]}: the code and the modules of its picture. */
+static void handle_qr(struct tr_host_nearby *h, tailhttp_conn_t *conn, const tr_jv_t *body) {
+    tr_nearby_qr_kind_t kind;
+    if (!qr_kind(body, &kind)) {
+        invalid(conn);
+        return;
+    }
+    char text[TR_NEARBY_QR_TEXT_MAX + 1];
+    uint8_t code[MINIQR_BUF_LEN];
+    const char *why = tr_nearby_qr_new ? tr_nearby_qr_new(h->n, kind, text) : "No code could be made.";
+    if (!why && !miniqr_encode((const uint8_t *)text, strlen(text), code)) why = "No code could be made.";
+    if (why) {
+        tailhttp_send_error(conn, 400, why, NULL, false);
+        return;
+    }
+    tr_jb_t jb;
+    tr_jb_init(&jb, 4096);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "text", text);
+    tr_jb_kv_int(&jb, "until", (int64_t)time(NULL) * 1000 + TR_NEARBY_QR_LIFE_MS);
+    tr_jb_kv_arr_begin(&jb, "rows");
+    const int size = miniqr_getSize(code);
+    for (int y = 0; y < size; ++y) {
+        char row[MINIQR_MAX_SIZE + 1] = "";
+        for (int x = 0; x < size; ++x) row[x] = miniqr_getModule(code, x, y) ? '1' : '0';
+        tr_jb_str(&jb, row);
+    }
+    tr_jb_arr_end(&jb);
+    tr_jb_obj_end(&jb);
+    tr_host_nearby_send_built(conn, &jb);
+}
+
+static void handle_qr_hide(struct tr_host_nearby *h, tailhttp_conn_t *conn, const tr_jv_t *body) {
+    tr_nearby_qr_kind_t kind;
+    if (!qr_kind(body, &kind)) {
+        invalid(conn);
+        return;
+    }
+    if (tr_nearby_qr_end) tr_nearby_qr_end(h->n, kind);
+    tr_host_nearby_send_ok(conn);
+}
+
 /* Every string, since a passkey may also have been sent under another name. */
 static void wipe(tr_jv_t *v) {
     if (!v) return;
@@ -133,6 +188,8 @@ bool tr_host_nearby_pair_route(struct tr_host_nearby *h, tailhttp_conn_t *conn, 
     } routes[] = {{"pair", handle_pair},
                   {"unpair", handle_unpair},
                   {"who", handle_who},
+                  {"qr", handle_qr},
+                  {"qr-hide", handle_qr_hide},
                   {"account", tr_host_nearby_handle_account},
                   {"connect", tr_host_nearby_handle_connect},
                   {"access-answer", tr_host_nearby_handle_access_answer},

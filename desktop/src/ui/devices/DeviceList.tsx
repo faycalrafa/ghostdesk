@@ -2,7 +2,7 @@ import type { AppState, HubState } from '../../shared/api.ts';
 import { act, copy, say } from '../act.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
-import { Button } from '../parts/Button.tsx';
+import { Button, IconButton } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
@@ -59,6 +59,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
   return (
     <ListPane
       title={t('hub.devices')}
+      actions={<IconButton icon="qr" label={t('desk.addByCode')} onClick={() => go({ tab: 'settings', setting: 'code' })} />}
       foot={hub && <OwnComputer hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
     >
       {setUp && (

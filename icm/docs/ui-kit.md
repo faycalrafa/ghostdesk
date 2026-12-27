@@ -30,6 +30,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Result of an action | `say()`, `act()` | `act.ts` | drawn by `parts/Toast.tsx`; `act` reports failures itself |
 | Nothing here | `Empty` | `parts/Empty.tsx` | `mood` from `icm/_rules/14-mascot.md`; `small` in a list pane |
 | Request of another device | `Requests` | `requests/Requests.tsx` | the only thing that may appear over a page by itself |
+| QR code | `QrCode` | `parts/QrCode.tsx` | rows of 0 and 1; black on white in both themes, 220 px; only for what a camera scans |
 | Progress | `.progress` on `<progress>` | `theme/parts.css` | |
 
 ## Desktop page frames

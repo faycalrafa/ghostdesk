@@ -6,6 +6,7 @@
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_mesh.h"
+#include "tr_nearby_qr.h"
 #include "tr_nearby_route.h"
 #include "tr_nearby_scan.h"
 #include "tr_nearby_transfer.h"
@@ -370,6 +371,7 @@ struct tr_nearby {
     struct tr_nearby_search *search;
     struct tr_reach *reach;
     bool (*welcome_hook)(void *, const char *); void *welcome_user;
+    tr_nearby_qr_t qr; /* has its own lock */
 };
 
 /* Runs `fn` on its own thread; `fn` ends with tr_nearby_worker_done(). */

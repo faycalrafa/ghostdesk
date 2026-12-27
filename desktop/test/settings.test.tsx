@@ -10,6 +10,8 @@ import type { AppState } from '../src/shared/api.ts';
 import { reportText } from '../src/ui/settings/About.tsx';
 import { accountProblem } from '../src/ui/settings/AccountDialog.tsx';
 import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
+import { buildCall } from '../src/main/calls.ts';
+import { QrCode } from '../src/ui/parts/QrCode.tsx';
 import { PAGES, SettingsPage } from '../src/ui/settings/Settings.tsx';
 import { updateLine } from '../src/ui/settings/Updates.tsx';
 import sample from './sample-state.json';
@@ -67,7 +69,7 @@ test('a switch that failed says so', async () => {
 });
 
 test('every page of the settings can be drawn', () => {
-  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'startup', 'updates', 'about']);
+  expect(PAGES.map((page) => page.id)).toEqual(['account', 'privacy', 'link', 'code', 'startup', 'updates', 'about']);
   for (const page of PAGES) {
     const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
     expect(html.length, page.id).toBeGreaterThan(400);
@@ -103,4 +105,14 @@ test('addresses of the local network come first, those of containers last', () =
   const ip = (address: string, internal = false) => [{ address, family: 'IPv4', internal }];
   expect(ownAddresses({ lo: ip('127.0.0.1', true), docker0: ip('172.17.0.1'), tailscale0: ip('100.91.14.8'), wlan0: ip('192.168.1.42') }))
     .toEqual(['192.168.1.42', '100.91.14.8', '172.17.0.1']);
+});
+
+test('a QR code is asked for by its kind and drawn with a quiet zone', () => {
+  expect(buildCall('qrShow', ['d'])).toEqual({ path: '/api/nearby/qr', method: 'POST', body: { kind: 'd' } });
+  expect(buildCall('qrHide', ['f']).path).toBe('/api/nearby/qr-hide');
+  expect(() => buildCall('qrShow', ['x'])).toThrow();
+  const svg = renderToStaticMarkup(<QrCode rows={['10', '01']} label="QR code to add Karim" />);
+  expect(svg).toContain('viewBox="0 0 10 10"');
+  expect(svg).toContain('M4 4h1v1h-1zM5 5h1v1h-1z');
+  expect(svg).toContain('role="img"');
 });

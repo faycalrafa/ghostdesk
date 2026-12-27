@@ -9,6 +9,7 @@ import { ListPane, PageTitle } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
 import { About } from './About.tsx';
 import { Account } from './Account.tsx';
+import { AddCode } from './AddCode.tsx';
 import { DirectLink } from './DirectLink.tsx';
 import { Privacy } from './Privacy.tsx';
 import { Startup } from './Startup.tsx';
@@ -26,6 +27,7 @@ export const PAGES: Page[] = [
     id: 'link', icon: 'link', title: 'desk.directLink', body: (app) => <DirectLink app={app} />,
     text: ({ status }) => t(status?.direct?.enabled ? 'hub.walkie.entryOn' : 'hub.walkie.entryOff'),
   },
+  { id: 'code', icon: 'qr', title: 'desk.addByCode', body: (app) => <AddCode app={app} />, text: () => t('desk.addByCodeText') },
   {
     id: 'startup', icon: 'power', title: 'desk.thisComputer', body: (app) => <Startup app={app} />,
     text: ({ system }) => t(system?.startAtLogin ? 'desk.startsAtLogin' : 'desk.startsByHand'),
