@@ -9,6 +9,11 @@ import com.ghostdesk.android.nearby.NearbyAccessState
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyEvents
 import com.ghostdesk.android.nearby.NearbyException
+import com.ghostdesk.android.nearby.NearbyFriendService
+import com.ghostdesk.android.nearby.NearbyFriends
+import com.ghostdesk.android.nearby.NearbyRequests
+import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.Person
 import com.ghostdesk.android.nearby.NearbyGuard
 import com.ghostdesk.android.nearby.NearbyHello
 import com.ghostdesk.android.nearby.NearbyIdentity
@@ -22,6 +27,7 @@ import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.NearbyWaits
 import com.ghostdesk.android.nearby.askHello
 import com.ghostdesk.android.nearby.nearbyClock
+import com.ghostdesk.android.nearby.nearbyConnect
 import com.ghostdesk.android.nearby.reach
 import com.ghostdesk.android.nearby.receiveFiles
 import com.ghostdesk.android.nearby.requestAccess
@@ -236,8 +242,20 @@ class NearbyInteropTest {
         ) { seen += it }
         val store = MemoryStore()
         val events = Recorder()
+        val friends = NearbyFriends(File(folder, "friends"), { phone.id })
+        val services = NearbyServices(
+            { "Zoé's phone" }, { "" }, { device, _, _ -> nearbyConnect(here, device.port, device.id, phone) },
+            trust::find, trust::removed, { true }, { true }, friend = { friends.find(it) != null }
+        )
+        val person = Person(File(folder, "person"), phone.id).apply { refresh("Zoé's phone", emptyList()) }
+        val friendService = NearbyFriendService(
+            friends, services, { trust.find(it) != null }, trust::removed, { person.card.value }, { host.takeIf { d -> d.id == it } }, { phone.id }
+        )
+        services.register(friendService)
         background {
-            while (true) listener.accept().let { receiveFiles(it, guard.enter(it.inetAddress)!!, phone, { true }, store, events, pairing = pairer) }
+            while (true) listener.accept().let {
+                receiveFiles(it, guard.enter(it.inetAddress)!!, phone, { true }, store, events, pairing = pairer, services = services)
+            }
         }
         fun until(what: String, check: () -> Boolean) {
             val end = System.nanoTime() + 45_000_000_000
@@ -300,5 +318,15 @@ class NearbyInteropTest {
         assertEquals(NearbyAccessState.GRANTED to 200, allowed.state to status(allowed.url, allowed.token))
         val refused = connect()
         assertEquals(NearbyAccessState.REFUSED to "declined", refused.state to refused.reason)
+
+        // Friends: asked, `waiting`, accepted on the host, and both are friends.
+        assertTrue(trust.allow(peer))
+        told("go 5")
+        assertEquals(null, friendService.ask(host) { throw AssertionError(it) })
+        until("waiting") { friends.request(NearbyRequests.ASKS, peer) != null }
+        tell("asked")
+        until("friends") { friends.find(peer)?.card != null && friends.asks.value.isEmpty() }
+        tell("befriended")
+        services.closeAll()
     }
 }

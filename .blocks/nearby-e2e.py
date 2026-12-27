@@ -397,7 +397,13 @@ def android_pairing(host, td, step, seen, ident):
         need("who asks", (req["user"], req["type"]) == ("mum", "phone"), req)
         run(answer, 0, "", "nearby", answer, req["id"])
         step("answered", lambda: (host.asking() or {}).get("id") != req["id"])
-    return ["account both ways", "direct both ways", "control", "removal", "other passkey", "stranger allowed and refused"]
+
+    restart(); listed(); tell("go 5")
+    told("asked"); page = nearby_e2e_chat.Hub(sys.modules[__name__], host)  # friends are in the page's state only
+    asked = step("friend request", lambda: seen() or page.state().get("asked"))[0]
+    run("accept the friend", 0, "", "nearby", "friends", "accept", asked["code"])
+    step("friends on the host", lambda: seen() or page.state().get("friends")); told("befriended")
+    return ["account both ways", "direct both ways", "control", "removal", "other passkey", "stranger allowed and refused", "friends"]
 
 
 def android(binary, td, mb, classpath):

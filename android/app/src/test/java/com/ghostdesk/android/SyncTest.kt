@@ -10,6 +10,8 @@ import com.ghostdesk.android.chat.here
 import com.ghostdesk.android.chat.sendFile
 import com.ghostdesk.android.chat.sendVoice
 import com.ghostdesk.android.chat.syncMerge
+import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.nearby.NearbyRequests
 import com.ghostdesk.android.nearby.sendUnpair
 import com.ghostdesk.android.walkie.WalkieCodec
 import com.ghostdesk.android.walkie.WalkieMic
@@ -58,6 +60,25 @@ class SyncTest {
     private fun ChatPeer.state(of: ChatPeer, text: String) = said(of).single { it.text == text }.state
 
     private fun settle() = Thread.sleep(700)
+
+    /** Friends and requests are the same on every own device; who may control one of them is not. */
+    @Test
+    fun friendsAndRequestsGoToTheOtherOwnDevices() {
+        val a = net.peer("fa")
+        val c = net.peer("fc")
+        val friend = NearbyFriend("1".repeat(32), "Karim", "karim", "phone", 7, true)
+        assertTrue(a.friends.add(friend))
+        net.pair(a, c)
+        meet(a, c)
+        net.until("the friend") { c.friends.find(friend.id) != null }
+        assertFalse(c.friends.find(friend.id)!!.remote)
+        assertTrue(c.friends.requestAdd(NearbyRequests.ASKED, friend.copy(id = "2".repeat(32), name = "Mum", user = "mum", remote = false, since = System.currentTimeMillis() / 1000)))
+        net.until("the request") { a.friends.asked.value.size == 1 }
+        assertTrue(a.friends.requestEnd(NearbyRequests.ASKED, "2".repeat(32)))
+        net.until("answered there too") { c.friends.asked.value.isEmpty() }
+        assertTrue(c.friends.remove(friend.id))
+        net.until("ended") { a.friends.find(friend.id) == null }
+    }
 
     @Test
     fun twoBecomeOnePersonWithOneHistory() {

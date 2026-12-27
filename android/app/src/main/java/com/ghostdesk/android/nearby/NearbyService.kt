@@ -14,6 +14,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.lendFiles
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -193,6 +194,12 @@ class NearbyActionReceiver : BroadcastReceiver() {
                 NearbyHub.answer(id, intent.action == ACCEPT)
                 NearbyNotifications(context).removeRequest(id) // also when its request is long gone
             }
+            FRIEND_ACCEPT, FRIEND_REFUSE -> {
+                NearbyHub.settings(context) // a request outlives the process
+                val done = if (intent.action == FRIEND_ACCEPT) NearbyHub.acceptFriend(id) else NearbyHub.refuseFriend(id)
+                runCatching { done.get(2, TimeUnit.SECONDS) } // saved before Android may end the process
+                NearbyNotifications(context).removeFriendRequest(id)
+            }
             REPLY -> reply(context, id, RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NEARBY_REPLY_TEXT))
             CANCEL -> NearbyHub.cancel(id)
             UNPAIR -> {
@@ -217,6 +224,8 @@ class NearbyActionReceiver : BroadcastReceiver() {
         const val TURN_OFF = "com.ghostdesk.android.nearby.TURN_OFF"
         const val ACCEPT = "com.ghostdesk.android.nearby.ACCEPT"
         const val REFUSE = "com.ghostdesk.android.nearby.REFUSE"
+        const val FRIEND_ACCEPT = "com.ghostdesk.android.nearby.FRIEND_ACCEPT"
+        const val FRIEND_REFUSE = "com.ghostdesk.android.nearby.FRIEND_REFUSE"
         const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
         const val UNPAIR = "com.ghostdesk.android.nearby.UNPAIR"
         const val WALKIE_REPLY = "com.ghostdesk.android.nearby.WALKIE_REPLY"

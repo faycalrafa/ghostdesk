@@ -18,6 +18,8 @@ import com.ghostdesk.android.nearby.NearbyReply
 import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyServiceHandler
 import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.Person
+import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.NearbyVerdict
 import com.ghostdesk.android.nearby.NearbyWaits
@@ -65,7 +67,19 @@ class NearbyFriendsTest {
         val identity = testIdentity()
         val listener = ServerSocket(0, 50, here)
         val trust = NearbyTrust(File(folder, name))
-        val friends = NearbyFriends(File(folder, name))
+        /** Seconds that this peer's friends are ahead. */
+        @Volatile
+        var later = 0L
+        val friends = NearbyFriends(File(folder, name), { identity.id }, { System.currentTimeMillis() / 1000 + later })
+        val person = Person(File(folder, name), identity.id).apply { refresh(name, emptyList()) }
+
+        /** False: as an older version, without a card. */
+        @Volatile
+        var v2 = false
+
+        /** Who is in reach. */
+        @Volatile
+        var near = emptyList<Peer>()
         val test = Open()
 
         @Volatile
@@ -80,9 +94,14 @@ class NearbyFriendsTest {
             friend = { friends.find(it) != null }
         )
         val device = NearbyDevice(identity.id, name, "phone", here, listener.localPort)
+        val card: PersonCard? get() = if (v2) person.card.value else null
+        val friend = NearbyFriendService(
+            friends, services, { trust.find(it) != null }, trust::removed, { card },
+            { id -> near.find { it.identity.id == id }?.device }, { identity.id }
+        )
 
         init {
-            services.register(NearbyFriendService(friends, { trust.find(it) != null }, trust::removed, services::dropDevice))
+            services.register(friend)
             services.register(test)
             background {
                 while (true) {
@@ -104,6 +123,7 @@ class NearbyFriendsTest {
         }
     }
 
+    private val OLD = "e".repeat(32)
     private val a = Peer("a")
     private val b = Peer("b")
 
@@ -217,12 +237,107 @@ class NearbyFriendsTest {
         for (i in 1 until NEARBY_FRIENDS_MAX) assertTrue(store.add(friend(i.toString(16).padStart(32, '0'))))
         assertFalse("the 65th", store.add(friend("f".repeat(32))))
         assertTrue("known, even when full", store.add(friend(id, "Renamed").copy(since = 9)))
-        assertEquals(friend(id, "Renamed").copy(remote = true), NearbyFriends(dir).find(id))
+        assertEquals(friend(id, "Renamed").copy(remote = true), NearbyFriends(dir).find(id)?.copy(ver = 0))
         store.prune { it == id }
         assertNull(NearbyFriends(dir).find(id))
         File(dir, "friends.json").writeText("""{"v":1,"friends":[{"id":"no"}]}""")
         assertTrue(NearbyFriends(dir).list.value.isEmpty())
         assertTrue(File(dir, "friends.json.damaged").exists())
+    }
+
+    /** Both with a card, in reach of each other. */
+    private fun people() {
+        a.v2 = true
+        b.v2 = true
+        a.near = listOf(b)
+        b.near = listOf(a)
+    }
+
+    private fun requested() {
+        assertNull(a.friend.ask(b.device) {})
+        soon { a.friends.asks.value.size == 1 && b.friends.asked.value.size == 1 }
+    }
+
+    private fun askedAndAccepted() {
+        requested()
+        assertTrue(b.friend.accept(a.identity.id))
+        soon { a.friends.find(b.identity.id) != null && b.friends.find(a.identity.id) != null }
+    }
+
+    @Test
+    fun aRequestOutlivesARestartIsAcceptedAndEnds() {
+        people()
+        b.person.refresh("b", listOf(OLD))
+        requested()
+        assertTrue("state, not a question", b.services.prompts.value.isEmpty())
+        assertEquals(a.person.card.value.id, NearbyFriends(File(folder, "b")).asked.value.single().key)
+        askedAndAccepted()
+        assertTrue(a.friends.asks.value.isEmpty() && b.friends.asked.value.isEmpty())
+        assertEquals("every device of the card", b.person.card.value.id, a.friends.find(OLD)?.key)
+        assertTrue(a.trust.block(OLD))
+        a.friends.prune(a.trust::removed) { a.trust.find(it) != null }
+        assertTrue(a.friends.find(b.identity.id) != null)
+        assertTrue(a.friend.end(b.person.card.value.id))
+        soon { b.friends.find(a.identity.id) == null }
+        assertNull(a.friends.find(OLD))
+    }
+
+    @Test
+    fun refusedCancelledAndNeverAsked() {
+        people()
+        requested()
+        assertTrue(b.friend.refuse(a.identity.id))
+        soon { a.friends.asks.value.isEmpty() }
+        assertNull(b.friends.find(a.identity.id))
+        requested()
+        assertTrue(a.friend.cancel(b.identity.id))
+        soon { b.friends.asked.value.isEmpty() }
+        assertFalse("ended", b.friend.accept(a.identity.id))
+        val results = LinkedBlockingQueue<String>()
+        a.services.open(b.device, "friend", nearbyFriendArgs("yes", a.card)) { channel, why -> results.add(if (channel == null) why else "") }
+        assertEquals("invalid", results.next())
+        assertNull(b.friends.find(a.identity.id))
+    }
+
+    @Test
+    fun anOlderVersionIsStillAskedAndAsks() {
+        a.v2 = true
+        val result = ask()
+        assertTrue(b.services.answer(prompt().id, true))
+        assertEquals("", result.next())
+        soon { a.friends.find(b.identity.id) != null && b.friends.find(a.identity.id) != null }
+        assertNull(a.friends.find(b.identity.id)?.card)
+    }
+
+    @Test
+    fun aCardIsShownOnceADayAndTeachesANewDevice() {
+        people()
+        askedAndAccepted()
+        assertFalse("exchanged today", a.friends.cardDue(b.identity.id))
+        b.person.refresh("b", listOf(OLD))
+        a.later = 24 * 3600 + 1
+        a.friend.flush()
+        soon { a.friends.find(OLD) != null }
+        assertFalse(a.friends.cardDue(b.identity.id))
+    }
+
+    @Test
+    fun versionOneIsReadKeptAndJoinedByACard() {
+        val dir = File(folder, "one")
+        val pc = "1".repeat(32)
+        dir.mkdirs()
+        fun old(id: String, since: Int, remote: Boolean) =
+            """{"id":"$id","name":"PC","user":"","type":"desktop","since":$since,"remote":$remote}"""
+        val text = """{"v":1,"friends":[${old(pc, 10, false)},${old(OLD, 5, true)}]}"""
+        File(dir, "friends.json").writeText(text)
+        val card = Person(File(folder, "their"), pc).apply { refresh("PC", listOf(OLD)) }.card.value
+        val store = NearbyFriends(dir)
+        assertEquals(2, store.list.value.size)
+        assertTrue(store.add(friend(pc, "PC").copy(type = "desktop", since = 20, card = card)))
+        val one = store.list.value.single()
+        assertTrue(one.remote && one.since == 5L && one.person == card.id)
+        assertEquals(text, File(dir, "friends.json.v1").readText())
+        assertEquals(one, NearbyFriends(dir).find(card.id))
     }
 
     @Test

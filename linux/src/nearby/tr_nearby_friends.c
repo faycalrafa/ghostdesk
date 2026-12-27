@@ -161,7 +161,8 @@ static bool put(tr_nearby_friends_t *f, tr_nearby_friend_list_t of, const tr_nea
     if (!f || !who || !tr_friends_valid(who)) return false;
     tr_nearby_friend_t e = *who;
     e.gone = false;
-    e.carded = 0;
+    /* A card that came with this: no other exchange is due today. */
+    e.carded = of == TR_NEARBY_FRIENDS && e.card ? (int64_t)time(NULL) : 0;
     e.ver = 0;
     if (e.card) memcpy(e.person, e.card->id, sizeof(e.person));
     pthread_mutex_lock(&f->mu);
@@ -176,6 +177,7 @@ static bool put(tr_nearby_friends_t *f, tr_nearby_friend_list_t of, const tr_nea
         drop[i] = true;
         matches++;
         if (old->ver > e.ver) e.ver = old->ver;
+        if (old->carded > e.carded) e.carded = old->carded;
         if (!tr_friends_live(old, of)) continue;
         if (!live++) e.since = old->since, e.remote = old->remote;
         else {
@@ -191,6 +193,7 @@ static bool put(tr_nearby_friends_t *f, tr_nearby_friend_list_t of, const tr_nea
     const size_t max = of == TR_NEARBY_FRIENDS ? TR_NEARBY_FRIENDS_MAX : TR_NEARBY_REQUESTS_MAX;
     const bool full = !live && live_count(d, of) >= max;
     const bool same = matches == 1 && only && equal(only, &e);
+    if (same) d->list[of][only - d->list[of]].carded = e.carded;
     if (same || (full && of == TR_NEARBY_FRIENDS)) {
         pthread_mutex_unlock(&f->mu);
         return same;
@@ -433,7 +436,7 @@ bool tr_nearby_friends_card_due(tr_nearby_friends_t *f, const char *key) {
     const int64_t now = (int64_t)time(NULL);
     pthread_mutex_lock(&f->mu);
     const tr_nearby_friend_t *e = find(f->data, TR_NEARBY_FRIENDS, key);
-    const bool due = e && !e->card && now - e->carded >= 24 * 3600;
+    const bool due = e && now - e->carded >= 24 * 3600;
     if (due) f->data->list[TR_NEARBY_FRIENDS][e - f->data->list[TR_NEARBY_FRIENDS]].carded = now;
     pthread_mutex_unlock(&f->mu);
     return due;

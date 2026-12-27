@@ -165,3 +165,28 @@ for every friend would close it, on both systems.
 Seen while testing: the host takes at most 3 connections from one address at once, and chat does not retry a
 failed open until a device changes. Tests where all sides are 127.0.0.1 failed now and then while cards were
 being exchanged; with friends stored with cards they passed 12 times in a row.
+
+## Slice 8 — Android: friends are people
+
+Files: `android/.../nearby/NearbyFriends.kt`, `NearbyFriendService.kt` (new), `NearbyHub.kt`,
+`NearbyNotifications.kt`, `chat/SyncService.kt`, `android/CONTEXT.md`, and those under "Deviations".
+
+Daily card (main session's decision, closes the gap of Slice 7, on both systems): the `card` op goes once a day
+to every friend in reach, to the friend's first listed device of the entry or its card. A card that came with a
+friend op counts as today's exchange. Linux: `tr_nearby_friends.{c,h}`, `tr_nearby_friends_file.c`,
+`tr_nearby_friend_service.c`.
+
+Tests added: `NearbyFriendsTest` (request outlives a restart, accept, removed device of a card, end; refused,
+cancelled, unasked `yes`; older version; daily card teaches a new device; version 1 to 2 with joining),
+`SyncTest` (friends and requests on the other own device), `NearbyInteropTest` (ask, `waiting`, accept on the
+host, both friends), `test_nearby_friends` (daily card).
+
+Deviations:
+- Edits to files not listed: `nearby/NearbyService.kt` (notification buttons `FRIEND_ACCEPT`/`FRIEND_REFUSE`,
+  which start the process since a request outlives it), `chat/ChatHub.kt` (hands the store to `sync`; a removed
+  device is no friend's), tests `ChatPeer.kt`, `NearbyInteropTest.kt`, `.blocks/nearby-e2e.py` (friend step).
+- Before Android 12 `Accept` of a request only opens the app, as other requests do; the app's own screen for it
+  comes with Slice 10.
+- `NearbyHub` also has `cancelFriend`; each takes a person id or a device id.
+- `NearbyFriends.kt` is over the planned budget (472 lines, 260), under 500.
+- `test_nearby_beacon` aborted once in a full `ctest -j4` run and passed alone; the code it tests is unchanged.

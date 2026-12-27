@@ -64,7 +64,8 @@ class ChatPeer(
     val id: String = identity.id
     val friendIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val trust = NearbyTrust(File(net.folder, "$name/nearby"))
-    internal val owner = File(net.folder, "$name/nearby").let { ChatOwner(it, { id }, { name }, trust, NearbyFriends(it)) }
+    val friends = NearbyFriends(File(net.folder, "$name/nearby"), { id })
+    internal val owner = ChatOwner(File(net.folder, "$name/nearby"), { id }, { name }, trust, friends)
     val person: Person = owner.person()!!
 
     /** Stands for the thread of NearbyHub. */
@@ -132,7 +133,8 @@ class ChatPeer(
 
     private fun startSync(): SyncService {
         val of = chat
-        val next = SyncService(File(net.folder, "$name/chat"), services, of, { person }, { unpair(it) })
+        val next = SyncService(File(net.folder, "$name/chat"), services, of, { person }, { unpair(it) }, friends)
+        friends.onChange = { sync.changed() }
         of.onChange = { if (chat === of) next.changed() }
         owner.changed = { sync.changed() }
         return next

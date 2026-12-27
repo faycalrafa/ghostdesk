@@ -27,7 +27,7 @@ typedef struct {
     int64_t ver;     /* with `dev`: the larger wins between own devices */
     char dev[TR_NEARBY_ID_LEN + 1];
     bool gone;
-    int64_t carded; /* in memory: when the card was last asked for, in seconds */
+    int64_t carded; /* in memory: when the card was last exchanged, in seconds */
 } tr_nearby_friend_t;
 
 typedef struct tr_nearby_friends tr_nearby_friends_t;
@@ -86,7 +86,7 @@ void tr_nearby_friends_tell(tr_nearby_friends_t *f, const char *op, const char *
 size_t tr_nearby_friends_due(tr_nearby_friends_t *f, int64_t now_ms, tr_nearby_tell_t *out, size_t cap,
                              bool (*listed)(void *user, const char *id), void *user);
 void tr_nearby_friends_told(tr_nearby_friends_t *f, const char *id);
-/* True once a day for a friend without a card. */
+/* True once a day for each friend, so that a device it paired later is learned. */
 bool tr_nearby_friends_card_due(tr_nearby_friends_t *f, const char *key);
 
 /* Between own devices: appends records {"r":"f"|"q",...} to the open array from slot `*from` on,
@@ -99,7 +99,7 @@ bool tr_nearby_friends_merge(tr_nearby_friends_t *f, const tr_jv_t *list);
 bool tr_nearby_friend_accept(tr_nearby_t *n, const char *key);
 bool tr_nearby_friend_refuse(tr_nearby_t *n, const char *key);
 bool tr_nearby_friend_cancel(tr_nearby_t *n, const char *key);
-/* Tells listed devices what waits for them, and asks friends without a card for it. */
+/* Tells listed devices what waits for them, and once a day shows each friend in reach the card. */
 void tr_nearby_friends_flush(tr_nearby_t *n);
 
 #ifdef TR_NEARBY_INTERNAL

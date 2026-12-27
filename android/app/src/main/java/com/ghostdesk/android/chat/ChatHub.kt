@@ -102,7 +102,7 @@ internal class AndroidChatSources(private val context: Context) : ChatSources {
  */
 internal class ChatOwner(
     private val folder: File, private val ownId: () -> String, private val name: () -> String,
-    private val trust: NearbyTrust, private val friendStore: NearbyFriends
+    private val trust: NearbyTrust, internal val friendStore: NearbyFriends
 ) : ChatPeople {
     private var made: Person? = null
 
@@ -144,7 +144,7 @@ internal class ChatOwner(
     override fun card(): PersonCard? = person()?.card?.value
     override fun dropped(id: String): Boolean = person()?.dropped(id) == true
     override fun paired(): List<String> = trust.devices.value.map { it.id }
-    override fun friend(id: String): Boolean = friendStore.find(id) != null
+    override fun friend(id: String): Boolean = !trust.removed(id) && friendStore.find(id) != null
     override fun friends(): List<String> = friendStore.list.value.map { it.id }
 }
 
@@ -184,7 +184,7 @@ internal fun createChat(
     val files = ChatFiles(folder, AndroidChatSources(context), NearbyStorage(context))
     val chat = ChatService(folder, services, known, owner, files, notify, unnotify)
     services.welcomeHook = { service, id -> service == CHAT_SERVICE && who() == NearbyWho.PAIRED && chat.welcomed(id) }
-    val sync = SyncService(folder, services, chat, owner::person, remove)
+    val sync = SyncService(folder, services, chat, owner::person, remove, owner.friendStore)
     services.register(sync)
     chat.onChange = sync::changed // also when the list of devices changed
     owner.changed = sync::changed

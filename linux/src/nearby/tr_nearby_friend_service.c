@@ -188,6 +188,16 @@ static void say(tr_nearby_t *n, const char *device, const char *op, void *tag) {
     free(args);
 }
 
+/* A listed device of a friend, or NULL. */
+static const char *in_reach(tr_nearby_t *n, const tr_nearby_friend_t *e) {
+    if (listed(n, e->id) && !removed(n, e->id)) return e->id;
+    for (size_t i = 0; e->card && i < e->card->count; ++i) {
+        const char *id = e->card->devices[i];
+        if (strcmp(id, n->identity.id) && !tr_nearby_trusts(n, id) && !removed(n, id) && listed(n, id)) return id;
+    }
+    return NULL;
+}
+
 void tr_nearby_friends_flush(tr_nearby_t *n) {
     if (!n->friends) return;
     struct timespec ts;
@@ -201,10 +211,10 @@ void tr_nearby_friends_flush(tr_nearby_t *n) {
     if (!my_card(n, &mine)) return;
     tr_nearby_friend_t list[TR_NEARBY_FRIENDS_MAX];
     count = tr_nearby_friends_list(n->friends, list);
+    /* Also with a card: a device the friend pairs later is learned this way. */
     for (size_t i = 0; i < count; ++i) {
-        if (!list[i].card && listed(n, list[i].id) && tr_nearby_friends_card_due(n->friends, list[i].id)) {
-            say(n, list[i].id, "card", NULL);
-        }
+        const char *to = in_reach(n, &list[i]);
+        if (to && tr_nearby_friends_card_due(n->friends, list[i].id)) say(n, to, "card", NULL);
     }
     tr_nearby_friends_list_free(list, count);
 }

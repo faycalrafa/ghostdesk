@@ -35,6 +35,7 @@ import com.ghostdesk.android.walkie.WalkieService
 import java.io.File
 import java.net.Socket
 import java.util.UUID
+import java.util.concurrent.Future
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -123,6 +124,10 @@ object NearbyHub {
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
+    /** Requests to be friends: who asked us, and whom we asked. */
+    val asked: StateFlow<List<NearbyFriendAsk>> get() = friendStore.asked
+    val asks: StateFlow<List<NearbyFriendAsk>> get() = friendStore.asks
+
     /** Also the absent ones. Like [account] and everything about pairing, only after [settings]. */
     val pairedDevices: StateFlow<List<NearbyPaired>> get() = trust.devices
 
@@ -141,6 +146,7 @@ object NearbyHub {
     private lateinit var trust: NearbyTrust
     private lateinit var pairer: NearbyPairer
     private lateinit var friendStore: NearbyFriends
+    private lateinit var friendService: NearbyFriendService
     private lateinit var avAsks: AvAsks
     private lateinit var owner: ChatOwner
     val person: Person? get() = owner.person() // null when none can be made; reads files the first time
@@ -165,14 +171,15 @@ object NearbyHub {
                 SystemClock::elapsedRealtime, onPause = { notifications.showPause() },
                 onUnpaired = { notifications.removePaired(it) }, onPairing = ::onPairing,
                 onParted = { id, left -> owner.parted(id, if (left) NearbyParted.LEFT else NearbyParted.THERE) })
-            friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"))
+            friendStore = NearbyFriends(File(this.context.noBackupFilesDir, "nearby"), { runCatching { identity.id }.getOrDefault("") })
             services = NearbyServices(::ownName, { pairer.user() }, ::dial, trust::find, trust::removed,
-                { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && friendStore.find(it) != null },
-                visibleNow::value, SystemClock::elapsedRealtime, friend = { friendStore.find(it) != null },
+                { pairer.admits(it) || repository.settings.value.who == NearbyWho.PAIRED && isFriend(it) },
+                visibleNow::value, SystemClock::elapsedRealtime, friend = ::isFriend,
                 ensureFast = { link.ensureFast(it) }, current = ::current)
             link = createLinkService(this.context, { services }, { identity }, { listener.port ?: 0 }, ::current, { transfers.value }, { access.value }) { worker.execute { mergeDevices() } }
             services.register(link)
-            services.register(NearbyFriendService(friendStore, { trust.find(it) != null }, trust::removed, services::dropDevice))
+            friendService = NearbyFriendService(friendStore, services, { trust.find(it) != null }, trust::removed, { owner.card() }, ::current, { identity.id })
+            services.register(friendService)
             owner = ChatOwner(File(this.context.noBackupFilesDir, "nearby"), { identity.id },
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
@@ -181,33 +188,34 @@ object NearbyHub {
             services.register(RemoteLinks)
             walkie = WalkieService(
                 services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
-                { deviceList.value }, { trust.find(it) != null || friendStore.find(it) != null }, people = chat.forWalkie()
+                { deviceList.value }, { trust.find(it) != null || isFriend(it) }, people = chat.forWalkie()
             )
             services.register(walkie)
             voice = ChatVoice(chat, AndroidWalkieSound(this.context), ::AndroidWalkieCodec, walkie.state::value)
-            folders = createFolderHost(this.context, services, { trust.find(it) != null || friendStore.find(it) != null },
+            folders = createFolderHost(this.context, services, { trust.find(it) != null || isFriend(it) },
                 { if (link.ensureFast(it)) current(it) else null }) { cast }
             services.register(folders)
             avAsks = AvAsks(this.context)
             av = AvService(
                 { device, args, tag, failed -> services.open(device, AV_SERVICE, args, tag) { ch, _ -> if (ch == null) failed("") } },
-                { trust.find(it) != null }, { friendStore.find(it) != null }, AndroidAvDevices(this.context),
+                { trust.find(it) != null }, ::isFriend, AndroidAvDevices(this.context),
                 { AvForegroundService.start(this.context) })
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
             val reach = createReach(worker, { services }, { identity }, ::ownName, { repository.settings.value.who == NearbyWho.EVERYONE },
-                { trust.find(it) != null }, { friendStore.find(it) != null }, { needs.browse }, deviceList::value, { mesh.outer() },
+                { trust.find(it) != null }, ::isFriend, { needs.browse }, deviceList::value, { mesh.outer() },
                 { socket, id -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }) { mesh.onReach(it) }
             services.register(reach); nearbyReachDial = reach
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
-                { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value,
+                { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.flatMap { listOf(it.id) + it.card?.devices.orEmpty() } }, deviceList::value,
                 { repository.settings.value.lookBehindRouter }, { ReachNative.traceOuter(1_000) }, ::mergeDevices
             )
             discovery = NearbyDiscovery(this.context, worker, mesh::onNetworkChanged, mesh::onNetwork)
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
+            friendStore.onChange = { worker.execute(::friendsChanged) }
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { owner.refresh(); change() } }
             scope.launch { trust.devices.collect { owner.refresh(); pruneFriends(); mesh.prune(); mergeDevices() } }
@@ -295,7 +303,15 @@ object NearbyHub {
     fun setBluetoothHidConnected(connected: Boolean) = worker.execute { if (::ble.isInitialized) ble.setHidConnected(connected) }
 
     /** Pairing or removing a device ends its friendship. */
-    private fun pruneFriends() = friendStore.prune { trust.find(it) != null || trust.removed(it) }
+    private fun pruneFriends() = friendStore.prune(trust::removed) { trust.find(it) != null }
+
+    private fun isFriend(id: String) = !trust.removed(id) && friendStore.find(id) != null
+    /** After friends or requests changed here or on another own device. Only on the worker. */
+    private fun friendsChanged() {
+        pruneFriends() // a new pairing may have made a friend an own device
+        owner.changed() // the other own devices learn it
+        mergeDevices()
+    }
 
     /** Without the app on screen a request waits in a notification. Only on the worker. */
     private fun showPrompts() {
@@ -312,6 +328,7 @@ object NearbyHub {
     private fun mergeDevices() {
         val merged = mesh.merge(trust.devices.value, trust.removedDevices.value, pairer::mismatched, link.direct, ble.devices.value)
         deviceList.value = merged; chat.devicesChanged(merged); look()
+        friendService.flush(); notifications.showRequests(friendStore.asked.value, trust.user.value)
     }
 
     private fun current(id: String): NearbyDevice? = withDirect(deviceList.value.find { it.id == id }, link.direct, id)
@@ -336,7 +353,6 @@ object NearbyHub {
     }
 
     private fun ownName(): String = phoneName(context)
-
     /* ---- receiving ---- */
     private fun dial(device: NearbyDevice, ticket: NearbyTicket, used: (NearbyRoute) -> Unit = {}): NearbyLink =
         reach(device, { ownTailnetAddress(context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), ble::connectBluetooth, used)
@@ -403,7 +419,6 @@ object NearbyHub {
 
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = kept.dismiss(id)
-
     /* ---- the account and pairing ---- */
 
     /** Sets or changes the username and passkey. [done] gets what is wrong, or null, on another thread: this takes a moment. */
@@ -449,26 +464,13 @@ object NearbyHub {
 
     /* ---- friends ---- */
 
-    /**
-     * Asks [device] to be friends. Returns what is wrong when nothing can be started; [refused] gets, on another thread,
-     * why it did not happen.
-     */
-    fun addFriend(device: NearbyDevice, refused: (String) -> Unit): String? = when {
-        trust.find(device.id) != null -> "That is already one of your devices."
-        trust.removed(device.id) -> "You removed that device. Allow it again first."
-        friendStore.full(device.id) -> "You already have $NEARBY_FRIENDS_MAX friends. Remove one and try again."
-        else -> services.open(device, NEARBY_FRIEND, nearbyFriendArgs("ask")) { channel, why ->
-            if (channel == null) refused(nearbyFriendRefusal(nearbyPlain(device.name), why))
-        }
-    }
-
-    /** Ends the friendship and its channels. */
-    fun endFriend(id: String) = worker.execute {
-        if (!friendStore.remove(id)) return@execute
-        services.dropDevice(id)
-        // Best effort: an unreachable device keeps us, and is a stranger here.
-        deviceList.value.find { it.id == id }?.let { services.open(it, NEARBY_FRIEND, nearbyFriendArgs("end")) }
-    }
+    /** Asks [device] to be friends. Returns what is wrong when nothing can be started; [refused] gets, on another thread, why not. */
+    fun addFriend(device: NearbyDevice, refused: (String) -> Unit): String? = friendService.ask(device, refused)
+    /* Each takes a person id or a device id. */
+    fun acceptFriend(key: String): Future<*> = worker.submit { friendService.accept(key) }
+    fun refuseFriend(key: String): Future<*> = worker.submit { friendService.refuse(key) }
+    fun cancelFriend(key: String): Future<*> = worker.submit { friendService.cancel(key) }
+    fun endFriend(key: String): Future<*> = worker.submit { friendService.end(key) }
 
     /* ---- control ---- */
 
@@ -483,7 +485,6 @@ object NearbyHub {
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
     fun cancelConnect(id: String): Unit = accesses.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit
-
     /** Keeps the transfer [id] up to date, or the one that comes in over [from]. */
     private fun tracker(id: String = "", from: Socket? = null) = NearbyTracker(
         id, from, SystemClock::elapsedRealtime,

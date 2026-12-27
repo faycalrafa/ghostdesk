@@ -260,6 +260,7 @@ static bool take(tr_nearby_friends_t *f, tr_friends_data_t *next, tr_nearby_frie
         live += tr_friends_live(old, of);
         if (!tr_friends_same(old, in)) continue;
         drop[i] = true;
+        if (old->carded > in->carded) in->carded = old->carded;
         wins = wins && newer(in, old);
         /* What may control this computer is for its own owner to say. */
         remote = remote || (!old->gone && old->remote);

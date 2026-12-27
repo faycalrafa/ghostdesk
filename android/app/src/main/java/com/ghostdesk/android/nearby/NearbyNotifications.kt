@@ -30,6 +30,7 @@ private const val PROGRESS_ID = 4203
 private const val RESULT_ID = 4204
 private const val PAIRED_ID = 4205
 private const val PAUSE_ID = 4206
+private const val FRIEND_TAG = "friend:"
 private const val MESSAGES = "ghostdesk_nearby_messages"
 private const val CHAT_ID = 4207
 private const val LOOKS = "ghostdesk_nearby_looks"
@@ -259,6 +260,41 @@ internal class NearbyNotifications(private val context: Context) {
             .build()
         manager?.notify(thread.id, CHAT_ID, notification)
     }
+
+    /** The people whose request is in the notifications. */
+    private var requestsShown = emptySet<String>()
+
+    /** One notice for each person who asked, gone once any own device answered. */
+    fun showRequests(asked: List<NearbyFriendAsk>, ownUser: String?) = attempt {
+        val wanted = asked.associateBy { FRIEND_TAG + it.key }
+        // Also those of an earlier run of the app.
+        manager?.activeNotifications?.filter { it.id == REQUEST_ID && it.tag?.startsWith(FRIEND_TAG) == true && it.tag !in wanted }
+            ?.forEach { removeRequest(it.tag) }
+        (requestsShown - wanted.keys).forEach(::removeRequest)
+        for ((tag, ask) in wanted) if (tag !in requestsShown) showRequest(tag, ask, ownUser)
+        requestsShown = wanted.keys.toSet()
+    }
+
+    private fun showRequest(tag: String, ask: NearbyFriendAsk, ownUser: String?) {
+        val title = "${nearbyPlain(ask.user.ifEmpty { ask.name })} wants to be friends"
+        val body = listOfNotNull(
+            "${nearbyPlain(ask.name)} · ${nearbyCode(ask.id).orEmpty()}",
+            NEARBY_OWN_USER_WARNING.takeIf { nearbySameUser(ask.user, ownUser) }
+        )
+        val notification = builder(REQUESTS, android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(body.joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .addAction(agree("Accept", NearbyActionReceiver.FRIEND_ACCEPT, ask.key))
+            .addAction(0, "Refuse", action(NearbyActionReceiver.FRIEND_REFUSE, ask.key))
+            .build()
+        manager?.notify(tag, REQUEST_ID, notification)
+    }
+
+    /** After a button of a request. */
+    fun removeFriendRequest(key: String) = removeRequest(FRIEND_TAG + key)
 
     fun removeChat(id: String) = attempt { manager?.cancel(id, CHAT_ID) }
 

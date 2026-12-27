@@ -3,6 +3,7 @@ package com.ghostdesk.android.chat
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyFriends
 import com.ghostdesk.android.nearby.NearbyPacket
 import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.NearbyServiceAsk
@@ -28,6 +29,7 @@ private const val AGAIN = "busy" // the reason then: another channel begins with
 private const val ROOM = 59_000 // of a list of records: with the rest of the packet under 60 000
 private const val BT_ROOM = 16_000 // its queue is short
 private const val CHUNK = 65_536
+private const val ROOM_FRIENDS = 14_000 // and one entry more: a queue over Bluetooth takes it
 
 /**
  * The service `sync`, as gd_sync.c: one person key, one card and one chat history on all of the owner's devices. First
@@ -44,6 +46,8 @@ class SyncService internal constructor(
     private val person: () -> Person?,
     /** Removes a device that another own device removed, and tells it. Must not wait for this service. */
     private val remove: (String) -> Unit,
+    /** Friends and requests, the same on every own device. */
+    private val friends: NearbyFriends? = null,
     override val quietMs: Long = SYNC_QUIET_MS
 ) : NearbyServiceHandler {
     override val name = SYNC_SERVICE
@@ -73,6 +77,9 @@ class SyncService internal constructor(
 
         /** The store's number when nothing was left to send. */
         var done = 0L
+
+        /** The number of the friends they have, plus one; 0 before the first time. */
+        var friends = 0L
 
         /** Files that come in. */
         val asked = mutableSetOf<String>()
@@ -185,6 +192,8 @@ class SyncService internal constructor(
         }
         if (root == null) return
         when (type) {
+            // A new pairing may make a friend an own device: the store tells of the change.
+            "friends" -> (root["list"] as? JsonArray)?.let { friends?.merge(it) }
             "have" -> {
                 takeHave(l, root)
                 wantNext(l)
@@ -230,7 +239,8 @@ class SyncService internal constructor(
         val epoch = chat.syncEpoch() ?: return
         recover(p)
         val near = synchronized(chat) { chat.devices.values.toList() }.filter { allowed(it.id) }
-        val clock = chat.syncClock()
+        // Grows with every change of the chat, and of the friends and requests.
+        val clock = chat.syncClock() + (friends?.stamp ?: 0)
         val card = p.card.value
         val stamp = stamp(card)
         val tell = mutableListOf<NearbyChannel>()
@@ -322,8 +332,31 @@ class SyncService internal constructor(
 
     /* ---- the chat's changes ---- */
 
+    /** Friends and requests, whole each time one changed: the newer entry wins, so nothing has to be confirmed. */
+    private fun pushFriends(channel: NearbyChannel) {
+        val store = friends ?: return
+        val stamp = store.stamp + 1
+        synchronized(this) {
+            val l = links[channel] ?: return
+            if (l.step != Step.READY || !l.heard || l.friends == stamp) return
+            l.friends = stamp
+        }
+        val records = store.records()
+        var from = 0
+        while (from < records.size && allowed(channel.peer)) {
+            val part = mutableListOf<JsonObject>()
+            var used = 0
+            while (from < records.size && used < ROOM_FRIENDS) {
+                used += records[from].toString().toByteArray().size + 1
+                part.add(records[from++])
+            }
+            say(channel, "friends") { put("list", JsonArray(part)) }
+        }
+    }
+
     /** Sends the next records, unless some are on their way. */
     private fun push(channel: NearbyChannel) {
+        pushFriends(channel)
         while (true) {
             val since = synchronized(this) {
                 val l = links[channel] ?: return

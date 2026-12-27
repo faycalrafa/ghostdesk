@@ -1,5 +1,6 @@
 /* Friends: the store, the service `friend`, and what a friend may and may not do */
 
+#define TR_NEARBY_FRIENDS_INTERNAL /* to make a day pass */
 #include "test_nearby_util.h"
 
 #include <signal.h>
@@ -355,6 +356,28 @@ static void test_upgrade(void) {
     tr_nearby_friends_close(f);
 }
 
+#define NEW_DEVICE "fedcba9876543210fedcba9876543210" /* paired after B became a friend */
+
+/* Once a day every friend in reach is shown the card, so a new device of theirs counts. */
+static void test_daily_card(void) {
+    begin_people();
+    ask_b();
+    WAIT(request(B, TR_NEARBY_ASKED, tr_nearby_id(A)) && request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    assert(tr_nearby_friend_accept(B, tr_nearby_id(A)));
+    WAIT(on_disk("a", tr_nearby_id(B)) && !request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    assert(!tr_nearby_friends_card_due(A->friends, tr_nearby_id(B))); /* exchanged today */
+    const char ids[2][TR_NEARBY_ID_LEN + 1] = {OLD_DEVICE, NEW_DEVICE};
+    (void)tr_person_refresh(g_pb, "b", ids, 2);
+    assert(!tr_nearby_friends_find(A->friends, NEW_DEVICE, NULL));
+    pthread_mutex_lock(&A->friends->mu);
+    A->friends->data->list[TR_NEARBY_FRIENDS][0].carded = 0;
+    pthread_mutex_unlock(&A->friends->mu);
+    tr_nearby_friends_flush(A);
+    WAIT(tr_nearby_friends_find(A->friends, NEW_DEVICE, NULL));
+    assert(!tr_nearby_friends_card_due(A->friends, tr_nearby_id(B)));
+    end_people();
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-nearby-XXXXXX");
@@ -371,6 +394,7 @@ int main(void) {
     test_wait_and_accept();
     test_refuse_cancel_unasked();
     test_older_peer();
+    test_daily_card();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
