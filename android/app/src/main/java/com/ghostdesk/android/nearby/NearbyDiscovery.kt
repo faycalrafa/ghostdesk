@@ -16,7 +16,6 @@ import com.ghostdesk.android.tv.isTv
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -32,9 +31,9 @@ private const val RETRY_MS = 5_000L
 private const val RESOLVE_MS = 10_000L
 private const val ROUND_MS = 20_000L
 private const val RESTART_DEBOUNCE_MS = 800L
-private const val PROBE_MS = 1_000
+private const val PROBE_MS = 2_000
+private const val PROBE_MISSES_MAX = 2
 private const val TAG = "Nearby"
-private val EXCLUDED_IFACE_PREFIXES = listOf("tun", "tap", "tailscale", "wg", "rmnet", "ccmni", "pdp", "clat", "v4-", "dummy")
 
 /** Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
 enum class NearbyRouteKind { LAN, DIRECT, TAILNET, BLUETOOTH }
@@ -122,48 +121,12 @@ internal fun announcedDevice(
 internal fun nearbyCrowded(device: NearbyDevice, others: Collection<NearbyDevice>): Boolean =
     others.count { it.address == device.address } >= DEVICES_PER_ADDRESS
 
-internal data class InterfaceEntry(
-    val name: String, val up: Boolean, val loopback: Boolean,
-    val pointToPoint: Boolean, val address: InetAddress, val prefix: Int
-)
+internal data class ProbeVerdict(val misses: Int, val reachable: Boolean)
 
-/** Filters interface addresses to local non-VPN, non-cellular LAN/hotspot subnets. */
-internal fun localInterfaceSubnets(interfaces: List<InterfaceEntry>): List<NearbySubnet> =
-    interfaces.filter { e ->
-        val lower = e.name.lowercase()
-        e.up && !e.loopback && !e.pointToPoint && e.prefix in 1..31 && isLocalAddress(e.address) &&
-            EXCLUDED_IFACE_PREFIXES.none { lower.startsWith(it) }
-    }.map { NearbySubnet(it.address, it.prefix) }
-
-/** The networks this phone is on through Wi-Fi, Ethernet, or a local hotspot: not mobile data, and no VPN. */
-@Suppress("DEPRECATION") // The newer way reports changes, but this needs the state right now.
-internal fun nearbySubnets(context: Context): List<NearbySubnet> {
-    val seen = LinkedHashSet<Pair<InetAddress, Int>>()
-    try {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.allNetworks.filter { n ->
-            val cap = cm.getNetworkCapabilities(n)
-            cap != null && !cap.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-                (cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-        }.flatMap { cm.getLinkProperties(it)?.linkAddresses.orEmpty() }
-            .forEach { seen.add(it.address to it.prefixLength) }
-    } catch (e: Exception) {
-        AppLog.w(TAG, "The networks cannot be read: $e")
-    }
-    val out = seen.map { (addr, prefix) -> NearbySubnet(addr, prefix) }.toMutableList()
-    val entries = try {
-        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { iface ->
-            val name = iface.name.orEmpty(); val up = iface.isUp; val lo = iface.isLoopback; val p2p = iface.isPointToPoint
-            iface.interfaceAddresses.mapNotNull { ia ->
-                ia.address?.let { InterfaceEntry(name, up, lo, p2p, it, ia.networkPrefixLength.toInt()) }
-            }
-        }
-    } catch (e: Exception) {
-        AppLog.w(TAG, "The interfaces cannot be read: $e")
-        emptyList()
-    }
-    out.addAll(localInterfaceSubnets(entries.filter { seen.add(it.address to it.prefix) }))
-    return out
+/** A device is hidden only after [PROBE_MISSES_MAX] failed connections in a row. */
+internal fun probeVerdict(misses: Int, answered: Boolean): ProbeVerdict {
+    val next = if (answered) 0 else minOf(misses + 1, PROBE_MISSES_MAX)
+    return ProbeVerdict(next, next < PROBE_MISSES_MAX)
 }
 
 /**
@@ -172,11 +135,13 @@ internal fun nearbySubnets(context: Context): List<NearbySubnet> {
  */
 internal class NearbyDiscovery(
     private val context: Context, private val worker: ScheduledExecutorService,
+    private val onNetworkChanged: () -> Unit = {},
     private val onDevices: (List<NearbyDevice>) -> Unit
 ) {
     private class Found(val info: NsdServiceInfo) {
         var device: NearbyDevice? = null
         var reachable = true
+        var misses = 0
         var watcher: Any? = null
     }
 
@@ -315,7 +280,10 @@ internal class NearbyDiscovery(
 
     private fun scheduleRestart() = post {
         restartTask?.cancel(false)
-        restartTask = worker.schedule({ attempt("Discovery", ::restart) }, RESTART_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+        restartTask = worker.schedule({
+            attempt("Discovery", ::restart)
+            attempt("Discovery", onNetworkChanged)
+        }, RESTART_DEBOUNCE_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun restart() {
@@ -401,6 +369,7 @@ internal class NearbyDiscovery(
         if (device != entry.device) {
             entry.device = device
             entry.reachable = true
+            entry.misses = 0
         }
         publish()
     }
@@ -472,16 +441,21 @@ internal class NearbyDiscovery(
             post {
                 if (this.browser !== browser) return@post
                 for ((key, entry) in found.toList()) {
-                    val (device, reachable) = answers[key] ?: (null to false)
-                    if (device == entry.device) entry.reachable = reachable
+                    val (device, answered) = answers[key] ?: (null to false)
+                    if (device != null && device == entry.device) {
+                        val verdict = probeVerdict(entry.misses, answered)
+                        entry.misses = verdict.misses
+                        entry.reachable = verdict.reachable
+                    }
                     // Its address may have changed, or resolution stalled.
-                    if (!reachable || entry.device == null) {
+                    if (!answered || entry.device == null) {
                         if (Build.VERSION.SDK_INT >= 34) unwatch(entry)
                         resolve(key)
                     }
                 }
                 publish()
-                later(ROUND_MS) { round(browser) }
+                // One that just failed once is asked again soon.
+                later(if (found.values.any { it.misses == 1 }) RETRY_MS else ROUND_MS) { round(browser) }
             }
         }
     }

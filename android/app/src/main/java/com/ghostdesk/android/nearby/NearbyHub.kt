@@ -200,7 +200,7 @@ object NearbyHub {
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
                 { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value, ::mergeDevices
             )
-            discovery = NearbyDiscovery(this.context, worker, mesh::onNetwork)
+            discovery = NearbyDiscovery(this.context, worker, mesh::onNetworkChanged, mesh::onNetwork)
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
             scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { owner.refresh(); change() } }

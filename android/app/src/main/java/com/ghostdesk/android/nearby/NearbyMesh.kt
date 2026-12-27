@@ -10,6 +10,7 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -21,9 +22,13 @@ internal const val MESH_HINTS_MAX = 64
 internal const val MESH_HINT_TTL_MS = 5 * 60 * 1000L
 private const val MESH_LAN_RETRY_MS = 60_000L
 private const val MESH_LAN_LOOK_MS = 5_000L
-private const val MESH_LAN_ASKS_MAX = 4
+private const val MESH_LAN_ASKS_MAX = 8
 private const val MESH_MISSES_MAX = 2
 private const val MESH_NEVER = Long.MIN_VALUE / 2
+/** A heard or found address is not asked again sooner than this. */
+private const val MESH_HINT_ASK_MS = 10_000L
+private const val SCAN_DELAY_MS = 1_000L
+private const val SCAN_EVERY_MS = 10 * 60 * 1000L
 private const val PEER_IPS_MAX = 64
 private const val TAG = "NearbyMesh"
 
@@ -197,10 +202,11 @@ internal class NearbyLanMesh(
         }
     }
 
-    fun addHints(hints: List<Pair<String, Int>>) = worker.execute {
+    /** With [now], for an address just heard or found, it is asked at once unless it was in the last 10 s. */
+    fun addHints(hints: List<Pair<String, Int>>, now: Boolean = false) = worker.execute {
         guarded {
             if (looking == null) return@guarded
-            val now = clock()
+            val time = clock()
             val nets = subnets()
             for ((ip, port) in hints) {
                 if (port !in 1..65535 || !isShareableIpv4(ip)) continue
@@ -209,16 +215,18 @@ internal class NearbyLanMesh(
                 val key = "$ip:$port"
                 val existing = targets[key]
                 if (existing != null) {
-                    existing.seenMs = now
+                    existing.seenMs = time
                     existing.misses = 0
+                    if (now && time - existing.askedMs >= MESH_HINT_ASK_MS) existing.askedMs = MESH_NEVER
                 } else {
                     if (targets.size >= MESH_HINTS_MAX) {
                         val oldest = targets.entries.filter { !it.value.fromMdns }.minByOrNull { it.value.seenMs }
                         oldest?.let { targets.remove(it.key) }
                     }
-                    if (targets.size < MESH_HINTS_MAX) targets[key] = Target(ip, port, fromMdns = false).also { it.seenMs = now }
+                    if (targets.size < MESH_HINTS_MAX) targets[key] = Target(ip, port, fromMdns = false).also { it.seenMs = time }
                 }
             }
+            if (now) tick()
         }
     }
 
@@ -302,7 +310,7 @@ internal class NearbyLanMesh(
 /** Coordinates peer IP persistence, LAN mesh probing, and gossip ingestion outside [NearbyHub]. */
 internal class NearbyMeshCoordinator(
     private val context: Context,
-    worker: ScheduledExecutorService,
+    private val worker: ScheduledExecutorService,
     private val identity: () -> NearbyIdentity,
     private val openPort: () -> Int?,
     private val ownName: () -> String,
@@ -327,6 +335,58 @@ internal class NearbyMeshCoordinator(
         ::extraHosts, ::ownIps, ::peerHints, ::ingest
     ) { onTailnet = it; onChanged() }
 
+    private val beacon = NearbyBeacon(
+        worker, { nearbyInterfaces(context) },
+        { openPort()?.let { port -> runCatching { identity().id to port }.getOrNull() } }
+    ) { address, port -> heard(address, port) }
+    private val scan = NearbyScan()
+    private val scannedMs = HashMap<String, Long>()
+    private val scanning = ConcurrentHashMap.newKeySet<String>()
+    private var browsing = false
+    private var visible = false
+
+    private fun heard(address: InetAddress, port: Int) {
+        address.hostAddress?.let { lanMesh.addHints(listOf(it to port), now = true) }
+    }
+
+    /** The search of each own network; without [byHand], only one that has shown no device, once in 10 min. */
+    private fun scanNetworks(byHand: Boolean) {
+        if (!browsing) return
+        for ((network, subnet) in nearbyInterfaces(context)) {
+            val own = network.inetAddresses.toList().filterIsInstance<Inet4Address>().firstOrNull { it in subnet } ?: continue
+            val key = own.address.take(3).joinToString(".")
+            val now = nearbyClock()
+            if (!byHand) {
+                val seen = currentDevices().any { d ->
+                    d.routes.any { !it.tailnet && !it.bluetooth && isNearbyAddress(it.address, listOf(subnet)) }
+                }
+                if (seen || scannedMs[key]?.let { now - it < SCAN_EVERY_MS } == true) continue
+            }
+            if (!scanning.add(key)) continue
+            scannedMs[key] = now
+            thread(name = "nearby-scan", isDaemon = true) {
+                try {
+                    scan.run(own, BEACON_PORT, ::heard)
+                } catch (e: Exception) {
+                    AppLog.w(TAG, "The network search failed: $e")
+                } finally {
+                    scanning.remove(key)
+                }
+            }
+        }
+    }
+
+    private fun scanSoon() {
+        worker.schedule({
+            runCatching { scanNetworks(byHand = false) }.onFailure { AppLog.w(TAG, "The network search failed: $it") }
+        }, SCAN_DELAY_MS, TimeUnit.MILLISECONDS)
+    }
+
+    fun onNetworkChanged() {
+        beacon.restart()
+        if (browsing) scanSoon()
+    }
+
     fun onNetwork(devices: List<NearbyDevice>) { onLan = devices; lanMesh.syncKnownLan(devices); onChanged() }
     fun merge(
         paired: List<NearbyPaired>, removed: List<String>, mismatched: (String) -> Boolean,
@@ -343,12 +403,22 @@ internal class NearbyMeshCoordinator(
     fun browse(on: Boolean, ownId: String) {
         lanMesh.browse(on, ownId)
         tailnet.browse(on, ownId)
+        val wasVisible = visible
+        visible = openPort() != null
+        if (on || visible) {
+            if (!beacon.running) beacon.start() else if (visible && !wasVisible) beacon.burst()
+        } else beacon.stop()
+        val started = on && !browsing
+        browsing = on
+        if (started) scanSoon()
     }
     fun syncKnownLan(devices: List<NearbyDevice>) = lanMesh.syncKnownLan(devices)
     fun prune() = store.prune(knownIds())
     fun scanNow() {
         tailnet.scanNow()
         lanMesh.scanNow()
+        beacon.burst()
+        scanNetworks(byHand = true)
     }
 
     fun recordRoutes(devices: List<NearbyDevice>) {

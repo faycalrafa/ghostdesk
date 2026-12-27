@@ -39,3 +39,15 @@ Deviations:
   are declared in `tr_nearby_scan.h`.
 - `beacon` and `mdns` count addresses heard since the network came up; `search` those of the last search.
 - `ghostdesk nearby scan` waits the full 6 s.
+
+## Slice 3 — Android: search on every interface
+
+Files: `android/app/src/main/java/com/ghostdesk/android/nearby/{NearbyBeacon,NearbyScan,NearbySubnets}.kt` (new), `nearby/{NearbyDiscovery,NearbyMesh,NearbyHub}.kt`, `android/CONTEXT.md`.
+
+Tests added: `android/app/src/test/java/com/ghostdesk/android/NearbyBeaconTest.kt` (4).
+
+Deviations:
+- `NearbyHub.kt` (not listed): one line, passing `mesh::onNetworkChanged` to `NearbyDiscovery`.
+- `NearbyScan.run` takes the own `Inet4Address` instead of a `NearbySubnet`, whose address is private in `NearbyGuard.kt` (not to be touched).
+- The beacon also compares its interfaces every 20 s, because the network callback does not report an own hotspot.
+- `nearbyInterfaces()` leaves out interfaces that carry only mobile data, which covers the cellular rule for beacon and scan.
