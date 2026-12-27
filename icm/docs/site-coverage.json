@@ -83,6 +83,12 @@
   "Chat": {
     "site": "chat"
   },
+  "Chat on All Your Devices": {
+    "site": "chat-sync"
+  },
+  "Talk Live": {
+    "site": "talk-live"
+  },
   "Remote Control": {
     "site": "remote"
   },

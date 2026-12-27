@@ -347,3 +347,11 @@
 - Android already had `ChatThread.ids`; the list's "New chat" part is now `newPeople`, so that it is tested.
 - Files: `gd_chat_page.c`, `shared/state.ts`, `ChatList.tsx`, `devices/deviceModel.ts`, `ChatListScreen.kt`; tests in `chat.test.tsx`, `ChatTest.kt`, `test_chat.c`.
 - Left as before: a contact without any message and not blocked has no row, so its devices are still listed one by one.
+
+## Slice 19 — Docs, site, contexts
+
+- Files: `site/{index,features}.html`, `icm/docs/{site-coverage.json,features.md,history.md,roadmap-todos.md,ui-kit.md}`, `README.md`, `AGENTS.md`, `CONTEXT.md`, `{linux,android,desktop,web,site,tests}/CONTEXT.md`, `icm/_rules/{11-stack-adapters,14-mascot}.md`, `linux/packaging/deb/build-deb.sh`.
+- `shared/`, `tailrtc/` and `scripts/CONTEXT.md` needed no change. `ui-kit.md` had no olive exception left. The logo of `index.html` was already the new one (slice 2); `features.html` has no logo.
+- Two catalog features added: `Chat on All Your Devices`, `Talk Live`. The banner `id="next"` stays.
+- Tests added: none. Site pages looked at in headless Chrome at 1280 and 360 px: no horizontal overflow.
+- Deviations: none in files.

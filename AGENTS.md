@@ -1,4 +1,4 @@
-# GhostDesk
+# Lightsout
 
 Lightweight native P2P remote desktop host (Linux primary, Windows secondary) built by Faycal Rafa with Linear/Obsidian Dark UI, screen-off virtual sessions, 720p30/60 iGPU/CPU game streaming, and `.deb` packaging.
 
@@ -37,7 +37,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 - Keep `POST /api/session/unlock` strictly auth-gated, rate-limited, and zero-password-logging (`explicit_bzero`).
 - Keep AGPL-3.0-only compliance; document every feature and its purpose in `icm/docs/features.md` (`icm/_rules/12-feature-catalog.md`).
 - Sign every Android APK with the one permanent key kept locally and in the GitHub secret; never generate or swap it (`icm/_rules/05-security-and-secrets.md` §6). No secrets, `.env`, build output, `.deb` artifacts, or logs in git.
-- **Version, site, release watch & host sync:** Raise the version once and release once per run (`icm/_rules/08-git-and-release.md` §2). Any user-visible change updates `site/` in the same change (`icm/_rules/03-docs-and-context-sync.md` §2). On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update GhostDesk locally (OTA + icon sync + restart).
+- **Version, site, release watch & host sync:** Raise the version once and release once per run (`icm/_rules/08-git-and-release.md` §2). Any user-visible change updates `site/` in the same change (`icm/_rules/03-docs-and-context-sync.md` §2). On every release, update `site/` from the new release data, watch GitHub Actions CI/Release/Pages until green (fix & re-push on failure), and update Lightsout locally (OTA + icon sync + restart).
 - Honor size caps, layer boundaries, i18n, and accessibility (`icm/_rules/07-file-size-and-boundaries.md`, `icm/_rules/10-i18n-and-accessibility.md`).
 
 ## Route by task

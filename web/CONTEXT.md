@@ -12,6 +12,7 @@ One job: zero-framework ES module browser viewer styled strictly in Lightsout's 
 - Gamepad: `gamepad.js` (menu, play mode), `gamepad-model.js` (presets, layout, mapping), `gamepad-physical.js` (controller paired with the phone), `gamepad-view.js`, `gamepad-edit.js`, `gamepad-mapping.js`, `gamepad-wire.js` (`0x20`-`0x22` messages).
 - Gamepad page of the apps: `pad/{index.html,pad.js,pad.css}` (`mountPad`) with `gamepad-logic.js` (the pure parts of `gamepad.js`). The Android app takes it as assets, the desktop app imports it; the host does not serve it.
 - Cast player: `cast/index.html`, `cast/cast.css`, `cast/cast.js` (`correction`, `textsFor`; its own strings in the eight locales, as only its folder and the mascot reach a receiver), `cast/hls.light.min.js` (see `cast/THIRD_PARTY.md`). Served by the casting device, not by the host's web server; `scripts/minify-web.py` copies `ghost.js` beside it.
+- Emoji: `emoji.json`, the groups of the desktop app's picker.
 - Transfer: `transfer.js`, `transfer-clipboard.js`, `transfer-queue.js`, `clipboard-data.js`.
 - Mascot: `ghost.js` (`ghostSvg`, `setGhost`, no imports) with `ghost.css` (loaded after `surfaces.css`); moods in `icm/_rules/14-mascot.md`.
 - `i18n.js` (English dictionary) and `i18n/*.json` (8 locales, packaged with the viewer and loaded from `/i18n/` on the host; `i18n/hub/*.json` stays for the desktop app — `web/hub/` browser UI is retired and its pure model modules moved to `desktop/src/shared/hub/`).

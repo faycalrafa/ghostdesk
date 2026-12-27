@@ -180,9 +180,9 @@ else
 fi
 
 if [[ "$ARCH" == "amd64" ]]; then
-    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, intel-media-va-driver, libx264-164 | libx264-163 | libopenh264-7, xdg-desktop-portal, xdg-desktop-portal-kde | xdg-desktop-portal-gnome, kscreen, wl-clipboard, libopus0"
+    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, intel-media-va-driver, libx264-164 | libx264-163 | libopenh264-7, xdg-desktop-portal, xdg-desktop-portal-kde | xdg-desktop-portal-gnome, kscreen, wl-clipboard, libopus0, fonts-noto-color-emoji"
 else
-    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, libx264-164 | libx264-163 | libopenh264-7, xdg-desktop-portal, xdg-desktop-portal-kde | xdg-desktop-portal-gnome, kscreen, wl-clipboard, libopus0"
+    RECOMMENDS="libva2, libva-drm2, mesa-va-drivers, libx264-164 | libx264-163 | libopenh264-7, xdg-desktop-portal, xdg-desktop-portal-kde | xdg-desktop-portal-gnome, kscreen, wl-clipboard, libopus0, fonts-noto-color-emoji"
 fi
 
 install -dm755 "${STAGE_DIR}/DEBIAN"

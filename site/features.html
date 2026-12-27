@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#111113">
-  <title>GhostDesk — New features in detail</title>
-  <meta name="description" content="Friends, chat, remote control, walkie-talkie, shared folders, sound, camera and casting in GhostDesk: what each does and its limits.">
+  <title>Lightsout — New features in detail</title>
+  <meta name="description" content="Chat, live talk, friends, remote control, walkie-talkie, shared folders, sound, camera and casting in Lightsout: what each does and its limits.">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <script>
@@ -58,31 +58,31 @@
 <body class="bg-canvas text-ink font-sans antialiased">
   <header class="border-b border-white/[0.06] bg-chrome/60">
     <div class="max-w-3xl mx-auto px-4 sm:px-5 h-14 flex items-center justify-between gap-2">
-      <a href="./" class="flex items-center gap-2 font-semibold tracking-tight text-ink"><i class="fa-solid fa-arrow-left text-muted text-xs" aria-hidden="true"></i><span>GhostDesk</span></a>
+      <a href="./" class="flex items-center gap-2 font-semibold tracking-tight text-ink"><i class="fa-solid fa-arrow-left text-muted text-xs" aria-hidden="true"></i><span>Lightsout</span></a>
       <a href="https://github.com/faycalrafa/ghostdesk" target="_blank" rel="noopener noreferrer" class="text-sm text-muted hover:text-ink transition-colors">GitHub</a>
     </div>
   </header>
 
   <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
     <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
-    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">These features are new and beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth, with no central server.</p>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">These features are new and beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi. There is no server on the Internet.</p>
 
     <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
     <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
-      <li>Install GhostDesk on both devices and put them on the same network, or turn Bluetooth on.</li>
+      <li>Install Lightsout on both devices and put them on the same network, or turn Bluetooth on.</li>
       <li>For your own devices, set the same username and passkey on each. They pair by themselves.</li>
       <li>For somebody else, choose <span class="text-ink">Ask to be friends</span> on their device. They answer once.</li>
-      <li>On Linux, press <span class="text-ink">⋯</span> on a device in the panel. On Android, tap the device.</li>
+      <li>On Linux, press <span class="text-ink">⋯</span> on a device in the app. On Android, tap the device.</li>
     </ol>
 
     <section id="desktop-app" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Desktop app</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">On Linux, install <span class="font-mono">ghostdesk-desktop</span> beside GhostDesk. It is the single desktop UI for GhostDesk (opening from the app menu, the tray or <span class="font-mono">ghostdesk panel</span>), now including online Tailscale peers and <span class="text-ink">Copy remote desktop URL</span> in each computer's <span class="text-ink">⋯</span> menu. The old Cairo panel and browser hub page were retired in 2.4.0. The download is about 90 MB.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">On Linux, install <span class="font-mono">ghostdesk-desktop</span> beside Lightsout. It is the single desktop UI for Lightsout (opening from the app menu, the tray or <span class="font-mono">ghostdesk panel</span>), now including online Tailscale peers and <span class="text-ink">Copy remote desktop URL</span> in each computer's <span class="text-ink">⋯</span> menu. The old Cairo panel and browser hub page were retired in 2.4.0. The download is about 90 MB.</p>
     </section>
 
     <section id="view-screen" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">View screen</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Open a device's menu and choose <span class="text-ink">View screen</span>. Your own devices answer at once, friends are asked every time, and the owner is told after each picture. A phone needs Android 11 or newer and GhostDesk's accessibility service. Locked devices give no picture.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Open a device's menu and choose <span class="text-ink">View screen</span>. Your own devices answer at once, friends are asked every time, and the owner is told after each picture. A phone needs Android 11 or newer and Lightsout's accessibility service. Locked devices give no picture.</p>
     </section>
 
     <section id="no-network" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -99,8 +99,20 @@
 
     <section id="chat" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Chat</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Text between two devices, with delivered marks, history on both sides, unread counts and notifications. A first message from someone who is neither yours nor a friend waits for Accept or Block.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Text only, one to one, up to 4000 characters. The newest 1000 messages for each device are kept.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Chat is between people, not devices, and is the first thing you see. It carries text, emoji, photos, files and voice messages. You can quote a message, react to it, delete it on your own devices, and ask from the chat to control their computer, see their screen or open their shared folders. A first message from someone who is neither yours nor a friend waits for Accept or Block.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One person to one person. A message up to 4000 characters, a voice message up to 5 minutes. The newest 1000 messages with each person are kept. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi; there is no server on the Internet. Files above 1 MB need both devices on and do not go over Bluetooth. A device with an older version gets text only.</p>
+    </section>
+
+    <section id="chat-sync" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">One history, delivered by your computers</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Devices with your username and passkey are one person to others and share messages, contacts and media up to 1 MB once they reach each other. Any of them that has your message can deliver it, so a phone that wrote and left needs nothing more. A clock means the message is only on this device, one tick that a computer of yours has it, two dim ticks that it was delivered, two bright ticks that it was read.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Only your own devices hold and deliver your messages. They have to reach each other and the other person as above. Over Bluetooth, photos, files and voice messages are not copied between your devices. Update all your own devices.</p>
+    </section>
+
+    <section id="talk-live" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Talk live</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Talk live</span> in a chat, then hold the button to talk. There is no ringing screen and the conversation stays usable. For each person you choose: ask me each time, let them talk at once, or off.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Both must be in reach of each other now. 60 seconds a talk. It is not available while the other person is in a channel.</p>
     </section>
 
     <section id="remote" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -111,13 +123,13 @@
 
     <section id="bluetooth" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Bluetooth controller</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">An Android phone acts as a Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV without GhostDesk, now with <span class="font-mono">PrintScreen</span> and all 8 left/right modifier DOM codes.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">An Android phone acts as a Bluetooth remote, keyboard, mouse and gamepad for a computer, phone or TV without Lightsout, now with <span class="font-mono">PrintScreen</span> and all 8 left/right modifier DOM codes.</p>
       <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Android 9 or newer, on phones whose maker allows it. US keyboard layout.</p>
     </section>
 
     <section id="walkie" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Walkie-talkie</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Turn it on, open or join a channel and hold the button to talk. One person speaks at a time, and members can invite others.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Channels with several people are opened from the Chats page. Turn the walkie-talkie on, open or join a channel and hold the button to talk. One person speaks at a time, and members can invite others.</p>
       <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> 16 members, 60 seconds a talk. Your own devices and friends only.</p>
     </section>
 
@@ -152,7 +164,7 @@
 
     <section id="player" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Player in the Android app</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">What another device casts plays inside GhostDesk. Your own devices start at once, friends are asked.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">What another device casts plays inside Lightsout. Your own devices start at once, friends are asked.</p>
       <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Only formats the device can decode. In the background it may show a notification with Play instead of opening.</p>
     </section>
 
@@ -177,7 +189,7 @@
 
   <footer class="border-t border-white/[0.06] bg-chrome/60">
     <div class="max-w-3xl mx-auto px-4 sm:px-5 py-8 text-xs text-muted">
-      <span class="text-ink font-medium">GhostDesk</span> · Built by
+      <span class="text-ink font-medium">Lightsout</span> · Built by
       <a href="https://github.com/faycalrafa" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">faycalrafa</a>
       (Faycal Rafa) · Licensed under AGPL-3.0-only
     </div>

@@ -1,4 +1,4 @@
-# GhostDesk Roadmap & TODOs
+# Lightsout Roadmap & TODOs
 
 Planned features intentionally deferred from v1.0.0 so the core Linux/Windows host, 720p30/60 game streaming, screen-off virtual sessions, and Win+L remote unlock ship lean and stable first.
 
@@ -23,6 +23,10 @@ Built: new phone app structure, `View screen`, the desktop app. Automated tests 
 - Desktop Tailscale peers (`GET /api/peers` polling, non-nearby online peers list, `PeerPage`, and `Asleep` deduplication).
 - Retired `web/hub/` browser UI (pure JS models moved to `desktop/src/shared/hub/`, `/api/hub/*` restricted to loopback + `X-GhostDesk-Local` key) and retired the Cairo Wayland panel (`ghostdesk-desktop` is the single desktop UI).
 
+## Built, not yet released — 3.0.0: Lightsout
+
+The new name and icon, chat between people with media, one history on a person's devices with delivery by any of them, `Talk live` inside a chat.
+
 ## Later — Streaming speed
 
 Measure from screen to screen first, then forward error correction and shorter buffers.
@@ -33,7 +37,7 @@ Measure from screen to screen first, then forward error correction and shorter b
 
 **Status:** Planned (not implemented in v1.0.0)
 
-**Goal:** Pair a future GhostDesk mobile companion app with a desktop/laptop host seamlessly over both LAN and the open Internet without requiring Tailscale or cloud relays for video traffic.
+**Goal:** Let chat, and a Lightsout phone and computer, reach each other over the open Internet without requiring Tailscale or cloud relays for video traffic. Today people on different networks without Tailscale do not meet.
 
 ### Design Architecture
 

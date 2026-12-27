@@ -10,6 +10,7 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 - `.blocks/nearby-e2e.py` — two real hosts find each other, pair both ways and exchange files in an isolated network; `--android` runs the Android code against one host.
 - `.blocks/pairing-vectors.py` — writes and checks `fixtures/nearby-pairing.json` with a third, independent implementation.
 - `.blocks/live-fps.py` — measured frame rate per quality on a real host.
+- `.blocks/person-vectors.py` — writes and checks `fixtures/person-cards.json`, the person card vectors read by the Linux and Android tests; `.blocks/nearby-e2e.py --chat` runs the chat story between three hosts.
 - `fixtures/` — one recorded nearby request, the two forms of the nearby hello, pairing vectors (`nearby-pairing.json`), and test certificates (no private keys), read by the Linux and Android tests.
 - `hub*.test.mjs` and `cast-player.test.mjs` — the models of the local hub pages (`hub-cast` among them) and the cast player; the 2.2.0 tests have not been run yet.
 - `linux/`, `windows/`, `e2e/` — host HTTP contract and smoke suites.
@@ -18,7 +19,7 @@ One job: JavaScript unit tests, web smoke tests, and cross-platform contract tes
 
 - No `tests/macos/` (Apple dropped).
 - The web smoke "presentation watchdog" check is intermittent; it predates the Control Center and gamepad work.
-- Linux C tests live in `linux/tests/`; `test_mdns` needs an isolated network namespace while GhostDesk runs on the machine (command in `icm/_rules/11-stack-adapters.md`).
+- Linux C tests live in `linux/tests/`; `test_mdns` needs an isolated network namespace while Lightsout runs on the machine (command in `icm/_rules/11-stack-adapters.md`).
 - What needs a test: `icm/_rules/04-testing-and-verification.md` §2
 
 ## Applies

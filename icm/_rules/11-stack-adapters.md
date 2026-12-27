@@ -1,4 +1,4 @@
-# Stack adapters — GhostDesk
+# Stack adapters — Lightsout
 
 Canonical source for every project-specific fact.
 
@@ -13,12 +13,24 @@ Canonical source for every project-specific fact.
 
 | Item | Value |
 |---|---|
-| Project | `GhostDesk` (`ghostdesk`) |
+| Project | `Lightsout` (technical name `ghostdesk`) |
 | Purpose | Lightweight native P2P remote desktop host (Linux primary, Windows secondary) with Linear/Obsidian Dark UI, screen-off virtual sessions, 720p30/60 game streaming, and `.deb` packaging. |
 | Artifact that leaves the workspace | `ghostdesk_<ver>_<arch>.deb`, `ghostdesk-headless_<ver>_<arch>.deb`, `ghostdesk-desktop_<ver>_<arch>.deb`, Android APK (`com.ghostdesk.android`), Windows `x64` installer & portable `.zip` |
 | Owner | `Faycal Rafa <rafafaycal@gmail.com>` |
 | Repository | `https://github.com/faycalrafa/ghostdesk` |
 | License | `AGPL-3.0-only` |
+
+## Old name in technical words
+
+The product is Lightsout. These stay as they were, so that installed copies update and keep their data.
+
+| Kept | Examples |
+|---|---|
+| Android id and style names | `com.ghostdesk.android` |
+| Package, binary and service names | `ghostdesk`, `ghostdesk-headless`, `ghostdesk-desktop`, `app-ghostdesk.service` (`lightsout` is a link beside `ghostdesk`, full package only) |
+| Files and folders | `~/.config/ghostdesk`, `~/.config/GhostDesk` (desktop app profile), `Pictures/GhostDesk`, `Send to GhostDesk` script folder, release file names |
+| Protocol and device words | `_ghostdesk-share._tcp`, `X-GhostDesk-Local`, `window.GhostDeskAndroid`, `GhostDesk Remote`, `GHOSTDESK_*`, certificate `CN` |
+| Code and repository | identifiers, comments, `faycalrafa/ghostdesk` |
 
 ## Source roots and layers
 
@@ -72,9 +84,9 @@ Canonical source for every project-specific fact.
 |---|---|
 | Host HTTP API | `GET /api/status`, `GET /api/peers`, `POST /api/offer`, `POST /api/sessions/<id>/stream`, `POST /api/session/mode`, `POST /api/session/unlock`, `POST /api/power/screen`, `GET/POST /api/clipboard`, `GET/POST /api/clipboard/image`, `POST /api/files/upload`, `GET /api/files/download`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/settings`; local callers only: `POST /api/portal/authorize`, `GET /api/nearby`, `POST /api/nearby/{account,pair,unpair,connect,access-answer,access-cancel,send,answer,cancel,visible,who}` |
 | Status fields | signed-in `GET /api/status`: `nearbyId` (own nearby id, or empty); `networkPath` there and in `/stats`: `lan`, `direct` or `relay:<region>` |
-| Local hub API | this computer only, never the direct listener or through a proxy: `GET /api/hub/state?since=V`, `GET /api/hub/screen/picture/<ch>`, `POST /api/hub/{prompt,friend,<service>/<action>}` (loopback + `X-GhostDesk-Local` key, `Host` `127.0.0.1`/`localhost`, and same `Origin` on `POST`; tickets, cookies, and `/hub/*` static serving removed; `POST /api/hub/ticket` returns 404) |
+| Local hub API | this computer only, never the direct listener or through a proxy: `GET /api/hub/state?since=V`, `GET /api/hub/screen/picture/<ch>`, `GET /api/hub/chat/media/<contact>/<message>`, `POST /api/hub/{prompt,friend,<service>/<action>}` (chat: `chat/{open,send,file,react,remove,fetch,fetch-stop,save,record,play,talk,ask,clear,block,unblock}`, `walkie/direct`) (loopback + `X-GhostDesk-Local` key, `Host` `127.0.0.1`/`localhost`, and same `Origin` on `POST`; tickets, cookies, and `/hub/*` static serving removed; `POST /api/hub/ticket` returns 404) |
 | Service names | full build: user unit `app-ghostdesk.service` (the desktop portal reads the application `ghostdesk` from it; `ghostdesk-host.service` is its old name, a link in the `.deb`); headless: `ghostdesk-headless.service` |
-| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, nearby key, account verifier and secret, paired and removed devices, friends, chat history, walkie-talkie and shared-folder settings, `nearby-bluetooth-off`, `link-restore.json`, preferences) |
+| Config directory | `~/.config/ghostdesk/` (portal restore tokens, local auth key, direct token, nearby key, account verifier and secret, paired and removed devices, friends, person key, chat history, walkie-talkie and shared-folder settings, `nearby-bluetooth-off`, `link-restore.json`, preferences) |
 | Status `gamepad` field | `{ "available": bool, "reason": "" \| "missing" \| "permission" }` (Linux hosts) |
 | Gamepad data channel | `0x20` connect `[type 1=Xbox, 2=PlayStation]`, `0x21` state (17 bytes), `0x22` disconnect |
 | Stream presets | `game_720p60` (1280×720@60, 7 Mbps), `game_720p30` (1280×720@30, 4 Mbps), `native`, `saver`. The two 720p presets hold their exact frame rate; the others treat it as a maximum. Offers and live stream updates both take the optional preset field, and an optional boolean `steady` that overrides it. |

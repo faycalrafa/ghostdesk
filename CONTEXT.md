@@ -1,4 +1,4 @@
-# GhostDesk — workspace map
+# Lightsout — workspace map
 
 One job: route the workspace. It stores no rule text and does not restate the pipeline.
 
