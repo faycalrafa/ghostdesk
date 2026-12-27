@@ -9,35 +9,35 @@ import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.nearbyConnect
 import com.ghostdesk.android.nearby.receiveFiles
-import com.ghostdesk.android.walkie.JitterBuffer
 import com.ghostdesk.android.walkie.WALKIE_FRAMES
-import com.ghostdesk.android.walkie.WALKIE_MEMBERS_MAX
 import com.ghostdesk.android.walkie.WalkieAudio
 import com.ghostdesk.android.walkie.WalkieCodec
-import com.ghostdesk.android.walkie.WalkieFloor
 import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkiePeople
 import com.ghostdesk.android.walkie.WalkieReach
-import com.ghostdesk.android.walkie.WalkieRoom
 import com.ghostdesk.android.walkie.WalkieService
 import com.ghostdesk.android.walkie.WalkieTone
-import com.ghostdesk.android.walkie.opusHead
-import com.ghostdesk.android.walkie.third
-import com.ghostdesk.android.walkie.walkieNextTick
-import com.ghostdesk.android.walkie.walkieText
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.nearby.NearbyServiceAsk
+import com.ghostdesk.android.nearby.NearbyServiceHandler
+import com.ghostdesk.android.nearby.NearbyVerdict
+import com.ghostdesk.android.nearby.nearbyCode
+import com.ghostdesk.android.walkie.WalkieFound
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** As test_walkie_room.c, test_jitter.c and test_walkie.c. */
+/** As test_walkie.c; the room and the sound buffer are in WalkieRoomTest. */
 class WalkieTest {
     private val here = InetAddress.getByName("127.0.0.1")
     private val listeners = mutableListOf<ServerSocket>()
@@ -47,127 +47,6 @@ class WalkieTest {
     fun close() {
         all.forEach { it.closeAll() }
         listeners.forEach { it.close() }
-    }
-
-    @Test
-    fun room() {
-        val r = WalkieRoom()
-        for (i in 1..WALKIE_MEMBERS_MAX) assertEquals(i, r.join())
-        assertEquals(0, r.join()) // the 17th
-        assertEquals(16, r.count)
-
-        // Two ask at once: one gets it, and only that one is heard.
-        assertEquals(WalkieFloor.GRANTED, r.askFloor(2, 1000))
-        assertEquals(WalkieFloor.BUSY, r.askFloor(3, 1000))
-        assertFalse(r.sound(3, 1010))
-        assertTrue(r.sound(2, 1010))
-        assertFalse(r.sound(0, 1010) || r.sound(99, 1010))
-
-        // 60 s, with sound all the time; then that one waits 1 s.
-        var now = 1010L
-        while (now + 500 < 61000) {
-            assertTrue(r.sound(2, now) && r.tick(now) == 0)
-            now += 500
-        }
-        assertEquals(2, r.tick(61000))
-        assertFalse(r.sound(2, 61001))
-        assertEquals(WalkieFloor.WAIT, r.askFloor(2, 61500))
-        assertEquals(WalkieFloor.GRANTED, r.askFloor(3, 61500))
-
-        // 1 s without sound.
-        assertEquals(0, r.tick(62499))
-        assertEquals(3, r.tick(62500))
-        assertEquals(WalkieFloor.GRANTED, r.askFloor(2, 62500))
-
-        // A release by another changes nothing; the speaker's own, and leaving, free the floor.
-        r.release(3, 62600)
-        assertEquals(2, r.floor)
-        r.release(2, 62600)
-        assertEquals(WalkieFloor.WAIT, r.askFloor(2, 63000))
-        assertEquals(WalkieFloor.GRANTED, r.askFloor(4, 63000))
-        r.leave(4)
-        assertEquals(0, r.floor)
-        assertEquals(WalkieFloor.NOBODY, r.askFloor(4, 63000))
-        assertEquals(4, r.join())
-
-        assertEquals(3 to "a b", walkieText("a\nb", 16))
-        assertEquals(3 to "\u00e9\u00e9", walkieText("\u00e9\u00e9\u00e9", 2))
-        assertEquals(0 to "", walkieText("", 16))
-        assertEquals(0 to "", walkieText("\ud800", 16))
-    }
-
-    @Test
-    fun clockOfTheSound() {
-        var clock = 0L // microseconds, a test clock
-        var next = 0L
-        repeat(3000) {
-            clock += 3000 // the work of one step
-            next = walkieNextTick(next, clock)
-            if (next > clock) clock = next // asleep until then
-        }
-        assertTrue(clock in 59_960_000L..60_040_000L)
-        clock += 1_000_000 // a stop of 1 s: one step at once, then in time again
-        next = walkieNextTick(next, clock)
-        assertEquals(clock, next)
-        assertEquals(clock + 20_000, walkieNextTick(next, clock))
-    }
-
-    @Test
-    fun jitter() {
-        var j = JitterBuffer(4)
-        var now = 1000L
-        fun reset() {
-            j = JitterBuffer(4)
-            now = 1000
-        }
-        fun push(seq: Int, value: Int) = j.push(seq, ShortArray(4) { value.toShort() }, now)
-        fun pull(): Int {
-            val out = ShortArray(4)
-            j.pull(out, now)
-            now += 20
-            return out[0].toInt()
-        }
-        fun run(from: Int, steps: Int): Int {
-            var seq = from
-            repeat(steps) {
-                push(seq++, 100)
-                pull()
-            }
-            return seq
-        }
-        fun pulls(count: Int) = List(count) { pull() }
-
-        push(11, 200) // overtook the first one
-        assertEquals(0, pull())
-        push(10, 100)
-        push(12, 300)
-        assertEquals(listOf(100, 200, 300), pulls(3))
-
-        reset() // loss: half, once
-        push(0, 100)
-        push(1, 200)
-        push(4, 500)
-        assertEquals(listOf(100, 200, 100, 0, 500), pulls(5))
-        assertEquals(60, j.delayMs)
-
-        reset() // late, double and the wrap of the numbers
-        for (i in 0 until 6) push(65533 + i, 100 + i)
-        push(65533, 900)
-        assertEquals(List(6) { 100 + it }, pulls(6))
-
-        reset() // two gaps make the delay longer, quiet shorter again
-        var seq = run(0, 10) + 1
-        seq = run(seq, 20) + 1
-        seq = run(seq, 20)
-        assertEquals(200, j.delayMs)
-        seq = run(seq, 500)
-        assertEquals(180, j.delayMs)
-        run(seq, 5000)
-        assertEquals(60, j.delayMs)
-
-        reset() // a burst does not pile up
-        for (i in 0 until 100) push(i, i + 1)
-        assertTrue(pull() >= 93)
     }
 
     internal class Sound : WalkieAudio {
@@ -211,7 +90,23 @@ class WalkieTest {
         override fun close() = Unit
     }
 
-    private inner class Peer(val label: String, relation: String = "own") {
+    /** A device of an older version: its `status` answer does not say `locked`. */
+    private class Older : NearbyServiceHandler {
+        override val name = "walkie"
+        override fun judge(ask: NearbyServiceAsk) = NearbyVerdict.LetIn(buildJsonObject {
+            put("callsign", "Old")
+            put("channels", buildJsonArray {
+                add(buildJsonObject { put("id", "0123456789abcdef"); put("name", "Attic"); put("owner", "Old"); put("count", 1) })
+            })
+        })
+        override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) = Unit
+        override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) = Unit
+        override fun onClose(channel: NearbyChannel, reason: String) = Unit
+    }
+
+    private inner class Peer(val label: String, relation: String = "own", older: Boolean = false) {
+        /** Who may reach this device: everyone, or only own devices and friends. */
+        @Volatile var everyone = true
         val identity = testIdentity()
         val listener = ServerSocket(0, 50, here).also(listeners::add)
         val device = NearbyDevice(identity.id, label, "phone", here, listener.localPort)
@@ -232,13 +127,13 @@ class WalkieTest {
         }
         val services = NearbyServices(
             { label }, { "" }, { to, _, _ -> nearbyConnect(here, to.port, to.id, identity) },
-            { id -> if (relation == "own") NearbyPaired(id, "Own", "phone", 0) else null }, { false }, { true }, { true },
+            { id -> if (relation == "own") NearbyPaired(id, "Own", "phone", 0) else null }, { false }, { everyone || relation != "stranger" }, { true },
             friend = { relation == "friend" }
         ).also(all::add)
         val walkie = WalkieService(
             services, sound, voice, { settings }, { settings = it(settings) }, { label }, { others }, { relation != "stranger" },
             { System.nanoTime() / 1_000_000 + later }, people
-        ).also { services.register(it); it.screen(true) }
+        ).also { services.register(if (older) Older() else it); it.screen(true) }
 
         init {
             background {
@@ -377,16 +272,6 @@ class WalkieTest {
     }
 
     @Test
-    fun theHeaderAndTheThird() {
-        val head = byteArrayOf(
-            0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, 1, 0, 0, 0x80.toByte(), 0x3E, 0, 0, 0, 0, 0
-        )
-        assertArrayEquals(head, opusHead())
-        assertArrayEquals(shortArrayOf(20, -20), third(shortArrayOf(10, 20, 30, -10, -20, -30, 7), 1))
-        assertArrayEquals(shortArrayOf(35, -35), third(shortArrayOf(10, 20, 30, 40, 50, 60, -10, -20, -30, -40, -50, -60), 2))
-    }
-
-    @Test
     fun anInvitationIsAskedAboutAndOneChannelAtATime() {
         val a = Peer("Anna", "friend")
         val b = Peer("Ben", "friend")
@@ -476,25 +361,121 @@ class WalkieTest {
         until("in") { a.channel?.members?.size == 2 && phone.channel?.members?.size == 2 }
     }
 
+    private fun find(peer: Peer, name: String): WalkieFound {
+        peer.later += 60_000 // the next round asks at once
+        peer.walkie.scan()
+        until("found $name") { peer.state.found.any { it.name == name } }
+        return peer.state.found.single { it.name == name }
+    }
+
     @Test
-    fun offAndStrangersAreTurnedAway() {
+    fun aStrangerJoinsAnOpenChannel() {
+        assertTrue(AppSettings().walkieOn)
+        val owner = Peer("Carl", "stranger")
+        val b = Peer("Ben")
+        meet(owner, b)
+        assertNull(owner.walkie.create("Square"))
+        val found = find(b, "Square")
+        assertFalse(found.locked)
+        assertNull(b.walkie.join(found.device, found.channel))
+        until("joined") { b.channel?.members?.size == 2 && owner.channel?.members?.size == 2 }
+        assertTrue(owner.services.prompts.value.isEmpty())
+        assertEquals(nearbyCode(b.identity.id), owner.channel!!.members.single { !it.you }.code)
+        assertTrue(b.channel!!.members.all { it.code.isEmpty() })
+    }
+
+    @Test
+    fun aLockedChannelAndARemovedMemberAreAskedFor() {
         val a = Peer("Anna")
         val b = Peer("Ben")
         meet(a, b)
-        a.walkie.create("Kitchen")
+        assertNull(a.walkie.create("Den", true))
+        val found = find(b, "Den")
+        assertTrue(found.locked)
+        fun ask(answer: Boolean) {
+            assertNull(b.walkie.join(found.device, found.channel))
+            until("asked") { a.services.prompts.value.size == 1 }
+            assertEquals("Anna", b.state.by)
+            assertTrue(a.services.answer(a.services.prompts.value.single().id, answer))
+        }
+        ask(true)
+        until("in") { b.channel?.members?.size == 2 && b.channel?.locked == true }
+        assertNull(a.walkie.lock(false))
+        until("unlocked") { b.channel?.locked == false }
+        assertEquals("Only who opened the channel can lock it.", b.walkie.lock(true))
+        assertNull(a.walkie.lock(true))
+        until("locked") { b.channel?.locked == true }
+        assertNull(a.walkie.lock(false))
+        until("open again") { b.channel?.locked == false }
+
+        assertNull(a.walkie.kick(2))
+        until("removed") { b.channel == null && b.state.note == "kicked" }
+        ask(false) // open, but removed
+        until("refused") { b.channel == null && b.state.note == "declined" }
+        assertEquals("Anna", b.state.by)
+        ask(true)
+        until("back") { b.channel?.members?.size == 2 }
+        b.walkie.leave()
+        until("left") { a.channel?.members?.size == 1 }
+        assertNull(a.walkie.lock(true))
+        ask(true) // a locked channel asks each time
+        until("again") { b.channel?.members?.size == 2 }
+    }
+
+    @Test
+    fun onlyTheWhoChoiceHidesAChannelFromStrangers() {
+        val owner = Peer("Carl", "stranger").also { it.everyone = false }
+        val b = Peer("Ben")
+        meet(owner, b)
+        assertNull(owner.walkie.create("Square"))
+        b.walkie.join(owner.identity.id, "0123456789abcdef")
+        until("turned away") { b.channel == null && b.state.note.isNotEmpty() }
+        assertTrue(owner.services.prompts.value.isEmpty())
+        // With `paired`, this phone does not ask strangers either.
+        val asker = Peer("Dora", "stranger")
+        meet(asker, b)
+        assertNull(b.walkie.create("Porch"))
+        asker.settings = AppSettings(who = NearbyWho.PAIRED)
+        asker.walkie.scan()
+        Thread.sleep(500)
+        assertTrue(asker.state.found.isEmpty())
+        asker.settings = AppSettings()
+        find(asker, "Porch")
+    }
+
+    @Test
+    fun anOlderDeviceSaysNothingOfTheLock() {
+        val a = Peer("Old", older = true)
+        val b = Peer("Ben")
+        meet(a, b)
+        assertFalse(find(b, "Attic").locked)
+    }
+
+    @Test
+    fun theSwitchOnlyRefusesInvitationsAndAStrangersOne() {
+        val a = Peer("Anna")
+        val b = Peer("Ben")
+        meet(a, b)
+        assertNull(a.walkie.create("Kitchen"))
         a.walkie.setOn(false)
-        assertNull(a.channel)
-        b.walkie.join(a.identity.id, "0123456789abcdef")
-        until("off") { b.channel == null && b.state.note == "off" }
-        assertEquals("The walkie-talkie is off.", a.walkie.create("Again"))
+        assertEquals("Kitchen", a.channel?.name)
+        val found = find(b, "Kitchen")
+        b.walkie.join(found.device, found.channel)
+        until("joined") { b.channel?.members?.size == 2 }
+        b.walkie.leave()
+        assertNull(b.walkie.create("Garage"))
+        assertNull(b.walkie.invite(a.identity.id))
+        until("off") { b.state.note == "off" }
+        assertTrue(a.services.prompts.value.isEmpty())
 
         val c = Peer("Carl", "stranger")
-        meet(c, b)
-        c.walkie.create("Alone")
-        c.others = listOf(b.device)
-        b.others = listOf(c.device)
-        b.walkie.join(c.identity.id, "0123456789abcdef")
-        until("unpaired") { b.channel == null && b.state.note == "unpaired" }
+        val d = Peer("Dora")
+        meet(c, d)
+        assertNull(d.walkie.create("Attic"))
+        d.others = listOf(c.device)
+        // What a stranger's invitation gets.
+        assertNull(d.walkie.invite(c.identity.id))
+        until("unpaired") { d.state.note == "unpaired" }
         assertTrue(c.services.prompts.value.isEmpty())
     }
 }

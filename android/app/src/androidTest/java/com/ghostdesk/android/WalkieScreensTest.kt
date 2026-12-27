@@ -49,24 +49,20 @@ class WalkieScreensTest {
         screens.show(mode) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
-                topBar = { RadioBar(state, {}, { log += "options" }, { log += "on $it" }) }
+                topBar = { RadioBar(state, {}) { log += "options" } }
             ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) { content() } }
         }
     }
 
     @Composable
     private fun Lobby(state: WalkieState, note: String = "") =
-        LobbyView(state, note, { log += "join ${it.name}" }, { log += "open $it" }, { log += "turn on" })
+        LobbyView(state, note, { log += "join ${it.name}" }, { name, locked -> log += "open $name $locked" })
 
     @Test
     fun lobby() {
-        val off = WalkieState()
-        show(off) { Lobby(off) }
-        screens.assertUsable("Turn it on", "Back", "Walkie-talkie options")
-        screens.picture("walkie-off")
         val empty = WalkieState(on = true)
         show(empty) { Lobby(empty) }
-        screens.assertUsable("Open a channel")
+        screens.assertUsable("Open a channel", "Back", "Walkie-talkie options")
         screens.picture("walkie-empty")
         screens.tap(screens.control("Open a channel"))
         screens.await("Channel name")
@@ -75,16 +71,16 @@ class WalkieScreensTest {
         InstrumentationRegistry.getInstrumentation().sendStringSync("Garden")
         screens.assertUsable("Open", "Cancel")
         screens.tap(screens.control("Open"))
-        assertEquals(listOf("open Garden"), log.toList())
+        assertEquals(listOf("open Garden false"), log.toList())
         val found = empty.copy(
-            found = listOf(WalkieFound("a", "1", "Holiday house", "Karim", 3), WalkieFound("b", "2", "Workshop", "Living room PC", 1))
+            found = listOf(WalkieFound("a", "1", "Holiday house", "Karim", 3), WalkieFound("b", "2", "Workshop", "Living room PC", 1, true))
         )
         for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK)) {
             show(found, mode) { Lobby(found, if (mode == ThemeMode.DARK) "The channel is full." else "") }
-            screens.assertUsable("Join Holiday house", "Join Workshop", "Open a channel")
+            screens.assertUsable("Join Holiday house", "Ask to join Workshop", "Open a channel")
             screens.picture("walkie-lobby-${mode.name.lowercase()}")
         }
-        screens.tap(screens.control("Join Workshop"))
+        screens.tap(screens.control("Ask to join Workshop"))
         assertEquals("join Workshop", log.last())
     }
 
@@ -144,9 +140,11 @@ class WalkieScreensTest {
         show(state) { InviteSheet("Holiday house", emptyList(), { null }, {}) }
         screens.await("Nobody to invite yet")
         screens.picture("walkie-invite-empty")
-        show(state) { WalkieOptions("Pixel 5", true, { log += "volume $it" }) {} }
+        show(state) { WalkieOptions("Pixel 5", true, { log += "volume $it" }, true, { log += "news $it" }) {} }
         screens.tap(screens.await("Volume key talks"))
         assertEquals("volume false", log.last())
+        screens.tap(screens.await("Tell me about new channels nearby"))
+        assertEquals("news false", log.last())
         screens.picture("walkie-options")
     }
 }

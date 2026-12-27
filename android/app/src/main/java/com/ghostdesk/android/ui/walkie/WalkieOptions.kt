@@ -21,11 +21,14 @@ import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.ui.settings.SettingSwitchRow
 import com.ghostdesk.android.ui.shell.AppSheet
 
-/** What is set once: the volume key, and the name others hear of. */
+/** What is set once: the volume key, the name others hear of, and whether new channels are told. */
 @Composable
-internal fun WalkieOptions(callsign: String, volume: Boolean, onVolume: (Boolean) -> Unit, onDismiss: () -> Unit) {
+internal fun WalkieOptions(
+    callsign: String, volume: Boolean, onVolume: (Boolean) -> Unit, news: Boolean, onNews: (Boolean) -> Unit, onDismiss: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     AppSheet(onDismiss) {
         Text("Options", Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -47,5 +50,7 @@ internal fun WalkieOptions(callsign: String, volume: Boolean, onVolume: (Boolean
             Text("Your callsign", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Text(nearbyPlain(callsign), style = MaterialTheme.typography.titleMedium)
         }
+        HorizontalDivider(color = colors.outline)
+        SettingSwitchRow("Tell me about new channels nearby", checked = news, onCheckedChange = onNews)
     }
 }

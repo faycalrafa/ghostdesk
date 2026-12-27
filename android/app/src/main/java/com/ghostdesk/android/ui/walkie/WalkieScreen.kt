@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -42,17 +39,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.shell.PageBar
 import com.ghostdesk.android.walkie.SCAN_MS
+import com.ghostdesk.android.walkie.WalkieChannel
 import com.ghostdesk.android.walkie.WalkieMic
 import com.ghostdesk.android.walkie.WalkieState
 import kotlinx.coroutines.delay
 
-private fun noteWords(note: String): String = when (note) {
+private fun noteWords(note: String, by: String): String = if (by.isNotEmpty() && (note == "declined" || note == "timeout")) {
+    "${nearbyPlain(by)} did not let you in."
+} else when (note) {
     "", "busy", "wait" -> ""
     "unpaired" -> "This needs devices that are paired with each other."
     "kicked" -> "You were removed from the channel."
@@ -124,15 +123,15 @@ fun WalkieScreen(onBack: () -> Unit) {
 
     // Channels are looked for only while this screen asks for it.
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, state.on, state.channel == null) {
-        if (state.on && state.channel == null) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    LaunchedEffect(owner, state.channel == null) {
+        if (state.channel == null) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 walkie.scan()
                 delay(SCAN_MS)
             }
         }
     }
-    LaunchedEffect(state.on, state.channel?.id) {
+    LaunchedEffect(state.channel?.id) {
         problem = ""
         refused = ""
     }
@@ -140,10 +139,10 @@ fun WalkieScreen(onBack: () -> Unit) {
     var inviting by rememberSaveable(channel?.id) { mutableStateOf(false) } // ends with the channel
     var options by rememberSaveable { mutableStateOf(false) }
     val invited = remember(channel?.id) { mutableStateMapOf<String, Long>() }
-    val note = problem.ifEmpty { if (state.note == "permission" && mic != WalkieMic.READY) "" else noteWords(state.note) }
+    val note = problem.ifEmpty { if (state.note == "permission" && mic != WalkieMic.READY) "" else noteWords(state.note, state.by) }
     Scaffold(
         modifier = Modifier.tvPadding(), containerColor = MaterialTheme.colorScheme.background,
-        topBar = { RadioBar(state, onBack, onOptions = { options = true }, onSwitch = walkie::setOn) }
+        topBar = { RadioBar(state, onBack) { options = true } }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
@@ -153,17 +152,19 @@ fun WalkieScreen(onBack: () -> Unit) {
                         hold.held, mic, asked, refused, onDown = { press("pointer") }, onUp = { hold.release("pointer") },
                         onToggle = { if (hold.has("click")) hold.release("click") else press("click") }
                     ),
-                    onInvite = { inviting = true }, onLeave = walkie::leave
+                    onInvite = { inviting = true }, onLeave = walkie::leave, onLock = { problem = walkie.lock(it).orEmpty() }
                 )
-                state.channel != null -> JoiningView(state.channel!!.name, walkie::leave)
+                state.channel != null -> JoiningView(state.channel, state.by, walkie::leave)
                 else -> LobbyView(
                     state, note, onJoin = { problem = walkie.join(it.device, it.channel).orEmpty() },
-                    onOpen = { problem = walkie.create(it).orEmpty() }, onTurnOn = { walkie.setOn(true) }
+                    onOpen = { name, locked -> problem = walkie.create(name, locked).orEmpty() }
                 )
             }
         }
     }
-    if (options) WalkieOptions(state.callsign, settings.walkieVolumeKey, { on -> repository.update { it.copy(walkieVolumeKey = on) } }) { options = false }
+    if (options) WalkieOptions(
+        state.callsign, settings.walkieVolumeKey, { on -> repository.update { it.copy(walkieVolumeKey = on) } }, state.on, walkie::setOn
+    ) { options = false }
     if (inviting && channel != null) {
         val devices by NearbyHub.devices.collectAsState()
         val paired by NearbyHub.pairedDevices.collectAsState()
@@ -183,19 +184,19 @@ fun WalkieScreen(onBack: () -> Unit) {
 
 private const val INVITED_MS = 60_000L
 
-/** Back, where the channels are, their options and the switch. */
+/** Back, where the channels are, and their options. */
 @Composable
-internal fun RadioBar(state: WalkieState, onBack: () -> Unit, onOptions: () -> Unit, onSwitch: (Boolean) -> Unit) = PageBar(
+internal fun RadioBar(state: WalkieState, onBack: () -> Unit, onOptions: () -> Unit) = PageBar(
     state.channel?.takeIf { it.direct.isEmpty() }?.let { nearbyPlain(it.name) } ?: "Channels", onBack
 ) {
     IconButton(onOptions, Modifier.tvFocus()) { Icon(Icons.Outlined.Tune, contentDescription = "Walkie-talkie options") }
-    Switch(state.on, onSwitch, Modifier.padding(end = 12.dp).tvFocus().semantics { contentDescription = "Walkie-talkie" }, colors = appSwitchColors())
 }
 
 @Composable
-private fun JoiningView(name: String, onLeave: () -> Unit) = Column(
+private fun JoiningView(channel: WalkieChannel, by: String, onLeave: () -> Unit) = Column(
     Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally
 ) {
-    Quiet(GhostMood.SEARCHING, "Joining…", "Waiting to be let into ${nearbyPlain(name)}.", Modifier.weight(1f))
+    val title = if (channel.locked && by.isNotEmpty()) "Waiting for ${nearbyPlain(by)}…" else "Joining…"
+    Quiet(GhostMood.SEARCHING, title, "Waiting to be let into ${nearbyPlain(channel.name)}.", Modifier.weight(1f))
     BigButton("Cancel", Modifier.widthIn(max = WIDEST).fillMaxWidth(), onClick = onLeave)
 }

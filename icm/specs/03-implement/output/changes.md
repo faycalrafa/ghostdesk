@@ -347,3 +347,28 @@ Deviations:
   switch words wrap; the owner's card has the page margin).
 - `test_walkie.c` was at its cap: the codec cases and the new ones are in `test_walkie_cases.h`.
 - The words `desk.walkieOff` and `desk.turnOn` are removed, as nothing names them.
+
+## Slice 14 — Channels: Android
+
+Files (under `android/app/src/`): `main/java/com/ghostdesk/android/{walkie/{WalkieService,WalkieLine,WalkieJudge (new)}.kt,
+ui/walkie/{WalkieLobby,WalkieChannelView,WalkieOptions,WalkieScreen}.kt,ui/nearby/PromptDialog.kt,data/Models.kt,
+nearby/NearbyService.kt}`, `test/.../{WalkieTest,WalkieRoomTest (new)}.kt`, `androidTest/.../WalkieScreensTest.kt`,
+`android/CONTEXT.md`.
+
+Tests added: `WalkieTest` (stranger joins an open channel and its code is the owner's only; locked and removed are
+asked for, refused and let in; lock and unlock reach a member; `who` `paired` on either side; an older `status`
+without `locked`; the switch only turns invitations away and is on by default).
+
+UI: Sibling: `ui/walkie/WalkieLobby.kt` · Recipe: List · Components: `SettingSwitchRow`, `SettingsCard`,
+`AlertDialog`, `PromptDialog`.
+Pictures: `dist/shots/android-channels/` (emulator, 360 dp and large type; sideways the owner's switch is reached by
+scrolling; no picture of the join request).
+
+Deviations:
+- Same choices as Slice 13 (no memory of the owner's yes, `lock` to a new member of a locked channel, `by`,
+  switching off does not leave the channel).
+- Files the slice did not list: `WalkieScreen.kt` (the switch left the bar for the options sheet, words, lock),
+  `NearbyService.kt` (the notification's `Turn off` leaves the channel too, as before), `WalkieRoomTest.kt` (the
+  room and sound-buffer tests moved there, `WalkieTest.kt` went over 500 lines).
+- `WalkieScreen.kt` looks for channels whatever the switch says; the radio marks on the hub still follow it.
+- The notification of a request to join still says "wants to talk with you"; the dialog has the right words.

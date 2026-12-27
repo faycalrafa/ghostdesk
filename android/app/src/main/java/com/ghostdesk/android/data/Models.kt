@@ -57,8 +57,8 @@ data class AppSettings(
     val setupDone: Boolean = false,
     /** The on-screen gamepad: 1 Xbox, 2 PlayStation, 3 Generic, which sends keys and makes no controller. */
     val gamepadType: Int = 1,
-    /** The walkie-talkie is switched on. */
-    val walkieOn: Boolean = false,
+    /** Tell me about new channels nearby. */
+    val walkieOn: Boolean = true,
     /** What the walkie-talkie calls this phone; empty: the device name. */
     val callsign: String = "",
     /** The volume-down key is the talk key while the walkie-talkie screen is open. */

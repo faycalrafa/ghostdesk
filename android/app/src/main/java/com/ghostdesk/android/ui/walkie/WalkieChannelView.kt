@@ -48,12 +48,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.tv.LocalTv
+import com.ghostdesk.android.ui.settings.SettingSwitchRow
+import com.ghostdesk.android.ui.settings.SettingsCard
 import com.ghostdesk.android.walkie.WALKIE_TALK_MS
 import com.ghostdesk.android.walkie.WalkieChannel
 import com.ghostdesk.android.walkie.WalkieMic
@@ -76,7 +79,7 @@ internal class TalkControls(
 @Composable
 internal fun ChannelView(
     state: WalkieState, channel: WalkieChannel, note: String, talk: TalkControls, onInvite: () -> Unit, onLeave: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, onLock: (Boolean) -> Unit = {}
 ) {
     val key = talkKeyState(state, talk.held)
     BoxWithConstraints(modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -86,6 +89,7 @@ internal fun ChannelView(
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MemberRow(channel)
                     Display(key, channel, note, talk)
+                    LockRow(channel, onLock)
                 }
                 Buttons(onInvite, onLeave)
             }
@@ -94,9 +98,16 @@ internal fun ChannelView(
             MemberRow(channel)
             Display(key, channel, note, talk)
             TalkArea(key, channel, talk, Modifier.weight(1f).fillMaxWidth())
+            LockRow(channel, onLock)
             Buttons(onInvite, onLeave)
         }
     }
+}
+
+/** The owner's: whether someone who wants to join is asked about first. */
+@Composable
+private fun LockRow(channel: WalkieChannel, onLock: (Boolean) -> Unit) {
+    if (channel.owner) SettingsCard { SettingSwitchRow("Ask me before someone joins", checked = channel.locked, onCheckedChange = onLock) }
 }
 
 /** Who is in the channel, as round initials; the speaker has an amber ring that grows with the voice. */
@@ -111,7 +122,10 @@ internal fun MemberRow(channel: WalkieChannel) {
             val speaks = member.n == channel.floor
             val ring by animateDpAsState(if (speaks) (2 + channel.level.coerceIn(0, 100) / 25).dp else 1.dp, label = "voice")
             Column(
-                Modifier.width(72.dp).clearAndSetSemantics { contentDescription = if (speaks) "$name, speaking" else name },
+                Modifier.width(if (member.code.isEmpty()) 72.dp else 96.dp).clearAndSetSemantics {
+                    val said = if (speaks) "$name, speaking" else name
+                    contentDescription = if (member.code.isEmpty()) said else "$said, code ${member.code}"
+                },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(
@@ -121,6 +135,9 @@ internal fun MemberRow(channel: WalkieChannel) {
                 Text(
                     name, style = MaterialTheme.typography.labelMedium, color = if (speaks) colors.onSurface else colors.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (member.code.isNotEmpty()) Text(
+                    member.code, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center
                 )
             }
         }

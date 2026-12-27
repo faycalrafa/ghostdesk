@@ -21,14 +21,17 @@ internal const val WALKIE_VOICE = 0x31 // [number][Opus]
 private const val VOICE_MAX = 400
 private const val VOICE_WAITING = 50 // packets that wait for the clock
 
-data class WalkieMember(val n: Int, val callsign: String, val you: Boolean)
+/** [code] is the device code of a stranger; only the owner of the channel has it. */
+data class WalkieMember(val n: Int, val callsign: String, val you: Boolean, val code: String = "")
 
 /** The channel this phone is in. [floor] is the number of who speaks, 0 for nobody. */
 data class WalkieChannel(
     val id: String, val name: String, val owner: Boolean, val joining: Boolean, val members: List<WalkieMember>,
     val floor: Int, val talking: Boolean, val level: Int,
     /** The contact of a live talk from a chat; empty for another channel. */
-    val direct: String = ""
+    val direct: String = "",
+    /** The owner is asked before someone joins. */
+    val locked: Boolean = false
 )
 
 /** The contact behind an id and its devices in reach, or what is wrong. */
@@ -45,15 +48,18 @@ interface WalkiePeople {
 }
 
 /** A channel of another device. [owner] is a callsign. */
-data class WalkieFound(val device: String, val channel: String, val name: String, val owner: String, val count: Int)
+data class WalkieFound(
+    val device: String, val channel: String, val name: String, val owner: String, val count: Int, val locked: Boolean = false
+)
 
 /**
  * [note] says why the last thing did not work: `busy`, `wait`, `unpaired`, `kicked`, `call`, `permission`, `nomic`,
- * or a word of the protocol. [refusals] goes up with every refused talk.
+ * or a word of the protocol. [refusals] goes up with every refused talk. [by] is the callsign of who opened the
+ * channel last asked to join.
  */
 data class WalkieState(
     val on: Boolean = false, val callsign: String = "", val channel: WalkieChannel? = null,
-    val found: List<WalkieFound> = emptyList(), val note: String = "", val refusals: Int = 0
+    val found: List<WalkieFound> = emptyList(), val note: String = "", val refusals: Int = 0, val by: String = ""
 )
 
 /**
@@ -68,7 +74,7 @@ abstract class WalkieLine(
     protected enum class Role { IDLE, OWNER, JOINING, MEMBER }
 
     /** [opus] is the owner's: this member can. */
-    protected class Peer(var channel: NearbyChannel?, var callsign: String, var opus: Boolean = false)
+    protected class Peer(var channel: NearbyChannel?, var callsign: String, var opus: Boolean = false, val code: String = "")
 
     /** A question ([room] empty) or an invitation that waits; also the tag of its connection. */
     protected class Pending(val device: String, val room: String)
@@ -80,6 +86,9 @@ abstract class WalkieLine(
     protected var id = ""
     protected var channelName = ""
     protected var direct = "" // the contact of a live talk
+    protected var locked = false
+    protected var by = ""
+    protected val kicked = mutableSetOf<String>() // removed by the owner: asked about until the channel ends
     protected var room = WalkieRoom() // the owner's
     protected val peers = arrayOfNulls<Peer>(WALKIE_MEMBERS_MAX) // by number: at [n - 1]
     protected var link: NearbyChannel? = null // a member's channel to the owner
@@ -107,16 +116,16 @@ abstract class WalkieLine(
         walkieText(settings().callsign.ifEmpty { deviceName() }, WALKIE_CALLSIGN_MAX).second.ifEmpty { "Lightsout" }
 
     protected fun members() = peers.mapIndexedNotNull { i, p ->
-        p?.takeIf { it.callsign.isNotEmpty() }?.let { WalkieMember(i + 1, it.callsign, i + 1 == me) }
+        p?.takeIf { it.callsign.isNotEmpty() }?.let { WalkieMember(i + 1, it.callsign, i + 1 == me, it.code) }
     }
 
     protected fun snapshot() = WalkieState(
         settings().walkieOn, callsign(),
         if (role == Role.IDLE) null else WalkieChannel(
             id, channelName, role == Role.OWNER, role == Role.JOINING, members(), floor, button && floor == me,
-            if (floor != 0) audio.level() else 0, direct
+            if (floor != 0) audio.level() else 0, direct, locked
         ),
-        found, note, refusals
+        found, note, refusals, by
     )
 
     protected fun publish() {
@@ -333,6 +342,9 @@ abstract class WalkieLine(
         id = ""
         channelName = ""
         direct = ""
+        if (role != Role.JOINING) by = "" // a refusal still says who refused
+        locked = false
+        kicked.clear()
         role = Role.IDLE
         me = 0
         floor = 0
@@ -346,6 +358,7 @@ abstract class WalkieLine(
     /** Opens a channel of our own. */
     protected fun own(name: String) {
         end("")
+        by = ""
         val bytes = ByteArray(8).also(SecureRandom()::nextBytes)
         id = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         channelName = name
@@ -382,14 +395,15 @@ abstract class WalkieLine(
     }
 
     /** The owner takes a member in. Returns false when the channel is full. */
-    protected fun take(channel: NearbyChannel, callsign: String, fallback: String, opus: Boolean): Boolean {
+    protected fun take(channel: NearbyChannel, callsign: String, fallback: String, opus: Boolean, code: String): Boolean {
         val n = room.join()
         if (n == 0) return false
         val shown = callsign.ifEmpty { walkieText(fallback, WALKIE_CALLSIGN_MAX).second.ifEmpty { "?" } }
-        peers[n - 1] = Peer(channel, shown, opus)
+        peers[n - 1] = Peer(channel, shown, opus, code)
         tellMembers()
         if (!decideCodec()) channel.send(codecMessage()) // the new one hears it in any case
         if (floor != 0) channel.send(message("floor") { put("n", floor) })
+        if (locked) channel.send(message("lock") { put("on", true) }) // one who was invited has not heard of it
         return true
     }
 

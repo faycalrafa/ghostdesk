@@ -18,9 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -50,6 +53,7 @@ import com.ghostdesk.android.theme.tvFieldExit
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
+import com.ghostdesk.android.ui.settings.SettingSwitchRow
 import com.ghostdesk.android.walkie.WalkieFound
 import com.ghostdesk.android.walkie.WalkieState
 
@@ -58,7 +62,7 @@ internal const val CHANNEL_NAME_MAX = 24
 /** Outside a channel: those in reach, and the button that opens one. [note] says why the last thing did not work. */
 @Composable
 internal fun LobbyView(
-    state: WalkieState, note: String, onJoin: (WalkieFound) -> Unit, onOpen: (String) -> Unit, onTurnOn: () -> Unit,
+    state: WalkieState, note: String, onJoin: (WalkieFound) -> Unit, onOpen: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -66,9 +70,6 @@ internal fun LobbyView(
     Column(modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (note.isNotEmpty()) Said(note, colors.onSurface, Modifier.padding(bottom = 12.dp))
         when {
-            !state.on -> Quiet(
-                GhostMood.SLEEP, "The walkie-talkie is off", "Turn it on to talk with your own devices and friends nearby.", Modifier.weight(1f)
-            )
             state.found.isEmpty() -> Quiet(
                 GhostMood.SEARCHING, "No channel in reach", "Open one and invite your devices, or wait until one appears here.", Modifier.weight(1f)
             )
@@ -82,13 +83,11 @@ internal fun LobbyView(
                 items(state.found, key = { "${it.device}/${it.channel}" }) { found -> ChannelCard(found) { onJoin(found) } }
             }
         }
-        BigButton(if (state.on) "Open a channel" else "Turn it on", Modifier.widthIn(max = WIDEST).fillMaxWidth().padding(top = 12.dp)) {
-            if (state.on) naming = true else onTurnOn()
-        }
+        BigButton("Open a channel", Modifier.widthIn(max = WIDEST).fillMaxWidth().padding(top = 12.dp)) { naming = true }
     }
-    if (naming) NewChannelDialog(onDismiss = { naming = false }) { name ->
+    if (naming) NewChannelDialog(onDismiss = { naming = false }) { name, locked ->
         naming = false
-        onOpen(name)
+        onOpen(name, locked)
     }
 }
 
@@ -121,28 +120,32 @@ private fun ChannelCard(found: WalkieFound, onJoin: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (found.locked) Icon(Icons.Outlined.Lock, contentDescription = "Locked", modifier = Modifier.size(20.dp))
+                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
                     "${nearbyPlain(found.owner)} · ${found.count} in the channel", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
             }
             Button(
-                onJoin, Modifier.tvFocus().heightIn(min = 48.dp).semantics { contentDescription = "Join $name" },
+                onJoin, Modifier.tvFocus().heightIn(min = 48.dp).semantics { contentDescription = if (found.locked) "Ask to join $name" else "Join $name" },
                 shape = MaterialTheme.shapes.small, colors = ButtonDefaults.buttonColors()
-            ) { Text("Join") }
+            ) { Text(if (found.locked) "Ask to join" else "Join") }
         }
     }
 }
 
 /** A dialog moves above the keyboard by itself. */
 @Composable
-internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String, Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var name by rememberSaveable { mutableStateOf("") }
+    var locked by rememberSaveable { mutableStateOf(false) }
     val field = remember { FocusRequester() }
     fun open() {
-        if (name.isNotBlank()) onOpen(name.trim())
+        if (name.isNotBlank()) onOpen(name.trim(), locked)
     }
     LaunchedEffect(Unit) { field.requestFocus() }
     AlertDialog(
@@ -152,14 +155,15 @@ internal fun NewChannelDialog(onDismiss: () -> Unit, onOpen: (String) -> Unit) {
         shape = MaterialTheme.shapes.extraLarge,
         title = { Text("Open a channel", style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Your devices and friends nearby can see its name.")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Everyone nearby can see its name.")
                 OutlinedTextField(
                     name, { name = it.take(CHANNEL_NAME_MAX) }, Modifier.fillMaxWidth().focusRequester(field).tvFieldExit(),
                     label = { Text("Channel name") }, singleLine = true, shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { open() })
                 )
+                SettingSwitchRow("Ask me before someone joins", checked = locked) { locked = it }
             }
         },
         dismissButton = {

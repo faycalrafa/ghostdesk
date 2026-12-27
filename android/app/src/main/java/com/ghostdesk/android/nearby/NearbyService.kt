@@ -188,6 +188,7 @@ class NearbyActionReceiver : BroadcastReceiver() {
             }
             WALKIE_OFF -> {
                 NearbyHub.settings(context)
+                NearbyHub.walkie.leave()
                 NearbyHub.walkie.setOn(false)
             }
             ACCEPT, REFUSE -> {

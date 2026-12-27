@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ghostdesk.android.nearby.NEARBY_OWN_USER_WARNING
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyPrompt
 import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.nearbyCode
@@ -40,14 +41,18 @@ import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.ghost.GhostCanvas
 import com.ghostdesk.android.ui.ghost.GhostMood
+import kotlinx.serialization.json.JsonPrimitive
 
 /** A request for a service. As [NearbyRequestDialog], it leaves only through its buttons, or when it ends by itself. */
 @Composable
 fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Boolean) -> Unit) {
+    // A request to join names the channel, which only this device knows.
+    val joins = prompt.service == "walkie" && (prompt.peer.args["op"] as? JsonPrimitive)?.content == "join"
+    val channel = remember(prompt.id) { if (joins) NearbyHub.walkie.state.value.channel?.name.orEmpty() else "" }
     var ready by rememberSettled(prompt.id)
     val cover = remember { DialogCover() }
     val peer = prompt.peer
-    val (yes, no) = nearbyPromptButtons(prompt.service)
+    val (yes, no) = if (joins) "Let in" to "Refuse" else nearbyPromptButtons(prompt.service)
     val tv = LocalTv.current
     val refuse = remember { FocusRequester() }
     // A button that cannot be pressed yet takes no focus.
@@ -67,7 +72,10 @@ fun PromptDialog(prompt: NearbyPrompt, ownUser: String?, onAnswer: (accept: Bool
         icon = { GhostCanvas(GhostMood.CALM, Modifier.padding(top = 12.dp).size(72.dp)) },
         title = {
             Text(
-                text = "${nearbyPlain(peer.name)} ${nearbyPromptSentence(prompt)}",
+                text = if (joins) {
+                    val callsign = (peer.args["callsign"] as? JsonPrimitive)?.content.orEmpty()
+                    "${nearbyPlain(callsign).ifEmpty { nearbyPlain(peer.name) }} wants to join ${nearbyPlain(channel).ifEmpty { "your channel" }}"
+                } else "${nearbyPlain(peer.name)} ${nearbyPromptSentence(prompt)}",
                 style = MaterialTheme.typography.titleLarge
             )
         },
