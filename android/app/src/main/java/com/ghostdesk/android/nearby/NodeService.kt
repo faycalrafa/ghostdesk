@@ -268,7 +268,8 @@ class NodeService(
         channel.send(buildJsonObject { put("t", "no"); put("job", job); put("why", why) })
     }
 
-    private fun doneOf(job: String): JsonObject {
+    /** That this phone has the job: also sent back through a relay. */
+    internal fun doneOf(job: String): JsonObject {
         val at = System.currentTimeMillis() / 1000
         val spki = key.publicKey()
         return buildJsonObject {

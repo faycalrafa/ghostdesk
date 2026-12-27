@@ -24,3 +24,4 @@ slice 10: pass — gradle testDebugUnitTest lintDebug assembleDebug assembleDebu
 - Slice 22: pass — bun types, 110 tests, build ok; desktop-shots 14 pictures, no error, overflow or small target; check_ui ok; check_caps 0 violations
 - Slice 23: pass — cmake --build build-full; ctest ^test_reach_ 4/4; relay-check ok, 4 of 5 relays take both kinds at 45 KiB; dht-check ok; check_caps 0 violations
 - Slice 24: pass — cmake build-full, build-hooks, build-headless; ctest test_(net|reach|node|mail|call|chat) 12/12, -E test_mdns 81/81; net-e2e ok, four stories; reach-e2e ok, seven stories; check_caps 0 violations; no real relay, DHT, STUN or router
+- Slice 25: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug, minifyReleaseWithR8 BUILD SUCCESSFUL; net-e2e --android ok; nearby-e2e --android ok; check_caps 0 violations; not run on a phone

@@ -66,7 +66,11 @@ data class AppSettings(
     /** Find and be found over Bluetooth when there is no network. */
     val bluetoothWithoutNetwork: Boolean = true,
     /** Search the networks of the routers above ours. */
-    val lookBehindRouter: Boolean = true
+    val lookBehindRouter: Boolean = true,
+    /** Reached over the Internet (R6); off sends nothing there. */
+    val internet: Boolean = false,
+    /** Empty: the usual relays. */
+    val internetRelays: List<String> = emptyList()
 )
 
 sealed interface MachineStatus {

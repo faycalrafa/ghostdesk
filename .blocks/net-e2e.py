@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 name: net-e2e
-summary: Run built hosts behind two home routers, with a fake DHT, STUN and relays (net-fakes) as their Internet, and check being reached over it: `find` (search by name and code, friend request, chat, a 2 MiB file), `relay` (both routers give another port to each destination: only messages, once, and a call says `noway`), `node` (the same with a node on the Internet: chat, file and call pass), `off` (with the switch off no packet goes there).
-params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --stories a,b (default all four), --log-dir DIR (keep the hosts' logs)
-effects: read, exec; own user, network and mount namespaces and temporary folders, away from the installed GhostDesk; nothing reaches the real Internet; exits 77 when namespaces are not allowed
+summary: Run built hosts behind two home routers, with a fake DHT, STUN and relays (net-fakes) as their Internet, and check being reached over it: `find` (search by name and code, friend request, chat, a 2 MiB file), `relay` (both routers give another port to each destination: only messages, once, and a call says `noway`), `node` (the same with a node on the Internet: chat, file and call pass), `off` (with the switch off no packet goes there). `--android` instead checks NearbyInteropTest.internet against one host: the host finds the phone and becomes its friend, then the phone finds the host.
+params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --stories a,b (default all four), --log-dir DIR (keep the hosts' logs), --android (needs JAVA_HOME)
+effects: read, exec; own user, network and mount namespaces and temporary folders, away from the installed GhostDesk; nothing reaches the real Internet; --android also writes android/app/build; exits 77 when namespaces are not allowed
 example: python3 .blocks/net-e2e.py --bin linux/build-hooks/ghostdesk-cli
 """
 import argparse, importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, time
@@ -201,11 +201,54 @@ def off(net, world):
     e2e.need("off after a restart", world.sent("alice") == before, (before, world.sent("alice")))
 
 
+def android(args, net, world):
+    """The Linux side of NearbyInteropTest.internet, step by step. The phone's code runs beside the host."""
+    a, folder = world.public("pc"), net.folder / net.story / "phone-test"
+    account(a, "alice"); internet(a, world); ready(a)
+    pc, code = hub(a), a.state()["code"].replace("-", "").lower()
+    folder.mkdir()
+    (folder / "host").write_text(f"{code} alice")
+    (folder / "servers").write_text(f"dht={','.join(world.ports['dht'])};stun={','.join(world.ports['stun'])}\n{','.join(world.ports['relays'])}")
+    java = Path(os.environ["JAVA_HOME"], "bin")
+    store = folder / "trust.p12"
+    subprocess.run([java / "keytool", "-importcert", "-noprompt", "-alias", "relay", "-file", world.cert, "-keystore", store, "-storetype", "PKCS12", "-storepass", "changeit"], check=True, capture_output=True)
+    time.sleep(7)  # the host's record is published 5 s after the start
+    log = open(folder / "test.log", "w+")
+    test = subprocess.Popen(["nsenter", f"--net=/run/netns/{net.story}-pc", str(java / "java"), f"-Djava.library.path={args.lib}", f"-Djavax.net.ssl.trustStore={store}",
+                             "-Djavax.net.ssl.trustStorePassword=changeit", "-cp", args.classpath, "org.junit.runner.JUnitCore", "com.ghostdesk.android.NearbyInteropTest"],
+                            env={**os.environ, "GHOSTDESK_NET_INTEROP": str(folder)}, stdout=log, stderr=log)
+
+    def step(what, look, timeout=60):
+        def check():
+            if test.poll() not in (None, 0):
+                log.seek(0); raise RuntimeError(f"the Android test failed at '{what}': " + " | ".join(x for x in log.read().splitlines() if "Error" in x or "Exception" in x)[:600])
+            return look()
+        return e2e.wait(what, check, timeout)
+    try:
+        step("the phone is ready", (folder / "phone").exists)
+        time.sleep(8)  # its record, too
+        _, phone_code, user = (folder / "phone").read_text().split()
+        r = a.run("nearby", "find", user, phone_code)
+        e2e.need("the host finds the phone", r[0] == 0 and "Found:" in r[1], r)
+        name = "Zoé's phone"
+        phone = step("the phone is listed", lambda: pc.device(name))
+        pc.post("friend", id=phone["id"], op="ask")
+        step("friends", lambda: (pc.device(name) or {}).get("relation") == "friend" and (folder / "friends").exists())
+        (folder / "seen").touch()
+        step("the phone is off", (folder / "off").exists)
+        step("the host lost it", lambda: not (pc.device(name) or {}).get("online"))
+        (folder / "gone").touch()
+        step("the phone finds the host", (folder / "found").exists)
+        e2e.need("the Android test", test.wait(30) == 0, "it did not end well")
+    finally:
+        if test.poll() is None: test.kill(); test.wait()
+
+
 STORIES = {"find": (find, False), "relay": (relay, True), "node": (node, True), "off": (off, False)}
 
 
 def inside(args):
-    names, results, nets = args.stories.split(","), {}, []
+    names, results, nets = ["android"] if args.android else args.stories.split(","), {}, []
     folder = Path(tempfile.mkdtemp(prefix="net-e2e-"))
 
     def story(name):
@@ -214,7 +257,7 @@ def inside(args):
         (folder / name).mkdir()
         nets.append(net)
         try:
-            run, symmetric = STORIES[name]
+            run, symmetric = (lambda n, w: android(args, n, w), False) if args.android else STORIES[name]
             world = World(net, symmetric)
             run(net, world)
             out = {"ok": True}
@@ -235,6 +278,8 @@ def inside(args):
         for log in folder.glob("*/*/host.log"):
             Path(args.log_dir).mkdir(parents=True, exist_ok=True)
             shutil.copy(log, Path(args.log_dir) / f"{log.parts[-3]}-{log.parts[-2]}.log")
+        for log in folder.glob("*/phone-test/test.log"):
+            shutil.copy(log, Path(args.log_dir) / f"{log.parts[-3]}-phone.log")
     ok = all(results[n]["ok"] for n in names)
     print(json.dumps({"ok": ok, "stories": {n: results[n] for n in names}}), flush=True)
     shutil.rmtree(folder, ignore_errors=True)
@@ -245,6 +290,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bin", required=True); p.add_argument("--stories", default="find,relay,node,off"); p.add_argument("--log-dir")
     p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--android", action="store_true"); p.add_argument("--classpath", help=argparse.SUPPRESS); p.add_argument("--lib", help=argparse.SUPPRESS)
     args = p.parse_args()
     args.bin = str(Path(args.bin).resolve())
     if not Path(args.bin).is_file() or set(args.stories.split(",")) - set(STORIES):
@@ -257,6 +303,14 @@ def main():
     if not allowed:
         print(json.dumps({"ok": False, "skipped": "namespaces are not allowed here"})); return 77
     again = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:], "--inside"]
+    if args.android:  # built outside: Gradle's locks do not work across networks
+        lib = HERE.parent / "android/app/build/lo-host"
+        try:
+            subprocess.run(["cmake", "-S", str(HERE.parent / "android/app/src/main/cpp"), "-B", str(lib)], check=True, capture_output=True)
+            subprocess.run(["cmake", "--build", str(lib), "-j8"], check=True, capture_output=True)
+            again += ["--lib", str(lib), "--classpath", reach.e2e.build_android()]
+        except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
+            print(json.dumps({"error": "the Android code does not build: " + str(error)[-300:]})); return 1
     os.execvp(space[0], [*space, "sh", "-c", 'mount -t tmpfs tmpfs /run && exec "$@"', "sh", *again])
 
 

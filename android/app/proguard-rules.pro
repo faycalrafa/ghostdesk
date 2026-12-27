@@ -22,3 +22,8 @@
 
 # The WebRTC library is called from its own native code.
 -keep class org.webrtc.** { *; }
+
+# liblo.so calls these by name.
+-keep interface com.ghostdesk.android.reach.NetCallbacks { *; }
+-keepclassmembers class * implements com.ghostdesk.android.reach.NetCallbacks { *; }
+-keepclasseswithmembernames class com.ghostdesk.android.reach.ReachNative { native <methods>; }

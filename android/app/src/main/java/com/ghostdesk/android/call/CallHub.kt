@@ -41,6 +41,7 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 private const val TICK_MS = 200L
+private val CALL_STUN = listOf("stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302")
 
 private data class ChannelCallWire(val channel: NearbyChannel) : CallWire {
     override val device: String get() = channel.peer
@@ -74,9 +75,15 @@ class CallHub internal constructor(
         override fun line(contact: String, call: String, out: Boolean, ms: Long, why: String) =
             files.execute { people.line(contact, call, out, ms, why) }
     }
+    /** Set while there is a way over the Internet: whether it is on, and a knock for a contact. */
+    internal var internet: () -> Boolean = { false }
+    internal var knock: (String) -> Boolean = { false }
+
     private val service: CallService = CallService(kept, object : CallLines {
         override fun devices(): List<NearbyDevice> = this@CallHub.devices()
         override fun card() = card()
+
+        override fun want(contact: String) = knock(contact)
 
         override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? =
             services.open(device, CALL_SERVICE, args, tag) { channel, why -> if (channel == null) failed(why) }
@@ -318,7 +325,7 @@ class CallHub internal constructor(
         var connected = false
         try {
             val made = CallPeer(
-                engine, send = { service.signal(it) },
+                engine, send = { service.signal(it) }, stun = if (internet()) CALL_STUN else emptyList(),
                 tracks = { next -> main.post { theirs(next) } },
                 connection = { ok ->
                     main.post {

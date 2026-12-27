@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.data.AppLog
@@ -20,6 +21,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+private const val KNOCK_AWAKE_MS = 20_000L
 
 /**
  * Keeps [NearbyHub] running without the app: always while "Receive in the background" is on, otherwise
@@ -142,6 +145,15 @@ class NearbyService : Service() {
             transfers.any { it.running } -> Role.TRANSFER
             channel -> Role.LINK
             else -> Role.NONE
+        }
+
+        /** A knock came: the phone stays awake long enough to meet, at most 20 s. */
+        internal fun awake(context: Context) {
+            runCatching {
+                context.getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lightsout:knock")
+                    .apply { setReferenceCounted(false) }.acquire(KNOCK_AWAKE_MS)
+            }.onFailure { AppLog.w("Nearby", "The phone cannot be kept awake: ${it.javaClass.simpleName}") }
         }
 
         fun start(context: Context) {

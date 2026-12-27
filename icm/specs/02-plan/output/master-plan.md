@@ -62,7 +62,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 22 — Desktop: node settings and log
 - [x] Slice 23 — Shared: DHT, stream, Nostr events
 - [x] Slice 24 — Linux: reached over the Internet
-- [ ] Slice 25 — Android: reached over the Internet
+- [x] Slice 25 — Android: reached over the Internet
 - [ ] Slice 26 — Add by username, both apps
 - [ ] Slice 27 — Docs, site, full checks
 

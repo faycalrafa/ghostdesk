@@ -76,6 +76,12 @@ internal class ReachService(
     private var shown = emptyList<NearbyDevice>()
     private val proving = AtomicBoolean()
 
+    /** A stream over the Internet that we knocked for, until its channel is open. */
+    private val given = HashMap<String, Socket>()
+
+    /** Devices met over the Internet. */
+    private val far = HashSet<String>()
+
     /** Told of every datagram for this phone, with who sent it. */
     var onDatagram: (String, ByteArray) -> Unit = { _, _ -> }
 
@@ -97,6 +103,28 @@ internal class ReachService(
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) = packet(ChannelWire(channel), kind, data)
 
     override fun onClose(channel: NearbyChannel, reason: String) = closed(ChannelWire(channel), channel.peer, channel.incoming)
+
+    /* ---- over the Internet ---- */
+
+    /** A stream to [id] that this phone knocked for (R6): the channel is opened over it. */
+    fun link(id: String, name: String, user: String, socket: Socket) {
+        val old = synchronized(lock) { if (linkTo(id) != null) socket else given.put(id, socket) }
+        old?.close()
+        if (old === socket) return
+        val device = NearbyDevice(id, name, "desktop", listOf(NearbyRoute.reach()), user = user)
+        val dropped = { synchronized(lock) { given.remove(id, socket) }; socket.close() }
+        if (!open(device, args(), dropped)) dropped()
+    }
+
+    fun met(id: String) {
+        synchronized(lock) { far.add(id) }
+    }
+
+    /** A stranger met over the Internet gets no list, gives none, and is in none when it asked. */
+    private fun stranger(id: String) = id in far && !trusts(id) && !friend(id)
+
+    /** Who has a channel here and is a node. */
+    fun nodes(): List<String> = synchronized(lock) { links.filter { !it.dead && !it.dup && it.node }.map { it.device } }
 
     /* ---- channels ---- */
 
@@ -141,6 +169,7 @@ internal class ReachService(
             val link = links.find { it.wire == wire } ?: return
             val type = message.text("t")
             if (type == "list") {
+                if (stranger(link.device)) return
                 take(link, message["devices"] as? JsonArray ?: return)
                 return publish()
             }
@@ -209,7 +238,8 @@ internal class ReachService(
     /* ---- streams that we open ---- */
 
     /** A socket whose bytes reach the device [id]: over its own channel when [via] is empty, else passed on by [via]. */
-    override fun dial(via: String, id: String): Socket? = openStream(via, id)?.socket
+    override fun dial(via: String, id: String): Socket? =
+        synchronized(lock) { if (via.isEmpty()) given.remove(id) else null } ?: openStream(via, id)?.socket
 
     private fun openStream(via: String, id: String): ReachStream? = synchronized(lock) {
         val link = linkTo(via.ifEmpty { id }) ?: return null
@@ -278,6 +308,7 @@ internal class ReachService(
 
     /** Call now and then. */
     fun tick() {
+        synchronized(lock) { if (far.isNotEmpty()) publish() } // a stranger may have become a friend
         if (!active()) return
         openWanted()
         prove()
@@ -347,7 +378,7 @@ internal class ReachService(
     /** The devices with the route `reach`: the own channel first, else who passes on to it. */
     private fun publish() {
         val found = LinkedHashMap<String, NearbyDevice>()
-        val live = links.filter { !it.dead && !it.dup }
+        val live = links.filter { !it.dead && !it.dup && !(it.incoming && stranger(it.device)) }
         for (l in live) found.getOrPut(l.device) { NearbyDevice(l.device, l.name, l.type, listOf(NearbyRoute.reach()), user = l.user) }
         for (l in live) for (c in l.claims) if (c.proved) found.getOrPut(c.id) {
             NearbyDevice(c.id, c.name, c.type, listOf(NearbyRoute.reach(l.device, l.name)), user = c.user)

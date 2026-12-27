@@ -43,10 +43,55 @@ object ReachNative {
         return List(all.size / 4) { all.copyOfRange(it * 4, it * 4 + 4) }
     }
 
+    /* ---- the network half: a handle of one thread; every callback comes inside a call of it ---- */
+
+    external fun netNew(localOk: Boolean): Long
+    external fun netFree(net: Long)
+    external fun netInput(net: Long, calls: NetCallbacks, from: ByteArray, data: ByteArray, nowMs: Long)
+    external fun netTick(net: Long, calls: NetCallbacks, nowMs: Long): Long
+    external fun netStunServer(net: Long, at: ByteArray)
+    external fun netStunAsk(net: Long, calls: NetCallbacks)
+    external fun netOutside(net: Long): ByteArray?
+    external fun netNat(net: Long): Int
+    external fun netDhtAdd(net: Long, calls: NetCallbacks, at: ByteArray)
+    external fun netDhtGood(net: Long): ByteArray
+    external fun netDhtGet(net: Long, calls: NetCallbacks, key: ByteArray, salt: ByteArray, token: Long): Boolean
+    external fun netDhtPut(net: Long, calls: NetCallbacks, seed: ByteArray, salt: ByteArray, value: ByteArray, seq: Long): Boolean
+    external fun netRecordSeal(
+        net: Long, calls: NetCallbacks, record: ByteArray, target: ByteArray?, key: ByteArray, nonce: ByteArray
+    ): ByteArray?
+    /** [nowMs] is the clock of [netInput] for a knock or here, else Unix milliseconds. */
+    external fun netRecordOpen(
+        net: Long, calls: NetCallbacks, sealed: ByteArray, key: ByteArray, own: ByteArray?, knock: Boolean, nowMs: Long
+    ): ByteArray?
+    external fun netMeet(net: Long, calls: NetCallbacks, nonce: ByteArray, peers: ByteArray, token: Long): Boolean
+    external fun netStream(net: Long, calls: NetCallbacks, at: ByteArray, nonce: ByteArray, token: Long): Long
+    external fun netStreamSend(net: Long, calls: NetCallbacks, stream: Long, data: ByteArray, from: Int): Int
+    external fun netStreamRecv(net: Long, calls: NetCallbacks, stream: Long): ByteArray?
+    external fun netStreamClose(net: Long, calls: NetCallbacks, stream: Long)
+
+    external fun nostrEvent(
+        random: ByteArray, kind: Int, created: Long, to: ByteArray, expiration: Long, content: ByteArray
+    ): ByteArray?
+    external fun nostrReq(own: ByteArray, now: Long, since: Long): ByteArray?
+    external fun nostrRead(message: ByteArray): ByteArray?
+
     private const val KEY = 32
 
     private external fun nativeFindKeys(user: ByteArray, code: ByteArray): ByteArray?
     private external fun nativeSeal(key: ByteArray, nonce: ByteArray, data: ByteArray): ByteArray?
     private external fun nativeOpen(key: ByteArray, sealed: ByteArray): ByteArray?
     private external fun nativeTraceOuter(timeoutMs: Int): ByteArray?
+}
+
+/** What the C side calls, by these names. Addresses are four bytes and the port, big end first. */
+interface NetCallbacks {
+    fun send(to: ByteArray, data: ByteArray)
+    fun unixTime(): Long
+    fun outside()
+    fun dhtDone(token: Long, value: ByteArray?)
+    fun met(token: Long, found: ByteArray?)
+    fun ended(token: Long)
+    fun sign(message: ByteArray): ByteArray?
+    fun check(id: ByteArray, key: ByteArray, message: ByteArray, signature: ByteArray): Boolean
 }

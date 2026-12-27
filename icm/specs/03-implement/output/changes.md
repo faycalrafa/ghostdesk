@@ -689,3 +689,34 @@ Deviations (Android, Slice 25, does the same; the wire part is in `reach.md`, "R
   (streams over the Internet; `tr_nearby_tls.c` unchanged), `gd_call.c`, `gd_call_internal.h`, `gd_chat.h`,
   `gd_services.h`, `cli_commands.h`, `cli_nearby.c`, `main.c`. `gd_net.c` is 413 lines.
 
+
+## Slice 25 — Android: reached over the Internet
+
+Files: `android/app/src/main/cpp/{lo_jni_net.c,lo_jni_net.h,lo_jni_wire.c}` (new), `CMakeLists.txt`;
+`A/reach/{NetHub,NetHost,NetPeople,NetWire,NetSocket,RelayClient}.kt` (new), `reach/{ReachNative,ReachService}.kt`,
+`chat/ChatMail.kt`, `call/{CallService,CallState,CallHub,CallPeer}.kt`, `data/Models.kt`,
+`nearby/{NearbyHub,NearbyService,NodeService}.kt`, `proguard-rules.pro`, `AT/NetTest.kt` (new),
+`AT/NearbyInteropTest.kt`, `.blocks/{net-e2e.py,INDEX.md,nearby-e2e.py,nearby_e2e_chat.py}`, `android/CONTEXT.md`.
+
+Tests: `NetTest` (9: frames, `netPlan`, off means no thread, watch or relay, records, stream), interop `internet`
+(`net-e2e.py --android`: off uses nothing, the host finds the phone and becomes its friend, off, the phone finds
+the host). Fakes only. Not run on a phone. No test of the relay mail path on Android, of "looking"/`noway` in a
+call, of STUN in a call or of the wake lock.
+
+For Slice 26: `NearbyHub.net` (after `settings`): `state: StateFlow<NetState>` (`on`, `state`, `relays`, `dht`,
+`nat`, `relayList`), `find(user, code) { found, why -> }` (another thread; `why` is the text to show); the switch
+and list are `AppSettings.internet`, `internetRelays` (`netRelayUrl` checks one). "Add as a friend" is
+`NearbyHub.addFriend` on the listed device. `CallState.looking` (show "Looking for {name}…"), `why` may be `noway`.
+
+Deviations:
+- Files not listed but needed: `lo_jni_wire.c`, `lo_jni_net.h`, `NetHost.kt`, `NetWire.kt` (line cap),
+  `CMakeLists.txt` (also builds for the host, for the interop test), `call/{CallState,CallHub,CallPeer}.kt`,
+  `NodeService.kt` (`doneOf`), `proguard-rules.pro` (names that C calls), the two nearby-e2e files (test count 3).
+- `ReachService.kt` was already over 350 lines and is now about 390.
+- `RelayClient` checks the certificate name with the default verifier of `HttpsURLConnection`, as planned.
+- In the background on mobile data a knock still asks STUN once and then meets (the answer waits 1.5 s);
+  STUN is otherwise asked in the background only before the publishing. A search by hand or a friend with a
+  message is knocked without a DHT lookup there, so through the relays alone.
+- A phone names no node of its own in its record, only nodes with an open `reach` channel.
+- Mail through a relay is sent once for each message and process, as Linux.
+- `internet-mail` (newest mail event) and `dht-nodes` are files in `noBackupFilesDir/nearby`.

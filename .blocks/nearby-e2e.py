@@ -444,7 +444,7 @@ def android(binary, td, mb, classpath):
         answer = hello(host.config / "nearby-key.pem", int(port))
         need("hello", answer == {"type": "hello", "name": "Zoé's phone", "device": "phone"}, answer)
         paired = android_pairing(host, td, step, lambda user="": announce(ident, int(port), user), ident)
-        code = test.wait(90); need("Android test", code == 0 and "OK (2 tests)" in (td / "test.log").read_text(), (td / "test.log").read_text())
+        code = test.wait(90); need("Android test", code == 0 and "OK (3 tests)" in (td / "test.log").read_text(), (td / "test.log").read_text())
         host.stop()
         return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "receive", "refuse", "cancel", "answer hello", *paired]}
     finally:

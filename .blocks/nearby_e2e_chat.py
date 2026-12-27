@@ -84,7 +84,7 @@ def android(e, binary, td, classpath):
                 if p["service"] == "chat": pc.post("prompt", id=p["id"], accept=True)
             time.sleep(0.5)
         said = (td / "test.log").read_text()
-        if test.poll() != 0 or "OK (2 tests)" not in said:
+        if test.poll() != 0 or "OK (3 tests)" not in said:
             raise RuntimeError(f"Android chat test: {said[:900]}")
         e.need("the computer has the chat", [t["name"] for t in pc.threads()] == ["bob"], pc.threads())
         texts = [m.get("text") for m in pc.messages("bob")]

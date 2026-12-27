@@ -27,6 +27,9 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
 import com.ghostdesk.android.folders.FolderHost
+import com.ghostdesk.android.reach.AndroidNetworks
+import com.ghostdesk.android.reach.NetHub
+import com.ghostdesk.android.reach.createNet
 import com.ghostdesk.android.reach.ReachNative
 import com.ghostdesk.android.reach.createReach
 import com.ghostdesk.android.remote.RemoteLinks
@@ -80,20 +83,16 @@ object NearbyHub {
 
     /** Newest first, with the last finished ones. */
     val transfers: StateFlow<List<NearbyTransfer>> = kept.list
-
-    /** Whether other devices can find this phone and ask it right now. */
+    /** Whether other devices can find this phone and ask it now. */
     val visible: StateFlow<Boolean> = visibleNow.asStateFlow()
 
     /** Requests to control a computer, newest first. */
     val access: StateFlow<List<NearbyAccess>> get() = accesses.list
-
     /** The pairing that runs, or the last one. */
     val pairing: StateFlow<NearbyPairing?> = pairingNow.asStateFlow()
-
     /** The service channels and the requests for one. Only after [settings]. */
     lateinit var services: NearbyServices
         private set
-
     /** Messages and their history. Only after [settings]. */
     lateinit var chat: ChatService
         private set
@@ -101,13 +100,10 @@ object NearbyHub {
     lateinit var voice: ChatVoice private set // voice messages; only after [settings]
 
     lateinit var walkie: WalkieService private set // only after [settings]
-
     lateinit var calls: CallHub private set // only after [settings]
-
     /** Shared folders, both directions. Only after [settings]. */
     lateinit var folders: FolderHost
         private set
-
     /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
     lateinit var av: AvService
         private set
@@ -120,7 +116,6 @@ object NearbyHub {
     /** The temporary direct network. */
     lateinit var link: LinkService
         private set
-
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
@@ -149,6 +144,7 @@ object NearbyHub {
     private lateinit var friendService: NearbyFriendService
     internal lateinit var qr: NearbyQrDesk; private set // only after [settings]
     private lateinit var avAsks: AvAsks
+    internal lateinit var net: NetHub; private set // over the Internet; only after [settings]
     private lateinit var owner: ChatOwner; private lateinit var mail: ChatMail
     val person: Person? get() = owner.person() // null when none can be made; reads files the first time
 
@@ -207,12 +203,15 @@ object NearbyHub {
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
+            val stream = { socket: Socket, id: String -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }
             val reach = createReach(worker, { services }, { identity }, ::ownName, { repository.settings.value.who == NearbyWho.EVERYONE },
-                { trust.find(it) != null }, ::isFriend, { needs.browse }, deviceList::value, { mesh.outer() },
-                { socket, id -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }) { mesh.onReach(it) }
+                { trust.find(it) != null }, ::isFriend, { needs.browse }, deviceList::value, { mesh.outer() }, stream) { mesh.onReach(it) }
             services.register(reach); nearbyReachDial = reach
             calls = CallHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach).also(services::register)
             reach.onDatagram = calls::datagram
+            net = createNet(File(this.context.noBackupFilesDir, "nearby"), AndroidNetworks(this.context), { identity }, ::ownName,
+                repository, trust, friendStore, deviceList::value, reach, stream, mail) { NearbyService.awake(this.context) }
+            calls.internet = net::online; calls.knock = net::want
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
@@ -289,13 +288,14 @@ object NearbyHub {
         discovery.browse(needs.browse, id)
         mesh.browse(needs.browse, id)
         ble.update(needs)
+        net.update(needs.app, needs.browse)
         look()
     }
 
     private fun stop() {
         visibleNow.value = false
         listener.close(); kept.cancelAll()
-        walkie.leave(); pairer.cancel { true }; listener.cancelAll(); services.closeAll()
+        walkie.leave(); pairer.cancel { true }; listener.cancelAll(); services.closeAll(); net.update(false, false)
         discovery.announce("", "", null); discovery.browse(false, ""); mesh.browse(false, ""); ble.stop()
     }
 

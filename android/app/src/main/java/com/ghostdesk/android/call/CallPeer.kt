@@ -69,7 +69,9 @@ internal class CallPeer(
     /** The tracks of the other side, by line. */
     private val tracks: (List<MediaStreamTrack?>) -> Unit,
     /** True: connected; false: failed. */
-    private val connection: (Boolean) -> Unit
+    private val connection: (Boolean) -> Unit,
+    /** With `internet` on: the STUN servers of R6. */
+    stun: List<String> = emptyList()
 ) {
     private val steps = Executors.newSingleThreadExecutor { Thread(it, "nearby-call-peer").apply { isDaemon = true } }
     private val local = arrayOfNulls<MediaStreamTrack>(3)
@@ -83,7 +85,7 @@ internal class CallPeer(
     private var closed = false
 
     private val pc: PeerConnection = engine.factory.createPeerConnection(
-        PeerConnection.RTCConfiguration(emptyList()).apply {
+        PeerConnection.RTCConfiguration(stun.map { PeerConnection.IceServer.builder(it).createIceServer() }).apply {
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         },

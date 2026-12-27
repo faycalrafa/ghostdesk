@@ -41,7 +41,9 @@ data class CallState(
     /** Control: they may control this phone; this side may control theirs. */
     val given: Boolean = false, val got: Boolean = false,
     /** Grow with each "no" to a question of ours, and each wish to end our sharing. */
-    val refused: Int = 0, val stops: Int = 0
+    val refused: Int = 0, val stops: Int = 0,
+    /** A friend out of reach is looked for over the Internet: "Looking for {name}…". */
+    val looking: Boolean = false
 ) {
     /** The microphone may be open. */
     val live: Boolean get() = phase == CallPhase.RINGING_OUT || phase == CallPhase.OPEN
@@ -80,6 +82,9 @@ internal interface CallLines {
 
     /** Over `reach`: a candidate of the other side that leads through the channel; null when it cannot be made. */
     fun bridge(device: String): CallDatagramBridge?
+
+    /** Knock for [contact]; false when it cannot be looked for over the Internet. */
+    fun want(contact: String): Boolean = false
 }
 
 internal interface CallDatagramBridge {
@@ -98,7 +103,7 @@ internal fun telling(a: String, b: String): String =
     listOf("busy", "off", "timeout", "hidden", "unpaired", "old").find { it == a || it == b } ?: b.ifEmpty { a }
 
 /** Never rang there: nothing to tell in the chat. */
-internal val NEVER_RANG = setOf("old", "off", "hidden", "unpaired", "unreachable", "identity", "limit")
+internal val NEVER_RANG = setOf("old", "off", "hidden", "unpaired", "unreachable", "identity", "limit", "noway")
 
 /** What is said when a call is over; empty when there is nothing to tell. */
 internal fun callEndWords(why: String, name: String, incoming: Boolean): String = when {
@@ -106,6 +111,7 @@ internal fun callEndWords(why: String, name: String, incoming: Boolean): String 
     incoming -> ""
     why == "unavailable" -> "$name cannot show its screen."
     why == "timeout" -> "$name did not answer."
+    why == "noway" -> "$name cannot be reached now."
     why == "declined" -> "$name declined."
     why == "busy" -> "$name is in another call."
     why == "unreachable" -> "No direct way to $name. A computer in node mode would help."

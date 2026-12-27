@@ -20,6 +20,7 @@ import kotlinx.serialization.json.put
 internal const val CALL_SERVICE = "call"
 internal const val CALL_RING_MS = 45_000L
 internal const val CALL_RUNG_MS = 50_000L // the caller ends it first
+private const val LOOK_MS = 15_000L // over the Internet, then `noway`
 private const val SIGNALS_MAX = 64
 private const val SDP_MAX = 60_000
 private const val ICE_MAX = 1000
@@ -52,6 +53,9 @@ internal class CallService(
     private var bestWhy = ""
     private var askedUntil = 0L
 
+    /** What the channels are asked with, while a friend is looked for. */
+    private var lookArgs: JsonObject? = null
+
     private val now = MutableStateFlow(CallState())
     val state: StateFlow<CallState> = now.asStateFlow()
 
@@ -74,7 +78,9 @@ internal class CallService(
         if (known == null && ids.isEmpty()) return if (screen) "This device is not in reach." else "This chat is no longer here."
         val name = known?.name?.ifEmpty { null } ?: listed.find { it.id == ids.firstOrNull() }?.name.orEmpty()
         val devices = ids.mapNotNull { id -> listed.find { it.id == id } }
-        if (devices.isEmpty()) return "${name.ifEmpty { "This person" }} is not in reach."
+        // A friend can be looked for over the Internet.
+        val looking = devices.isEmpty() && !screen && lines.want(contact)
+        if (devices.isEmpty() && !looking) return "${name.ifEmpty { "This person" }} is not in reach."
         val id = ByteArray(8).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         val args = buildJsonObject {
             put("v", 1)
@@ -86,21 +92,15 @@ internal class CallService(
             if (call.phase != CallPhase.IDLE) return "You are in a call already."
             reset()
             generation++
-            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq, screenMode = screen)
+            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq, screenMode = screen, looking = looking)
             startedMs = clock()
+            lookArgs = if (looking) args else null
             devices.forEach { legs.add(Leg(it.id)) }
             publish()
             generation
         }
-        var wrong: String? = null
-        var asked = 0
-        for (device in devices) {
-            val problem = lines.open(device, args, tag) { why -> failed(tag, device.id, why) }
-            if (problem == null) asked++ else {
-                wrong = problem
-                synchronized(lock) { legs.removeAll { it.device == device.id } }
-            }
-        }
+        if (looking) return null
+        val (asked, wrong) = dial(devices, args, tag)
         if (asked > 0) return null
         synchronized(lock) {
             if (generation == tag) {
@@ -110,6 +110,49 @@ internal class CallService(
             }
         }
         return wrong
+    }
+
+    /** Asks each for a channel: how many were asked, and what was wrong with one that was not. */
+    private fun dial(devices: List<NearbyDevice>, args: JsonObject, tag: Long): Pair<Int, String?> {
+        var wrong: String? = null
+        var asked = 0
+        for (device in devices) {
+            val problem = lines.open(device, args, tag) { why -> failed(tag, device.id, why) }
+            if (problem == null) asked++ else {
+                wrong = problem
+                synchronized(lock) { legs.removeAll { it.device == device.id } }
+            }
+        }
+        return asked to wrong
+    }
+
+    /** A friend that was looked for: ring once it is listed, or give up. */
+    private fun look() {
+        val (contact, tag) = synchronized(lock) {
+            if (!call.looking) return
+            call.contact to generation
+        }
+        val listed = lines.devices()
+        val ids = people.contact(contact)?.devices ?: listOf(contact)
+        val devices = ids.mapNotNull { id -> listed.find { it.id == id } }
+        var args: JsonObject? = null
+        val after = synchronized(lock) {
+            if (!call.looking || generation != tag) return
+            when {
+                devices.isNotEmpty() -> {
+                    args = lookArgs
+                    call = call.copy(looking = false)
+                    devices.forEach { legs.add(Leg(it.id)) }
+                    publish()
+                    null
+                }
+                clock() - startedMs >= LOOK_MS -> end("noway")
+                else -> null
+            }
+        }
+        tell(after)
+        val ask = args ?: return
+        if (dial(devices, ask, tag).first == 0) tell(synchronized(lock) { if (generation == tag) end("noway") else null })
     }
 
     /** Answers the ringing call. False when none rings. */
@@ -188,6 +231,7 @@ internal class CallService(
 
     /** Call now and then: nobody rings for ever. */
     fun tick() {
+        look()
         val after = synchronized(lock) {
             val rung = clock() - startedMs
             val over = call.phase == CallPhase.RINGING_OUT && rung >= CALL_RING_MS ||
@@ -388,6 +432,7 @@ internal class CallService(
         reach = false
         openedMs = 0
         bestWhy = ""
+        lookArgs = null
     }
 
     private fun end(why: String): After? {

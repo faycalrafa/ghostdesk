@@ -34,6 +34,23 @@ import com.ghostdesk.android.nearby.requestAccess
 import com.ghostdesk.android.nearby.sendUnpair
 import com.ghostdesk.android.nearby.sendFiles
 import java.io.File
+import com.ghostdesk.android.nearby.NearbyRouteKind
+import com.ghostdesk.android.nearby.nearbyReachDial
+import com.ghostdesk.android.reach.NetFound
+import com.ghostdesk.android.reach.NetHost
+import com.ghostdesk.android.reach.NetHub
+import com.ghostdesk.android.reach.NetKind
+import com.ghostdesk.android.reach.NetKnown
+import com.ghostdesk.android.reach.NetNetworks
+import com.ghostdesk.android.reach.RelayClient
+import com.ghostdesk.android.reach.createReach
+import java.net.DatagramSocket
+import java.security.Signature
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.serialization.json.JsonObject
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -222,6 +239,135 @@ class NearbyInteropTest {
         net.until("the answer is there") { phone.said(bob).count { it.text == "answer from Bob" } == 1 }
         phoneDoor.off()
         net.close()
+    }
+
+    /**
+     * The service `reach` of this phone over the Internet of `net-e2e.py --android`: a real host finds it, becomes
+     * its friend, and after the switch went off and on the phone finds the host.
+     */
+    @Test
+    fun internet() {
+        val folder = System.getenv("GHOSTDESK_NET_INTEROP")
+        assumeTrue("started by net-e2e.py only", folder != null)
+        val (hostCode, hostUser) = File(folder, "host").readText().trim().split(" ")
+        var hostId = ""
+        val (servers, relayList) = File(folder, "servers").readText().trim().split("\n")
+        val phone = testIdentity()
+        val enabled = AtomicBoolean()
+        val used = AtomicInteger()
+        val shown = AtomicReference(emptyList<NearbyDevice>())
+        var services: NearbyServices? = null
+        val friends = NearbyFriends(File(folder, "friends"), { phone.id })
+        val worker = ScheduledThreadPoolExecutor(1)
+        // What NearbyHub does with a stream, over the Internet or inside a channel.
+        val serve = { socket: Socket, id: String ->
+            val visit = NearbyGuard().enterReach(id) { socket.close() }!!
+            background {
+                receiveFiles(socket, visit, phone, { true }, MemoryStore(), Recorder(), services = services!!)
+                socket.close()
+            }
+        }
+        val reach = createReach(worker, { services!! }, { phone }, { "Zoé's phone" }, { true }, { false },
+            { friends.find(it) != null }, { true }, { shown.get() }, { emptyList() }, { socket, id -> serve(socket, id) }) { shown.set(it) }
+        val all = NearbyServices(
+            { "Zoé's phone" }, { "zoe" },
+            { device, ticket, used -> reach(device, { null }, phone, ticket, ::nearbyClock, NearbyWaits(), used = used) },
+            { null }, { false }, { true }, { true }, friend = { friends.find(it) != null }
+        )
+        services = all
+        nearbyReachDial = reach
+        all.register(reach)
+        val person = Person(File(folder, "person"), phone.id).apply { refresh("Zoé's phone", emptyList()) }
+        val friendService = NearbyFriendService(
+            friends, all, { false }, { false }, { person.card.value }, { id -> shown.get().find { it.id == id } }, { phone.id }
+        )
+        all.register(friendService)
+        val host = object : NetHost {
+            override val dir = File(folder, "state")
+            override val testServers = servers
+            override fun id() = phone.id
+            override fun publicKey(): ByteArray = phone.certificate.publicKey.encoded
+            override fun sign(message: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run {
+                initSign(phone.key)
+                update(message)
+                sign()
+            }
+            override fun name() = "Zoé's phone"
+            override fun user() = "zoe"
+            override fun who() = NearbyWho.EVERYONE
+            override fun enabled() = enabled.get()
+            override fun relayList() = relayList.split(",")
+            override fun known() = friends.list.value.map { NetKnown(NetKind.FRIEND, it.id, it.person, it.user, it.name) }
+            override fun friendly(id: String) = friends.find(id) != null
+            override fun blocked(id: String) = false
+            override fun listed() = shown.get()
+            override fun nodes() = reach.nodes()
+            override fun link(id: String, name: String, user: String, socket: Socket) = reach.link(id, name, user, socket)
+            override fun incoming(socket: Socket, id: String) {
+                serve(socket, id)
+            }
+            override fun met(id: String) = reach.met(id)
+            override fun received(job: String, data: ByteArray): Pair<List<String>, String>? = null
+            override fun done(json: JsonObject) = Unit
+        }
+        val networks = object : NetNetworks {
+            override fun watch(changed: (Boolean, Boolean, (DatagramSocket) -> Unit) -> Unit): () -> Unit {
+                used.incrementAndGet()
+                return {}
+            }
+        }
+        val net = NetHub(host, networks, { url, ping, opened, message, changed ->
+            used.incrementAndGet()
+            RelayClient(url, ping, opened, message, changed, verifier = { _, _ -> true })
+        })
+        fun until(what: String, check: () -> Boolean) {
+            val end = System.nanoTime() + 40_000_000_000
+            while (!check()) {
+                assertTrue("$what: ${net.state.value} ${shown.get()}", System.nanoTime() < end)
+                Thread.sleep(50)
+            }
+        }
+        fun tell(what: String) = File(folder, what).run { createNewFile() }
+        fun atHost() = shown.get().find { it.id == hostId }
+
+        net.update(foreground = true, running = true)
+        Thread.sleep(1500)
+        assertEquals("off uses nothing", 0 to "off", used.get() to net.state.value.state)
+
+        enabled.set(true)
+        net.update(foreground = true, running = true)
+        until("ready") { net.state.value.run { state == "ready" && relays > 0 && dht } }
+        File(folder, "phone.tmp").apply { writeText("${phone.id} ${phone.id.take(16)} zoe") }.renameTo(File(folder, "phone"))
+        until("asked by the host") { friends.asked.value.isNotEmpty() }
+        friendService.accept(friends.asked.value.first().key)
+        until("friends") { friends.list.value.any { it.id.startsWith(hostCode) } }
+        hostId = friends.list.value.first().id
+        until("the host is listed") { atHost() != null }
+        friendService.flush() // as NearbyHub does with each new list: the "yes" goes now
+        tell("friends")
+        until("seen there") { File(folder, "seen").exists() }
+
+        all.closeAll()
+        Thread.sleep(1500) // the end of the channel is still to arrive
+        enabled.set(false)
+        net.update(foreground = true, running = true)
+        until("off") { net.state.value.state == "off" && shown.get().isEmpty() }
+        tell("off")
+        until("the host lost it") { File(folder, "gone").exists() }
+        enabled.set(true)
+        net.update(foreground = true, running = true)
+        var found: Pair<NetFound?, String>? = null
+        net.find(hostUser, hostCode) { who, why -> found = who to why }
+        until("found") { found != null }
+        assertEquals("", found!!.second)
+        assertEquals(hostId to hostUser, found!!.first!!.id to found!!.first!!.user)
+        until("listed again") { atHost()?.routes?.first()?.kind == NearbyRouteKind.REACH }
+        tell("found")
+        enabled.set(false)
+        net.update(foreground = true, running = false)
+        until("off again") { net.state.value.state == "off" }
+        all.closeAll()
+        worker.shutdownNow()
     }
 
     /** What /api/status answers at [url] with the permission [token]. */
