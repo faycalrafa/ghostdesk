@@ -30,7 +30,7 @@ export function Quote({ message, name }: { message: ChatMessage | undefined; nam
   return (
     <span className="quote">
       {message && <strong dir="auto">{writer(message, name)}</strong>}
-      <span dir="auto">{message && !message.gone ? summary(message).text : '…'}</span>
+      <span dir="auto">{message && !message.gone ? summary(message, name).text : '…'}</span>
     </span>
   );
 }
@@ -70,7 +70,7 @@ interface BubbleProps {
 export function Bubble({ contact, name, message, quoted, chat, last, answerable, onReply, onDelete, onPhoto }: BubbleProps) {
   const [reacting, setReacting] = useState(false);
   const tools = useRef<HTMLDivElement>(null);
-  if (message.kind === 'ask') return <p className="messageDay askLine">{askText(message.text)}</p>;
+  if (message.kind === 'ask') return <p className="messageDay askLine">{askText(message, name)}</p>;
   const { file, kind, out, text } = message;
   const picture = isPicture(message);
   const big = !kind && !message.reply && onlyEmoji(text);

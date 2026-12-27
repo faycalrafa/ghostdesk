@@ -5,6 +5,9 @@ import type { AppState, AvMode, Level, Talk, Who } from './state.ts';
 
 export type * from './state.ts';
 
+/** What a chat says is about to be asked. */
+export type AskWhat = 'control' | 'screen' | 'folders';
+
 type Done = Record<string, never>;
 
 /** What the page knows of a file it sends in a chat; `thumb` is a small JPEG in base64. */
@@ -22,6 +25,7 @@ export interface HostCalls {
   chatOpen: (id: string, limit?: number) => Done;
   chatSend: (id: string, text: string, reply?: string) => Done;
   chatFile: (id: string, path: string, text: string, info: FileInfo) => Done;
+  chatAsk: (id: string, what: AskWhat) => Done;
   chatReact: (id: string, message: string, emoji: string) => Done;
   chatRemove: (id: string, message: string) => Done;
   chatFetch: (id: string, message: string) => Done;

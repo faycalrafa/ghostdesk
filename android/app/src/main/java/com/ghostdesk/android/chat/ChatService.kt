@@ -343,6 +343,10 @@ class ChatService(
         return write(id, ChatKind.TEXT, clean, reply)
     }
 
+    /** Says in the chat what is about to be asked: `control`, `screen` or `folders`. Returns what is wrong, or null. */
+    @Synchronized
+    fun ask(id: String, what: String): String? = write(id, ChatKind.ASK, what)
+
     /** An empty [emoji] takes the reaction back. */
     @Synchronized
     fun react(id: String, message: String, emoji: String): String? {

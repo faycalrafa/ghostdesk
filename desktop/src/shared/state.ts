@@ -32,6 +32,8 @@ export interface ChatMessage {
 /** A person, or a device without a card; `devices` are those in reach. */
 export interface Thread {
   id: string; name: string; unread: number; blocked: boolean; talk: Talk; online: boolean; devices: string[];
+  /** The contact and every device known to be it, in reach or not. */
+  ids?: string[];
   v2: boolean; last: ChatMessage | null;
 }
 export interface Fetch {

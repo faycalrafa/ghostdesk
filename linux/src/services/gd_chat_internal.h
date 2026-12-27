@@ -179,6 +179,7 @@ bool gd_chat_known(gd_chat_t *c, const char *id, char name[64]);
 gd_contact_t *gd_chat_reach(gd_chat_t *c, const char *given, const char *id);
 gd_chat_msg_t *gd_chat_message_of(const thread_t *t, const char *id);
 int gd_chat_send_text(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);
+int gd_chat_send_ask(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);
 int gd_chat_react(gd_chat_t *c, const char *given, const char *id, const char *message, const tr_jv_t *body,
                   char *err, size_t cap);
 int gd_chat_send_file(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap);

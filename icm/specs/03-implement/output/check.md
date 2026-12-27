@@ -17,3 +17,4 @@ pass
 - Slice 15: pass — desktop types, 78/78 tests, build; i18n and hub-chat 12/12; desktop-shots 28 pictures, no errors, overflow or small targets; check_ui ok; check_caps 0 violations; links 0 broken; exit 0.
 - Slice 16: pass — desktop types, 85/85 tests, build; i18n and hub-walkie 8/8; desktop-shots 30 pictures, no errors, overflow or small targets; check_ui ok; check_caps 0 violations; links 0 broken; exit 0.
 - Slice 17: pass — gradle testDebugUnitTest, lintDebug, assembleDebug, assembleDebugAndroidTest BUILD SUCCESSFUL; check_caps 0 violations; check_ui ok; android-shots ok on an emulator (all screen tests 27/27); links 0 broken; exit 0.
+- Slice 18: pass — cmake build; ctest test_chat* 3/3 and full suite 69/69 (without test_mdns); desktop types, 88/88 tests; gradle testDebugUnitTest, lintDebug, assembleDebug, assembleDebugAndroidTest; check_caps 0 violations; links 0 broken; exit 0.

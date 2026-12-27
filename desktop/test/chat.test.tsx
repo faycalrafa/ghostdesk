@@ -5,11 +5,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { linkOf, webAddress } from '../src/main/system.ts';
 import type { AppState } from '../src/shared/api.ts';
-import { ChatList, chatEntries } from '../src/ui/chat/ChatList.tsx';
+import { ChatList, askText, chatEntries } from '../src/ui/chat/ChatList.tsx';
 import { ThreadPage } from '../src/ui/chat/Thread.tsx';
+import { fitting } from '../src/ui/chat/Composer.tsx';
 import { FILES_AT_ONCE, within } from '../src/ui/chat/photo.ts';
 import emoji from '../../web/emoji.json';
-import { knownDevices } from '../src/ui/devices/deviceModel.ts';
+import { contactOf, knownDevices } from '../src/ui/devices/deviceModel.ts';
 import sample from './sample-state.json';
 
 const app = sample as unknown as AppState;
@@ -34,10 +35,32 @@ test('a person’s device in reach is not listed beside the person', () => {
   expect(others.map((entry) => entry.name)).not.toContain('Karim’s Galaxy');
 });
 
+test('an offline device on a contact’s card is not offered as somebody new, and leads to that contact', () => {
+  const away = { ...devices[0]!, id: 'e'.repeat(32), name: 'Karim’s old tablet', relation: 'friend' as const, online: false };
+  const person = { ...chat.threads[0]!, id: '9'.repeat(32), devices: [], ids: ['9'.repeat(32), away.id] };
+  expect(chatEntries([], [away]).others).toHaveLength(1);
+  expect(chatEntries([person], [away]).others).toEqual([]);
+  expect(contactOf([person], away.id)).toBe(person.id);
+});
+
+test('an ask reads as a sentence that says who asked for what', () => {
+  const ask = { ...chat.open.messages[0]!, kind: 'ask' as const, text: 'screen' };
+  expect(askText({ ...ask, out: true }, 'Samira')).toBe("You asked to see Samira's screen");
+  expect(askText({ ...ask, out: false }, 'Samira')).toBe('Samira asked to see your screen');
+});
+
+test('only what a device in reach can do is offered: nothing for a stranger, control for a computer', () => {
+  const phone = { ...devices[0]!, type: 'phone', relation: 'friend' as const, online: true, removed: false };
+  expect(fitting([phone], 'control')).toEqual([]);
+  expect(fitting([phone], 'screen')).toHaveLength(1);
+  expect(fitting([{ ...phone, relation: 'stranger' as const }], 'folders')).toEqual([]);
+  expect(fitting([{ ...phone, online: false }], 'folders')).toEqual([]);
+});
+
 test('every kind of message is drawn', () => {
   const html = page(app);
   for (const words of [
-    'Are you coming tonight?', 'aria-label="Photo hall.jpg"', 'Cables and adapters.pdf', 'Rehearsal.mp4', '0:12', '>Folders<', '🎉🙌', 'No longer available',
+    'Are you coming tonight?', 'aria-label="Photo hall.jpg"', 'Cables and adapters.pdf', 'Rehearsal.mp4', '0:12', 'asked to open your shared folders', '🎉🙌', 'No longer available',
     'I will bring both.', 'class="quote"', 'class="reactions"',
   ]) expect(html, words).toContain(words);
   for (const name of ['Waiting', 'On your computer', 'Delivered', 'Read']) expect(html, name).toContain(`role="img" aria-label="${name}"`);

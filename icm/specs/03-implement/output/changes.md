@@ -332,3 +332,18 @@
 - Deviations: new `ui/chat/ConversationView.kt` (the stateless conversation, for the size cap and the screen tests); new `androidTest/ChatScreensTest.kt`; `androidTest/Screens.kt` got `hold`; `AccountScreensTest.kt` awaits "Chats" instead of "Lightsout" at the start; `PageBar` got `state` besides `lead`; `MainShell` got `onAir`.
 - Choices the slice left open: "People" in the share dialog sends into the chat from the dialog itself; an empty chat says "Messages stay on your devices and theirs."; all messages are in the list, so there is no "Show older messages"; an unknown route word is still Devices, only the start tab changed; a recording is thrown away when its conversation is left.
 - Not tested: a real phone, microphone, camera, pickers, sharing from another app, photo page with a real file, live talk with a second device, a TV.
+
+## Slice 18 — Ask from a chat
+
+- Files: `Composer.tsx`, `Bubble.tsx`, the nine words files, `ChatBubble.kt`, `gd_chat_actions.c`, `ChatService.kt` (`ask`), `chat/ask {id, what}`.
+- Tests: `chat.test.tsx` (sentence, which device can be asked), `ChatTest.kt` (sentence, which device can be asked), `test_chat.c` (`chat/ask` refused without a word, arrives as `ask`).
+- An `ask` reads as the sentence everywhere: line, chat list, quote, notification on both platforms. The request itself and who may do what are unchanged.
+- Deviations (files the slice did not list): desktop `shared/api.ts`, `main/calls.ts`, `ChatList.tsx` (`askText`), `Thread.tsx` (devices in reach); Linux `gd_chat_compose.c`, `gd_chat_internal.h`, `gd_chat_deliver.c` (notification sentence); Android `ChatMessageSheet.kt` (the attach sheet), `ConversationView.kt`, `ChatScreen.kt` (choose, send, `LocalAsk`), `AppNav.kt` (starts the request; a toast says on a chat what the device cards would say), `ChatHub.kt`, `NearbyNotifications.kt`. `ChatComposer.kt` needed no change.
+- Not tested: a real request between two devices; the Android sheet on a screen.
+
+## Fix after slice 18 — an offline device of a person was offered as a new chat
+
+- The hub state's thread has `ids` (the contact, its card's devices, contacts joined into it), in reach or not; desktop counts them as taken and `contactOf` follows them. K8 gains this field.
+- Android already had `ChatThread.ids`; the list's "New chat" part is now `newPeople`, so that it is tested.
+- Files: `gd_chat_page.c`, `shared/state.ts`, `ChatList.tsx`, `devices/deviceModel.ts`, `ChatListScreen.kt`; tests in `chat.test.tsx`, `ChatTest.kt`, `test_chat.c`.
+- Left as before: a contact without any message and not blocked has no row, so its devices are still listed one by one.

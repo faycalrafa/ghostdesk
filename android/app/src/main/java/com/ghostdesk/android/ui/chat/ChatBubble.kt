@@ -51,6 +51,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -62,6 +63,7 @@ import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.VoiceState
+import com.ghostdesk.android.chat.askText
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.tv.LocalTv
@@ -112,20 +114,13 @@ internal fun onlyEmoji(text: String): Boolean {
     return true
 }
 
-/** What a message is in one line. */
-internal fun summary(m: ChatMessage): String = when {
+/** What a message is in one line; [name] is the other one of the chat. */
+internal fun summary(m: ChatMessage, name: String): String = when {
     m.kind == ChatKind.VOICE -> "Voice message ${lengthText(m.file?.ms ?: 0)}"
     isPicture(m) -> m.text.ifEmpty { "Photo" }
     m.kind == ChatKind.FILE -> m.file?.name.orEmpty()
-    m.kind == ChatKind.ASK -> askText(m.text)
+    m.kind == ChatKind.ASK -> askText(m.text, m.out, name)
     else -> m.text
-}
-
-internal fun askText(what: String): String = when (what) {
-    "control" -> "Control"
-    "screen" -> "View screen"
-    "folders" -> "Folders"
-    else -> what
 }
 
 /** The name of the tick of an own message, which is also what is read out; null for a received one. */
@@ -192,7 +187,7 @@ internal fun Quote(message: ChatMessage?, name: String, modifier: Modifier = Mod
                 color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
-                if (message != null && !message.gone) summary(message) else "…", style = MaterialTheme.typography.bodySmall,
+                if (message != null && !message.gone) summary(message, name) else "…", style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -220,7 +215,8 @@ internal fun Bubble(m: ChatMessage, quoted: ChatMessage?, reactions: Pair<String
     val context = LocalContext.current
     val time = remember(m.at) { android.text.format.DateFormat.getTimeFormat(context).format(m.at) }
     if (m.kind == ChatKind.ASK) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Label(askText(m.text)) }
+        // No button: the request is answered where it always is, which guards against early taps.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Label(askText(m.text, m.out, around.name)) }
         return
     }
     val picture = isPicture(m)
@@ -283,5 +279,5 @@ internal fun Bubble(m: ChatMessage, quoted: ChatMessage?, reactions: Pair<String
 
 @Composable
 internal fun Label(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+    text, modifier.padding(horizontal = 16.dp, vertical = 8.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
 )

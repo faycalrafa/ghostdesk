@@ -30,6 +30,10 @@ import com.ghostdesk.android.nearby.receiveFiles
 import com.ghostdesk.android.nearby.sendUnpair
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.ui.chat.chatLinks
+import com.ghostdesk.android.ui.chat.newPeople
+import com.ghostdesk.android.ui.chat.askDevices
+import com.ghostdesk.android.nearby.NearbyFriend
+import com.ghostdesk.android.chat.ChatThread
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -57,6 +61,27 @@ class ChatTest {
     @After
     fun close() {
         net.close()
+    }
+
+    @Test
+    fun an_offline_device_on_a_contacts_card_is_nobody_new() {
+        val away = "e".repeat(32)
+        val friends = listOf(NearbyFriend(away, "Karim's old tablet", "", "phone", 1, false))
+        val person = ChatThread("9".repeat(32), "karim", false, emptyList(), ids = setOf("9".repeat(32), away))
+        assertEquals(listOf(away), newPeople(emptyList(), emptyList(), emptySet(), friends).map { it.id })
+        assertEquals(emptyList<String>(), newPeople(listOf(person), emptyList(), emptySet(), friends).map { it.id })
+    }
+
+    @Test
+    fun an_ask_says_who_asked_for_what_and_is_offered_only_where_it_can_be_done() {
+        val ask = ChatMessage("%032x".format(1), true, "screen", 1, ChatState.WAITING, ChatKind.ASK)
+        assertEquals("You asked to see Samira's screen", chatPreview(ask, "Samira"))
+        assertEquals("Samira asked to see your screen", chatPreview(ask.copy(out = false), "Samira"))
+        val phone = NearbyDevice("a".repeat(32), "phone", "phone", emptyList())
+        val friends = setOf(phone.id)
+        assertEquals(emptyList<NearbyDevice>(), askDevices("control", listOf(phone), friends))
+        assertEquals(listOf(phone), askDevices("screen", listOf(phone), friends))
+        assertEquals(emptyList<NearbyDevice>(), askDevices("folders", listOf(phone), emptySet()))
     }
 
     @Test

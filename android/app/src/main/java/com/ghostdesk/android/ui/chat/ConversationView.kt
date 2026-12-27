@@ -65,14 +65,17 @@ internal data class Conversation(
     val draft: String = "", val quote: ChatMessage? = null, val problem: String? = null,
     val fetches: List<ChatFetchState> = emptyList(), val voice: VoiceState = VoiceState(),
     /** The recording for this chat. */
-    val recording: VoiceState? = null, val canPlay: Boolean = true, val saves: Int = 0
+    val recording: VoiceState? = null, val canPlay: Boolean = true, val saves: Int = 0,
+    /** What a device in reach can be asked for: `control`, `screen`, `folders`. */
+    val asks: List<String> = emptyList()
 )
 
 internal class ConversationActions(
     val back: () -> Unit = {}, val talkLive: () -> Unit = {}, val setTalk: (ChatTalk) -> Unit = {}, val clear: () -> Unit = {},
     val block: (Boolean) -> Unit = {}, val react: (ChatMessage, String) -> Unit = { _, _ -> }, val reply: (ChatMessage) -> Unit = {},
     val copy: (ChatMessage) -> Unit = {}, val delete: (ChatMessage) -> Unit = {}, val bubble: BubbleActions = BubbleActions(),
-    val composer: ComposerActions = ComposerActions(), val photos: () -> Unit = {}, val camera: () -> Unit = {}, val files: () -> Unit = {}
+    val composer: ComposerActions = ComposerActions(), val photos: () -> Unit = {}, val camera: () -> Unit = {}, val files: () -> Unit = {},
+    val ask: (String) -> Unit = {}
 )
 
 /** One entry of the list: a message, or the day above the first one of it. */
@@ -184,7 +187,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions,
     if (clearing) LossDialog("Clear this history?", "The messages are removed from your devices only.", "Clear", actions.clear) { clearing = false }
     val talkRule = state.talk
     if (talking && talkRule != null) TalkDialog(title, talkRule, actions.setTalk) { talking = false }
-    if (attaching) AttachSheet(actions.photos, actions.camera, actions.files) { attaching = false }
+    if (attaching) AttachSheet(actions.photos, actions.camera, actions.files, state.asks, actions.ask) { attaching = false }
 }
 
 /** The list follows new messages only while its end is in sight. */

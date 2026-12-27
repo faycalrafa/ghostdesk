@@ -20,11 +20,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -83,7 +87,9 @@ internal fun MessageSheet(choices: MessageChoices, onDismiss: () -> Unit) = AppS
 }
 
 @Composable
-internal fun AttachSheet(onPhotos: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, onDismiss: () -> Unit) = AppSheet(onDismiss) {
+internal fun AttachSheet(
+    onPhotos: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, asks: List<String>, onAsk: (String) -> Unit, onDismiss: () -> Unit
+) = AppSheet(onDismiss) {
     Text("Attach", Modifier.padding(bottom = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     val tiles = listOf(
         SheetAction("Photos", Icons.Outlined.Image, run = onPhotos), SheetAction("Camera", Icons.Outlined.PhotoCamera, run = onCamera),
@@ -91,6 +97,16 @@ internal fun AttachSheet(onPhotos: () -> Unit, onCamera: () -> Unit, onFile: () 
     )
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (action in tiles) ActionTile(action, Modifier.weight(1f).fillMaxHeight()) { onDismiss(); action.run() }
+    }
+    val rows = listOf(
+        "control" to SheetAction("Ask to control their computer", Icons.Outlined.DesktopWindows) { onAsk("control") },
+        "screen" to SheetAction("Ask to see their screen", Icons.Outlined.Screenshot) { onAsk("screen") },
+        "folders" to SheetAction("Open their shared folders", Icons.Outlined.FolderShared) { onAsk("folders") }
+    ).filter { it.first in asks }.map { it.second }
+    if (rows.isNotEmpty()) HorizontalDivider(Modifier.padding(top = 16.dp, bottom = 8.dp), color = LocalAppTokens.current.hairline)
+    for (action in rows) ActionRow(action) {
+        onDismiss()
+        action.run()
     }
 }
 

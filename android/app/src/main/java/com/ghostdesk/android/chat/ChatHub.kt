@@ -37,8 +37,19 @@ data class ChatThread(
     val unread: Int get() = messages.count { it.state == ChatState.NEW }
 }
 
+/** Who asked for what, as a sentence; an `ask` holds one word, and [name] is the other one. */
+fun askText(what: String, out: Boolean, name: String): String {
+    val (mine, theirs) = when (what) {
+        "control" -> "control $name's computer" to "control your computer"
+        "screen" -> "see $name's screen" to "see your screen"
+        "folders" -> "open $name's shared folders" to "open your shared folders"
+        else -> return what
+    }
+    return if (out) "You asked to $mine" else "$name asked to $theirs"
+}
+
 /** A line that stands for a message in a list or a notification. */
-fun chatPreview(m: ChatMessage): String = m.text.ifEmpty {
+fun chatPreview(m: ChatMessage, name: String = ""): String = if (m.kind == ChatKind.ASK) askText(m.text, m.out, name) else m.text.ifEmpty {
     when {
         m.kind == ChatKind.VOICE -> "Voice message"
         m.file?.mime?.startsWith("image/") == true -> "Photo"

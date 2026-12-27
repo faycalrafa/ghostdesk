@@ -230,7 +230,7 @@ internal class NearbyNotifications(private val context: Context) {
         val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightsout" }).setKey(thread.id).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         for (m in thread.messages.takeLast(CHAT_SHOWN)) {
-            style.addMessage(chatCut(chatPreview(m), CHAT_CUT), m.at, if (m.out) null else them)
+            style.addMessage(chatCut(chatPreview(m, nearbyPlain(thread.name)), CHAT_CUT), m.at, if (m.out) null else them)
         }
         val open = Intent(context, MainActivity::class.java)
             .setAction(NEARBY_CHAT_ACTION).setData(Uri.fromParts("chat", thread.id, null))

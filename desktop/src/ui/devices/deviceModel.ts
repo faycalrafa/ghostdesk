@@ -28,7 +28,7 @@ export function knownDevices(hub: HubState | null, nearby: NearbyState | null): 
 
 /** The chat that a device leads to: that of the person whose device it is, else one of its own. */
 export const contactOf = (threads: Thread[] | undefined, device: string): string =>
-  threads?.find((thread) => thread.id === device || thread.devices.includes(device))?.id ?? device;
+  threads?.find((thread) => thread.id === device || thread.devices.includes(device) || thread.ids?.includes(device))?.id ?? device;
 
 export function peerStateLine(peer: TailscalePeer): string {
   const parts: string[] = [t('desk.peerReady')];

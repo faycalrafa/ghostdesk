@@ -1,7 +1,7 @@
 // Every request that the window can cause, as one function each. A value that does not look right never
 // reaches the host, and no text of an error repeats a value: one of them is a passkey.
 
-import type { AvMode, CallName, FileInfo, HostCalls, Level, Talk, Who } from '../shared/api.ts';
+import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, Talk, Who } from '../shared/api.ts';
 
 export interface HostCall {
   path: string;
@@ -92,6 +92,7 @@ function fileInfo(value: unknown): Record<string, unknown> {
   return out;
 }
 
+const ASKS: readonly AskWhat[] = ['control', 'screen', 'folders'];
 const TALKS: readonly Talk[] = ['ask', 'on', 'off'];
 const LEVELS: readonly Level[] = ['read', 'add', 'full'];
 const MODES: readonly AvMode[] = ['speaker', 'mic', 'camera'];
@@ -120,6 +121,7 @@ const BUILDERS: Builders = {
   }),
   chatFile: (contact, path, words, info) =>
     hub('chat/file', { id: id(contact), path: file(path), text: text(words, 1000, 0), ...fileInfo(info) }),
+  chatAsk: (contact, what) => hub('chat/ask', { id: id(contact), what: oneOf(what, ASKS) }),
   chatReact: (contact, message, reaction) => ofMessage('react', contact, message, { emoji: emoji(reaction) }),
   chatRemove: (contact, message) => ofMessage('remove', contact, message),
   chatFetch: (contact, message) => ofMessage('fetch', contact, message),

@@ -186,6 +186,15 @@ void gd_chat_deliver(gd_chat_t *c, const thread_t *t) {
     free(args);
 }
 
+/* An `ask` holds one word; what is shown says who asked for what. */
+static char *ask_notice(const char *name, const char *what) {
+    char line[160];
+    const char *asked = !strcmp(what, "control") ? "control your computer"
+                        : !strcmp(what, "screen") ? "see your screen" : "open your shared folders";
+    snprintf(line, sizeof(line), "%s asked to %s", name, asked);
+    return strdup(line);
+}
+
 bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name[64], char **notice) {
     gd_contact_t *k = gd_contacts_find(c->contacts, contact);
     thread_t *t = k && !k->blocked ? gd_chat_thread_of(c, contact) : NULL;
@@ -204,7 +213,8 @@ bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name
         (!t->noticed_ms || tick - t->noticed_ms >= NOTICE_GAP_MS)) {
         t->noticed_ms = tick;
         snprintf(name, 64, "%s", k->name);
-        *notice = strndup(m->text, gd_chat_text_cut(m->text, NOTICE_POINTS));
+        *notice = m->kind == GD_KIND_ASK ? ask_notice(name, m->text)
+                                         : strndup(m->text, gd_chat_text_cut(m->text, NOTICE_POINTS));
     }
     return true;
 }

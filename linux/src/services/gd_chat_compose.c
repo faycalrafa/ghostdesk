@@ -134,6 +134,21 @@ int gd_chat_send_text(gd_chat_t *c, const char *given, const char *id, const tr_
     return status;
 }
 
+/* "I am about to ask for this": the request itself goes its own way, with its own questions. */
+int gd_chat_send_ask(gd_chat_t *c, const char *given, const char *id, const tr_jv_t *body, char *err, size_t cap) {
+    const char *what = tr_jv_str(tr_jv_get(body, "what"), "");
+    if (strcmp(what, "control") != 0 && strcmp(what, "screen") != 0 && strcmp(what, "folders") != 0) {
+        return fail(400, "Invalid request.", err, cap);
+    }
+    thread_t *t = NULL;
+    int status = writable(c, given, id, true, &t, err, cap);
+    if (status != 200) return status;
+    tr_jb_t jb;
+    gd_chat_msg_t m;
+    return begin(&jb, "ask", what) && parsed(&jb, &m) ? put(c, t, &m, err, cap)
+                                                      : fail(503, "This message could not be saved.", err, cap);
+}
+
 int gd_chat_react(gd_chat_t *c, const char *given, const char *id, const char *message, const tr_jv_t *body, char *err,
                  size_t cap) {
     const tr_jv_t *emoji = tr_jv_get(body, "emoji");

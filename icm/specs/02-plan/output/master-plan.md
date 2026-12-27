@@ -53,7 +53,7 @@ mkdir -p android/app/keystore && ln -sfn /home/faycal/perso/ghostdesk/android/ap
 - [x] Slice 15 — Desktop: conversation and composer
 - [x] Slice 16 — Desktop: talk strip, channels, tabs
 - [x] Slice 17 — Android: conversation, composer, tabs
-- [ ] Slice 18 — Ask from a chat (assumed requirement 19)
+- [x] Slice 18 — Ask from a chat (assumed requirement 19)
 - [ ] Slice 19 — Docs, site, contexts
 - [ ] Slice 20 — Hand test on phone and desktop
 
@@ -179,7 +179,7 @@ Folder `chat/` as today. Contact file `<contact id>.jsonl`, one message a line:
 | `walkie/direct` | `{"id"}` | |
 | `GET /api/hub/chat/media/<contact>/<message>` | | bytes of `image/jpeg`, `image/png`, `image/webp`, `image/gif` only; else 404 |
 
-State `services.chat`: `{"threads":[{"id","name","unread","blocked","talk","online":bool,"devices":[ids in reach],"v2":bool,"last":message|null}],
+State `services.chat`: `{"threads":[{"id","name","unread","blocked","talk","online":bool,"devices":[ids in reach],"ids":[every device of the contact],"v2":bool,"last":message|null}],
 "open":{"id","more":bool,"messages":[…]},"recording":{"id","ms","level"}|null,"playing":{"message","ms"}|null,"fetches":[{"message","done","total","state":"waiting"|"running"|"failed","why"}],"voice":bool}`.
 Message: K5 without `c`, `told`, `sort`; `react` messages are not listed but folded into their target as `"mine"` and `"theirs"` (emoji or ""); `file` gets `"here":bool,"saved":bool`.
 

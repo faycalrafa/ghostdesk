@@ -19,8 +19,9 @@ export function chatEntries(threads: Thread[] | undefined, devices: Known[]): { 
   const known = new Map(devices.map((device) => [device.id, device]));
   const taken = new Set<string>();
   const open = [...(threads ?? [])].sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)).flatMap((thread) => {
-    const theirs = [thread.id, ...thread.devices].flatMap((id) => known.get(id) ?? []);
-    for (const id of [thread.id, ...thread.devices]) taken.add(id);
+    const ids = [...new Set([thread.id, ...thread.devices, ...thread.ids ?? []])];
+    const theirs = ids.flatMap((id) => known.get(id) ?? []);
+    for (const id of ids) taken.add(id);
     if (theirs.some((device) => device.relation === 'own')) return [];
     const device = theirs.find((entry) => entry.online) ?? theirs[0];
     return [{ id: thread.id, name: known.get(thread.id)?.name ?? thread.name, device, thread }];
@@ -36,15 +37,23 @@ export const isOnline = ({ thread, device }: ChatEntry): boolean => Boolean(thre
 const PHOTOS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const isPicture = (message: ChatMessage): boolean => message.kind === 'file' && Boolean(message.file?.sha) && PHOTOS.includes(message.file?.mime ?? '');
 
-const ASKS: Record<string, string> = { control: 'desk.control', screen: 'desk.viewScreen', folders: 'hub.folders.title' };
-export const askText = (what: string): string => (ASKS[what] ? t(ASKS[what]) : what);
+const ASKS: Record<string, [mine: string, theirs: string]> = {
+  control: ['desk.youAskedControl', 'desk.askedControl'],
+  screen: ['desk.youAskedScreen', 'desk.askedScreen'],
+  folders: ['desk.youAskedFolders', 'desk.askedFolders'],
+};
+/** Who asked for what, as a sentence; `name` is the other one. */
+export function askText(message: ChatMessage, name: string): string {
+  const words = ASKS[message.text];
+  return words ? t(words[message.out ? 0 : 1], { name }) : message.text;
+}
 
 /** What a message is in one line, and the sign that goes before it. */
-export function summary(message: ChatMessage): { icon?: IconName; text: string } {
+export function summary(message: ChatMessage, name: string): { icon?: IconName; text: string } {
   if (message.kind === 'voice') return { icon: 'mic', text: `${t('desk.voiceMessage')} ${lengthText(message.file?.ms ?? 0)}` };
   if (isPicture(message)) return { icon: 'photo', text: message.text || t('desk.photo') };
   if (message.kind === 'file') return { icon: 'file', text: shownName(message.file?.name) };
-  return { text: message.kind === 'ask' ? askText(message.text) : message.text };
+  return { text: message.kind === 'ask' ? askText(message, name) : message.text };
 }
 
 export function ChatList({ app, devices, chosen }: { app: AppState; devices: Known[]; chosen: string }) {
@@ -57,10 +66,10 @@ export function ChatList({ app, devices, chosen }: { app: AppState; devices: Kno
     let text = <span dir="auto">{t(online ? 'hub.online' : 'hub.offline')}</span>;
     if (thread?.blocked) text = <span dir="auto">{t('hub.chat.blocked')}</span>;
     else if (last) {
-      const said = summary(last);
+      const said = summary(last, shownName(name));
       text = (
         <>
-          {last.out && `${t('desk.you')} `}
+          {last.out && last.kind !== 'ask' && `${t('desk.you')} `}
           {said.icon && <Icon name={said.icon} size={14} />}
           <span dir="auto">{said.text}</span>
         </>

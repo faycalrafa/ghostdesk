@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMessage
 import com.ghostdesk.android.chat.ChatThread
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
@@ -74,6 +76,17 @@ internal data class ChatListState(
     val talking: ChatEntry? = null, val channel: String? = null
 )
 
+/** Who one could write to for the first time: nobody who is already a conversation, on any of their devices. */
+internal fun newPeople(
+    threads: List<ChatThread>, devices: List<NearbyDevice>, own: Set<String>, friends: List<NearbyFriend>
+): List<ChatEntry> {
+    val taken = threads.flatMap { it.ids + it.devices }.toSet() + own
+    val near = devices.filter { !it.removed && it.id !in taken }.map { ChatEntry(it.id, chatTitle(null, it.id, it.name), true) }
+    val away = friends.filter { friend -> friend.id !in taken && near.none { it.id == friend.id } }
+        .map { ChatEntry(it.id, chatTitle(null, it.id, it.name), false) }
+    return near + away
+}
+
 /** Without [onBack] it is a part of the app and not a page above one. */
 @Composable
 fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit, onPhoto: (String) -> Unit) {
@@ -92,13 +105,10 @@ fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: 
             thread.messages.lastOrNull { !it.gone }
         )
     }
-    val taken = threads.flatMap { it.ids + it.devices }.toSet() + own
-    val near = devices.filter { !it.removed && it.id !in taken }.map { ChatEntry(it.id, chatTitle(null, it.id, it.name), true) }
-    val away = friends.filter { friend -> friend.id !in taken && near.none { it.id == friend.id } }
-        .map { ChatEntry(it.id, chatTitle(null, it.id, it.name), false) }
+    val others = newPeople(threads, devices, own, friends)
     val channel = walkie.channel
     val state = ChatListState(
-        open, near + away, open.find { it.id == channel?.direct },
+        open, others, open.find { it.id == channel?.direct },
         channel?.takeIf { it.direct.isEmpty() }?.let { nearbyPlain(it.name) }
     )
 
@@ -189,11 +199,11 @@ internal fun ChatRow(entry: ChatEntry, onOpen: () -> Unit) {
             val line = when {
                 entry.blocked -> "You blocked this device."
                 last == null -> if (entry.online) "Online" else "Offline"
-                else -> summary(last)
+                else -> summary(last, entry.name)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!entry.blocked && last != null) {
-                    if (last.out) Text("You:", style = MaterialTheme.typography.bodyMedium, color = ink)
+                    if (last.out && last.kind != ChatKind.ASK) Text("You:", style = MaterialTheme.typography.bodyMedium, color = ink)
                     val icon = when {
                         last.kind == ChatKind.VOICE -> Icons.Outlined.Mic
                         isPicture(last) -> Icons.Outlined.Image

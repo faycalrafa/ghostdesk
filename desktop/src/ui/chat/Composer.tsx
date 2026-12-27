@@ -1,23 +1,52 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { Chat, ChatMessage } from '../../shared/api.ts';
+import type { AskWhat, Chat, ChatMessage } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
 import { bridge } from '../bridge.ts';
+import { control } from '../devices/DevicePage.tsx';
+import type { Known } from '../devices/deviceModel.ts';
 import { t } from '../i18n.ts';
+import { useNav } from '../nav.ts';
 import { IconButton } from '../parts/Button.tsx';
+import { Dialog } from '../parts/Dialog.tsx';
 import { Icon } from '../parts/Icon.tsx';
+import type { IconName } from '../parts/Icon.tsx';
 import { Popover } from '../parts/Popover.tsx';
-import { COUNT_FROM, TEXT_MAX, lengthText } from '../web.ts';
+import { Choice } from '../parts/Switch.tsx';
+import { COUNT_FROM, TEXT_MAX, lengthText, shownName } from '../web.ts';
 import { Quote } from './Bubble.tsx';
 import { EmojiPicker } from './EmojiPicker.tsx';
 import { sendAsFile, sendFiles } from './photo.ts';
 
 const drafts = new Map<string, string>(); // for as long as the window lives
 
+const ASKS: [what: AskWhat, icon: IconName, words: string][] = [
+  ['control', 'control', 'desk.askControlTheirs'],
+  ['screen', 'screen', 'desk.askScreenTheirs'],
+  ['folders', 'folder', 'desk.askFoldersTheirs'],
+];
+/** The devices that can be asked for `what`: a stranger for nothing, and only a computer to be controlled. */
+export const fitting = (devices: Known[], what: AskWhat): Known[] => devices.filter((device) =>
+  device.online && !device.removed && device.relation !== 'stranger' && (what !== 'control' || device.type !== 'phone'));
+
+function WhichDevice({ title, devices, onClose, onPick }: { title: string; devices: Known[]; onClose: () => void; onPick: (device: Known) => void }) {
+  const [chosen, setChosen] = useState(devices[0]!.id);
+  return (
+    <Dialog
+      title={title} confirm={t('hub.chat.send')} onClose={onClose}
+      onConfirm={() => { onClose(); const device = devices.find((entry) => entry.id === chosen); if (device) onPick(device); }}
+    >
+      <Choice name={title} value={chosen} onChange={setChosen} options={devices.map((device) => ({ value: device.id, label: shownName(device.name) }))} />
+    </Dialog>
+  );
+}
+
 interface ComposerProps {
   id: string; name: string; blocked: boolean;
   /** Whether the other app knows photos, files and voice. */
   full: boolean;
+  /** The contact's devices in reach. */
+  devices: Known[];
   chat: Chat | undefined; quote: ChatMessage | undefined; onQuoteEnd: () => void;
 }
 
@@ -34,7 +63,9 @@ function Recording({ id, ms }: { id: string; ms: number }) {
   );
 }
 
-export function Composer({ id, name, blocked, full, chat, quote, onQuoteEnd }: ComposerProps) {
+export function Composer({ id, name, blocked, full, devices, chat, quote, onQuoteEnd }: ComposerProps) {
+  const { go } = useNav();
+  const [choosing, setChoosing] = useState<AskWhat | ''>('');
   const [text, setText] = useState(() => drafts.get(id) ?? '');
   const [sending, setSending] = useState(false);
   const [box, setBox] = useState<'' | 'attach' | 'emoji'>('');
@@ -74,6 +105,20 @@ export function Composer({ id, name, blocked, full, chat, quote, onQuoteEnd }: C
     for (const path of (await bridge().pickFiles()).slice(0, 10)) await sendAsFile(id, path);
   }
 
+  /** Says it in the chat, then makes the request as the device's page does, with its rights and questions. */
+  async function ask(what: AskWhat, device: Known) {
+    if (!await act('chatAsk', id, what)) return;
+    if (what === 'control') void control(device);
+    else if (what === 'screen') go({ tab: 'devices', device: device.id, view: 'screen' });
+    else go({ tab: 'folders', folder: device.id });
+  }
+  function choose(what: AskWhat) {
+    setBox('');
+    const able = fitting(devices, what);
+    if (able.length > 1) setChoosing(what);
+    else if (able[0]) void ask(what, able[0]);
+  }
+
   if (recording) return <Recording id={id} ms={recording.ms} />;
   return (
     <>
@@ -97,6 +142,12 @@ export function Composer({ id, name, blocked, full, chat, quote, onQuoteEnd }: C
                   <Icon name="file" size={18} />
                   <span>{t('desk.sendAsFile')}</span>
                 </button>
+                {ASKS.map(([what, icon, words]) => fitting(devices, what).length > 0 && (
+                  <button key={what} type="button" role="menuitem" className="menuItem" onClick={() => choose(what)}>
+                    <Icon name={icon} size={18} />
+                    <span>{t(words)}</span>
+                  </button>
+                ))}
               </Popover>
             )}
             <input
@@ -140,6 +191,12 @@ export function Composer({ id, name, blocked, full, chat, quote, onQuoteEnd }: C
           </button>
         )}
       </form>
+      {choosing && fitting(devices, choosing).length > 0 && (
+        <WhichDevice
+          title={t(ASKS.find(([what]) => what === choosing)![2])} devices={fitting(devices, choosing)}
+          onClose={() => setChoosing('')} onPick={(device) => void ask(choosing, device)}
+        />
+      )}
     </>
   );
 }

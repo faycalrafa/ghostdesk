@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import type { AppState, Chat, ChatMessage, Talk } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
+import { knownDevices } from '../devices/deviceModel.ts';
 import { fullDay } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
@@ -157,6 +158,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
   if (blocked) note = t('hub.chat.blocked');
   else if (!full) note = t('desk.updateTheirs', { name });
   else if (!online) note = t('hub.chat.later', { name });
+  const near = knownDevices(app.hub, app.nearby).filter((entry) => (thread ? thread.devices : [id]).includes(entry.id));
   const byId = new Map(messages.map((message) => [message.id, message]));
   return (
     <div
@@ -194,7 +196,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
       <TalkStrip id={id} name={name} online={online} walkie={app.hub?.services.walkie} />
       <div className="composerPlace">
         {note && <p className="composerNote" role="status">{note}</p>}
-        <Composer key={id} id={id} name={name} blocked={blocked} full={full} chat={chat} quote={quote} onQuoteEnd={() => answer(undefined)} />
+        <Composer key={id} id={id} name={name} blocked={blocked} full={full} devices={near} chat={chat} quote={quote} onQuoteEnd={() => answer(undefined)} />
       </div>
       {picture && <PhotoView picture={picture} onClose={() => setPicture(null)} />}
       {asked === 'talk' && thread && <TalkDialog id={id} name={name} talk={thread.talk} onClose={() => setAsked('')} />}

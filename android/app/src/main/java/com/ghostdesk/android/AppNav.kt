@@ -3,10 +3,12 @@ package com.ghostdesk.android
 import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
 import com.ghostdesk.android.ui.cast.CastBar
 import com.ghostdesk.android.ui.chat.ChatListScreen
+import com.ghostdesk.android.ui.chat.LocalAsk
 import com.ghostdesk.android.ui.folders.FoldersTab
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
@@ -170,6 +173,31 @@ fun AppNav(
         )
     }
 
+    /** A request made from a chat: the same ones as on the device's card. */
+    fun ask(device: String, what: String) {
+        val id = device
+        when (what) {
+            "control" -> groups.flatMap { it.items }.find { it.device?.id == id }?.let {
+                viewModel.connect.start(it, HubPurpose.View)
+                viewModel.postMessage("Asking ${it.name} for control")
+            }
+            "screen" -> stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, id))
+            "folders" -> stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, id))
+        }
+    }
+    // The device cards show what is said; a chat has no line for it.
+    val inChat = when (val top = stack.last()) {
+        is AppRoute.Feature -> top.route == FeatureRoutes.CHAT || top.route == FeatureRoutes.CHATS
+        is AppRoute.Main -> top.tab == MainTab.CHATS
+        else -> false
+    }
+    LaunchedEffect(message, inChat) {
+        val said = message
+        if (!inChat || said == null) return@LaunchedEffect
+        Toast.makeText(context, said, Toast.LENGTH_LONG).show()
+        viewModel.clearMessage()
+    }
+
     LaunchedEffect(grant) {
         val granted = grant ?: return@LaunchedEffect
         viewModel.connect.taken()
@@ -225,10 +253,12 @@ fun AppNav(
                 onAir = walkie.channel != null
             ) {
                 when (route.tab) {
-                    MainTab.CHATS -> ChatListScreen(
-                        null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                        onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
-                    )
+                    MainTab.CHATS -> CompositionLocalProvider(LocalAsk provides ::ask) {
+                        ChatListScreen(
+                            null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
+                            onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+                        )
+                    }
                     MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
                     MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
                     MainTab.DEVICES -> HubScreen(
@@ -275,7 +305,7 @@ fun AppNav(
         AppRoute.Logs -> {
             LogsScreen(onBack = ::back)
         }
-        is AppRoute.Feature -> FeatureRoute(route, stack, ::back)
+        is AppRoute.Feature -> CompositionLocalProvider(LocalAsk provides ::ask) { FeatureRoute(route, stack, ::back) }
     }
 
     AppDialogs(viewModel, open, groups, ::pickFilesFor, ::addFriendOf, onLaunchViewer, onSendFiles)

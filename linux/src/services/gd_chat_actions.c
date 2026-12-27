@@ -194,7 +194,7 @@ static int act(gd_chat_t *c, const char *what, const char *given, const char *id
         return 200;
     }
     static const char *const actions[] = {"send",  "file",   "record", "talk",  "block",      "react", "remove",
-                                          "fetch", "save",   "play",   "clear", "fetch-stop", "unblock"};
+                                          "fetch", "save",   "play",   "clear", "fetch-stop", "unblock", "ask"};
     size_t a = 0, total = sizeof(actions) / sizeof(*actions);
     while (a < total && strcmp(actions[a], what) != 0) ++a;
     if (a == total) return fail(404, "Endpoint not implemented", err, cap);
@@ -203,6 +203,7 @@ static int act(gd_chat_t *c, const char *what, const char *given, const char *id
     if (of_message && !gd_chat_id_ok(message)) return fail(400, "Invalid request.", err, cap);
     if (!id[0]) return fail(409, "That is one of your own devices.", err, cap);
     if (!strcmp(what, "send")) return gd_chat_send_text(c, given, id, body, err, cap);
+    if (!strcmp(what, "ask")) return gd_chat_send_ask(c, given, id, body, err, cap);
     if (!strcmp(what, "file")) return gd_chat_send_file(c, given, id, body, err, cap);
     if (!strcmp(what, "record")) return gd_chat_record(c, given, id, body, err, cap);
     if (!strcmp(what, "react")) return gd_chat_react(c, given, id, message, body, err, cap);

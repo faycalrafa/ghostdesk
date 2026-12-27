@@ -3,6 +3,28 @@
 
 #include "test_chat_sides.h"
 
+static int send_ask(side_t *s, const char *id, const char *what) {
+    char json[96], err[128] = "";
+    snprintf(json, sizeof(json), "{\"id\":\"%s\",\"what\":\"%s\"}", id, what);
+    tr_jv_t *body = tr_json_parse(json, strlen(json));
+    tr_jb_t out;
+    tr_jb_init(&out, 16);
+    int status = gd_services_action(s->services, "chat", "ask", body, &out, err, sizeof(err));
+    tr_jb_free(&out);
+    tr_json_free(body);
+    return status;
+}
+
+/* Whether the first thread's "ids" name this device, in reach or not. */
+static bool names_device(side_t *s, const char *device) {
+    tr_jv_t *root;
+    const tr_jv_t *ids = tr_jv_get(tr_jv_at(tr_jv_get(chat_state(s, &root), "threads"), 0), "ids");
+    bool yes = false;
+    for (size_t i = 0; i < tr_jv_len(ids); ++i) yes = yes || !strcmp(tr_jv_str(tr_jv_at(ids, i), ""), device);
+    tr_json_free(root);
+    return yes;
+}
+
 static void test_delivery(void) {
     fresh(&g_a, "ka");
     fresh(&g_b, "kb");
@@ -25,6 +47,7 @@ static void test_delivery(void) {
     assert(act(&g_b, "open", a, NULL) == 200 && count(&g_b, "read") == 2 && unread(&g_b) == 0);
     WAIT(count(&g_a, "seen") == 2); /* seen comes back */
     assert(act(&g_a, "send", b, "live") == 200);
+    assert(act(&g_a, "ask", b, NULL) == 400); /* it says for what */
     WAIT(count(&g_a, "seen") == 3 && count(&g_b, "read") == 3);
     assert(notices() == 1); /* the page shows the thread */
 
@@ -45,6 +68,10 @@ static void test_delivery(void) {
     assert(act(&g_b, "unblock", a, NULL) == 200);
     assert(act(&g_a, "send", b, "again") == 200); /* both go now */
     WAIT(arrived(&g_a) == 5);
+    /* An ask arrives as its one word, and the state names every device that is the person. */
+    assert(send_ask(&g_a, b, "screen") == 200);
+    WAIT(arrived(&g_a) == 6 && having(&g_b, "kind", "ask") == 1 && said(&g_b, "screen") == 1);
+    assert(names_device(&g_a, b));
     assert(act(&g_a, "clear", b, NULL) == 200 && arrived(&g_a) == 0);
     stop_side(&g_a);
     stop_side(&g_b);

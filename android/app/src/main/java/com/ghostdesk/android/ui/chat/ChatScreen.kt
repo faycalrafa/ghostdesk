@@ -10,6 +10,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -21,7 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -35,11 +45,16 @@ import com.ghostdesk.android.chat.chatClean
 import com.ghostdesk.android.chat.save
 import com.ghostdesk.android.chat.sendFile
 import com.ghostdesk.android.chat.sendPhoto
+import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.ui.hub.ActionRow
+import com.ghostdesk.android.ui.hub.SheetAction
+import com.ghostdesk.android.ui.shell.AppSheet
 import com.ghostdesk.android.walkie.WalkieMic
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private const val FILES_MAX = 10
 private const val NO_MIC = "The microphone is not allowed."
@@ -54,6 +69,13 @@ internal fun ChatService.attach(context: Context, id: String, uri: Uri): String?
     val photo = if (type.startsWith("image/") && type != "image/gif") ChatPhotos(context).prepare(uri) else null
     return if (photo != null) sendPhoto(id, photo) else sendFile(id, uri.toString())
 }
+
+/** Starts the present request to a device: what it may do, and what is asked there, is as from the device's card. */
+val LocalAsk = staticCompositionLocalOf<(device: String, what: String) -> Unit> { { _, _ -> } }
+
+/** The devices that can be asked for [what]: only friends, and only a computer to be controlled. */
+internal fun askDevices(what: String, near: List<NearbyDevice>, friends: Set<String>): List<NearbyDevice> =
+    near.filter { !it.removed && it.id in friends && (what != "control" || it.type != "phone") }
 
 /** The conversation with [id], a contact or one of its devices. */
 @Composable
@@ -71,6 +93,12 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
     var quote by remember(id) { mutableStateOf(quotes[id]) }
     var problem by remember(id) { mutableStateOf<String?>(null) }
     var saves by remember { mutableIntStateOf(0) }
+    val friends by NearbyHub.friends.collectAsState()
+    val near = devices.filter { it.id in (thread?.devices ?: listOf(id)) }
+    val asks = listOf("control", "screen", "folders").associateWith { askDevices(it, near, friends.map { f -> f.id }.toSet()) }
+        .filterValues { it.isNotEmpty() }
+    var choosing by remember(id) { mutableStateOf("") }
+    val request = LocalAsk.current
     val canRecord by produceState(false) { value = withContext(Dispatchers.Default) { NearbyHub.voice.canRecord } }
 
     LifecycleResumeEffect(id) {
@@ -115,6 +143,16 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
                 type(text)
                 answer(answered)
             }
+        }
+    }
+
+    // Said in the chat first; the request is made only when that could be done.
+    fun askFor(what: String, device: NearbyDevice) {
+        problem = null
+        val main = ContextCompat.getMainExecutor(context)
+        NearbyHub.inChat {
+            val wrong = ask(contact, what)
+            if (wrong != null) problem = wrong else main.execute { request(device.id, what) }
         }
     }
 
@@ -203,14 +241,27 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePicture()
             else cameraPermission.launch(Manifest.permission.CAMERA)
         },
-        files = { files.launch(arrayOf("*/*")) }
+        files = { files.launch(arrayOf("*/*")) },
+        ask = { what ->
+            val able = asks[what].orEmpty()
+            if (able.size > 1) choosing = what else able.firstOrNull()?.let { askFor(what, it) }
+        }
     )
     ConversationView(
         Conversation(
             title, online, thread?.blocked == true, thread == null || thread.v2, thread?.talk,
             thread?.messages.orEmpty().filter { it.kind != ChatKind.REACT && !it.gone }, thread?.reactions.orEmpty(),
-            draft, quote, problem, fetches, voice, recording, canRecord, saves
+            draft, quote, problem, fetches, voice, recording, canRecord, saves, asks.keys.toList()
         ),
         actions
     ) { TalkStrip(contact, title, online) }
+    val choices = asks[choosing].orEmpty()
+    if (choices.isNotEmpty()) AppSheet({ choosing = "" }) {
+        Text("Which device?", Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        for (device in choices) ActionRow(SheetAction(nearbyPlain(device.name), Icons.Outlined.Devices) {}) {
+            val what = choosing
+            choosing = ""
+            askFor(what, device)
+        }
+    }
 }

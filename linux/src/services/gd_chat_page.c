@@ -29,6 +29,18 @@ static size_t in_reach(gd_chat_t *c, const gd_contact_t *k, const tr_nearby_devi
     return n;
 }
 
+/* The contact's id and every device that is known to be it, in reach or not: none of them is
+ * somebody new to write to. */
+static void ids_json(const gd_chat_t *c, const gd_contact_t *k, tr_jb_t *jb) {
+    tr_jb_kv_arr_begin(jb, "ids");
+    tr_jb_str(jb, k->id);
+    for (size_t i = 0; k->card && i < k->card->count; ++i) tr_jb_str(jb, k->card->devices[i]);
+    for (size_t i = 0; i < c->contacts->count; ++i) {
+        if (!strcmp(c->contacts->list[i]->to, k->id)) tr_jb_str(jb, c->contacts->list[i]->id);
+    }
+    tr_jb_arr_end(jb);
+}
+
 static bool version_2(const gd_chat_t *c, const gd_contact_t *k, const thread_t *t) {
     bool v2 = k->card != NULL;
     for (size_t i = 0; i < TR_NEARBY_CHANNELS_MAX; ++i) {
@@ -64,6 +76,7 @@ static void threads_json(gd_chat_t *c, tr_jb_t *jb) {
         tr_jb_kv_arr_begin(jb, "devices");
         for (size_t d = 0; d < near; ++d) tr_jb_str(jb, ids[d]);
         tr_jb_arr_end(jb);
+        ids_json(c, k, jb);
         tr_jb_kv_bool(jb, "v2", version_2(c, k, t));
         tr_jb_key(jb, "last");
         if (last) gd_chat_msg_json(jb, &t->log.msg[last - 1], NOTICE_POINTS, NULL);
