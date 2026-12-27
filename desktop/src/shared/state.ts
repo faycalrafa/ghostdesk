@@ -31,10 +31,29 @@ export interface ChatFile {
   /** Only in the open conversation. */
   here?: boolean; saved?: boolean;
 }
+export interface CallMedia { mic: boolean; cam: boolean; screen: boolean; w: number; h: number }
+/** One description or candidate of the other side; `n` only grows. */
+export interface CallSignal {
+  n: number; type: 'sdp' | 'ice';
+  sdp?: { type: 'offer' | 'answer'; sdp: string };
+  ice?: { c: string; mid: string; line: number };
+}
+export interface Call {
+  state: 'idle' | 'ringing_out' | 'ringing_in' | 'open';
+  id: string; mode: 'call'; contact: string; name: string; device: string; incoming: boolean;
+  /** Milliseconds since 1970: of the ringing, then of the opening. */
+  since: number;
+  media: CallMedia; theirs: CallMedia;
+  /** Of the last end, only while idle. */
+  why: string;
+  ice: unknown[]; seq: number; signals: CallSignal[];
+}
 export interface ChatMessage {
   id: string; out: boolean; text: string; at: number; state: MessageState;
   /** Absent for a text. */
-  kind?: 'file' | 'voice' | 'react' | 'ask';
+  kind?: 'file' | 'voice' | 'react' | 'ask' | 'call';
+  /** Of a call: how long it was open (0: never), and why it ended. */
+  ms?: number; why?: string;
   reply?: string; file?: ChatFile; gone?: boolean; lost?: boolean; held?: boolean;
   /** The reactions to it, in the open conversation; "" for none. */
   mine?: string; theirs?: string;
@@ -108,6 +127,7 @@ export interface Shot {
 }
 export interface Services {
   chat?: Chat;
+  call?: Call;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };
   folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null };
   walkie?: Walkie;

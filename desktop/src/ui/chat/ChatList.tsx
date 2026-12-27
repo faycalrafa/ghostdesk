@@ -91,12 +91,13 @@ export function ChatList({ app, devices, chosen }: { app: AppState; devices: Kno
   };
   const walkie = app.hub?.services.walkie;
   const channel = walkie?.channel?.direct ? null : walkie?.channel;
-  // A narrow window shows the list without the line on top: the talk is led back to from here.
-  const talking = wide ? undefined : open.find((entry) => entry.id === walkie?.channel?.direct);
+  // A narrow window shows the list without the line on top: the call is led back to from here.
+  const call = wide ? undefined : app.hub?.services.call;
+  const calling = call && (call.state === 'open' || call.state === 'ringing_out') ? call : undefined;
   return (
     <ListPane title={t('desk.chats')} actions={<IconButton icon="radio" label={t('desk.channels')} onClick={() => go({ channels: true })} />}>
-      {talking && (
-        <section><Row icon="radio" presence="busy" title={shownName(talking.name)} text={t('desk.talkLive')} onClick={() => go({ chat: talking.id })} /></section>
+      {calling && (
+        <section><Row icon="call" presence="busy" title={shownName(calling.name)} text={t('desk.callBack')} onClick={() => go({ call: true })} /></section>
       )}
       {channel && (
         <section><Row icon="radio" presence="busy" title={shownName(channel.name)} text={t('desk.youAreIn')} onClick={() => go({ channels: true, opened: true })} /></section>

@@ -92,6 +92,14 @@ function fileInfo(value: unknown): Record<string, unknown> {
   return out;
 }
 
+function signalOf(value: unknown): Record<string, unknown> {
+  need(typeof value === 'object' && value !== null);
+  const { sdp, ice } = value as { sdp?: { type?: unknown; sdp?: unknown }; ice?: { c?: unknown; mid?: unknown; line?: unknown } };
+  if (sdp) return { sdp: { type: oneOf(sdp.type, ['offer', 'answer']), sdp: text(sdp.sdp, 60_000) } };
+  need(typeof ice === 'object' && ice !== null);
+  return { ice: { c: text(ice.c, 1000), mid: text(ice.mid, 16, 0), line: whole(ice.line, 0, 255) } };
+}
+
 const ASKS: readonly AskWhat[] = ['control', 'screen', 'folders'];
 const TALKS: readonly Talk[] = ['ask', 'on', 'off'];
 const LEVELS: readonly Level[] = ['read', 'add', 'full'];
@@ -192,7 +200,20 @@ const BUILDERS: Builders = {
   walkieKick: (member) => hub('walkie/kick', { member: whole(member, 1, 64) }),
   walkieLeave: () => hub('walkie/leave'),
   walkieTalk: (on) => hub('walkie/talk', { on: flag(on) }),
-  walkieDirect: (contact) => hub('walkie/direct', { id: id(contact) }),
+
+  callStart: (contact) => hub('call/start', { contact: id(contact) }),
+  callTake: () => hub('call/take'),
+  callDecline: () => hub('call/decline'),
+  callEnd: () => hub('call/end'),
+  callSignal: (signal) => hub('call/signal', signalOf(signal)),
+  callMedia: (media) => {
+    need(typeof media === 'object' && media !== null);
+    const { mic, cam, screen, w, h } = media;
+    return hub('call/media', {
+      mic: flag(mic), cam: flag(cam), screen: flag(screen),
+      ...(w === undefined ? {} : { w: whole(w, 0, 32768) }), ...(h === undefined ? {} : { h: whole(h, 0, 32768) }),
+    });
+  },
 
   linkCancel: () => hub('link/cancel'),
   bluetooth: (on) => hub('link/bluetooth', { on: flag(on) }),
@@ -238,6 +259,13 @@ export function isHostCall(name: unknown): name is keyof HostCalls {
 export function buildCall(name: CallName | string, values: unknown[]): HostCall {
   if (!isHostCall(name)) throw new InvalidCall();
   return (BUILDERS[name] as (...v: unknown[]) => HostCall)(...values);
+}
+
+/** When the window may use microphone, camera and screen: its own page, while a call is on. */
+export function mayUseMedia(origin: string, permission: string, callState: string | undefined): boolean {
+  // `display-capture` is what Electron asks before it hands a screen request to its own handler.
+  return (permission === 'media' || permission === 'display-capture') && (origin === 'app://ghostdesk' || origin.startsWith('app://ghostdesk/')) &&
+    (callState === 'open' || callState === 'ringing_out');
 }
 
 export const hubState = (since: number): HostCall =>

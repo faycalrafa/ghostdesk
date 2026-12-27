@@ -24,6 +24,8 @@ const built = () => join(app.getAppPath(), 'dist');
 let window: BrowserWindow | null = null;
 let follower: Follower | null = null;
 let waiting = new Set<string>();
+/** A call that this window takes part in: it ends when the window goes. */
+let inCall = false;
 const leaving = createLeaving();
 
 // Asking systemd starts a program, so the answer is kept for a minute.
@@ -45,7 +47,9 @@ function browse(address: string | null) {
 
 /** The host shows a notice with buttons for each request; here the window only asks for a look. */
 function attention(state: AppState) {
+  const call = state.hub?.services.call;
   const now = new Set([
+    ...(call?.state === 'ringing_in' ? [call.id] : []),
     ...(state.hub?.prompts ?? []).map((prompt) => prompt.id),
     ...(state.nearby?.transfers ?? []).filter((t) => t.incoming && t.state === 'waiting').map((t) => t.id),
     ...(state.nearby?.access ?? []).filter((a) => a.incoming && a.state === 'waiting').map((a) => a.id),
@@ -90,7 +94,7 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   leaving.note(name, values, result);
   if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access), 'open');
   else if (name === 'copyControlUrl') follower?.expect(String((result as { access?: unknown }).access), 'copy');
-  else if (name !== 'remoteEvents' && name !== 'walkieScan') follower?.refresh();
+  else if (!['remoteEvents', 'walkieScan', 'callSignal', 'callMedia'].includes(name)) follower?.refresh();
   // The new session code comes with the status; nothing of an answer is needed but these.
   const { channel, transfer, pairing, ok } = result as Record<string, unknown>;
   return { channel, transfer, pairing, ok };
@@ -153,7 +157,9 @@ function answerWindow() {
 
 /** Ends what the window has begun. At most a second and a half: the host also ends most of it by itself. */
 function tidyUp(): Promise<unknown> {
-  const all = leaving.take().map(([name, ...values]) => callHost(buildCall(name, values)));
+  const own = inCall ? [['callEnd'] as const] : [];
+  inCall = false;
+  const all = [...leaving.take(), ...own].map(([name, ...values]) => callHost(buildCall(name, values)));
   return Promise.race([Promise.allSettled(all), new Promise((done) => { setTimeout(done, 1500); })]);
 }
 
@@ -163,6 +169,12 @@ function open() {
     get: (call, signal) => callHost(call, { signal }),
     emit(state) {
       attention(state);
+      const call = state.hub?.services.call?.state;
+      const was = inCall;
+      inCall = call === 'open' || call === 'ringing_out';
+      // Chromium lets a page hold its window back only after a gesture, and a call can be answered from the
+      // notification without one: it is given here, so that closing always asks.
+      if (inCall && !was && window && !window.isDestroyed()) void window.webContents.executeJavaScript('0', true).catch(() => {});
       if (window && !window.isDestroyed()) window.webContents.send(CHANNEL.state, state);
     },
     system,
@@ -202,7 +214,7 @@ if (app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => void tidyUp().then(() => app.quit()));
   void app.whenReady().then(() => {
-    lockDown();
+    lockDown(() => follower?.state.hub?.services.call?.state);
     serveInterface(join(built(), 'ui'));
     answerWindow();
     open();

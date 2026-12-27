@@ -24,7 +24,6 @@ import { Composer } from './Composer.tsx';
 import { PhotoView } from './Media.tsx';
 import type { Opened } from './Media.tsx';
 import { sendFiles } from './photo.ts';
-import { TalkStrip } from './TalkStrip.tsx';
 
 const quotes = new Map<string, ChatMessage>(); // for as long as the window lives
 const AT_BOTTOM_PX = 24;
@@ -95,14 +94,13 @@ function Messages({ messages, older, children }: MessagesProps) {
   );
 }
 
-function TalkDialog({ id, name, talk, onClose }: { id: string; name: string; talk: Talk; onClose: () => void }) {
-  const [value, setValue] = useState(talk);
+/** Whether this person's calls ring here. */
+function CallsDialog({ id, name, talk, onClose }: { id: string; name: string; talk: Talk; onClose: () => void }) {
+  const [value, setValue] = useState<'ask' | 'off'>(talk === 'off' ? 'off' : 'ask');
+  const title = t('desk.callsFrom', { name });
   return (
-    <Dialog title={t('desk.talkLive')} confirm={t('hub.folders.save')} onClose={onClose} onConfirm={() => { onClose(); void act('chatTalk', id, value); }}>
-      <Choice
-        name={t('desk.talkLive')} value={value} onChange={setValue}
-        options={[{ value: 'ask', label: t('desk.talkAsk') }, { value: 'on', label: t('desk.talkOn', { name }) }, { value: 'off', label: t('desk.talkOff') }]}
-      />
+    <Dialog title={title} confirm={t('hub.folders.save')} onClose={onClose} onConfirm={() => { onClose(); void act('chatTalk', id, value); }}>
+      <Choice name={title} value={value} onChange={setValue} options={[{ value: 'ask', label: t('desk.callsRing') }, { value: 'off', label: t('desk.callsOff') }]} />
     </Dialog>
   );
 }
@@ -111,7 +109,7 @@ const NOTHING: Chat = { threads: [], open: { id: '', more: false, messages: [] }
 
 export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) {
   const { go } = useNav();
-  const [asked, setAsked] = useState<'' | 'clear' | 'talk'>('');
+  const [asked, setAsked] = useState<'' | 'clear' | 'calls'>('');
   const [deleting, setDeleting] = useState('');
   const [picture, setPicture] = useState<Opened | null>(null);
   const [quote, setQuote] = useState(() => quotes.get(entry.id));
@@ -150,14 +148,14 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
 
   const items: MenuItem[] = [
     ...(device ? [{ label: t('desk.showDevice'), icon: 'devices' as const, onClick: () => go({ tab: 'devices', device: device.id }) }] : []),
-    ...(thread && full && !blocked ? [{ label: t('desk.talkLive'), icon: 'radio' as const, onClick: () => setAsked('talk') }] : []),
+    ...(thread && full && !blocked ? [{ label: t('desk.callsFrom', { name }), icon: 'call' as const, onClick: () => setAsked('calls') }] : []),
     ...(thread?.last ? [{ label: t('hub.chat.clear'), icon: 'trash' as const, onClick: () => setAsked('clear') }] : []),
     { label: t(blocked ? 'hub.chat.unblock' : 'hub.chat.block'), icon: 'block', danger: !blocked, onClick: () => void act('chatBlock', id, !blocked) },
   ];
   let note = '';
   if (blocked) note = t('hub.chat.blocked');
   else if (!full) note = t('desk.updateTheirs', { name });
-  else if (!online) note = t('hub.chat.later', { name });
+  else if (!online) note = `${thread ? `${t('desk.callUnreachable', { name })} ` : ''}${t('hub.chat.later', { name })}`;
   const near = knownDevices(app.hub, app.nearby).filter((entry) => (thread ? thread.devices : [id]).includes(entry.id));
   const byId = new Map(messages.map((message) => [message.id, message]));
   return (
@@ -176,7 +174,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>
         </div>
         <div className="headEnd">
-          {thread && full && !blocked && <IconButton icon="radio" label={t('desk.talkLive')} disabled={!online} onClick={() => void act('walkieDirect', id)} />}
+          {thread && full && !blocked && <IconButton icon="call" label={t('desk.call', { name })} disabled={!online} onClick={() => void act('callStart', id)} />}
           <Menu label={t('hub.chat.more')} items={items} />
         </div>
       </PageHead>
@@ -193,13 +191,12 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           )}
         </Messages>
       ) : <div className="messages none"><Empty mood="calm" title={t('hub.chat.hello', { name })} /></div>}
-      <TalkStrip id={id} name={name} online={online} walkie={app.hub?.services.walkie} />
       <div className="composerPlace">
         {note && <p className="composerNote" role="status">{note}</p>}
         <Composer key={id} id={id} name={name} blocked={blocked} full={full} devices={near} chat={chat} quote={quote} onQuoteEnd={() => answer(undefined)} />
       </div>
       {picture && <PhotoView picture={picture} onClose={() => setPicture(null)} />}
-      {asked === 'talk' && thread && <TalkDialog id={id} name={name} talk={thread.talk} onClose={() => setAsked('')} />}
+      {asked === 'calls' && thread && <CallsDialog id={id} name={name} talk={thread.talk} onClose={() => setAsked('')} />}
       {asked === 'clear' && (
         <Dialog title={t('hub.chat.clear')} confirm={t('hub.folders.delete')} danger onClose={() => setAsked('')} onConfirm={() => { setAsked(''); void act('chatClear', id); }}>
           <p>{t('hub.chat.clearConfirm')}</p>

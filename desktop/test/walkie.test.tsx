@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { createLeaving } from '../src/main/leaving.ts';
-import { LiveStrip, TalkLine, TalkStrip, endedText, talkPhase } from '../src/ui/chat/TalkStrip.tsx';
 import type { AppState, Member, Walkie } from '../src/shared/api.ts';
 import { askWords, knownDevices } from '../src/ui/devices/deviceModel.ts';
 import { WalkieList } from '../src/ui/walkie/Lobby.tsx';
@@ -99,36 +98,6 @@ test('what a window began is ended when it goes, and only that', () => {
 });
 
 const talk = (over: Partial<NonNullable<Walkie['channel']>> = {}): Walkie => ({ ...inside, on: false, channel: { ...inside.channel!, direct: 'd4', floor: 0, ...over } });
-const strip = (walkie: Walkie, online = true) => renderToStaticMarkup(<LiveStrip name="Karim" online={online} walkie={walkie} onEnd={() => {}} />);
-
-test('the strip of a live talk says where it stands, also with the walkie-talkie off', () => {
-  const alone = talk({ members: [member(1, 'studio', true)] });
-  expect(talkPhase(alone, false)).toBe('asking');
-  expect(strip(alone)).toContain('Asking Karim…');
-  expect(strip(alone)).toContain('disabled=""');
-  expect(strip(talk())).toContain('Hold to talk');
-  expect(strip(talk())).not.toContain('disabled=""');
-  expect(strip(talk({ floor: 1, talking: true }))).toMatch(/talkWords warn[^>]*>Karim can hear you/);
-  expect(strip(talk({ floor: 2 }))).toContain('Karim is talking');
-  expect(talkPhase(talk({ owner: false, members: [] }), false)).toBe('ready');
-  const offline = strip(talk(), false);
-  expect(offline).toContain('Offline');
-  expect(offline).toContain('disabled=""');
-});
-
-test('an ended talk says why the other side ended it', () => {
-  expect(endedText('declined', 'Karim')).toBe('The request was not allowed.');
-  expect(endedText('off', 'Karim')).toBe('Karim has live talk off');
-  expect(endedText('ended', 'Karim')).toBe('Ended');
-});
-
-test('the strip stands only in the talk of its contact, and a line leads back to it', () => {
-  expect(renderToStaticMarkup(<TalkStrip id="other" name="Karim" online walkie={talk()} />)).toBe('');
-  expect(renderToStaticMarkup(<TalkStrip id="d4" name="Karim" online walkie={talk()} />)).toContain('talkStrip');
-  const line = renderToStaticMarkup(<TalkLine id="d4" name="Karim" />);
-  expect(line).toContain('Talk live · Karim');
-  expect(line).toContain('Back');
-});
 
 test('a live talk is no channel of the Channels page', () => {
   expect(renderToStaticMarkup(<WalkiePage walkie={{ ...talk(), on: true }} devices={devices} />)).not.toContain('talkKey');

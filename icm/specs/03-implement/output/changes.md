@@ -415,3 +415,33 @@ Deviations (Android, Slice 17, does the same where it speaks to the wire or the 
   datagrams, `tr_nearby_notify_access.c` for the buttons, `CMakeLists.txt`.
 - On the Linux host "Answer" opens `/usr/bin/ghostdesk-desktop` when it was answered from the notification.
 
+## Slice 16 — Desktop: the call
+
+Files: `desktop/src/ui/call/{peer.ts,useCall.ts,CallPage.tsx,CallBar.tsx,Ringing.tsx,call.css}` (new),
+`desktop/src/main/{window,calls,main}.ts`, `desktop/src/shared/{api,state}.ts`, `desktop/src/ui/{main.tsx,nav.ts}`,
+`desktop/src/ui/chat/{Thread,Bubble,ChatList}.tsx`, `chat/TalkStrip.tsx` (deleted), `shell/Shell.tsx`,
+`parts/Icon.tsx`, `walkie/walkie.css`, the nine `words/*.json`, `desktop/CONTEXT.md`, `icm/docs/ui-kit.md`,
+`icm/_rules/05-security-and-secrets.md`, `.blocks/desktop-start.py` (`--call`, screen check).
+
+Tests: `desktop/test/call.test.tsx`, `shots-call.json` (new); `walkie.test.tsx`, `host.test.ts`, `shots-talk.json`
+(the live talk left them).
+
+UI — Sibling: `screen/Picture.tsx`, `chat/Thread.tsx` · Recipe: Detail · Components: `PageHead`, `Avatar`,
+`IconButton`, `Button`, `.linkBar`, the `.request` frame. Pictures: `dist/shots/call/`, `dist/shots/start.png`.
+
+Deviations:
+- Electron asks `display-capture` before it calls the screen handler: `mayUseMedia` allows it in the same state as
+  `media`. With `media` alone no screen could be shared.
+- Not listed but needed: `shared/state.ts` (types), `main.tsx` (stylesheet), `ChatList.tsx` (its row for a live
+  talk became the way back to a call on a narrow window), `walkie.css` (dead styles of the strip).
+- The window asks before closing by `beforeunload` and the kit's `Dialog`; the main process gives the page a user
+  gesture when a call starts, because a call answered from the notification has none. The main process also ends
+  the call when the window is gone without an answer (crash).
+- "Silent when the system asks for no sound": the page cannot read such a wish; the ring tone follows the system's
+  volume and mute.
+- End words that the slice does not name: `off`, `hidden`, `unpaired`, `old` say "{name} cannot be called.".
+- A line of a call shows no tick, reply, copy or reaction.
+- Real sound and pictures between two computers were not tried: tests use a fake connection, and Electron off
+  screen made the offer with three lines, H.264 first.
+
+- `main/calls.ts` was 252 lines before the slice and is 280 now; it stays one closed list, under 500.

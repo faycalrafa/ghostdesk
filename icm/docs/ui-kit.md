@@ -15,7 +15,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
 | Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
-| Live talk | `TalkStrip`, `TalkLine` | `chat/TalkStrip.tsx` | the strip stands directly above the composer; the line, a `.linkBar`, leads back to a talk that was left; a channel is not this |
+| A call that goes on | `CallBar` | `call/CallBar.tsx` | a `.linkBar` on every page but the call's own, leads back; a ringing call uses the `.request` frame (`call/Ringing.tsx`); a channel is not this |
 | Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
 | Unread count | `Badge` | `parts/Row.tsx` | shows nothing at 0, `99+` above 99 |

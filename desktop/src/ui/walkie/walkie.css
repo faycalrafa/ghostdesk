@@ -33,18 +33,6 @@
 .walkieFoot .button { min-width: 168px; }
 .railDot.onAir { top: auto; bottom: -2px; }
 
-/* A live talk, directly above the composer, and the line that leads back to it. */
-.talkStrip {
-  display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-3); min-height: 65px; margin-bottom: var(--space-3); padding: var(--space-2) var(--gap-page);
-  border-top: 1px solid var(--border-divider); background: var(--bg-chrome);
-}
-.talkStrip > * { grid-row: 1 / span 2; }
-.talkStrip .talkWords { grid-area: 1 / 1; overflow-wrap: anywhere; }
-.talkStrip .talkWords:nth-last-child(2) { grid-row: 1 / span 2; }
-.talkStrip .progress { grid-area: 2 / 1; width: 100%; margin: 0; }
-.talkStrip .button { grid-column: 2; min-height: 48px; touch-action: none; }
-.talkStrip .iconButton { grid-column: 3; }
-
 @media (max-width: 719px) {
   .members { justify-content: flex-start; gap: 10px; min-height: 114px; padding-top: 22px; }
   .member:first-child { margin-left: auto; }

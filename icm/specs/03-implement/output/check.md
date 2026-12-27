@@ -15,3 +15,4 @@ slice 10: pass — gradle testDebugUnitTest lintDebug assembleDebug assembleDebu
 - Slice 13: pass — cmake --build build-full; ctest test_(walkie|walkie_room|chat) 3/3; hub-walkie 5/5; bun types, 97 tests, build ok; check_ui ok; check_caps 0 violations
 - Slice 14: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug, assembleDebugAndroidTest BUILD SUCCESSFUL; WalkieTest 11/11, WalkieRoomTest 4/4; emulator screen tests 9/9; check_ui ok; check_caps 0 violations
 - Slice 15: pass — cmake --build build-full; ctest test_(call|chat|chat_store|sync|reach|walkie) 6/6; ctest -E test_mdns 75/75; headless build ok; check_caps 0 violations
+- Slice 16: pass — bun types, 105 tests, build ok; desktop-start camera and screen refused without a call; desktop-shots 22 pictures, no error or overflow; check_ui ok; check_caps 0 violations

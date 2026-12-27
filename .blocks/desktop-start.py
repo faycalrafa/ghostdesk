@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 name: desktop-start
-summary: Start the built desktop app in Electron against a fake host with its own key and profile, take a picture and check the page's walls (no Node, no network, no key). Never talks to the installed GhostDesk.
-params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --electron PATH (default desktop/node_modules/electron/dist/electron), --packaged (PATH is the program of an unpacked ghostdesk-desktop, which has the app in itself), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture), --close (closes the window at the end and says whether the app ended by itself)
+summary: Start the built desktop app in Electron against a fake host with its own key and profile, take a picture and check the page's walls (no Node, no network, no key; camera and screen refused unless a call is on). Never talks to the installed GhostDesk.
+params: --out FILE.png (required), --state FILE (JSON {"hub","nearby","status"}; default an empty host), --call open|ringing_out (the host says a call is on: camera and screen then open), --electron PATH (default desktop/node_modules/electron/dist/electron), --packaged (PATH is the program of an unpacked ghostdesk-desktop, which has the app in itself), --sandbox PATH (setuid helper, default that of Google Chrome), --down (no host answers), --js CODE (runs in the page before the picture), --close (closes the window at the end and says whether the app ended by itself)
 effects: read, exec, writes --out only; the window is drawn off screen
 example: python3 .blocks/desktop-start.py --out /tmp/start.png
 """
@@ -28,6 +28,7 @@ WALLS = """(async () => { window.__blocked = []; addEventListener('securitypolic
   key: document.documentElement.outerHTML.includes('KEY') ? 'visible' : 'hidden',
   unknown: await window.ghostdesk.call('../status').then(() => 'answered', (e) => e.message),
   camera: await navigator.mediaDevices.getUserMedia({audio: true}).then(() => 'allowed', (e) => e.name),
+  screen: await navigator.mediaDevices.getDisplayMedia({video: true}).then(() => 'allowed', (e) => e.name),
   policy: __blocked.join(' '), text: document.body.innerText.slice(0, 300)}; })()"""
 
 
@@ -41,8 +42,14 @@ def main():
     p.add_argument("--down", action="store_true")
     p.add_argument("--js", default="")
     p.add_argument("--close", action="store_true")
+    p.add_argument("--call", choices=["open", "ringing_out"])
     a = p.parse_args()
     state = {**EMPTY, **(json.loads(Path(a.state).read_text()) if a.state else {})}
+    if a.call:
+        still = {"mic": False, "cam": False, "screen": False, "w": 0, "h": 0}
+        call = {"state": a.call, "id": "1" * 16, "mode": "call", "contact": "a" * 32, "name": "Karim", "device": "a" * 32, "incoming": False,
+                "since": int(time.time() * 1000), "media": still, "theirs": still, "why": "", "ice": [], "seq": 0, "signals": []}
+        state = {**state, "hub": {**state["hub"], "services": {**state["hub"]["services"], "call": call}}}
     seen = {"requests": 0, "badKey": 0, "badOrigin": 0, "posts": []}
 
     class Host(http.server.BaseHTTPRequestHandler):
@@ -100,7 +107,7 @@ def main():
             sid = cdp.call("Target.attachToTarget", {"targetId": page["targetId"], "flatten": True})["sessionId"]
             time.sleep(2)
             if a.js: cdp.evaluate("(()=>{" + a.js + ";return true})()", sid); time.sleep(0.8)
-            walls = cdp.call("Runtime.evaluate", {"expression": WALLS.replace("PORT", str(port)).replace("KEY", KEY), "awaitPromise": True, "returnByValue": True}, session_id=sid)
+            walls = cdp.call("Runtime.evaluate", {"expression": WALLS.replace("PORT", str(port)).replace("KEY", KEY), "awaitPromise": True, "returnByValue": True, "userGesture": True}, session_id=sid)
             png = cdp.call("Page.captureScreenshot", {"format": "png"}, session_id=sid)["data"]
             Path(a.out).write_bytes(base64.b64decode(png))
             ended = None

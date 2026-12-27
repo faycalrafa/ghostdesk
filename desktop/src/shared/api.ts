@@ -18,6 +18,13 @@ export interface FileInfo { photo: boolean; w?: number; h?: number; thumb?: stri
 /** The same for a photo that the page made itself, with its caption. */
 export interface PhotoInfo { text?: string; w?: number; h?: number; thumb?: string }
 
+/** One description or candidate of this side of a call. */
+export type CallSignalOut =
+  | { sdp: { type: 'offer' | 'answer'; sdp: string } }
+  | { ice: { c: string; mid: string; line: number } };
+/** What this side of a call sends; `w` and `h`: the size of the shared screen. */
+export interface CallMediaOut { mic: boolean; cam: boolean; screen: boolean; w?: number; h?: number }
+
 /** The functions of the host, with their values and what they answer. */
 export interface HostCalls {
   prompt: (id: string, accept: boolean) => Done;
@@ -84,7 +91,13 @@ export interface HostCalls {
   walkieKick: (member: number) => Done;
   walkieLeave: () => Done;
   walkieTalk: (on: boolean) => Done;
-  walkieDirect: (id: string) => Done;
+
+  callStart: (contact: string) => Done;
+  callTake: () => Done;
+  callDecline: () => Done;
+  callEnd: () => Done;
+  callSignal: (signal: CallSignalOut) => Done;
+  callMedia: (media: CallMediaOut) => Done;
 
   linkCancel: () => Done;
   bluetooth: (on: boolean) => Done;

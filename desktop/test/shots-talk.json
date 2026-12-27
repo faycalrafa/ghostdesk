@@ -1,17 +1,6 @@
 [
   ["list", "tap('Chats')"],
-  ["conversation", "tap('Karim’s Galaxy')"],
-  ["asking", "push({hub: {services: {walkie: {on: false, channel: {id: '8888888888888888', name: 'studio', direct: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', owner: true, joining: false, floor: 0, talking: false, level: 0, members: [{n: 1, callsign: 'studio', you: true}]}}}}})"],
-  ["ready", "push({hub: {services: {walkie: {channel: {members: [{n: 1, callsign: 'studio', you: true}, {n: 2, callsign: 'Karim', you: false}]}}}}})"],
-  ["can-hear", "push({hub: {services: {walkie: {channel: {floor: 1, talking: true, level: 60}}}}})"],
-  ["is-talking", "push({hub: {services: {walkie: {channel: {floor: 2, talking: false, level: 40}}}}})"],
-  ["elsewhere", "if (innerWidth < 720) { tap('Back'); await wait(200) } tap('Devices')"],
-  ["back", "document.querySelector('.linkBar button').click()"],
-  ["talk-list", "if (innerWidth < 720) { tap('Back'); await wait(200) }"],
-  ["talk-again", "if (innerWidth < 720) tap('Karim’s Galaxy')"],
-  ["refused", "push({hub: {services: {walkie: {channel: null, note: 'declined'}}}})"],
-  ["channels", "document.querySelector('.talkStrip [aria-label=End]').click(); await wait(100); if (innerWidth < 720) { tap('Back'); await wait(200) } push({hub: {services: {walkie: {on: true, note: ''}}}}); await wait(100); tap('Channels')"],
+  ["channels", "push({hub: {services: {walkie: {on: true, note: ''}}}}); await wait(100); tap('Channels')"],
   ["in-channel", "push({hub: {services: {walkie: {channel: {id: '9999999999999999', name: 'Garden', direct: '', owner: true, joining: false, floor: 1, talking: true, level: 60, members: [{n: 1, callsign: 'studio', you: true}, {n: 2, callsign: 'Pixel 8', you: false}]}}}}}); await wait(100); tap('Garden')"],
-  ["chats-in-channel", "if (innerWidth < 720) { tap('Back'); await wait(200) } document.querySelector('.listHead [aria-label=Back]').click()"],
-  ["long-name", "const c = structuredClone(app.hub.services.chat.threads); const long = 'Somebody with a name of sixty characters, to see the ellipsis'; c[0].name = long; c[0].id = '9'.repeat(32); c[0].devices = []; c[0].online = true; push({hub: {services: {chat: {threads: c}, walkie: {channel: {id: '7777777777777777', name: long, direct: '9'.repeat(32), owner: true, floor: 1, talking: true, members: [{n: 1, callsign: 'studio', you: true}, {n: 2, callsign: 'x', you: false}]}}}}}); await wait(200); tap(long)"]
+  ["chats-in-channel", "if (innerWidth < 720) { tap('Back'); await wait(200) } document.querySelector('.listHead [aria-label=Back]').click()"]
 ]

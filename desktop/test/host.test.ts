@@ -192,7 +192,6 @@ test('the calls of a chat', () => {
     ['chatRecord', [ID, false, true], 'chat/record', { id: ID, on: false, send: true }],
     ['chatPlay', [ID, MESSAGE, true], 'chat/play', { id: ID, message: MESSAGE, on: true }],
     ['chatTalk', [ID, 'off'], 'chat/talk', { id: ID, talk: 'off' }],
-    ['walkieDirect', [ID], 'walkie/direct', { id: ID }],
   ];
   for (const [name, values, path, body] of cases) {
     expect(buildCall(name, values), name).toEqual({ path: `/api/hub/${path}`, method: 'POST', body });
@@ -203,7 +202,6 @@ test('the calls of a chat', () => {
     ['chatFile', [ID, '/a', '', { photo: true, w: 0 }]], ['chatFile', [ID, '/a', '', { photo: true, thumb: 'iVBORw0K' }]],
     ['chatFile', [ID, '/a', '', { photo: true, thumb: `/9j/${'A'.repeat(16_384)}` }]], ['chatFile', [ID, '/a', '', { photo: true, mime: 'A B' }]],
     ['chatReact', [ID, MESSAGE, '😀'.repeat(9)]], ['chatRemove', [ID, '..']], ['chatRecord', [ID, true]], ['chatTalk', [ID, 'maybe']],
-    ['walkieDirect', ['']],
   ];
   for (const [name, values] of bad) expect(() => buildCall(name, values), name).toThrow('Invalid request.');
   expect(() => mediaOf(ID, '../x')).toThrow('Invalid request.');

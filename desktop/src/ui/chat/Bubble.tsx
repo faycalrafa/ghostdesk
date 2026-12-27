@@ -35,6 +35,13 @@ export function Quote({ message, name }: { message: ChatMessage | undefined; nam
   );
 }
 
+/** The line of a call, in the words of this window. */
+export function callText(message: ChatMessage): string {
+  if (message.ms) return t('desk.callLine', { min: Math.ceil(message.ms / 60_000) });
+  if (message.out) return t('desk.callNoAnswer');
+  return t(message.why === 'declined' ? 'desk.callDeclined' : 'desk.callMissed');
+}
+
 /** The text of a message. A web address is opened by its number: the main process knows the address itself. */
 function Words({ message }: { message: ChatMessage }) {
   let link = -1;
@@ -47,7 +54,7 @@ function Words({ message }: { message: ChatMessage }) {
 }
 
 function Meta({ message }: { message: ChatMessage }) {
-  const tick = tickOf(message);
+  const tick = message.kind === 'call' ? null : tickOf(message); // a call is not sent
   return (
     <span className="meta">
       <time>{time(message.at)}</time>
@@ -73,6 +80,7 @@ export function Bubble({ contact, name, message, quoted, chat, last, answerable,
   if (message.kind === 'ask') return <p className="messageDay askLine">{askText(message, name)}</p>;
   const { file, kind, out, text } = message;
   const picture = isPicture(message);
+  const call = kind === 'call';
   const big = !kind && !message.reply && onlyEmoji(text);
   const reactions = [message.theirs, message.mine].filter(Boolean);
   const react = (emoji: string) => {
@@ -80,8 +88,8 @@ export function Bubble({ contact, name, message, quoted, chat, last, answerable,
     void act('chatReact', contact, message.id, emoji === message.mine ? '' : emoji);
   };
   const items: MenuItem[] = [
-    ...(answerable ? [{ label: t('desk.reply'), icon: 'reply' as const, onClick: onReply }] : []),
-    ...(text ? [{ label: t('desk.copy'), icon: 'copy' as const, onClick: () => void copy(text) }] : []),
+    ...(answerable && !call ? [{ label: t('desk.reply'), icon: 'reply' as const, onClick: onReply }] : []),
+    ...(text && !call ? [{ label: t('desk.copy'), icon: 'copy' as const, onClick: () => void copy(text) }] : []),
     ...(file?.here && !file.saved && !out ? [{ label: t('hub.folders.save'), icon: 'save' as const, onClick: () => void act('chatSave', contact, message.id) }] : []),
     { label: t('hub.folders.delete'), icon: 'trash', danger: true, onClick: onDelete },
   ];
@@ -112,13 +120,13 @@ export function Bubble({ contact, name, message, quoted, chat, last, answerable,
         {kind === 'voice' && file && <VoiceRow contact={contact} message={message} chat={chat} />}
         {kind === 'file' && !picture && file && <FileRow contact={contact} message={message} chat={chat} name={name} />}
         <p className={text ? 'bubbleText selectable' : 'bubbleText alone'} dir="auto">
-          <Words message={message} />
+          {call ? <span className="callWords"><Icon name="call" size={18} />{callText(message)}</span> : <Words message={message} />}
           <Meta message={message} />
         </p>
         {reactions.length > 0 && <span className="reactions">{reactions.join(' ')}</span>}
       </div>
       <div ref={tools} className={reacting ? 'bubbleTools open' : 'bubbleTools'}>
-        {answerable && (
+        {answerable && !call && (
           <div className="menuPlace">
             <IconButton icon="smile" size={18} label={t('desk.react')} aria-haspopup="menu" aria-expanded={reacting} onClick={() => setReacting(!reacting)} />
             {reacting && (

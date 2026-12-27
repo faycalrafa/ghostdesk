@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
 
 import type { AppState } from '../../shared/api.ts';
+import { CallBar } from '../call/CallBar.tsx';
+import { CallPage } from '../call/CallPage.tsx';
+import { Ringing } from '../call/Ringing.tsx';
+import { useCall } from '../call/useCall.ts';
 import { SoundPage } from '../av/SoundPage.tsx';
 import { CastBar } from '../cast/CastBar.tsx';
 import { CastPage } from '../cast/CastPage.tsx';
 import { ChatList, chatEntries } from '../chat/ChatList.tsx';
-import { TalkLine } from '../chat/TalkStrip.tsx';
 import { ThreadPage } from '../chat/Thread.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
@@ -16,6 +19,7 @@ import { FolderList, MINE } from '../folders/FolderList.tsx';
 import { Shares } from '../folders/Shares.tsx';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
+import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { RemotePage } from '../remote/RemotePage.tsx';
 import { PicturePage } from '../screen/Picture.tsx';
@@ -26,7 +30,7 @@ import { Layout } from './Layout.tsx';
 import { LinkBar } from './LinkBar.tsx';
 
 interface ShellProps { app: AppState; devices: Known[]; rail: ReactNode }
-interface Part { list: ReactNode; page: ReactNode; chat?: string | undefined }
+interface Part { list: ReactNode; page: ReactNode }
 
 const nothing = (text: string) => <div className="whole"><Empty mood="calm" title={text} /></div>;
 
@@ -67,7 +71,6 @@ function ChatsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const all = [...open, ...others];
   const entry = all.find((item) => item.id === place.chat) ?? (wide && !place.chat ? open[0] : undefined);
   return {
-    chat: wide || place.opened ? entry?.id : undefined,
     list: <ChatList app={app} devices={devices} chosen={entry?.id ?? ''} />,
     page: entry ? <ThreadPage key={entry.id} app={app} entry={entry} /> : nothing(t(place.chat ? 'hub.gone' : 'desk.chooseChat')),
   };
@@ -102,16 +105,22 @@ export function Shell({ app, devices, rail }: ShellProps) {
     devices: DevicesPart({ app, devices }), chats: ChatsPart({ app, devices }), folders: FoldersPart({ app, devices }),
     settings: SettingsPart({ app, devices }),
   };
-  const { list, page, chat } = parts[place.tab];
-  // A live talk goes on when its conversation is left: a line on top names it and leads back.
-  const direct = app.hub?.services.walkie?.channel?.direct;
-  const threads = chatEntries(app.hub?.services.chat?.threads, devices).open;
-  const away = direct && direct !== chat ? direct : '';
+  const { list, page } = parts[place.tab];
+  // A call goes on when its page is left: a line on top names it and leads back.
+  const view = useCall(app);
+  const call = view.call && view.call.state !== 'ringing_in' ? view.call : null;
+  const shown = call && place.call;
   return (
-    <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
-      <LinkBar hub={app.hub} />
-      {away && <TalkLine id={away} name={threads.find((entry) => entry.id === away)?.name} />}
-      {page}
-    </Layout>
+    <>
+      <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
+        <LinkBar hub={app.hub} />
+        {call && !shown && <CallBar call={call} />}
+        {shown ? <CallPage view={view} /> : page}
+      </Layout>
+      {view.call?.state === 'ringing_in' && <Ringing key={view.call.id} name={view.name} />}
+      {view.closing && (
+        <Dialog title={t('desk.callEndWith', { name: view.name })} confirm={t('desk.callEnd')} danger onClose={view.keep} onConfirm={view.endAndClose} />
+      )}
+    </>
   );
 }

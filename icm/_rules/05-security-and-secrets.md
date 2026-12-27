@@ -32,6 +32,8 @@ Canonical source for caller trust, tenant/scope isolation, input safety, and sec
 - Verify `postMessage` origins against an allowlist. Never accept tokens in URL query parameters.
 - Uploads validate decoded size and magic bytes; generate server-side keys; reject executables,
   SVG, and HTML where images are expected.
+- The desktop window may use microphone, camera and screen only for its own page and only while a call is
+  `open` or `ringing_out` (`mayUseMedia` in `desktop/src/main/calls.ts`); every other permission stays refused.
 
 ## 4. Money and state transitions
 

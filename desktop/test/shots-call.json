@@ -1,0 +1,13 @@
+[
+  ["chat", "navigator.mediaDevices.getUserMedia = async (wanted) => { if (wanted.audio) return new AudioContext().createMediaStreamDestination().stream; const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#3a3a42'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#c8c8d0'; g.beginPath(); g.arc(160, 90, 44, 0, 7); g.fill(); }, 100); return c.captureStream(); }; tap('Chats'); await wait(100); tap('Karim’s Galaxy')"],
+  ["menu", "document.querySelector('.pageHead [aria-label=More]').click()"],
+  ["calls-from", "tap('Calls from Karim’s Galaxy')"],
+  ["outgoing", "tap('Cancel'); push({hub: {services: {call: {state: 'ringing_out', id: '1111111111111111', mode: 'call', contact: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', name: 'Karim', device: '', incoming: false, since: Date.now(), media: {mic: false, cam: false, screen: false, w: 0, h: 0}, theirs: {mic: false, cam: false, screen: false, w: 0, h: 0}, why: '', ice: [], seq: 0, signals: []}}}})"],
+  ["open", "push({hub: {services: {call: {state: 'open', since: Date.now() - 192000}}}}); await wait(200); tap('Turn the camera on')"],
+  ["elsewhere", "if (innerWidth < 720) { tap('Back'); await wait(200) } tap('Devices')"],
+  ["back", "if (innerWidth < 720) { tap('Chats'); await wait(200); tap('Back to the call') } else tap('Back to the call')"],
+  ["no-answer", "push({hub: {services: {call: {state: 'idle', why: 'timeout'}}}})"],
+  ["ringing", "await wait(3200); push({hub: {services: {call: {state: 'ringing_in', id: '2222222222222222', name: 'A person with a name of sixty characters, to see how it wraps', incoming: true, why: ''}}}})"],
+  ["lost", "await wait(600); push({hub: {services: {call: {state: 'idle', why: 'connection'}}}})"],
+  ["line", "const open = structuredClone(app.hub.services.chat.open); const at = open.messages.at(-1).at; open.messages.push({id: 'c'.repeat(32), out: true, kind: 'call', text: 'Call · 3 min', ms: 180000, why: 'ended', at, state: 'read'}, {id: 'b'.repeat(32), out: false, kind: 'call', text: 'Missed call', ms: 0, why: 'timeout', at, state: 'new'}); push({hub: {services: {chat: {open}}}}); await wait(100); if (innerWidth < 720 && !document.querySelector('.messages').checkVisibility()) tap('Karim’s Galaxy')"]
+]

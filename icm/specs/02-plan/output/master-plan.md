@@ -51,7 +51,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 13 — Channels: Linux and desktop
 - [x] Slice 14 — Channels: Android
 - [x] Slice 15 — Linux: service `call`, signalling
-- [ ] Slice 16 — Desktop: the call
+- [x] Slice 16 — Desktop: the call
 - [ ] Slice 17 — Android: the call
 - [ ] Slice 18 — Pointing on a shared screen
 - [ ] Slice 19 — Screen and control in calls

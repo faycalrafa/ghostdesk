@@ -15,6 +15,7 @@ import './chat/chat.css';
 import './folders/folders.css';
 import './av/media.css';
 import './walkie/walkie.css';
+import './call/call.css';
 import './settings/settings.css';
 import { App } from './App.tsx';
 import { initWords } from './i18n.ts';
