@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { linkOf, webAddress } from '../src/main/system.ts';
-import type { AppState } from '../src/shared/api.ts';
+import type { AppState, ChatMessage } from '../src/shared/api.ts';
 import { ChatList, askText, chatEntries } from '../src/ui/chat/ChatList.tsx';
 import { ThreadPage } from '../src/ui/chat/Thread.tsx';
 import { fitting } from '../src/ui/chat/Composer.tsx';
+import { FileRow } from '../src/ui/chat/Media.tsx';
 import { FILES_AT_ONCE, within } from '../src/ui/chat/photo.ts';
 import emoji from '../../web/emoji.json';
 import { contactOf, knownDevices } from '../src/ui/devices/deviceModel.ts';
@@ -94,6 +95,14 @@ test('recording takes the place of the writing box', () => {
   expect(html).toContain('0:07');
   expect(html).toContain('aria-label="Throw away"');
   expect(html).not.toContain('<textarea');
+});
+
+test('a large picture sent as a file shows its small picture, and no longer once it is lost', () => {
+  const offer = (more: object) => ({ id: '5'.repeat(32), out: false, text: '', at: 1, state: 'read', kind: 'file', mine: '', theirs: '',
+    file: { name: 'poster.png', mime: 'image/png', size: 5_000_000, holder: '6'.repeat(32), thumb: '/9j/AAAA', here: false, saved: false }, ...more }) as unknown as ChatMessage;
+  const row = (more = {}) => renderToStaticMarkup(<FileRow contact={'7'.repeat(32)} message={offer(more)} chat={chat} name="Samira" />);
+  expect(row()).toContain('src="data:image/jpeg;base64,/9j/AAAA"');
+  expect(row({ lost: true })).not.toContain('<img');
 });
 
 test('a photo is made at most 1600 wide, and the picker has eight groups', () => {

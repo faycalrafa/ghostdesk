@@ -127,6 +127,13 @@ private fun ChatService.blockedId(id: String) = book.find(follow(id))?.blocked =
 
 private fun ChatService.acceptedId(id: String) = book.find(follow(id))?.accepted == true
 
+/** Who is written to may answer without a question, on every own device. */
+internal fun ChatService.accept(k: ChatContact) {
+    if (k.accepted) return
+    k.accepted = true
+    book.changed(k)
+}
+
 /** Under any id that is proven to be the asker's. */
 private fun anyId(device: String, card: PersonCard?, test: (String) -> Boolean) =
     test(device) || card != null && (test(card.id) || card.was.any { test(personId(it.key)) })

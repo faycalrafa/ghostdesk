@@ -226,7 +226,7 @@ static void note(gd_chat_t *c, thread_t *t, const char *text, merge_t *r) {
     void *grown = realloc(r->notice, (r->notices + 1) * sizeof(*r->notice));
     if (!grown) return;
     r->notice = grown;
-    if (!(r->notice[r->notices].text = strndup(text, gd_chat_text_cut(text, NOTICE_POINTS)))) return;
+    if (!(r->notice[r->notices].text = strdup(text))) return;
     memcpy(r->notice[r->notices++].name, k->name, sizeof(k->name));
     t->noticed_ms = tick;
 }
@@ -260,10 +260,10 @@ static void merge_messages(gd_chat_t *c, const char *contact, gd_chat_msg_t *msg
         if (!known && m.state == GD_CHAT_NEW && !m.gone) {
             if (shown) {
                 m.state = GD_CHAT_READ;
-            } else if (m.kind != GD_KIND_REACT && m.text[0] && m.sort > fresh && m.sort >= newest) {
+            } else if (m.kind != GD_KIND_REACT && m.sort > fresh && m.sort >= newest) {
                 newest = m.sort;
                 free(text);
-                text = strdup(m.text);
+                text = gd_chat_notice(k->name, &m);
             }
         }
         msg[kept++] = m;

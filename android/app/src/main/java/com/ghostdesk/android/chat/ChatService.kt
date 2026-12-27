@@ -328,6 +328,7 @@ class ChatService(
         // The message as a line of the store, so that the rules of a received one hold here too.
         val message = ChatMessage.parse(Json.encodeToJsonElement(ChatMessage.serializer(), made).jsonObject)
             ?: return "This cannot be sent."
+        accept(k)
         book.save()
         if (!log(k.id).add(message)) return NOT_SAVED
         publish() // tells `sync` before the other person is looked for

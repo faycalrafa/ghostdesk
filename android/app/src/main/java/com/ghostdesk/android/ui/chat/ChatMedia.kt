@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,7 +142,9 @@ internal fun FileRow(message: ChatMessage, around: BubbleContext) {
         Modifier.width(276.dp).padding(start = 10.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        IconTile(Icons.Outlined.InsertDriveFile)
+        val small = remember(file.thumb, lost) { if (lost) null else thumbnail(file.thumb) }
+        if (small == null) IconTile(Icons.Outlined.InsertDriveFile)
+        else Image(small.asImageBitmap(), null, Modifier.size(40.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
             Text(nearbyPlain(file.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -185,7 +188,10 @@ internal fun VoiceRow(message: ChatMessage, around: BubbleContext) {
             )
         }
         val part = if (playing && file.ms > 0) (around.voice.playedMs.toFloat() / file.ms).coerceAtMost(1f) else 0f
-        LinearProgressIndicator({ part }, Modifier.weight(1f), gapSize = 0.dp, drawStopIndicator = {})
+        LinearProgressIndicator(
+            { part }, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface,
+            trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), gapSize = 0.dp, drawStopIndicator = {}
+        )
         Text(
             lengthText(if (playing) around.voice.playedMs else file.ms), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

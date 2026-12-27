@@ -200,6 +200,43 @@ static size_t talking(side_t *s, char direct[33]) {
     return n;
 }
 
+/* A friend's phone that is no friend itself may ask for a live talk; a stranger may not. */
+static void test_direct_of_person(void) {
+    fresh(&g_a, "pa");
+    fresh(&g_b, "pb");
+    fresh(&g_c, "pc"); /* pa's computer, the only friend of pb */
+    same_person(&g_a, &g_c);
+    befriend(&g_c, &g_b);
+    befriend(&g_b, &g_c);
+    introduce(g_c.n, g_b.n);
+    assert(act(&g_c, "send", g_b.id, "from the computer") == 200);
+    WAIT(stored_for(&g_b, g_a.who));
+    assert(act(&g_b, "open", g_a.who, NULL) == 200);
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "send", g_b.id, "from the phone") == 200);
+    WAIT(said(&g_b, "from the phone") == 1);
+    char err[128];
+    tr_nearby_prompt_t p;
+    assert(post(&g_a, "walkie", "direct", err, "{\"id\":\"%s\"}", g_b.who) == 200);
+    WAIT(tr_nearby_prompts(g_b.n, &p, 1) == 1);
+    assert(strcmp(p.service, "walkie") == 0 && strcmp(p.peer_id, g_a.id) == 0 && answer_page(&g_b, p.id, true) == 200);
+    WAIT(talking(&g_a, NULL) == 2 && talking(&g_b, NULL) == 2);
+    assert(post(&g_a, "walkie", "leave", err, "{}") == 200);
+    WAIT(talking(&g_b, NULL) == 0);
+    stop_side(&g_a);
+    stop_side(&g_c);
+
+    fresh(&g_a, "pd");
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "send", g_b.id, "hello") == 200);
+    WAIT(tr_nearby_prompts(g_b.n, &p, 1) == 1 && strcmp(p.service, "chat") == 0);
+    assert(post(&g_a, "walkie", "direct", err, "{\"id\":\"%s\"}", g_b.id) == 200);
+    WAIT(talking(&g_a, NULL) == 0);
+    assert(tr_nearby_prompts(g_b.n, &p, 1) == 1 && strcmp(p.service, "chat") == 0);
+    stop_side(&g_a);
+    stop_side(&g_b);
+}
+
 static void test_direct(void) {
     fresh(&g_a, "da");
     fresh(&g_b, "db");

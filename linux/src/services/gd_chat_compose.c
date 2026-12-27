@@ -104,6 +104,11 @@ static bool parsed(tr_jb_t *jb, gd_chat_msg_t *m) {
 
 /* Stores it and sends it on its way. Takes what `m` owns. */
 static int put(gd_chat_t *c, thread_t *t, gd_chat_msg_t *m, char *err, size_t cap) {
+    gd_contact_t *k = gd_contacts_find(c->contacts, t->log.device);
+    if (k && !k->accepted) { /* who is written to may answer, on every own device */
+        k->accepted = true;
+        gd_contacts_changed(c->contacts, k);
+    }
     (void)gd_chat_save(c);
     bool ok = gd_chat_log_add(c->dir, &t->log, m);
     gd_chat_msg_free(m);

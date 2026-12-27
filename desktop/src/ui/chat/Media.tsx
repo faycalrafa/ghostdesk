@@ -83,7 +83,9 @@ export function FileRow({ contact, message, chat, name }: { contact: string; mes
   }
   return (
     <div className="fileRow">
-      <span className="tile"><Icon name="file" size={20} /></span>
+      <span className="tile">
+        {file.thumb && !lost ? <img className="fileThumb" src={`data:image/jpeg;base64,${file.thumb}`} alt="" draggable={false} /> : <Icon name="file" size={20} />}
+      </span>
       <span className="rowWords">
         <span className="rowTitle" dir="auto">{shownName(file.name)}</span>
         <span className="rowText">{line}</span>

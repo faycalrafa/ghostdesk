@@ -3,6 +3,8 @@ package com.ghostdesk.android.chat
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -36,23 +38,44 @@ class ChatPhotos(private val context: Context) {
     private fun <T> stream(uri: Uri, block: (java.io.InputStream) -> T): T? =
         context.contentResolver.openInputStream(uri)?.use(block)
 
-    private fun read(uri: Uri): PreparedPhoto? {
+    /** Size and small picture of a file that goes as it is; null when [uri] is no picture. */
+    fun look(uri: Uri): PictureLook? = try {
+        if (!isOthersContent(uri.scheme, uri.authority, context.packageName)) null else decoded(uri, THUMB_SIDE)?.let {
+            PictureLook(it.w, it.h, thumb(it.picture))
+        }
+    } catch (e: Exception) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
+    }
+
+    /** A picture the right way up, smaller than the one in the file, whose size is [w] and [h]. */
+    private class Decoded(val picture: Bitmap, val w: Int, val h: Int)
+
+    private fun thumb(picture: Bitmap): String = jpeg(scaled(picture, THUMB_SIDE), 50)
+        .let { if (it.size <= THUMB_BYTES) Base64.encodeToString(it, Base64.NO_WRAP) else "" }
+
+    private fun decoded(uri: Uri, side: Int): Decoded? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         stream(uri) { BitmapFactory.decodeStream(it, null, bounds) }
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         if (longest <= 0) return null
         var sample = 1
-        while (longest / (sample * 2) >= SIDE) sample *= 2
-        val decoded = stream(uri) { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        while (longest / (sample * 2) >= side) sample *= 2
+        val raw = stream(uri) { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             ?: return null
         val turn = stream(uri) {
             ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         } ?: ExifInterface.ORIENTATION_NORMAL
-        val picture = scaled(turned(decoded, turn), SIDE)
+        val lies = turn in ExifInterface.ORIENTATION_TRANSPOSE..ExifInterface.ORIENTATION_ROTATE_270
+        val (w, h) = if (lies) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+        return Decoded(turned(raw, turn), w, h)
+    }
+
+    private fun read(uri: Uri): PreparedPhoto? {
+        val picture = scaled((decoded(uri, SIDE) ?: return null).picture, SIDE)
         val data = QUALITIES.asSequence().map { jpeg(picture, it) }.firstOrNull { it.size <= CHAT_SMALL } ?: return null
-        val thumb = jpeg(scaled(picture, THUMB_SIDE), 50)
-        val encoded = if (thumb.size <= THUMB_BYTES) Base64.encodeToString(thumb, Base64.NO_WRAP) else ""
-        return PreparedPhoto(named(uri), data, picture.width, picture.height, encoded)
+        return PreparedPhoto(named(uri), data, picture.width, picture.height, thumb(picture))
     }
 
     private fun named(uri: Uri): String {
@@ -85,5 +108,11 @@ class ChatPhotos(private val context: Context) {
     }
 
     private fun jpeg(picture: Bitmap, quality: Int): ByteArray =
-        ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+        ByteArrayOutputStream().also { opaque(picture).compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+
+    /** JPEG has no transparency: what was clear would turn black. */
+    private fun opaque(picture: Bitmap): Bitmap = if (!picture.hasAlpha()) picture else
+        Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).apply { drawColor(Color.WHITE); drawBitmap(picture, 0f, 0f, null) }
+        }
 }

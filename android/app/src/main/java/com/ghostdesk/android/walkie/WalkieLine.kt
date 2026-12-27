@@ -38,6 +38,9 @@ class WalkieReach(val contact: String, val devices: List<String>, val problem: S
 interface WalkiePeople {
     /** The contact of a device and its rule; null for an own device. */
     fun talkOf(device: String): Pair<String, ChatTalk>?
+
+    /** The device is on the card of somebody accepted here, or of a friend. */
+    fun knows(device: String): Boolean
     fun reach(id: String): WalkieReach
 }
 

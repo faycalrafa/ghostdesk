@@ -4,6 +4,7 @@ import com.ghostdesk.android.chat.CHAT_SMALL
 import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMedia
 import com.ghostdesk.android.chat.ChatState
+import com.ghostdesk.android.chat.PictureLook
 import com.ghostdesk.android.chat.PreparedPhoto
 import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.chat.here
@@ -82,6 +83,21 @@ class ChatMediaTest {
         val voice = b.said(a).first { it.kind == ChatKind.VOICE }
         assertEquals("Voice message" to 1000L, chatPreview(voice) to voice.file!!.ms)
         assertEquals("This file cannot be read.", a.chat.sendFile(b.id, File(folder, "nothing").path))
+    }
+
+    @Test
+    fun aPictureSentAsAFileStaysTheOriginalAndBringsItsSmallPicture() {
+        val small = file("scan.png", 300_000, 7)
+        val large = file("poster.png", CHAT_SMALL.toInt() + 1, 8)
+        assertNull(a.chat.sendFile(b.id, small.path, look = PictureLook(3000, 2000, "/9j/")))
+        assertNull(a.chat.sendFile(b.id, large.path, look = PictureLook(4000, 3000, "/9j/")))
+        arrived(2)
+        val got = b.said(a).first { it.file!!.name == "scan.png" }.file!!
+        assertEquals(sha(small.readBytes()), got.sha)
+        assertEquals(Triple(3000, 2000, "/9j/"), Triple(got.w, got.h, got.thumb))
+        val offer = b.said(a).first { it.file!!.name == "poster.png" }.file!!
+        assertEquals("" to "/9j/", offer.sha to offer.thumb)
+        assertEquals(CHAT_SMALL + 1, offer.size)
     }
 
     @Test

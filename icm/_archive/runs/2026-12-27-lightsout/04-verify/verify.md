@@ -119,3 +119,30 @@ pass — no blocking defect. The real phone is still open. The release result is
 - This computer's host updated over the air from 2.5.1 to 3.0.0 and runs. `ghostdesk-desktop` stays 2.4.0 until its
   `.deb` is installed with root rights.
 - Not run on the real phone (locked). Rollback: see above; Android cannot go back without losing data.
+
+## Audit and test on the real Pixel 5 (2026-12-27, after the release)
+
+The owner asked for it. A minified test copy (`com.ghostdesk.android.debug`) beside the real app, two throwaway hosts on the same network; all removed afterwards.
+
+Against the plan, found and fixed for the next release:
+
+1. Requirement 11: on Android "File" shrank pictures to 1600 px like "Photos". The original goes now (same SHA-256 at the other side).
+2. Requirement 12: a picture sent as a file had no small picture, on Android and desktop.
+3. Linux: no notification for photos, files and voice messages without words; an `ask` that came by `sync` showed only its word.
+4. Requirement 4: the phone asked "wants to chat" about a person it had just written to. Writing to a contact accepts it now, on all own devices.
+5. Requirement 16, K7: live talk was turned away as `unpaired` when the calling device was not itself the friend. The contact's own rule decides now.
+6. K9: the line of an own voice message had the colour of the bubble, on Android and nearly so on the desktop.
+7. A transparent picture turned black on Android when sent as a photo.
+8. Tests: `test_bt_services` died of SIGPIPE in 4 of 200 runs; it and `test_portal_pipewire` ignore the signal now, as the host does.
+
+| On the Pixel | Result |
+|---|---|
+| Sign in, pairing by account, history by itself, own computer not a contact | pass |
+| Text, ticks, reaction, photo received, file sent | pass |
+| Story 1: written while bob was off, app closed, delivered by the computer, answer and "Read" there on return | pass |
+| Voice message with the real microphone | pass: arrived; nobody listened |
+| Live talk: asked, accepted, connected | pass after fix 5; no speech sent |
+
+The real app went from 2.5.1 to 3.0.0 on the phone at 08:13 that day, by the owner. Its chats and account after the update were not looked at.
+
+Not run on it: files over 1 MB, camera, Photos picker, sharing from another app, Bluetooth, battery.

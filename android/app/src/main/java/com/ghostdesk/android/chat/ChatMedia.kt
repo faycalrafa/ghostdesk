@@ -41,6 +41,9 @@ interface ChatSources {
 /** A photo ready to be sent: at most [CHAT_SMALL] bytes of JPEG, and a small one as base64. */
 class PreparedPhoto(val name: String, val bytes: ByteArray, val w: Int, val h: Int, val thumb: String)
 
+/** What travels with a picture that is sent as the file it is: its size and a small JPEG as base64. */
+class PictureLook(val w: Int, val h: Int, val thumb: String)
+
 private fun sha(data: ByteArray) =
     MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
@@ -197,11 +200,13 @@ private const val UNREADABLE = "This file cannot be read."
 // @Synchronized on a function outside of the class would take another lock than the chat's.
 
 /** Sends the file behind [uri]: small with the message, a larger one offered from this phone. */
-fun ChatService.sendFile(id: String, uri: String, caption: String = ""): String? = synchronized(this) {
+fun ChatService.sendFile(id: String, uri: String, caption: String = "", look: PictureLook? = null): String? = synchronized(this) {
     val source = files.sources.source(uri) ?: return UNREADABLE
     if (source.size <= 0) return UNREADABLE
     write(id, ChatKind.FILE, caption) { message ->
-        var file = ChatFile(sentName(source.name), mime(source.mime), source.size)
+        var file = ChatFile(
+            sentName(source.name), mime(source.mime), source.size, w = look?.w ?: 0, h = look?.h ?: 0, thumb = look?.thumb.orEmpty()
+        )
         if (source.size <= CHAT_SMALL) {
             val data = runCatching { source.open()?.use { input -> input.readNBytesCompat(CHAT_SMALL + 1) } }.getOrNull()
             val kept = data?.let(files.media::add) ?: return@write null to UNREADABLE

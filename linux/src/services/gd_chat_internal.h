@@ -131,6 +131,8 @@ void gd_chat_forget_thread(gd_chat_t *c, const char *contact); /* in memory only
 /* The contact, made and numbered when there is none; NULL when there is no room. */
 gd_contact_t *gd_chat_contact(gd_chat_t *c, const char *id);
 /* A contact's card takes this one's place; false without memory. */
+/* A friend of this device is one of the person's devices, and showed the card itself. */
+bool gd_chat_friends_person(const gd_chat_t *c, const tr_card_t *card);
 bool gd_chat_keep_card(gd_chat_t *c, gd_contact_t *k, const tr_card_t *card);
 /* The thread of this contact, made when there is none; NULL on no memory. */
 thread_t *gd_chat_thread_of(gd_chat_t *c, const char *contact);
@@ -157,6 +159,8 @@ bool gd_chat_waits(const gd_chat_t *c, const thread_t *t, bool v2);
 void gd_chat_acknowledged(gd_chat_t *c, thread_t *t, const link_t *l, const char *id);
 /* A message received; `name` and `notice` get what to show of it, if anything. */
 void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char name[64], char **notice);
+/* What a notification says of a message from `name`, or NULL; the caller frees it. */
+char *gd_chat_notice(const char *name, const gd_chat_msg_t *m);
 /* Stores a received message and notes what to show of it. True when it is to be acknowledged. */
 bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name[64], char **notice);
 /* "seen" and "seenok" */

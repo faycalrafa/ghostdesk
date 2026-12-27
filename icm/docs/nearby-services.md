@@ -81,7 +81,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 ### Who may open `chat`
 
 In this order: contact or device blocked → turn away `hidden`; own device → turn away `invalid`; friend, accepted contact, or a valid card of a person of whom a friend device is on the
-card → let in; else ask the owner once and remember the **contact**. With `who` = `paired`, `welcomes` also admits, for the service `chat` only, a device on the stored card of a friend's person.
+card → let in; else ask the owner once and remember the **contact**. Writing to a contact accepts it too, on every own device. With `who` = `paired`, `welcomes` also admits, for the service `chat` only, a device on the stored card of a friend's person.
 
 ## C5 — `remote`
 
@@ -128,7 +128,7 @@ card → let in; else ask the owner once and remember the **contact**. With `who
 
 ### Live talk from a chat
 
-- `walkie` `invite` gets `"direct":true`. The asked device answers by the contact's `talk`: `on` → let in, `off` → `off`, `ask` → the present question. The walkie switch does not matter for it.
+- `walkie` `invite` gets `"direct":true`. The asked device answers by the contact's `talk`: `on` → let in, `off` → `off`, `ask` → the present question. The walkie switch does not matter for it. A device that is no friend itself may ask when it is on the card of somebody accepted here or of a friend; any other gets `unpaired`.
 - The caller makes a channel of its own named after itself, invites every device of the contact in reach; the first that joins stays, the other invitations end. The channel closes when the other leaves.
 - Everything else is C6 unchanged. While a talk of another channel runs: "You are already in a channel."
 

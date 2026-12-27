@@ -63,11 +63,16 @@ private const val NO_MIC = "The microphone is not allowed."
 private val drafts = mutableMapOf<String, String>()
 private val quotes = mutableMapOf<String, ChatMessage>()
 
-/** A picture goes as a photo, a GIF and everything else as it is. Reads the file: on the chat's worker. */
-internal fun ChatService.attach(context: Context, id: String, uri: Uri): String? {
+/**
+ * A picture goes as a photo, a GIF and everything else as it is; with [asFile] a picture too. Reads the file: on the
+ * chat's worker.
+ */
+internal fun ChatService.attach(context: Context, id: String, uri: Uri, asFile: Boolean = false): String? {
     val type = context.contentResolver.getType(uri).orEmpty()
-    val photo = if (type.startsWith("image/") && type != "image/gif") ChatPhotos(context).prepare(uri) else null
-    return if (photo != null) sendPhoto(id, photo) else sendFile(id, uri.toString())
+    val photos = ChatPhotos(context)
+    val photo = if (!asFile && type.startsWith("image/") && type != "image/gif") photos.prepare(uri) else null
+    if (photo != null) return sendPhoto(id, photo)
+    return sendFile(id, uri.toString(), look = if (type.startsWith("image/")) photos.look(uri) else null)
 }
 
 /** Starts the present request to a device: what it may do, and what is asked there, is as from the device's card. */
@@ -156,13 +161,13 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
         }
     }
 
-    fun attachAll(uris: List<Uri>) {
+    fun attachAll(uris: List<Uri>, asFile: Boolean = false) {
         if (uris.isEmpty()) return
         problem = if (uris.size > FILES_MAX) "Only the first $FILES_MAX files are sent." else null
-        NearbyHub.inChat { for (uri in uris.take(FILES_MAX)) attach(context, id, uri)?.let { problem = it } }
+        NearbyHub.inChat { for (uri in uris.take(FILES_MAX)) attach(context, id, uri, asFile)?.let { problem = it } }
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FILES_MAX)) { attachAll(it) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { attachAll(it) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { attachAll(it, asFile = true) }
     var taking by rememberSaveable { mutableStateOf("") }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = File(taking)

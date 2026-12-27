@@ -262,6 +262,11 @@ class ChatTest {
         a.services.closeAll()
         a.chat = a.start()
         b.chat = b.start()
+        // Who was written to answers over a channel of its own, and is not asked about.
+        b.chat.devicesChanged(listOf(a.device))
+        assertNull(b.chat.send(a.id, "my answer"))
+        b.delivered(a, 1)
+        assertTrue(a.services.prompts.value.isEmpty())
         a.chat.devicesChanged(listOf(b.device))
         assertNull(a.chat.send(b.id, "me again"))
         a.delivered(b, 2)

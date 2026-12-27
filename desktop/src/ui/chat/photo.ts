@@ -1,5 +1,6 @@
 // Pictures made small before they are sent, and the files that are dropped, pasted or chosen.
 
+import type { FileInfo } from '../../shared/api.ts';
 import { act, say } from '../act.ts';
 import { bridge } from '../bridge.ts';
 import { t } from '../i18n.ts';
@@ -33,6 +34,27 @@ async function jpeg(picture: ImageBitmap, side: number, quality: number): Promis
   return { bytes: new Uint8Array(await blob.arrayBuffer()), ...size };
 }
 
+/** The small picture that travels with the message; "" when even that is too large. */
+async function thumbOf(picture: ImageBitmap): Promise<string> {
+  const { bytes } = await jpeg(picture, THUMB_SIDE, 0.5);
+  return bytes.length <= THUMB_MAX ? btoa(String.fromCharCode(...bytes)) : '';
+}
+
+/** Size and small picture of a file that goes as it is; nothing when it is no picture. */
+async function look(file: File): Promise<Omit<FileInfo, 'photo'>> {
+  if (!file.type.startsWith('image/')) return {};
+  const picture = await createImageBitmap(file).catch(() => null);
+  if (!picture) return {};
+  try {
+    const thumb = await thumbOf(picture);
+    return { w: picture.width, h: picture.height, ...(thumb ? { thumb } : {}) };
+  } catch {
+    return {};
+  } finally {
+    picture.close();
+  }
+}
+
 async function prepare(file: File) {
   const picture = await createImageBitmap(file);
   try {
@@ -42,23 +64,26 @@ async function prepare(file: File) {
       photo = await jpeg(picture, SIDE, quality);
     }
     if (photo.bytes.length > PHOTO_MAX) return null;
-    const small = await jpeg(picture, THUMB_SIDE, 0.5);
-    const thumb = small.bytes.length <= THUMB_MAX ? btoa(String.fromCharCode(...small.bytes)) : '';
-    return { bytes: photo.bytes, info: { w: photo.w, h: photo.h, thumb } };
+    return { bytes: photo.bytes, info: { w: photo.w, h: photo.h, thumb: await thumbOf(picture) } };
   } finally {
     picture.close();
   }
 }
 
-export async function sendAsFile(contact: string, path: string) {
-  await act('chatFile', contact, path, '', { photo: false });
+async function sendAsFile(contact: string, file: File) {
+  const path = bridge().pathOf(file);
+  if (path) await act('chatFile', contact, path, '', { photo: false, ...await look(file) });
+  else say(t('hub.failed'), true);
 }
 
-/** Pictures go as photos, everything else as the file it is. One after the other, so that their order stays. */
-export async function sendFiles(contact: string, files: File[]) {
+/**
+ * Pictures go as photos, everything else as the file it is; with `asFile` pictures too. One after the other, so that
+ * their order stays.
+ */
+export async function sendFiles(contact: string, files: File[], asFile = false) {
   if (files.length > FILES_AT_ONCE) say(t('desk.tooMany'));
   for (const file of files.slice(0, FILES_AT_ONCE)) {
-    const photo = AS_PHOTO.includes(file.type) ? await prepare(file).catch(() => null) : null;
+    const photo = !asFile && AS_PHOTO.includes(file.type) ? await prepare(file).catch(() => null) : null;
     if (photo) {
       try {
         await bridge().sendPhoto(contact, photo.bytes, photo.info);
@@ -67,8 +92,6 @@ export async function sendFiles(contact: string, files: File[]) {
       }
       continue;
     }
-    const path = bridge().pathOf(file);
-    if (path) await sendAsFile(contact, path);
-    else say(t('hub.failed'), true);
+    await sendAsFile(contact, file);
   }
 }

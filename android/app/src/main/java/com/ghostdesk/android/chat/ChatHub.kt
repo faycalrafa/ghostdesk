@@ -156,6 +156,12 @@ internal fun ChatService.forWalkie(): WalkiePeople = object : WalkiePeople {
         contact to if (k == null) ChatTalk.ASK else if (k.blocked) ChatTalk.OFF else k.talk
     }
 
+    override fun knows(device: String): Boolean = synchronized(this@forWalkie) {
+        val k = (if (load()) contactOf(device) else null)?.let(book::find) ?: return false
+        val card = k.card
+        !k.blocked && card != null && card.names(device) && (k.accepted || friendsPerson(card))
+    }
+
     override fun reach(id: String): WalkieReach = synchronized(this@forWalkie) {
         val k = if (load() && chatIdOk(id)) resolve(id)?.let(book::find) else null
         when {

@@ -56,14 +56,16 @@ class WalkieService(
 
     override fun judge(ask: NearbyServiceAsk): NearbyVerdict {
         val caller = caller(ask)
-        return synchronized(this) { judge(ask, caller?.second) }
+        // Any device of a known person may ask for a live talk (K7), not only the one that is a friend.
+        val stranger = ask.relation == NearbyRelation.STRANGER && !(caller != null && people?.knows(ask.id) == true)
+        return synchronized(this) { judge(ask, caller?.second, stranger) }
     }
 
     /** [talk]: the rule of a contact who calls from a chat. It answers for itself, the switch does not matter. */
-    private fun judge(ask: NearbyServiceAsk, talk: ChatTalk?): NearbyVerdict {
+    private fun judge(ask: NearbyServiceAsk, talk: ChatTalk?, stranger: Boolean): NearbyVerdict {
         val op = ask.args.string("op")
         return when {
-            ask.relation == NearbyRelation.STRANGER -> NearbyVerdict.TurnAway("unpaired")
+            stranger -> NearbyVerdict.TurnAway("unpaired")
             if (talk != null) talk == ChatTalk.OFF else !settings().walkieOn -> NearbyVerdict.TurnAway("off")
             talk != null && role != Role.IDLE -> NearbyVerdict.TurnAway("busy")
             op == "status" -> NearbyVerdict.LetIn(buildJsonObject {

@@ -25,11 +25,14 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         talk = w->people.talk_of(w->people.user, ask->id, contact);
     }
     const bool direct = contact[0] != '\0';
+    /* Any device of a known person may ask for a live talk (K7), not only the one that is a friend. */
+    const bool stranger = ask->relation == TR_NEARBY_STRANGER &&
+                          !(direct && w->people.knows && w->people.knows(w->people.user, ask->id));
     char mine[GD_WALKIE_CALLSIGN_CAP];
     tr_jb_t jb;
     gd_walkie_begin(&jb, NULL);
     pthread_mutex_lock(&w->mu);
-    if (ask->relation == TR_NEARBY_STRANGER) *reason = "unpaired";
+    if (stranger) *reason = "unpaired";
     else if (direct ? talk == GD_TALK_OFF : !w->on) *reason = "off";
     else if (direct && w->role != IDLE) *reason = "busy";
     else if (!status && !join && strcmp(op, "invite") != 0) *reason = "invalid";

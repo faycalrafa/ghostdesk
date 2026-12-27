@@ -23,6 +23,8 @@ void gd_walkie_serve(gd_walkie_t *w);
 typedef struct {
     /* The contact of a device, "" for none, and how a talk from them is answered. */
     gd_talk_t (*talk_of)(void *user, const char *device_id, char contact[GD_CHAT_ID_LEN + 1]);
+    /* Is this device on the card of somebody accepted here, or of a friend? */
+    bool (*knows)(void *user, const char *device_id);
     /* The devices of a contact that are in reach, at most TR_NEARBY_DEVICES_MAX; -1 for no such
      * contact, -2 for a blocked one. */
     int (*devices_of)(void *user, const char *contact, char (*ids)[GD_CHAT_ID_LEN + 1]);

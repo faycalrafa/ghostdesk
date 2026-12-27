@@ -195,6 +195,15 @@ static char *ask_notice(const char *name, const char *what) {
     return strdup(line);
 }
 
+/* As chatPreview() on Android: media without words are named by what they are. */
+char *gd_chat_notice(const char *name, const gd_chat_msg_t *m) {
+    if (m->kind == GD_KIND_ASK) return ask_notice(name, m->text);
+    const char *line = m->text;
+    if (!line[0] && m->kind == GD_KIND_VOICE) line = "Voice message";
+    else if (!line[0] && m->file) line = strncmp(m->file->mime, "image/", 6) == 0 ? "Photo" : m->file->name;
+    return line[0] ? strndup(line, gd_chat_text_cut(line, NOTICE_POINTS)) : NULL;
+}
+
 bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name[64], char **notice) {
     gd_contact_t *k = gd_contacts_find(c->contacts, contact);
     thread_t *t = k && !k->blocked ? gd_chat_thread_of(c, contact) : NULL;
@@ -209,12 +218,11 @@ bool gd_chat_keep(gd_chat_t *c, const char *contact, gd_chat_msg_t *m, char name
     m->state = seen ? GD_CHAT_READ : GD_CHAT_NEW;
     if (!gd_chat_log_add(c->dir, &t->log, m)) return false;
     int64_t tick = gd_chat_clock_ms(CLOCK_MONOTONIC);
-    if (!seen && m->kind != GD_KIND_REACT && m->text[0] &&
+    if (!seen && m->kind != GD_KIND_REACT &&
         (!t->noticed_ms || tick - t->noticed_ms >= NOTICE_GAP_MS)) {
         t->noticed_ms = tick;
         snprintf(name, 64, "%s", k->name);
-        *notice = m->kind == GD_KIND_ASK ? ask_notice(name, m->text)
-                                         : strndup(m->text, gd_chat_text_cut(m->text, NOTICE_POINTS));
+        *notice = gd_chat_notice(name, m);
     }
     return true;
 }

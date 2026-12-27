@@ -167,7 +167,7 @@ static bool meet(gd_chat_t *c, const char *device, const tr_card_t *card, link_t
 }
 
 /* Is a friend device known to be on this person's card? It has to have shown that card itself. */
-static bool friends_person(const gd_chat_t *c, const tr_card_t *card) {
+bool gd_chat_friends_person(const gd_chat_t *c, const tr_card_t *card) {
     for (size_t i = 0; i < card->count; ++i) {
         const gd_contact_t *d = gd_contacts_find(c->contacts, card->devices[i]);
         if (d && d->to[0] && strcmp(d->to, card->id) == 0 && is_friend(c, d->id)) return true;
@@ -242,7 +242,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         }
     } else {
         bool in = ask->relation == TR_NEARBY_FRIEND || any_id(c, ask->id, theirs, accepted_id) ||
-                  (theirs && friends_person(c, theirs));
+                  (theirs && gd_chat_friends_person(c, theirs));
         verdict = in ? TR_NEARBY_LET_IN : TR_NEARBY_ASK_OWNER;
         /* Also when the owner is asked: after a yes this is judged again, and the answer kept. */
         *answer_args = gd_chat_args(c);
@@ -300,7 +300,7 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
         c->links[i] = l;
         /* A stranger comes this far only after the owner said yes, now or before. */
         bool changed = incoming && ask->relation == TR_NEARBY_STRANGER && !k->accepted &&
-                       !(v2 && friends_person(c, &card));
+                       !(v2 && gd_chat_friends_person(c, &card));
         if (changed) k->accepted = true;
         const char *name = l.v2 && strcmp(card.name, TR_CARD_NO_NAME) != 0 ? card.name : ask->name;
         if (name[0] && strcmp(k->name, name) != 0) {

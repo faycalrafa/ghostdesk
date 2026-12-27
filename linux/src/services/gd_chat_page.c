@@ -195,6 +195,17 @@ static gd_talk_t talk_of(void *user, const char *device_id, char contact[GD_CHAT
     return gd_chat_talk_of(user, device_id, contact);
 }
 
+static bool knows(void *user, const char *device_id) {
+    gd_chat_t *c = user;
+    char id[GD_CHAT_ID_LEN + 1];
+    pthread_mutex_lock(&c->mu);
+    const gd_contact_t *k = gd_chat_contact_of(c, device_id, id) ? gd_contacts_find(c->contacts, id) : NULL;
+    bool yes = k && !k->blocked && k->card && tr_card_names(k->card, device_id) &&
+               (k->accepted || gd_chat_friends_person(c, k->card));
+    pthread_mutex_unlock(&c->mu);
+    return yes;
+}
+
 static int devices_of(void *user, const char *contact, char (*ids)[GD_CHAT_ID_LEN + 1]) {
     gd_chat_t *c = user;
     char id[GD_CHAT_ID_LEN + 1];
@@ -213,5 +224,5 @@ static void busy(void *user, bool recording, bool talking) {
 }
 
 gd_walkie_people_t gd_chat_people(gd_chat_t *c) {
-    return (gd_walkie_people_t){.talk_of = talk_of, .devices_of = devices_of, .busy = busy, .user = c};
+    return (gd_walkie_people_t){.talk_of = talk_of, .knows = knows, .devices_of = devices_of, .busy = busy, .user = c};
 }

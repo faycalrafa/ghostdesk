@@ -46,11 +46,13 @@
 .photo { position: relative; }
 .fileRow { display: flex; align-items: center; gap: var(--space-3); width: 300px; max-width: 100%; min-height: 52px; padding: 8px 10px 0; }
 .fileRow .rowTitle { font-size: 13px; }
+.fileThumb { width: 34px; height: 34px; border-radius: inherit; object-fit: cover; }
 .fileRing { position: relative; display: grid; flex: none; place-content: center; }
 .ring { position: absolute; inset: 0; margin: auto; width: 36px; height: 36px; fill: none; stroke: var(--border-strong); stroke-width: 2; transform: rotate(-90deg); }
 .ringDone { stroke: var(--text-primary); }
 .voiceRow { display: flex; align-items: center; gap: var(--space-3); width: 260px; max-width: 100%; padding: 6px 12px 0 8px; }
-.voiceRow .progress { flex: 1; min-width: 0; margin: 0; }
+.voiceRow .progress { flex: 1; min-width: 0; margin: 0; background: color-mix(in srgb, var(--text-primary) 28%, transparent); }
+.voiceRow .progress::-webkit-progress-bar { background: transparent; }
 .voiceTime { flex: none; color: var(--text-muted); font: 500 11.5px var(--font-mono); }
 .mediaLost { display: flex; align-items: center; gap: var(--space-2); padding: 10px 14px 0; color: var(--text-muted); font-size: 12.5px; }
 

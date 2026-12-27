@@ -223,9 +223,11 @@ class WalkieTest {
 
         /** Whom the chat names for a live talk, how it answers, and the contact each device belongs to. */
         @Volatile var talk = ChatTalk.ASK
+        @Volatile var known = emptySet<String>()
         val contacts = ConcurrentHashMap<String, String>()
         private val people = object : WalkiePeople {
             override fun talkOf(device: String) = contacts[device]?.let { it to talk }
+            override fun knows(device: String) = device in known
             override fun reach(id: String) = WalkieReach(id, contacts.filterValues { it == id }.keys.toList(), null)
         }
         val services = NearbyServices(
@@ -455,6 +457,23 @@ class WalkieTest {
         assertTrue(a.channel == null && b.channel?.members?.size == 2 && c.channel?.members?.size == 2)
         c.walkie.leave()
         until("over") { b.channel == null }
+    }
+
+    @Test
+    fun anotherDeviceOfAKnownPersonMayAskForALiveTalk() {
+        val a = Peer("Anna", "stranger")
+        val phone = Peer("Phone", "friend")
+        meet(a, phone)
+        a.contacts[phone.identity.id] = "ben"
+        phone.contacts[a.identity.id] = "anna"
+        phone.others = listOf(a.device)
+        assertNull(phone.walkie.direct("anna"))
+        until("a stranger is turned away") { phone.channel == null && a.services.prompts.value.isEmpty() }
+        a.known = setOf(phone.identity.id)
+        assertNull(phone.walkie.direct("anna"))
+        until("asked") { a.services.prompts.value.size == 1 }
+        assertTrue(a.services.answer(a.services.prompts.value.single().id, true))
+        until("in") { a.channel?.members?.size == 2 && phone.channel?.members?.size == 2 }
     }
 
     @Test

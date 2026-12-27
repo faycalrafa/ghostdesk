@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AskWhat, Chat, ChatMessage } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
-import { bridge } from '../bridge.ts';
 import { control } from '../devices/DevicePage.tsx';
 import type { Known } from '../devices/deviceModel.ts';
 import { t } from '../i18n.ts';
@@ -16,7 +15,7 @@ import { Choice } from '../parts/Switch.tsx';
 import { COUNT_FROM, TEXT_MAX, lengthText, shownName } from '../web.ts';
 import { Quote } from './Bubble.tsx';
 import { EmojiPicker } from './EmojiPicker.tsx';
-import { sendAsFile, sendFiles } from './photo.ts';
+import { sendFiles } from './photo.ts';
 
 const drafts = new Map<string, string>(); // for as long as the window lives
 
@@ -71,6 +70,7 @@ export function Composer({ id, name, blocked, full, devices, chat, quote, onQuot
   const [box, setBox] = useState<'' | 'attach' | 'emoji'>('');
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const asFile = useRef<HTMLInputElement>(null);
   const recording = chat?.recording?.id === id ? chat.recording : null;
   const length = [...text].length;
   const ready = Boolean(text.trim()) && length <= TEXT_MAX && !blocked && !sending;
@@ -100,11 +100,6 @@ export function Composer({ id, name, blocked, full, devices, chat, quote, onQuot
     setBox('');
     at?.focus();
   }
-  async function pickFiles() {
-    setBox('');
-    for (const path of (await bridge().pickFiles()).slice(0, 10)) await sendAsFile(id, path);
-  }
-
   /** Says it in the chat, then makes the request as the device's page does, with its rights and questions. */
   async function ask(what: AskWhat, device: Known) {
     if (!await act('chatAsk', id, what)) return;
@@ -138,7 +133,7 @@ export function Composer({ id, name, blocked, full, devices, chat, quote, onQuot
                   <Icon name="photo" size={18} />
                   <span>{t('desk.photo')}</span>
                 </button>
-                <button type="button" role="menuitem" className="menuItem" onClick={() => void pickFiles()}>
+                <button type="button" role="menuitem" className="menuItem" onClick={() => { setBox(''); asFile.current?.click(); }}>
                   <Icon name="file" size={18} />
                   <span>{t('desk.sendAsFile')}</span>
                 </button>
@@ -156,6 +151,14 @@ export function Composer({ id, name, blocked, full, devices, chat, quote, onQuot
                 const files = [...currentTarget.files ?? []];
                 currentTarget.value = '';
                 void sendFiles(id, files);
+              }}
+            />
+            <input
+              ref={asFile} type="file" multiple hidden
+              onChange={({ currentTarget }) => {
+                const files = [...currentTarget.files ?? []];
+                currentTarget.value = '';
+                void sendFiles(id, files, true);
               }}
             />
           </div>

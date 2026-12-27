@@ -3,6 +3,8 @@
 
 #include "test_chat_sides.h"
 
+#include "services/gd_chat_internal.h" /* gd_chat_notice */
+
 static int send_ask(side_t *s, const char *id, const char *what) {
     char json[96], err[128] = "";
     snprintf(json, sizeof(json), "{\"id\":\"%s\",\"what\":\"%s\"}", id, what);
@@ -23,6 +25,25 @@ static bool names_device(side_t *s, const char *device) {
     for (size_t i = 0; i < tr_jv_len(ids); ++i) yes = yes || !strcmp(tr_jv_str(tr_jv_at(ids, i), ""), device);
     tr_json_free(root);
     return yes;
+}
+
+static bool notice_is(gd_chat_msg_t m, const char *want) {
+    char *got = gd_chat_notice("Samira", &m);
+    bool same = got && strcmp(got, want) == 0;
+    free(got);
+    return same;
+}
+
+/* What the notification says: also of a message that has no words. */
+static void test_notices(void) {
+    gd_chat_file_t photo = {.name = "x.jpg", .mime = "image/jpeg"}, pdf = {.name = "plan.pdf", .mime = "application/pdf"};
+    char none[] = "", hi[] = "hi", screen[] = "screen";
+    assert(notice_is((gd_chat_msg_t){.text = hi}, "hi"));
+    assert(notice_is((gd_chat_msg_t){.kind = GD_KIND_FILE, .text = none, .file = &photo}, "Photo"));
+    assert(notice_is((gd_chat_msg_t){.kind = GD_KIND_FILE, .text = hi, .file = &photo}, "hi"));
+    assert(notice_is((gd_chat_msg_t){.kind = GD_KIND_FILE, .text = none, .file = &pdf}, "plan.pdf"));
+    assert(notice_is((gd_chat_msg_t){.kind = GD_KIND_VOICE, .text = none, .file = &pdf}, "Voice message"));
+    assert(notice_is((gd_chat_msg_t){.kind = GD_KIND_ASK, .text = screen}, "Samira asked to see your screen"));
 }
 
 static void test_delivery(void) {
@@ -127,6 +148,11 @@ static void test_stranger(void) {
     stop_side(&g_b);
     start_side(&g_a);
     start_side(&g_b);
+    /* Who was written to answers over a channel of its own, and is not asked about. */
+    introduce(g_b.n, g_a.n);
+    assert(act(&g_b, "open", a, NULL) == 200 && act(&g_b, "send", a, "my answer") == 200);
+    WAIT(count(&g_b, "delivered") == 1);
+    assert(tr_nearby_prompts(g_a.n, &p, 1) == 0);
     introduce(g_a.n, g_b.n);
     assert(act(&g_a, "open", b, NULL) == 200 && act(&g_a, "send", b, "me again") == 200);
     WAIT(arrived(&g_a) == 5);
@@ -378,6 +404,7 @@ int main(void) {
     snprintf(path, sizeof(path), "%s:%s", g_root, getenv("PATH"));
     assert(setenv("PATH", path, 1) == 0);
     assert((g_transfer = tr_transfer_create()));
+    test_notices();
     test_delivery();
     test_stranger();
     test_quiet();
@@ -387,6 +414,7 @@ int main(void) {
     test_reactions_and_limit();
     test_voice_messages();
     test_direct();
+    test_direct_of_person();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
