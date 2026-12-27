@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 name: icon-render
-summary: Render an SVG icon to square transparent PNGs with headless Chrome. At 32 px and below, the element whose id ends in `-halo` is removed and the one ending in `-art` is scaled 1.15 round the centre of the viewBox.
-params: --svg FILE (required), --out DIR (required), --sizes N,... (default 512,180,32)
+summary: Render an SVG icon to square transparent PNGs with headless Chrome. At 32 px and below, the element whose id ends in `-halo` is removed and the one ending in `-art` is scaled by --small-scale round the centre of the viewBox.
+params: --svg FILE (required), --out DIR (required), --sizes N,... (default 512,180,32), --small-scale N (default 1; use more only when the drawing leaves room round it)
 effects: read, exec, writes <name>-<size>.png to --out only
 example: python3 .blocks/icon-render.py --svg web/icon.svg --out dist/icons --sizes 512,180,32
 """
@@ -26,7 +26,7 @@ DRAW = """(() => {
     svg.querySelector('[id$="-halo"]')?.remove();
     const art = svg.querySelector('[id$="-art"]'), box = svg.viewBox.baseVal;
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    art?.setAttribute('transform', `translate(${x} ${y}) scale(1.15) translate(${-x} ${-y})`);
+    art?.setAttribute('transform', `translate(${x} ${y}) scale(%s) translate(${-x} ${-y})`);
   }
   return size;
 })()"""
@@ -37,6 +37,7 @@ def main():
     p.add_argument("--svg", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--sizes", default="512,180,32")
+    p.add_argument("--small-scale", type=float, default=1.0)
     a = p.parse_args()
     source = Path(a.svg)
     text = source.read_text(encoding="utf-8")
@@ -51,7 +52,7 @@ def main():
             cdp.call("Emulation.setDefaultBackgroundColorOverride", {"color": {"r": 0, "g": 0, "b": 0, "a": 0}}, session_id=sid)
             for size in [int(s) for s in a.sizes.split(",")]:
                 cdp.call("Emulation.setDeviceMetricsOverride", {"width": size, "height": size, "deviceScaleFactor": 1, "mobile": False}, session_id=sid)
-                cdp.evaluate(DRAW % (size, json.dumps(text)), sid)
+                cdp.evaluate(DRAW % (size, json.dumps(text), a.small_scale), sid)
                 clip = {"x": 0, "y": 0, "width": size, "height": size, "scale": 1}
                 png = cdp.call("Page.captureScreenshot", {"format": "png", "clip": clip}, session_id=sid)["data"]
                 target = out / f"{source.stem}-{size}.png"
