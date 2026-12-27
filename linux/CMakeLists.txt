@@ -246,6 +246,7 @@ set(TR_LINUX_SOURCES
   src/services/gd_jitter.c
   src/services/gd_walkie.c
   src/services/gd_walkie_channel.c
+  src/services/gd_walkie_judge.c
   src/services/gd_walkie_page.c
   src/services/gd_walkie_room.c
   src/services/gd_walkie_sound.c
@@ -1170,6 +1171,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_share_visit.c
     src/services/gd_walkie.c
     src/services/gd_walkie_channel.c
+    src/services/gd_walkie_judge.c
     src/services/gd_walkie_page.c
     src/services/gd_walkie_room.c
     src/services/gd_walkie_sound.c
@@ -1254,6 +1256,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_jitter.c
     src/services/gd_walkie.c
     src/services/gd_walkie_channel.c
+    src/services/gd_walkie_judge.c
     src/services/gd_walkie_page.c
     src/services/gd_walkie_room.c
     src/services/gd_chat_store.c
@@ -1428,6 +1431,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_friends.c
     src/services/gd_walkie.c
     src/services/gd_walkie_channel.c
+    src/services/gd_walkie_judge.c
     src/services/gd_walkie_page.c
     src/services/gd_walkie_room.c
     src/services/gd_walkie_sound.c

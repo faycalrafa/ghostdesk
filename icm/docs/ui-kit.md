@@ -11,7 +11,7 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 |---|---|---|---|
 | Button | `Button` | `parts/Button.tsx` | `kind`: `primary` once per view, `plain` (default), `quiet`, `danger`; `size="large"` only for the one action of an empty page |
 | Icon-only button | `IconButton` | `parts/Button.tsx` | `label` is its name and its tip; bars and rows |
-| Icon | `Icon` | `parts/Icon.tsx` | 24-unit line drawings of 1.75; 18 in buttons and menus, 20 in rows and bars, 22 in the rail. A new one is a path added to `PATHS` |
+| Icon | `Icon` | `parts/Icon.tsx` | 24-unit line drawings of 1.75; 18 in buttons and menus, 20 in rows and bars, 22 in the rail. A new one is a path added to `PATHS`; `lock` marks what must be asked for |
 | Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
 | Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |

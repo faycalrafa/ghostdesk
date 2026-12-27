@@ -183,7 +183,18 @@ const SERVICES = ['chat', 'remote', 'walkie', 'folder', 'av', 'cast'];
 
 export interface AskWords { title: string; info: string[]; warning: string; yes: string; no: string; icon: IconName }
 
-export function askWords(ask: Ask, nearby: NearbyState | null, size: (bytes: number) => string): AskWords {
+/** A question of the walkie-talkie about joining the own channel: the callsign asked with, else null. */
+function joinCallsign(service: string, args: string): string | null {
+  if (service !== 'walkie') return null;
+  try {
+    const { op, callsign } = JSON.parse(args) as { op?: unknown; callsign?: unknown };
+    return op === 'join' ? (typeof callsign === 'string' ? callsign : '') : null;
+  } catch {
+    return null;
+  }
+}
+
+export function askWords(ask: Ask, nearby: NearbyState | null, size: (bytes: number) => string, channel = ''): AskWords {
   const words = { warning: '', yes: t('hub.allow'), no: t('hub.refuse') };
   if (ask.kind === 'prompt') {
     const { prompt } = ask;
@@ -192,9 +203,12 @@ export function askWords(ask: Ask, nearby: NearbyState | null, size: (bytes: num
     const title = prompt.service === 'friend' ? t('hub.promptFriend', { name })
       : prompt.service === 'link' ? t('hub.promptLink', { name })
         : prompt.service === 'screen' ? t('hub.promptScreen', { name }) : t('hub.promptService', { service, name });
+    const callsign = joinCallsign(prompt.service, prompt.args);
+    const join = callsign === null ? null : { title: t('desk.wantsToJoin', { callsign: shownName(callsign || prompt.name), channel: shownName(channel) }), yes: t('desk.letIn') };
     return {
       ...words, title, icon: deviceIcon(prompt), no: prompt.service === 'chat' ? t('hub.chat.block') : words.no,
       info: [shownName(prompt.user), t(`hub.${prompt.relation}`), t('hub.code', { code: prompt.code })].filter(Boolean),
+      ...join,
     };
   }
   const from = ask.kind === 'access' ? ask.access : ask.transfer;

@@ -8,6 +8,8 @@ import { useNav } from '../nav.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Icon } from '../parts/Icon.tsx';
+import { Card } from '../parts/Row.tsx';
+import { SwitchRow } from '../parts/Switch.tsx';
 import { PageTitle } from '../shell/Layout.tsx';
 import { radioState, shownName, timeLeft } from '../web.ts';
 import { InviteDialog } from './InviteDialog.tsx';
@@ -34,6 +36,7 @@ function MemberSign({ member, speaking, owner }: { member: Member; speaking: boo
     <li className={speaking ? 'member speaking' : 'member'}>
       <span className="memberSign" aria-hidden="true">{initials(member.callsign)}</span>
       <span className="memberName" dir="auto">{member.you ? t('desk.youName') : name}</span>
+      {member.code && <span className="memberName">{member.code}</span>}
       {owner && !member.you && <IconButton icon="close" size={14} className="kick" label={t('desk.kick', { name })} onClick={() => void act('walkieKick', member.n)} />}
     </li>
   );
@@ -52,10 +55,11 @@ export function ChannelPage({ walkie, devices }: { walkie: Walkie; devices: Know
   const back = wide ? {} : { onBack: () => go({ opened: false }) };
 
   if (radio.view === 'joining') {
+    const waiting = channel.locked ? t('desk.waitingFor', { name: shownName(walkie.by ?? '') }) : t('hub.walkie.joining');
     return (
       <div className="page">
-        <PageTitle title={name} text={t('hub.walkie.joining')} {...back} />
-        <Empty mood="listening" title={t('hub.walkie.joining')}>{leave}</Empty>
+        <PageTitle title={name} text={waiting} {...back} />
+        <Empty mood="listening" title={waiting}>{leave}</Empty>
       </div>
     );
   }
@@ -88,6 +92,11 @@ export function ChannelPage({ walkie, devices }: { walkie: Walkie; devices: Know
         </button>
         <p className="talkState" role="status" data-state={radio.key}>{words}</p>
       </div>
+      {channel.owner && (
+        <Card>
+          <SwitchRow label={t('desk.askBeforeJoin')} on={Boolean(channel.locked)} onChange={(value) => void act('walkieLock', value)} />
+        </Card>
+      )}
       <footer className="walkieFoot">
         <Button kind="primary" size="large" icon="friend" onClick={() => setInviting(true)}>{t('hub.walkie.invite')}</Button>
         {leave}

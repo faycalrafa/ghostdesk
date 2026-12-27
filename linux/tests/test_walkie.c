@@ -6,6 +6,7 @@
 #include "services/gd_audio_io.h"
 #include "services/gd_services.h"
 #include "services/gd_voice.h"
+#include "services/gd_walkie_internal.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -302,84 +303,11 @@ static void fake_say(fake_member_t *m, const char *json) {
     assert(tr_nearby_channel_send(m->ch, TR_NEARBY_PACKET_JSON, json, strlen(json), false));
 }
 
-#define HAS_OPUS ",\"codecs\":[\"opus\"]"
-static void forget_sound(fake_member_t *m) {
-    pthread_mutex_lock(&m->mu), (m->pcm = m->opus = 0), pthread_mutex_unlock(&m->mu);
-}
-
-/* `b` and `c` are already in. */
-static void test_codecs(const char *room) {
-    if (!gd_voice_available()) {
-        puts("test_walkie: the Opus cases are skipped, libopus.so.0 is missing");
-        return;
-    }
-    fake_start(&g_d), fake_start(&g_e);
-    fake_join(&g_d, room, HAS_OPUS);
-    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
-
-    /* Everybody has Opus: a member and the owner speak with 0x31. */
-    side_t *speakers[] = {&g_b, &g_a};
-    for (int i = 0; i < 2; ++i) {
-        forget_heard();
-        forget_sound(&g_d);
-        assert(TALK(speakers[i]) == 200);
-        WAIT(num(&g_c, "floor") > 0);
-        speak(400);
-        WAIT(streams(GD_AUDIO_PLAY, true) == 2);
-        SEES(&g_d, g_d.opus > 0 && g_d.pcm == 0);
-        HUSH(speakers[i]);
-        WAIT(num(&g_a, "floor") == 0 && num(&g_c, "floor") == 0);
-        usleep(200 * 1000); /* what was heard plays out */
-    }
-
-    /* One without Opus joins: PCM for all. It leaves: Opus again. */
-    fake_join(&g_e, room, "");
-    assert(strcmp(g_e.codec, "pcm") == 0);
-    SEES(&g_d, strcmp(g_d.codec, "pcm") == 0);
-    forget_heard();
-    forget_sound(&g_d);
-    assert(TALK(&g_c) == 200); /* not the one who just spoke: no pause to wait for */
-    WAIT(num(&g_b, "floor") > 0);
-    speak(400);
-    WAIT(streams(GD_AUDIO_PLAY, true) == 2);
-    SEES(&g_d, g_d.pcm > 0 && g_d.opus == 0);
-    SEES(&g_e, g_e.pcm > 0 && g_e.opus == 0);
-    HUSH(&g_c);
-    WAIT(num(&g_a, "floor") == 0);
-    fake_leave(&g_e);
-    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
-
-    /* An ability that changes. */
-    fake_say(&g_d, "{\"t\":\"codecs\",\"list\":[]}");
-    SEES(&g_d, strcmp(g_d.codec, "pcm") == 0);
-    fake_say(&g_d, "{\"t\":\"codecs\",\"list\":[\"opus\"]}");
-    SEES(&g_d, strcmp(g_d.codec, "opus") == 0);
-
-    /* Packets of 0 and 401 bytes of Opus are ignored; a member without Opus never gets 0x31. */
-    fake_join(&g_e, room, HAS_OPUS);
-    fake_say(&g_d, "{\"t\":\"talk\",\"on\":true}");
-    SEES(&g_d, g_d.floor > 0);
-    uint8_t data[2 + 401] = {0};
-    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2, false));
-    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 401, false));
-    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 1, false));
-    SEES(&g_e, g_e.opus == 1 && g_e.first_opus == 3);
-    fake_say(&g_e, "{\"t\":\"codecs\",\"list\":[]}");
-    SEES(&g_e, strcmp(g_e.codec, "pcm") == 0);
-    forget_sound(&g_e);
-    static const uint8_t pcm[2 + 640];
-    assert(tr_nearby_channel_send(g_d.ch, 0x31, data, 2 + 1, false));
-    assert(tr_nearby_channel_send(g_d.ch, 0x30, pcm, sizeof(pcm), false));
-    SEES(&g_e, g_e.pcm == 1);
-    assert(g_e.opus == 0);
-    fake_say(&g_d, "{\"t\":\"talk\",\"on\":false}");
-    fake_leave(&g_e), fake_leave(&g_d);
-    WAIT(num(&g_a, "members") == 3 && num(&g_a, "floor") == 0);
-}
+#include "test_walkie_cases.h"
 
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
-    alarm(120);
+    alarm(180);
     snprintf(g_root, sizeof(g_root), "/tmp/gd-walkie-XXXXXX");
     assert(mkdtemp(g_root));
     snprintf(g_down, sizeof(g_down), "%s/down", g_root);
@@ -398,15 +326,18 @@ int main(void) {
     introduce(g_a.n, g_c.n);
     introduce(g_c.n, g_a.n);
 
-    /* Off: nothing can be done, and the channel appears nowhere. */
-    assert(act(&g_a, "create", "{\"name\":\"Yard\"}", NULL, NULL) == 409);
-    ON(&g_a);
+    /* The switch only says whether to tell about new channels: it is on until chosen, and opening
+     * a channel does not need it. */
+    assert(on(&g_a));
+    assert(act(&g_a, "on", "{\"on\":false}", NULL, NULL) == 200 && !on(&g_a));
+    assert(act(&g_a, "lock", "{\"on\":true}", NULL, NULL) == 409);
     assert(act(&g_a, "create", "{\"name\":\"\"}", NULL, NULL) == 400);
     assert(act(&g_a, "create", "{\"name\":\"Yard\"}", NULL, NULL) == 200);
     char path[320];
     snprintf(path, sizeof(path), "%s/ghostdesk/walkie.json", g_a.config);
     struct stat st;
     assert(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600);
+    ON(&g_a);
 
     char id[17];
     ON(&g_b);
@@ -471,9 +402,10 @@ int main(void) {
     WAIT(num(&g_c, "members") == -1);
     assert(act(&g_a, "invite", "{\"device\":\"%s\"}", &g_c, NULL) == 404);
 
-    /* Off while joined leaves. */
+    /* Off while joined stays; leaving closes the microphone. */
     assert(TALK(&g_b) == 200);
-    assert(act(&g_b, "on", "{\"on\":false}", NULL, NULL) == 200);
+    assert(act(&g_b, "on", "{\"on\":false}", NULL, NULL) == 200 && num(&g_b, "members") == 2);
+    assert(act(&g_b, "leave", "{}", NULL, NULL) == 200);
     assert(mics() == 0 && num(&g_b, "members") == -1);
     WAIT(num(&g_a, "members") == 1 && num(&g_a, "floor") == 0);
 
@@ -483,6 +415,9 @@ int main(void) {
     assert(act(&g_a, "leave", "{}", NULL, NULL) == 200);
     WAIT(num(&g_b, "members") == -1 && noted(&g_b, "ended"));
     assert(mics() == 0 && streams(GD_AUDIO_PLAY, false) == 0);
+
+    test_strangers();
+    test_old_status();
 
     stop_side(&g_a);
     stop_side(&g_b);

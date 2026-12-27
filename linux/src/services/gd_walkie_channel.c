@@ -56,7 +56,14 @@ void gd_walkie_send_denied(tr_nearby_channel_t *ch, const char *why) {
     (void)gd_walkie_finish(ch, &jb);
 }
 
-void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, int you) {
+void gd_walkie_send_lock(tr_nearby_channel_t *ch, bool on) {
+    tr_jb_t jb;
+    gd_walkie_begin(&jb, "lock");
+    tr_jb_kv_bool(&jb, "on", on);
+    (void)gd_walkie_finish(ch, &jb);
+}
+
+void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, int you, bool codes) {
     tr_jb_kv_arr_begin(jb, key);
     for (int i = 0; i < MEMBERS; ++i) {
         if (!w->peers[i].callsign[0]) continue;
@@ -64,6 +71,7 @@ void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, i
         tr_jb_kv_int(jb, "n", i + 1);
         tr_jb_kv_str(jb, "callsign", w->peers[i].callsign);
         tr_jb_kv_bool(jb, "you", i + 1 == you);
+        if (codes && w->peers[i].code[0]) tr_jb_kv_str(jb, "code", w->peers[i].code);
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
@@ -75,7 +83,7 @@ void gd_walkie_tell_members(gd_walkie_t *w) {
         if (!w->peers[i].ch) continue;
         tr_jb_t jb;
         gd_walkie_begin(&jb, "members");
-        gd_walkie_add_members(w, &jb, "list", i + 1);
+        gd_walkie_add_members(w, &jb, "list", i + 1, false);
         (void)gd_walkie_finish(w->peers[i].ch, &jb);
     }
 }
@@ -207,6 +215,10 @@ void gd_walkie_leave(gd_walkie_t *w, const char *note) {
         w->link = NULL;
     }
     w->link_id[0] = w->id[0] = w->name[0] = w->direct[0] = '\0';
+    if (w->role != JOINING) w->by[0] = '\0'; /* a refusal still says who refused */
+    w->locked = false;
+    memset(w->kicked, 0, sizeof(w->kicked));
+    w->kicks = 0;
     w->role = IDLE;
     w->me = w->floor = 0;
     w->opus = false;
@@ -243,11 +255,14 @@ const char *gd_walkie_take(gd_walkie_t *w, tr_nearby_channel_t *ch, const char *
     peer_t *p = &w->peers[n - 1];
     p->ch = tr_nearby_channel_ref(ch);
     p->opus = opus;
+    const char *device = tr_nearby_channel_device(ch);
+    if (!gd_walkie_known(w, device)) (void)tr_nearby_code(device, p->code);
     if (callsign[0]) memcpy(p->callsign, callsign, strlen(callsign) + 1);
     else if (!gd_walkie_text(fallback, strlen(fallback), GD_WALKIE_CALLSIGN_MAX, p->callsign)) strcpy(p->callsign, "?");
     gd_walkie_tell_members(w);
     if (!decide_codec(w)) send_codec(ch, w->opus); /* the new one hears it in any case */
     if (w->floor) send_floor(ch, w->floor);
+    if (w->locked) gd_walkie_send_lock(ch, true);
     return NULL;
 }
 
@@ -342,6 +357,7 @@ void gd_walkie_found(gd_walkie_t *w, const char *device, const tr_jv_t *args) {
         memcpy(f->channel, id, 17);
         memcpy(f->owner, owner, sizeof(owner));
         f->count = (int)count;
+        f->locked = tr_jv_bool(tr_jv_get(c, "locked"), false);
         w->found_count++;
     }
 }
@@ -352,9 +368,10 @@ bool gd_walkie_look(gd_walkie_t *w, uint64_t now) {
     if (now >= w->next_look) {
         tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
         const size_t count = tr_nearby_devices(w->n, devices, TR_NEARBY_DEVICES_MAX);
+        const bool all = tr_nearby_trust_who(w->trust) == TR_NEARBY_WHO_EVERYONE;
         w->queued = 0;
         for (size_t i = 0; i < count; ++i) {
-            if (devices[i].paired || devices[i].friend_) memcpy(w->queue[w->queued++], devices[i].id, ID_LEN + 1);
+            if (all || devices[i].paired || devices[i].friend_) memcpy(w->queue[w->queued++], devices[i].id, ID_LEN + 1);
         }
         for (size_t i = w->found_count; i-- > 0;) {
             size_t k = 0;

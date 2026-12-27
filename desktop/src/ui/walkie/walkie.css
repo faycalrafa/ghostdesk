@@ -1,6 +1,4 @@
-.bigSwitch { margin-right: var(--space-2); }
 .listHead .iconButton + h1 { flex: 1; margin-left: var(--space-2); }
-.bigSwitch::after { position: absolute; inset: -11px -4px; content: ''; }
 .openChannel { margin: 0 var(--space-1); }
 
 .members { display: flex; flex: none; justify-content: center; gap: 22px; min-height: 124px; padding: 24px var(--gap-page) 8px; overflow-x: auto; }
@@ -54,3 +52,7 @@
   .walkieFoot { padding-bottom: 16px; }
   .walkieFoot .button { flex: 1; min-width: 0; }
 }
+
+/* Locking and news of channels: the words of a switch are read whole. */
+.listPane .switchRow .rowTitle { white-space: normal; }
+.walkiePage .group { flex: none; margin: 0 var(--gap-page); }

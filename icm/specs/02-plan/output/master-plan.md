@@ -48,7 +48,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 12 — QR codes: Android scan and show
 
 **Part C — talking**
-- [ ] Slice 13 — Channels: Linux and desktop
+- [x] Slice 13 — Channels: Linux and desktop
 - [ ] Slice 14 — Channels: Android
 - [ ] Slice 15 — Linux: service `call`, signalling
 - [ ] Slice 16 — Desktop: the call

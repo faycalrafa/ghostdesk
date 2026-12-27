@@ -36,7 +36,7 @@ export function Requests({ app }: { app: AppState }) {
 
   if (!first) return null;
   const ready = settled === id;
-  const words = askWords(first, app.nearby, size);
+  const words = askWords(first, app.nearby, size, app.hub?.services.walkie?.channel?.name);
   const choose = (accept: boolean) => {
     if (!ready) return;
     setAnswered((list) => [...list.slice(-20), id]); // gone at once; the host says the rest

@@ -73,16 +73,24 @@ export interface FolderMove {
   op: 'put' | 'get'; name: string; done: number; total: number; left: number;
   state: 'running' | 'done' | 'failed' | 'cancelled'; why: string;
 }
-export interface Member { n: number; callsign: string; you: boolean }
+export interface Member {
+  n: number; callsign: string; you: boolean;
+  /** The device code of a stranger, in the owner's list only. */
+  code?: string;
+}
 export interface WalkieChannel {
   id: string; name: string; owner: boolean; joining: boolean; members: Member[]; floor: number; talking: boolean;
   level: number;
   /** The contact of a live talk from a chat; "" for a channel. */
   direct?: string;
+  /** The owner is asked before someone joins. */
+  locked?: boolean;
 }
-export interface FoundChannel { device: string; channel: string; name: string; owner: string; count: number }
+export interface FoundChannel { device: string; channel: string; name: string; owner: string; count: number; locked?: boolean }
 export interface Walkie {
   on: boolean; callsign: string; channel: WalkieChannel | null; channels: FoundChannel[]; note: string;
+  /** Whose channel was last asked to join. */
+  by?: string;
 }
 export interface AvSession {
   channel: string; id: string; name: string; mode: AvMode; state: 'opening' | 'open' | 'closed'; why: string;

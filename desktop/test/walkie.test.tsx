@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createLeaving } from '../src/main/leaving.ts';
 import { LiveStrip, TalkLine, TalkStrip, endedText, talkPhase } from '../src/ui/chat/TalkStrip.tsx';
 import type { AppState, Member, Walkie } from '../src/shared/api.ts';
-import { knownDevices } from '../src/ui/devices/deviceModel.ts';
+import { askWords, knownDevices } from '../src/ui/devices/deviceModel.ts';
 import { WalkieList } from '../src/ui/walkie/Lobby.tsx';
 import { WalkiePage, noteText } from '../src/ui/walkie/Walkie.tsx';
 import { initials, inviteRows } from '../src/ui/walkie/inviteRows.ts';
@@ -57,7 +57,32 @@ test('outside, channels in reach can be joined, and why the last one ended is sa
   for (const word of ['Kitchen', 'Join', 'Open a channel']) expect(list, word).toContain(word);
   expect(noteText({ ...walkie, note: 'kicked' })).toBe('You were removed from the channel.');
   expect(noteText({ ...walkie, note: 'busy' })).toBe('');
-  expect(renderToStaticMarkup(<WalkiePage walkie={{ ...walkie, on: false }} devices={devices} />)).toContain('Turn on');
+  const off = renderToStaticMarkup(<WalkieList walkie={{ ...walkie, on: false }} />);
+  for (const word of ['Open a channel', 'Kitchen', 'Tell me about new channels nearby']) expect(off, word).toContain(word);
+  expect(renderToStaticMarkup(<WalkiePage walkie={{ ...walkie, on: false }} devices={devices} />)).not.toContain('Turn on');
+});
+
+test('a locked channel is asked for, and a refusal names who refused', () => {
+  const shut = { ...walkie, channels: walkie.channels.map((found) => ({ ...found, locked: true })) };
+  expect(renderToStaticMarkup(<WalkieList walkie={shut} />)).toContain('Ask to join');
+  const waiting = { ...inside, by: 'Karim', channel: { ...inside.channel!, owner: false, joining: true, locked: true } };
+  expect(renderToStaticMarkup(<WalkiePage walkie={waiting} devices={devices} />)).toContain('Waiting for Karim…');
+  expect(noteText({ ...walkie, note: 'declined', by: 'Karim' })).toBe('Karim did not let you in.');
+  expect(noteText({ ...walkie, note: 'timeout', by: 'Karim' })).toBe('Karim did not let you in.');
+  expect(noteText({ ...walkie, note: 'declined' })).toBe('The request was not allowed.');
+});
+
+test('the owner can lock, and sees the code of a stranger', () => {
+  const channel = { ...inside.channel!, locked: true, members: [member(1, 'studio', true), { ...member(2, 'Pixel 8'), code: '1234 5678' }] };
+  const page = renderToStaticMarkup(<WalkiePage walkie={{ ...inside, channel }} devices={devices} />);
+  for (const word of ['Ask me before someone joins', 'checked=""', '1234 5678']) expect(page, word).toContain(word);
+  expect(renderToStaticMarkup(<WalkiePage walkie={{ ...inside, channel: { ...channel, owner: false } }} devices={devices} />)).not.toContain('Ask me before');
+});
+
+test('the owner is asked about a join by callsign and channel', () => {
+  const prompt = { id: 'p', service: 'walkie', device: 'd', code: '1234 5678', name: 'phone', user: '', type: 'phone', form: '', relation: 'stranger' as const, args: '{"op":"join","callsign":"Zed"}' };
+  const words = askWords({ kind: 'prompt', id: 'p', prompt }, app.nearby, String, 'Garden');
+  expect([words.title, words.yes, words.no]).toEqual(['Zed wants to join Garden', 'Let in', 'Refuse']);
 });
 
 test('what a window began is ended when it goes, and only that', () => {

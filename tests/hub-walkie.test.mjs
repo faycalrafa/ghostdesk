@@ -8,9 +8,9 @@ const walkie = (channel, note = '') => ({
   channel: channel && { id: 'a', name: 'x', members, floor: 0, talking: false, level: 0, ...channel },
 });
 
-test('off, lobby and joining', () => {
+test('no walkie-talkie, lobby and joining', () => {
   assert.equal(radioState(undefined).view, 'off');
-  assert.equal(radioState({ on: false, channel: null }).view, 'off');
+  assert.equal(radioState({ on: false, channel: null }).view, 'lobby');
   assert.equal(radioState(walkie(null)).view, 'lobby');
   assert.equal(radioState(walkie({ joining: true })).view, 'joining');
 });

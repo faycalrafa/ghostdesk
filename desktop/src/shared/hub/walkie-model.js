@@ -6,7 +6,7 @@ export const SCAN_MS = 10_000; // the host stops looking 30 s after the last tim
 // `walkie` is state.services.walkie; `holding` says whether the key is down here.
 // view: off, lobby, joining or channel. key: ready, asking, air, receiving, busy or wait.
 export function radioState(walkie, holding = false) {
-  if (!walkie?.on) return { view: 'off' };
+  if (!walkie) return { view: 'off' }; // the switch only says whether to tell about new channels
   const channel = walkie.channel;
   const note = walkie.note || '';
   if (!channel) return { view: 'lobby', note };

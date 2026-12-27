@@ -77,7 +77,8 @@ export interface HostCalls {
   walkieOn: (on: boolean) => Done;
   walkieScan: () => Done;
   walkieCallsign: (name: string) => Done;
-  walkieCreate: (name: string) => Done;
+  walkieCreate: (name: string, locked?: boolean) => Done;
+  walkieLock: (on: boolean) => Done;
   walkieJoin: (device: string, channel: string) => Done;
   walkieInvite: (device: string) => Done;
   walkieKick: (member: number) => Done;

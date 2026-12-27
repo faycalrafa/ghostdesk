@@ -13,60 +13,6 @@
 
 /* ---- the service ---- */
 
-static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
-                                 char **answer_args) {
-    gd_walkie_t *w = user;
-    const char *op = tr_jv_str(tr_jv_get(ask->args, "op"), "");
-    const bool status = strcmp(op, "status") == 0, join = strcmp(op, "join") == 0;
-    /* A live talk from a chat: the contact answers for itself, the switch does not matter. */
-    char contact[GD_CHAT_ID_LEN + 1] = "";
-    gd_talk_t talk = GD_TALK_ASK;
-    if (strcmp(op, "invite") == 0 && w->people.talk_of && tr_jv_bool(tr_jv_get(ask->args, "direct"), false)) {
-        talk = w->people.talk_of(w->people.user, ask->id, contact);
-    }
-    const bool direct = contact[0] != '\0';
-    /* Any device of a known person may ask for a live talk (K7), not only the one that is a friend. */
-    const bool stranger = ask->relation == TR_NEARBY_STRANGER &&
-                          !(direct && w->people.knows && w->people.knows(w->people.user, ask->id));
-    char mine[GD_WALKIE_CALLSIGN_CAP];
-    tr_jb_t jb;
-    gd_walkie_begin(&jb, NULL);
-    pthread_mutex_lock(&w->mu);
-    if (stranger) *reason = "unpaired";
-    else if (direct ? talk == GD_TALK_OFF : !w->on) *reason = "off";
-    else if (direct && w->role != IDLE) *reason = "busy";
-    else if (!status && !join && strcmp(op, "invite") != 0) *reason = "invalid";
-    else if (join && (w->role != OWNER || w->direct[0] || strcmp(tr_jv_str(tr_jv_get(ask->args, "channel"), ""), w->id) != 0))
-        *reason = "ended";
-    else if (join && gd_walkie_room_count(&w->room) >= MEMBERS) *reason = "full";
-    else if (ask->via_bluetooth && (join || strcmp(op, "invite") == 0) &&
-             (!gd_voice_available() || !gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")) ||
-              (join && !w->opus))) {
-        *reason = "slow";
-    }
-    tr_jb_kv_str(&jb, "callsign", gd_walkie_callsign_of(w, mine));
-    if (join) tr_jb_kv_str(&jb, "name", w->name);
-    if (!status) gd_walkie_add_codecs(&jb, "codecs");
-    if (status) {
-        tr_jb_kv_arr_begin(&jb, "channels");
-        if (w->role == OWNER && !w->direct[0]) {
-            tr_jb_obj_begin(&jb);
-            tr_jb_kv_str(&jb, "id", w->id);
-            tr_jb_kv_str(&jb, "name", w->name);
-            tr_jb_kv_str(&jb, "owner", mine);
-            tr_jb_kv_int(&jb, "count", gd_walkie_room_count(&w->room));
-            tr_jb_obj_end(&jb);
-        }
-        tr_jb_arr_end(&jb);
-    }
-    pthread_mutex_unlock(&w->mu);
-    tr_jb_obj_end(&jb);
-    free(*answer_args);
-    *answer_args = tr_jb_take(&jb, NULL);
-    if (*reason) return TR_NEARBY_TURN_AWAY;
-    return status || join || (direct && talk == GD_TALK_ON) ? TR_NEARBY_LET_IN : TR_NEARBY_ASK_OWNER;
-}
-
 /* A device that asked here. Returns why the channel ends at once, or NULL. */
 static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
                          const char *contact) {
@@ -75,13 +21,13 @@ static const char *admit(gd_walkie_t *w, tr_nearby_channel_t *ch, const tr_nearb
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_text_of(tr_jv_get(ask->args, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
     if (strcmp(op, "status") == 0) return "ended";
-    if (!w->on && !contact[0]) return "off";
     if (strcmp(op, "join") == 0) {
         if (w->role != OWNER || w->direct[0] || strcmp(room, w->id) != 0) return "ended";
         const bool has_opus = gd_walkie_has_opus(tr_jv_get(ask->args, "codecs"));
         if (tr_nearby_channel_via_bluetooth(ch) && (!gd_voice_available() || !has_opus || !w->opus)) return "slow";
         return gd_walkie_take(w, ch, callsign, ask->name, has_opus);
     }
+    if (!w->on && !contact[0]) return "off";
     if (tr_nearby_channel_via_bluetooth(ch) &&
         (!gd_voice_available() || !gd_walkie_has_opus(tr_jv_get(ask->args, "codecs")))) {
         return "slow";
@@ -255,6 +201,8 @@ static bool from_owner(gd_walkie_t *w, uint8_t kind, const uint8_t *data, size_t
         if (strcmp(why, "busy") == 0 || strcmp(why, "wait") == 0) gd_walkie_refused(w, why);
         else if (strcmp(why, "unpaired") == 0) snprintf(w->note, sizeof(w->note), "%s", why);
         else return false;
+    } else if (strcmp(t, "lock") == 0 && tr_jv_is_bool(tr_jv_get(root, "on"))) {
+        w->locked = tr_jv_bool(tr_jv_get(root, "on"), false);
     } else if (strcmp(t, "kicked") == 0) {
         gd_walkie_leave(w, "kicked");
     } else {
@@ -429,7 +377,7 @@ void gd_walkie_people(gd_walkie_t *w, gd_walkie_people_t people) {
 }
 
 void gd_walkie_serve(gd_walkie_t *w) {
-    const tr_nearby_service_t service = {.name = SERVICE, .judge = judge, .on_open = on_open,
+    const tr_nearby_service_t service = {.name = SERVICE, .judge = gd_walkie_judge, .on_open = on_open,
                                          .on_packet = on_packet, .on_close = on_close, .user = w};
     if (!tr_nearby_service_add(w->n, &service)) fprintf(stderr, "Walkie-talkie: the service could not be added\n");
 }

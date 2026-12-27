@@ -1,7 +1,7 @@
 #pragma once
 
 /* Shared by gd_walkie.c (the service and its clock), gd_walkie_channel.c (what a channel does)
- * and gd_walkie_page.c (what the hub page sees and does). */
+ * gd_walkie_judge.c (who is let in) and gd_walkie_page.c (what the hub page sees and does). */
 
 #include "gd_voice.h"
 #include "gd_walkie.h"
@@ -32,6 +32,7 @@ typedef struct {
     tr_nearby_channel_t *ch;
     char callsign[GD_WALKIE_CALLSIGN_CAP]; /* empty in a member's list: nobody has this number */
     bool opus;                             /* the owner's: this member can */
+    char code[TR_NEARBY_CODE_LEN + 1];     /* the owner's: the device code of a stranger, else empty */
 } peer_t;
 
 /* A channel asked for here that is only a question or an invitation */
@@ -49,6 +50,7 @@ typedef struct {
     char name[GD_WALKIE_NAME_CAP];
     char owner[GD_WALKIE_CALLSIGN_CAP];
     int count;
+    bool locked;
 } found_t;
 
 struct gd_walkie {
@@ -60,12 +62,16 @@ struct gd_walkie {
     pthread_t thread;
     pthread_mutex_t mu; /* guards what follows; never held around gd_services_changed() */
     pthread_cond_t cond;
-    bool stopping, on;
+    bool stopping, on; /* on: tell the owner about new channels nearby */
     char callsign[GD_WALKIE_CALLSIGN_CAP]; /* empty: the device name */
 
     role_t role;
     char id[17], name[GD_WALKIE_NAME_CAP];
     gd_walkie_room_t room; /* the owner's */
+    bool locked;           /* the owner is asked before someone joins */
+    char kicked[MEMBERS][ID_LEN + 1]; /* the owner removed them: asked for each time */
+    unsigned kicks;
+    char by[GD_WALKIE_CALLSIGN_CAP]; /* whose channel was last asked to join */
     peer_t peers[MEMBERS];
     tr_nearby_channel_t *link; /* a member's channel to the owner */
     char link_id[17];
@@ -96,8 +102,10 @@ const char *gd_walkie_callsign_of(const gd_walkie_t *w, char out[GD_WALKIE_CALLS
 bool gd_walkie_known(gd_walkie_t *w, const char *id);
 void gd_walkie_begin(tr_jb_t *jb, const char *t);
 bool gd_walkie_finish(tr_nearby_channel_t *ch, tr_jb_t *jb);
-void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, int you);
+/* `codes`: with the device codes of strangers, for the owner's own page only. */
+void gd_walkie_add_members(const gd_walkie_t *w, tr_jb_t *jb, const char *key, int you, bool codes);
 void gd_walkie_send_denied(tr_nearby_channel_t *ch, const char *why);
+void gd_walkie_send_lock(tr_nearby_channel_t *ch, bool on);
 void gd_walkie_tell_members(gd_walkie_t *w);
 void gd_walkie_close_mic(gd_walkie_t *w);
 /* The chat learns what the microphone and the floor do. */
@@ -123,6 +131,10 @@ int gd_walkie_invite(gd_walkie_t *w, const char *device, char *err, size_t cap);
 bool gd_walkie_forget_found(gd_walkie_t *w, const char *device);
 void gd_walkie_found(gd_walkie_t *w, const char *device, const tr_jv_t *args);
 bool gd_walkie_look(gd_walkie_t *w, uint64_t now);
+
+/* gd_walkie_judge.c; locks. */
+tr_nearby_verdict_t gd_walkie_judge(void *user, const tr_nearby_service_ask_t *ask, const char **reason,
+                                    char **answer_args);
 
 /* gd_walkie_page.c: the service's part of the hub state, its actions and walkie.json; state and
  * action lock. */

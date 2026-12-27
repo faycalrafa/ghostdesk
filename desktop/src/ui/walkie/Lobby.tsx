@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import type { Walkie } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
@@ -8,14 +9,15 @@ import { Button } from '../parts/Button.tsx';
 import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Row } from '../parts/Row.tsx';
+import { SwitchRow } from '../parts/Switch.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { SCAN_MS, shownName } from '../web.ts';
 
 const NAME_MAX = 24;
 const CALLSIGN_MAX = 16;
 
-function TextDialog({ title, label, confirm, value, max, empty = false, onClose, onText }: {
-  title: string; label: string; confirm: string; value: string; max: number; empty?: boolean; onClose: () => void; onText: (text: string) => void;
+function TextDialog({ title, label, confirm, value, max, empty = false, onClose, onText, children }: {
+  title: string; label: string; confirm: string; value: string; max: number; empty?: boolean; onClose: () => void; onText: (text: string) => void; children?: ReactNode;
 }) {
   const [text, setText] = useState(value);
   const field = useRef<HTMLInputElement>(null);
@@ -33,6 +35,7 @@ function TextDialog({ title, label, confirm, value, max, empty = false, onClose,
         <span className="fieldLabel">{label}</span>
         <input ref={field} className="input" value={text} maxLength={max * 2} autoComplete="off" onChange={(event) => setText(event.target.value)} />
       </label>
+      {children}
     </Dialog>
   );
 }
@@ -48,21 +51,21 @@ function useScan(on: boolean) {
   }, [on]);
 }
 
-/** The list: the switch, the channels in reach, an own one, and the callsign. */
+/** The list: an own channel, those in reach, the switch for news of them, and the callsign. */
 export function WalkieList({ walkie }: { walkie: Walkie }) {
-  const { go, wide } = useNav();
+  const { go } = useNav();
+  const [locked, setLocked] = useState(false);
   const [asking, setAsking] = useState<'channel' | 'callsign' | ''>('');
   const { on, channels } = walkie;
   // A live talk from a chat is no channel of this list, and opening or joining one would end it.
   const channel = walkie.channel?.direct ? null : walkie.channel;
-  useScan(on && !walkie.channel);
+  useScan(!walkie.channel);
   const enter = async (call: Promise<unknown>) => { if (await call) go({ tab: 'chats', channels: true, opened: true }); };
   return (
     <ListPane
       title={t('desk.channels')}
       onBack={() => go({ channels: false, opened: false })}
-      actions={<input type="checkbox" role="switch" className="switch bigSwitch" checked={on} aria-label={t('hub.walkie.title')} onChange={(event) => void act('walkieOn', event.target.checked)} />}
-      foot={on && (
+      foot={(
         <footer className="ownComputer">
           <button type="button" className="ownWords" onClick={() => setAsking('callsign')}>
             <span className="rowText">{t('desk.callsign')}</span>
@@ -74,32 +77,30 @@ export function WalkieList({ walkie }: { walkie: Walkie }) {
       {channel && (
         <section><Row icon="radio" presence="busy" title={shownName(channel.name)} text={t('desk.youAreIn')} current onClick={() => go({ opened: true })} /></section>
       )}
-      {on && !walkie.channel && (
+      {!walkie.channel && (
         <>
-          <Button kind="primary" size="large" icon="plus" className="openChannel" onClick={() => setAsking('channel')}>{t('hub.walkie.open')}</Button>
+          <Button kind="primary" size="large" icon="plus" className="openChannel" onClick={() => { setLocked(false); setAsking('channel'); }}>{t('hub.walkie.open')}</Button>
           <section aria-label={t('hub.walkie.reach')}>
             <h2 className="listTitle">{t('hub.walkie.reach')}</h2>
             {channels.length === 0 && <Empty small mood="searching" title={t('hub.walkie.none')} />}
             {channels.map((found) => (
               <Row
-                key={`${found.device} ${found.channel}`} icon="radio" title={shownName(found.name)}
+                key={`${found.device} ${found.channel}`} icon={found.locked ? 'lock' : 'radio'} title={shownName(found.name)}
                 text={`${shownName(found.owner)} · ${t('hub.walkie.count', { count: found.count })}`}
-                end={<Button onClick={() => void enter(act('walkieJoin', found.device, found.channel))}>{t('hub.walkie.join')}</Button>}
+                end={<Button onClick={() => void enter(act('walkieJoin', found.device, found.channel))}>{found.locked ? t('desk.askToJoin') : t('hub.walkie.join')}</Button>}
               />
             ))}
           </section>
         </>
       )}
-      {!on && !wide && (
-        <Empty mood="sleep" title={t('desk.walkieOff')} text={t('hub.walkie.off')}>
-          <Button kind="primary" size="large" icon="power" onClick={() => void act('walkieOn', true)}>{t('desk.turnOn')}</Button>
-        </Empty>
-      )}
+      <SwitchRow label={t('desk.newChannels')} on={on} onChange={(value) => void act('walkieOn', value)} />
       {asking === 'channel' && (
         <TextDialog
           title={t('hub.walkie.open')} label={t('hub.walkie.name')} confirm={t('hub.walkie.open')} value="" max={NAME_MAX} onClose={() => setAsking('')}
-          onText={(name) => void enter(act('walkieCreate', name))}
-        />
+          onText={(name) => void enter(act('walkieCreate', name, locked))}
+        >
+          <SwitchRow label={t('desk.askBeforeJoin')} on={locked} onChange={setLocked} />
+        </TextDialog>
       )}
       {asking === 'callsign' && (
         <TextDialog

@@ -316,3 +316,34 @@ Deviations:
   lint and dex merging ran out of heap. No file was changed for this.
 - On a TV the entry to show a code is a row in the settings, as the TV has no `+`.
 - A link with `k=d`, and a text that is no code, only show a sentence.
+
+## Slice 13 — Channels: Linux and desktop
+
+Files: `linux/src/services/{gd_walkie.c,gd_walkie_judge.c (new),gd_walkie_channel.c,gd_walkie_page.c,gd_walkie_internal.h}`,
+`linux/CMakeLists.txt`, `linux/tests/{test_walkie.c,test_walkie_cases.h (new)}`, `desktop/src/ui/walkie/{Lobby,Channel,Walkie}.tsx`,
+`walkie.css`, `ui/devices/deviceModel.ts`, `ui/requests/Requests.tsx`, `ui/parts/Icon.tsx`,
+`shared/{api.ts,state.ts,hub/walkie-model.js}`, `main/calls.ts`, words (nine), `desktop/test/walkie.test.tsx`,
+`tests/hub-walkie.test.mjs`, `icm/docs/{nearby-services,ui-kit}.md`, `linux/CONTEXT.md`.
+
+Tests added: `test_walkie` (stranger joins an open channel and its code is the owner's only; lock and unlock reach a
+member; removed is asked for, refused and allowed; locked asks each time; `who` `paired` hides it; a `status`
+without `locked`; the switch is on by default), three cases in `walkie.test.tsx`.
+
+UI: Sibling: `walkie/Lobby.tsx` · Recipe: List · Components: `Row`, `SwitchRow`, `Dialog`, `Button`, `Icon`, `Card`.
+Pictures: `dist/shots/desktop-channels/` (dark, narrow and wide; no light theme picture).
+
+Deviations:
+- The yes of the owner is not remembered for 10 s: the service layer judges again and lets in unless the answer is
+  to turn away, so a second "ask the owner" asks nobody and there is no loop. Android's `NearbyServices` does the
+  same, so Android needs no memory either.
+- `lock` is also sent to a new member of a locked channel, as one who was invited has not heard of it. Android: same.
+- The walkie state has `by` (callsign of the channel last asked to join) for "Waiting for {name}…" and
+  "{name} did not let you in."; `{name}` is who opened the channel. `locked` of a joining channel comes from the
+  `status` answer. Android: the same words.
+- Switching off no longer leaves the channel. An `invite` is still turned away `off` while the switch is off. A
+  saved `"on": false` counts as a choice. Android: the same.
+- Files the slice did not list: `Walkie.tsx` (the off page was there; a narrow window also got Back), `state.ts`
+  (types), `deviceModel.ts` and `Requests.tsx` (the words of the question), `Icon.tsx` (`lock`), `walkie.css` (the
+  switch words wrap; the owner's card has the page margin).
+- `test_walkie.c` was at its cap: the codec cases and the new ones are in `test_walkie_cases.h`.
+- The words `desk.walkieOff` and `desk.turnOn` are removed, as nothing names them.

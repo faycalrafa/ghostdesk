@@ -33,7 +33,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 | `chat` | turned away (`invalid`) | let in | ask once, then remembered for the person |
 | `sync` | let in | `unpaired` | `unpaired` |
 | `remote` | let in | ask, or let in when `remote` is on for this friend | `unpaired` |
-| `walkie` status, join | let in when on, else `off` | the same | `unpaired` |
+| `walkie` status | let in | let in | let in while `who` is `everyone` |
+| `walkie` join | let in, or ask when locked or removed | the same | the same, while `who` is `everyone` |
 | `walkie` invite | ask | ask | `unpaired` |
 | `folder` | let in; sees only shares that name it | the same | `unpaired` |
 | `av` speaker | let in | ask | `unpaired` |
@@ -111,12 +112,20 @@ card → let in; else ask the owner once and remember the **contact**. Writing t
 
 ## C6 — `walkie`
 
-- `args`: `{"op":"status"}` → `accept` args `{"callsign","channels":[{"id":16 hex,"name","owner":callsign,"count"}]}`,
-  then closed. `{"op":"join","channel","callsign"}` and `{"op":"invite","channel","name","callsign"}` stay open; the
+- `args`: `{"op":"status"}` → `accept` args `{"callsign","channels":[{"id":16 hex,"name","owner":callsign,"count","locked":bool}]}`,
+  then closed. `locked` left out (older versions) means open. `{"op":"join","channel","callsign"}` and `{"op":"invite","channel","name","callsign"}` stay open; the
   inviter is always the channel's owner.
 - From the owner: `{"t":"members","list":[{"n":1–16,"callsign","you":bool}]}`, `{"t":"floor","n":0–16}` (0 is free),
   `{"t":"denied","why":"busy"|"wait"}`, `{"t":"kicked"}`. From members: `{"t":"talk","on":bool}`,
   `{"t":"invite","device":id}`. The end of the channel is `bye` with `ended`.
+- `status` and `join` need no switch: the walkie-talkie switch only says whether to tell the owner about new channels
+  nearby (on while no choice was made) and, as before, whether an `invite` is taken.
+- `join` to an open channel is let in; to a locked one the owner is asked (60 s): refusals `declined`, `timeout`. A
+  device the owner removed (`kicked`) is asked for each time, also in an open channel, until the channel ends. After
+  the owner's yes the request is judged again, and a second "ask" lets in.
+- `{"t":"lock","on":bool}` from the owner to all after each change, and to a new member of a locked channel.
+- A stranger's callsign is shown with its device code in the owner's member list only; no code is sent to members.
+  An older owner still answers a stranger `unpaired`.
 - Kind `0x30`: 16-bit sequence number, 640 bytes sound (S16LE, 16 kHz, mono, 20 ms). Droppable.
 - Kind `0x31`: the same sequence count, then 1 to 400 bytes Opus of the same 20 ms (about 24 kbit/s). Droppable. A packet
   of another length or one that cannot be decoded is dropped. Everybody with Opus takes both kinds at any time.

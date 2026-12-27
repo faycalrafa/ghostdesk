@@ -26,7 +26,8 @@ void gd_walkie_state(void *self, tr_jb_t *jb) {
         tr_jb_kv_str(jb, "direct", w->direct);
         tr_jb_kv_bool(jb, "owner", w->role == OWNER);
         tr_jb_kv_bool(jb, "joining", w->role == JOINING);
-        gd_walkie_add_members(w, jb, "members", w->me);
+        tr_jb_kv_bool(jb, "locked", w->locked);
+        gd_walkie_add_members(w, jb, "members", w->me, w->role == OWNER);
         tr_jb_kv_int(jb, "floor", w->floor);
         tr_jb_kv_bool(jb, "talking", w->button && w->floor == w->me);
         tr_jb_kv_int(jb, "level", w->floor ? gd_walkie_sound_level(w->sound) : 0);
@@ -41,10 +42,12 @@ void gd_walkie_state(void *self, tr_jb_t *jb) {
         tr_jb_kv_str(jb, "name", f->name);
         tr_jb_kv_str(jb, "owner", f->owner);
         tr_jb_kv_int(jb, "count", f->count);
+        tr_jb_kv_bool(jb, "locked", f->locked);
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
     tr_jb_kv_str(jb, "note", w->note);
+    tr_jb_kv_str(jb, "by", w->by);
     pthread_mutex_unlock(&w->mu);
 }
 
@@ -108,7 +111,7 @@ static int talk(gd_walkie_t *w, bool on, char *err, size_t cap) {
     return 200;
 }
 
-static int create(gd_walkie_t *w, const tr_jv_t *v, char *err, size_t cap);
+static int create(gd_walkie_t *w, const tr_jv_t *v, bool locked, char *err, size_t cap);
 
 /* A live talk with a contact: a channel of its own, and every device of theirs in reach is asked. */
 static int direct(gd_walkie_t *w, const char *contact, const char (*ids)[GD_CHAT_ID_LEN + 1], int count, char *err,
@@ -122,7 +125,7 @@ static int direct(gd_walkie_t *w, const char *contact, const char (*ids)[GD_CHAT
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_callsign_of(w, callsign);
     tr_jv_t name = {.type = TR_JV_STRING, .u.str = {.s = callsign, .len = strlen(callsign)}};
-    int status = create(w, &name, err, cap);
+    int status = create(w, &name, false, err, cap);
     if (status != 200) return status;
     snprintf(w->direct, sizeof(w->direct), "%s", contact);
     bool asked = false;
@@ -135,7 +138,7 @@ static int direct(gd_walkie_t *w, const char *contact, const char (*ids)[GD_CHAT
     return 200;
 }
 
-static int create(gd_walkie_t *w, const tr_jv_t *v, char *err, size_t cap) {
+static int create(gd_walkie_t *w, const tr_jv_t *v, bool locked, char *err, size_t cap) {
     char name[GD_WALKIE_NAME_CAP] = "";
     const size_t points = tr_jv_is_str(v) ? gd_walkie_text(v->u.str.s, v->u.str.len, GD_WALKIE_NAME_MAX, name) : 0;
     if (!points || points > GD_WALKIE_NAME_MAX) return fail(400, "A channel name is 1 to 24 characters.", err, cap);
@@ -147,6 +150,7 @@ static int create(gd_walkie_t *w, const tr_jv_t *v, char *err, size_t cap) {
     gd_walkie_room_init(&w->room);
     w->me = gd_walkie_room_join(&w->room);
     gd_walkie_callsign_of(w, w->peers[0].callsign);
+    w->locked = locked;
     gd_walkie_enter(w, OWNER);
     return 200;
 }
@@ -172,7 +176,10 @@ static int join(gd_walkie_t *w, const tr_jv_t *body, char *err, size_t cap) {
     memcpy(w->id, room, 17);
     for (size_t i = 0; i < w->found_count; ++i) {
         const found_t *f = &w->found[i];
-        if (!strcmp(f->device, device) && !strcmp(f->channel, room)) memcpy(w->name, f->name, sizeof(w->name));
+        if (strcmp(f->device, device) != 0 || strcmp(f->channel, room) != 0) continue;
+        memcpy(w->name, f->name, sizeof(w->name));
+        memcpy(w->by, f->owner, sizeof(w->by));
+        w->locked = f->locked;
     }
     gd_walkie_enter(w, JOINING);
     return 200;
@@ -188,11 +195,6 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
         if (!save(w)) {
             w->on = was;
             return fail(503, "This setting could not be saved.", err, cap);
-        }
-        if (!w->on) {
-            gd_walkie_leave(w, "");
-            w->found_count = w->queued = 0;
-            w->look_until = 0;
         }
         return 200;
     }
@@ -216,11 +218,20 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
         }
         return 200;
     }
-    if (!w->on && !w->direct[0]) return fail(409, "The walkie-talkie is off.", err, cap);
-    if (!w->on && strcmp(what, "talk") != 0 && strcmp(what, "leave") != 0) {
-        return fail(409, "The walkie-talkie is off.", err, cap);
+    if (strcmp(what, "create") == 0) {
+        return create(w, tr_jv_get(body, "name"), tr_jv_bool(tr_jv_get(body, "locked"), false), err, cap);
     }
-    if (strcmp(what, "create") == 0) return create(w, tr_jv_get(body, "name"), err, cap);
+    if (strcmp(what, "lock") == 0) {
+        if (!tr_jv_is_bool(on)) return fail(400, "Invalid request.", err, cap);
+        if (w->role != OWNER || w->direct[0]) return fail(409, "Only who opened the channel can lock it.", err, cap);
+        const bool locked = tr_jv_bool(on, false);
+        if (locked == w->locked) return 200;
+        w->locked = locked;
+        for (int i = 1; i < MEMBERS; ++i) {
+            if (w->peers[i].ch) gd_walkie_send_lock(w->peers[i].ch, locked);
+        }
+        return 200;
+    }
     if (strcmp(what, "join") == 0) return join(w, body, err, cap);
     if (strcmp(what, "leave") == 0) {
         gd_walkie_leave(w, "");
@@ -249,6 +260,7 @@ static int run(gd_walkie_t *w, const char *what, const tr_jv_t *body, char *err,
         const int64_t n = tr_jv_i64(tr_jv_get(body, "member"), 0);
         if (w->role != OWNER) return fail(403, "Only the owner of the channel can do that.", err, cap);
         if (n < 2 || n > MEMBERS || !w->peers[n - 1].ch) return fail(404, "That member has left.", err, cap);
+        memcpy(w->kicked[w->kicks++ % MEMBERS], tr_nearby_channel_device(w->peers[n - 1].ch), ID_LEN + 1);
         tr_jb_t jb;
         gd_walkie_begin(&jb, "kicked");
         (void)gd_walkie_finish(w->peers[n - 1].ch, &jb);
@@ -293,7 +305,7 @@ void gd_walkie_load(gd_walkie_t *w) {
     if (res != TR_NEARBY_FILE_OK && res != TR_NEARBY_FILE_MISSING) {
         fprintf(stderr, "Walkie-talkie: %s could not be read\n", w->path);
     }
-    w->on = tr_jv_bool(tr_jv_get(root, "on"), false);
+    w->on = tr_jv_bool(tr_jv_get(root, "on"), true); /* no choice made yet: tell */
     char callsign[GD_WALKIE_CALLSIGN_CAP];
     gd_walkie_text_of(tr_jv_get(root, "callsign"), GD_WALKIE_CALLSIGN_MAX, callsign);
     memcpy(w->callsign, callsign, sizeof(callsign));
