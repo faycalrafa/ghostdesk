@@ -2,8 +2,10 @@ package com.ghostdesk.android
 
 import com.ghostdesk.android.remote.ControllerSnapshot
 import com.ghostdesk.android.remote.RemoteAction
+import com.ghostdesk.android.remote.RemoteEvent
 import com.ghostdesk.android.remote.RemotePacket
 import com.ghostdesk.android.remote.RemoteWire
+import com.ghostdesk.android.remote.remoteEvent
 import com.ghostdesk.android.ui.remote.TYPING_GUARD
 import com.ghostdesk.android.ui.remote.trackpadSpeed
 import com.ghostdesk.android.ui.remote.typedChange
@@ -43,6 +45,27 @@ class RemoteWireTest {
         val state = ControllerSnapshot(buttons = 1, lx = 100f / 32767, ly = -100f / 32767, lt = 1f)
         matches("pad state", RemoteWire.padState(7, state))
         matches("pad disconnect", RemoteWire.padDisconnect())
+    }
+
+    @Test
+    fun pointsAreThoseOfTheSharedFixture() {
+        val points = Json.parseToJsonElement(javaClass.classLoader!!.getResource("remote-point.json")!!.readText())
+            .jsonObject.getValue("packets").jsonArray.map { it.jsonObject }
+        assertEquals(8, points.size)
+        for (entry in points) {
+            fun field(name: String) = entry.getValue(name).jsonPrimitive.content
+            val data = field("hex").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            val event = remoteEvent(field("kind").toInt(), data)
+            if (field("result") != "ok") {
+                assertNull(field("name"), event)
+                continue
+            }
+            val (phase, x, y) = listOf("phase", "x", "y").map { field(it).toInt() }
+            assertEquals(field("name"), RemoteEvent.Point(phase, x, y), event)
+            val packet = RemoteWire.point(phase, x, y)
+            assertEquals(field("name"), data.toList(), packet.data.toList())
+            assertEquals(field("name"), phase == 0, packet.droppable)
+        }
     }
 
     @Test

@@ -136,7 +136,7 @@ static int events(gd_remote_t *r, const char *id, const tr_jv_t *list, char *err
             if (n < 1 || gd_remote_decode(raw[0], raw + 1, (size_t)n - 1, &e) != GD_REMOTE_OK) {
                 return fail(400, "Invalid request.", err, cap);
             }
-            if (send) (void)tr_nearby_channel_send(o->ch, raw[0], raw + 1, (size_t)n - 1, gd_remote_droppable(raw[0]));
+            if (send) (void)tr_nearby_channel_send(o->ch, raw[0], raw + 1, (size_t)n - 1, gd_remote_droppable(raw[0], raw + 1, (size_t)n - 1));
         }
     }
     return 200;

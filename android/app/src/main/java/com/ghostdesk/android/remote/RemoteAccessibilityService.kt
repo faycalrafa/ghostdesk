@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +32,9 @@ import kotlin.math.hypot
 private const val MAIN_WAIT_MS = 2000L
 private const val LONG_PRESS_MS = 700L
 private const val SWIPE_MS = 150L
+/** How long one part of a finger's stroke takes, and how long it stays down without a word. */
+private const val STEP_MS = 50L
+private const val SILENT_MS = 1_000L
 /** Android takes one picture a second. */
 private const val PICTURE_AGAIN_MS = 1_000L
 private const val NOTCH_DP = 96f
@@ -55,6 +59,18 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     private var scrolling = false
     private var scrollByFriend = false
 
+    /** One press of [point]: where the stroke ended so far, and what is still to be drawn. */
+    private class Press(var at: PointF) {
+        val path = mutableListOf<PointF>()
+        var lifted = false
+        var stroke: GestureDescription.StrokeDescription? = null
+    }
+
+    /** The first is on the screen; only one part of it is ever on its way. */
+    private val presses = ArrayDeque<Press>()
+    private var flying = false
+    private val silent = Runnable { lift() }
+
     override fun onServiceConnected() {
         cursor = RemoteCursor(this)
         current = this
@@ -71,6 +87,7 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     }
 
     private fun gone() {
+        lift()
         if (current === this) current = null
         cursor?.hide()
         cursor = null
@@ -282,6 +299,61 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         if (toX != at.x || toY != at.y) scrolling = stroke(at.x, at.y, toX, toY, SWIPE_MS)
     }
 
+    override fun point(phase: Int, x: Int, y: Int) = onMain(Unit) {
+        val (width, height) = cursor?.screen() ?: return@onMain
+        val to = PointF(x / 65535f * (width - 1), y / 65535f * (height - 1))
+        val held = presses.lastOrNull()?.takeUnless { it.lifted }
+        if (held == null) {
+            if (phase != 1) return@onMain
+            presses.addLast(Press(to))
+        } else {
+            if (to != (held.path.lastOrNull() ?: held.at)) held.path.add(to)
+            held.lifted = phase == 2
+        }
+        main.removeCallbacks(silent)
+        if (phase != 2) main.postDelayed(silent, SILENT_MS)
+        draw()
+    }
+
+    private fun lift() {
+        main.removeCallbacks(silent)
+        presses.lastOrNull()?.lifted = true
+        draw()
+    }
+
+    /** Begins the first press, or goes on with it through all that came meanwhile. */
+    private fun draw() {
+        val press = presses.firstOrNull() ?: return
+        val before = press.stroke
+        if (flying || before != null && press.path.isEmpty() && !press.lifted) return
+        val path = Path().apply { moveTo(press.at.x, press.at.y) }
+        var up = false
+        val next = if (before == null) {
+            GestureDescription.StrokeDescription(path, 0, STEP_MS, true)
+        } else {
+            press.path.forEach { path.lineTo(it.x, it.y) }
+            press.at = press.path.lastOrNull() ?: press.at
+            press.path.clear()
+            up = press.lifted
+            before.continueStroke(path, 0, STEP_MS, !up)
+        }
+        press.stroke = next
+        val result = object : GestureResultCallback() {
+            override fun onCompleted(description: GestureDescription?) = after(up)
+
+            /** Another gesture or a touch on the phone took over. */
+            override fun onCancelled(description: GestureDescription?) = after(true)
+
+            private fun after(over: Boolean) {
+                flying = false
+                if (over) presses.removeFirstOrNull()
+                draw()
+            }
+        }
+        flying = dispatchGesture(GestureDescription.Builder().addStroke(next).build(), result, main)
+        if (!flying) presses.clear()
+    }
+
     private fun stroke(x: Float, y: Float, toX: Float, toY: Float, ms: Long): Boolean {
         val path = Path().apply {
             moveTo(x, y)
@@ -334,6 +406,7 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
         down = false
         scrollX = 0
         scrollY = 0
+        lift()
         cursor?.hide().let { }
     }
 

@@ -1,0 +1,10 @@
+{"packets":[
+{"name": "point down", "kind": 22, "hex": "0180004000", "result": "ok", "phase": 1, "x": 32768, "y": 16384},
+{"name": "point move", "kind": 22, "hex": "00c0002000", "result": "ok", "phase": 0, "x": 49152, "y": 8192},
+{"name": "point up", "kind": 22, "hex": "02ffff0000", "result": "ok", "phase": 2, "x": 65535, "y": 0},
+{"name": "point top left", "kind": 22, "hex": "0000000000", "result": "ok", "phase": 0, "x": 0, "y": 0},
+{"name": "point bottom right", "kind": 22, "hex": "01ffffffff", "result": "ok", "phase": 1, "x": 65535, "y": 65535},
+{"name": "short point", "kind": 22, "hex": "00000000", "result": "invalid"},
+{"name": "long point", "kind": 22, "hex": "000000000000", "result": "invalid"},
+{"name": "fourth phase", "kind": 22, "hex": "0300000000", "result": "invalid"}
+]}

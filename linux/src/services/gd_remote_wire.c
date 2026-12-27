@@ -1,6 +1,7 @@
 #include "gd_remote_wire.h"
 
 #include <linux/input-event-codes.h>
+#include <pthread.h>
 #include <string.h>
 
 static int16_t be16(const uint8_t *p) { return (int16_t)(uint16_t)((uint16_t)p[0] << 8 | p[1]); }
@@ -55,6 +56,12 @@ gd_remote_result_t gd_remote_decode(uint8_t kind, const uint8_t *data, size_t le
         out->mods = data[1];
         memcpy(out->dom, data + 2, len - 2);
         return GD_REMOTE_OK;
+    case GD_REMOTE_POINT:
+        if (len != 5 || data[0] > 2) return GD_REMOTE_INVALID;
+        out->code = data[0];
+        out->x = (uint16_t)be16(data + 1);
+        out->y = (uint16_t)be16(data + 3);
+        return GD_REMOTE_OK;
     case GD_REMOTE_PAD_CONNECT:
         return len == 2 && data[0] == kind && (data[1] == 1 || data[1] == 2) ? GD_REMOTE_OK : GD_REMOTE_INVALID;
     case GD_REMOTE_PAD_STATE:
@@ -66,7 +73,8 @@ gd_remote_result_t gd_remote_decode(uint8_t kind, const uint8_t *data, size_t le
     }
 }
 
-bool gd_remote_droppable(uint8_t kind) {
+bool gd_remote_droppable(uint8_t kind, const uint8_t *data, size_t len) {
+    if (kind == GD_REMOTE_POINT) return len && data[0] == 0;
     return kind == GD_REMOTE_MOVE || kind == GD_REMOTE_SCROLL || kind == GD_REMOTE_PAD_STATE;
 }
 
@@ -130,6 +138,19 @@ void gd_remote_hold_button(gd_remote_held_t *h, const gd_remote_out_t *out, int 
     if (was != down) out->button(out->user, i, down);
 }
 
+void gd_remote_hold_point(gd_remote_held_t *h, const gd_remote_out_t *out, uint8_t phase, uint16_t x, uint16_t y,
+                          int64_t now_ms) {
+    if (phase == 2) {
+        if (!h->point) return;
+        h->point = 0;
+    } else if (phase == 1 || h->point) {
+        h->point = now_ms + GD_REMOTE_HOLD_MS;
+    }
+    h->point_x = x;
+    h->point_y = y;
+    out->point(out->user, x, y, h->point != 0);
+}
+
 void gd_remote_held_tick(gd_remote_held_t *h, const gd_remote_out_t *out, int64_t now_ms) {
     for (size_t i = h->keys; i-- > 0;) {
         if (i < h->keys && now_ms >= h->key[i].until) drop(h, out, i);
@@ -137,9 +158,42 @@ void gd_remote_held_tick(gd_remote_held_t *h, const gd_remote_out_t *out, int64_
     for (int i = 0; i < 3; ++i) {
         if (h->button[i] && now_ms >= h->button[i]) gd_remote_hold_button(h, out, i, false, now_ms);
     }
+    if (h->point && now_ms >= h->point) gd_remote_hold_point(h, out, 2, h->point_x, h->point_y, now_ms);
 }
 
 void gd_remote_release_all(gd_remote_held_t *h, const gd_remote_out_t *out) {
     while (h->keys) drop(h, out, h->keys - 1);
     for (int i = 0; i < 3; ++i) gd_remote_hold_button(h, out, i, false, 0);
+    gd_remote_hold_point(h, out, 2, h->point_x, h->point_y, 0);
+}
+
+/* ---- the shared picture ---- */
+
+static pthread_mutex_t g_area_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    int x, y, w, h, total_w, total_h;
+} g_area;
+
+void gd_remote_area(int x, int y, int w, int h, int total_w, int total_h) {
+    pthread_mutex_lock(&g_area_mu);
+    g_area.x = x;
+    g_area.y = y;
+    g_area.w = w;
+    g_area.h = h;
+    g_area.total_w = total_w;
+    g_area.total_h = total_h;
+    pthread_mutex_unlock(&g_area_mu);
+}
+
+static uint16_t along(uint16_t part, int at, int size, int total) {
+    if (size <= 0 || total <= 0) return part;
+    int64_t v = ((int64_t)at * 65535 + (int64_t)part * size) / total;
+    return (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v);
+}
+
+void gd_remote_area_map(uint16_t *x, uint16_t *y) {
+    pthread_mutex_lock(&g_area_mu);
+    *x = along(*x, g_area.x, g_area.w, g_area.total_w);
+    *y = along(*y, g_area.y, g_area.h, g_area.total_h);
+    pthread_mutex_unlock(&g_area_mu);
 }

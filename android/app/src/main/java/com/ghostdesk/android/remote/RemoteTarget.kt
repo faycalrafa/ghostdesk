@@ -47,13 +47,16 @@ interface RemoteHands {
     fun button(i: Int, down: Boolean)
     fun scroll(dx: Int, dy: Int, own: Boolean)
 
+    /** A finger on the screen at [x], [y], parts of 65 535 of it; [phase] 0 move, 1 down, 2 up. */
+    fun point(phase: Int, x: Int, y: Int)
+
     /** True while a friend could reach GhostDesk itself, see [guardsGhostDesk]. */
     fun guarded(): Boolean = false
 
     /** True while this phone asks its owner about the microphone or camera, see [remoteMayDo]. */
     fun consenting(): Boolean = false
 
-    /** Forgets a held button without a gesture, and takes the pointer away. */
+    /** Forgets a held button without a gesture, lifts the finger of [point], and takes the pointer away. */
     fun cancel()
 }
 
@@ -69,6 +72,7 @@ sealed interface RemoteEvent {
     data class Button(val i: Int, val down: Boolean) : RemoteEvent
     data class Scroll(val dx: Int, val dy: Int) : RemoteEvent
     data class Text(val text: String) : RemoteEvent
+    data class Point(val phase: Int, val x: Int, val y: Int) : RemoteEvent
     data class Key(val domCode: String, val mods: Int, val down: Boolean) : RemoteEvent
     data object Pad : RemoteEvent
     data object Ignored : RemoteEvent
@@ -94,6 +98,9 @@ fun remoteEvent(kind: Int, d: ByteArray): RemoteEvent? {
         }
         RemoteWire.KEY -> if (d.size !in 3..26 || !flag(0) || d[1] !in 0..15 || d.drop(2).any { it !in 0x21..0x7e }) null
         else RemoteEvent.Key(String(d, 2, d.size - 2, Charsets.US_ASCII), d[1].toInt(), d[0].toInt() == 1)
+        RemoteWire.POINT -> if (d.size != 5 || d[0] !in 0..2) null else ByteBuffer.wrap(d, 1, 4).let {
+            RemoteEvent.Point(d[0].toInt(), it.short.toInt() and 0xFFFF, it.short.toInt() and 0xFFFF)
+        }
         RemoteWire.PAD_CONNECT ->
             if (d.size == 2 && d[0].toInt() == kind && d[1] in 1..2) RemoteEvent.Pad else null
         RemoteWire.PAD_STATE -> if (d.size == 17 && d[0].toInt() == kind) RemoteEvent.Pad else null
@@ -142,6 +149,7 @@ class RemoteSession(
                 // Shortcuts have no meaning here.
                 if (pressed && event.mods and RemoteWire.SHIFT.inv() == 0) withHands(event) { it.key(event.domCode, own) }
             }
+            is RemoteEvent.Point -> point(event)
             RemoteEvent.Pad -> need("bluetooth")
             RemoteEvent.Ignored -> Unit
         }
@@ -160,7 +168,17 @@ class RemoteSession(
         val late = held.filterValues { clock() - it >= HOLD_MS }.keys.toList()
         late.forEach { held.remove(it) }
         // A button that was not repeated must not end in a gesture.
-        if (late.any { it.startsWith("b") }) hands()?.cancel()
+        if (late.any { it.startsWith("b") || it == "p" }) hands()?.cancel()
+    }
+
+    /** The finger is held as a button is; a repeated press or a move keeps it down. */
+    private fun point(event: RemoteEvent.Point) {
+        when (event.phase) {
+            1 -> held["p"] = clock()
+            2 -> if (held.remove("p") == null) return
+            else -> if ("p" in held) held["p"] = clock()
+        }
+        withHands(event) { it.point(event.phase, event.x, event.y) }
     }
 
     private fun action(event: RemoteEvent.Action) {
@@ -188,7 +206,7 @@ class RemoteSession(
         if (!remoteMayDo(event, own, now.consenting()) { now.guarded() }) {
             if (event is RemoteEvent.Text) untyped(event.text.codePointCount(0, event.text.length))
             // A button pressed outside must not end in a gesture here.
-            if (event is RemoteEvent.Button && !event.down) now.cancel()
+            if (event is RemoteEvent.Button && !event.down || event is RemoteEvent.Point) now.cancel()
             return
         }
         use(now)
@@ -232,6 +250,7 @@ class RemoteTarget(
         put("pointer", true)
         put("nav", true)
         put("gamepad", false)
+        put("point", hands() != null)
     }
 
     /** Checked again: the pairing or the friendship may be gone since [judge]. */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { modifiersOf, sentAsKey, speed } from '../desktop/src/shared/hub/remote-pad.js';
 import {
-  ACTION, action, base64, button, createRemoteSender, key, move, pad, scroll, text,
+  ACTION, action, base64, button, createRemoteSender, key, move, pad, pointPacket, scroll, text,
 } from '../desktop/src/shared/hub/remote-wire.js';
 import { encodeConnect, encodeDisconnect, encodeState } from '../web/gamepad-wire.js';
 
@@ -27,6 +27,15 @@ test('the packets are the bytes of the fixture', () => {
   is(pad(encodeState(7, { buttons: 1, lx: 100, ly: -100, lt: 255 })), 'pad state');
   is(pad(encodeDisconnect()), 'pad disconnect');
   assert.equal(base64(action(ACTION.ok, true)), 'EAUB');
+});
+
+test('the points are the bytes of the shared fixture', () => {
+  const points = JSON.parse(fs.readFileSync(new URL('./fixtures/remote-point.json', import.meta.url))).packets;
+  assert.equal(points.length, 8);
+  for (const { name, kind, hex, result, phase, x, y } of points) {
+    if (result === 'ok') assert.deepEqual([...pointPacket(phase, x, y)], [kind, ...Buffer.from(hex, 'hex')], name);
+  }
+  assert.deepEqual([...pointPacket(0, -5, 70000)], [0x16, 0, 0, 0, 255, 255]);
 });
 
 test('long text is cut between characters, and odd codes are left out', () => {

@@ -88,7 +88,8 @@ card → let in; else ask the owner once and remember the **contact**. Writing t
 
 ## C5 — `remote`
 
-- `args` `{"use":"remote"|"gamepad"}`; `accept` args `{"form","text":bool,"pointer":bool,"nav":bool,"gamepad":bool}`.
+- `args` `{"use":"remote"|"gamepad"}`; `accept` args `{"form","text":bool,"pointer":bool,"nav":bool,"gamepad":bool,
+  "point":bool}`; `point`: kind `0x16` acts there (Linux with uinput, Android with its accessibility service).
 
 | Kind | Payload |
 |---|---|
@@ -98,6 +99,7 @@ card → let in; else ask the owner once and remember the **contact**. Writing t
 | `0x13` scroll | dx, dy as signed 16 bit, 120 is one notch |
 | `0x14` text | 1 to 1 024 bytes UTF-8 |
 | `0x15` key | down 0/1, modifiers (1 Shift, 2 Ctrl, 4 Alt, 8 Meta), DOM code in ASCII, at most 24 bytes |
+| `0x16` point | phase 0 move, 1 down, 2 up; x, y as 16 bit parts of 65 535 of the shared picture; 5 bytes. Droppable only for phase 0; a press without phase 0 or 1 for 1 s is released, so senders repeat every 250 ms |
 | `0x20`, `0x21`, `0x22` | the whole gamepad message of the viewer, first byte included, byte order as there |
 
 - Scroll is positive to the right and downwards, as in browsers.
@@ -107,7 +109,7 @@ card → let in; else ask the owner once and remember the **contact**. Writing t
   `{"unavailable"?,"controllers":[{"id","name"}],"sessions":[{"id","state":"opening"|"open"|"closed","why",
   "text","pointer","nav","gamepad","need","untyped"}]}`.
 - From the target: `{"t":"need","what":"accessibility"|"bluetooth"|"uinput"}`, `{"t":"untyped","count"}`.
-- Moves, scrolls and gamepad states are droppable; the rest is not. Anything held is released 1 s after the
+- Moves, scrolls, gamepad states and point moves are droppable; the rest is not. Anything held is released 1 s after the
   last packet that holds it was repeated, and when the channel ends. Senders repeat held states every 250 ms.
 
 ## C6 — `walkie`

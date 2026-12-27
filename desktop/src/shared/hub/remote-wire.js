@@ -1,7 +1,7 @@
 // Packets of the service "remote" (icm/docs/nearby-services.md, C5) and the queue that sends them
 // through the local hub API. A packet here is its kind byte and then the payload. No DOM.
 
-export const KIND = Object.freeze({ action: 0x10, move: 0x11, button: 0x12, scroll: 0x13, text: 0x14, key: 0x15 });
+export const KIND = Object.freeze({ action: 0x10, move: 0x11, button: 0x12, scroll: 0x13, text: 0x14, key: 0x15, point: 0x16 });
 export const ACTION = Object.freeze({
   up: 1, down: 2, left: 3, right: 4, ok: 5, back: 6, home: 7, menu: 8, volumeUp: 9, volumeDown: 10,
   mute: 11, playPause: 12, next: 13, previous: 14,
@@ -29,6 +29,15 @@ export const action = (code, down) => Uint8Array.of(KIND.action, code, flag(down
 export const move = (dx, dy) => vector(KIND.move, dx, dy);
 export const button = (index, down) => Uint8Array.of(KIND.button, index, flag(down));
 export const scroll = (dx, dy) => vector(KIND.scroll, dx, dy);
+// A place on the shared picture, x and y as parts of 65535; phase 0 move, 1 down, 2 up.
+export function pointPacket(phase, x, y) {
+  const packet = Uint8Array.of(KIND.point, phase, 0, 0, 0, 0);
+  const view = new DataView(packet.buffer);
+  const part = (value) => Math.max(0, Math.min(65535, Math.round(value) || 0));
+  view.setUint16(2, part(x));
+  view.setUint16(4, part(y));
+  return packet;
+}
 // The whole gamepad message of the viewer, so its first byte is there twice.
 export const pad = (message) => Uint8Array.of(message[0], ...message);
 

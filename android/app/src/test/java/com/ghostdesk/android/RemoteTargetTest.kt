@@ -47,6 +47,7 @@ class RemoteTargetTest {
         override fun move(dx: Int, dy: Int) { did += "move $dx $dy" }
         override fun button(i: Int, down: Boolean) { did += "button $i $down" }
         override fun scroll(dx: Int, dy: Int, own: Boolean) { did += "scroll $dx $dy" }
+        override fun point(phase: Int, x: Int, y: Int) { did += "point $phase $x $y" }
         override fun guarded() = guarded
         override fun consenting() = consent
         override fun cancel() { did += "cancel" }
@@ -84,6 +85,7 @@ class RemoteTargetTest {
         // Asked again, it still asks: a yes is never remembered.
         assertEquals(NearbyVerdict.AskOwner, target.judge(ask("ask", NearbyRelation.FRIEND)))
         assertEquals("true", target.answerArgs(ask("ask", NearbyRelation.FRIEND))["text"].toString())
+        assertEquals("true", target.answerArgs(ask("ask", NearbyRelation.FRIEND))["point"].toString())
         assertFalse(target.admits(ask("gone", NearbyRelation.FRIEND)))
         assertFalse(target.admits(ask("gone", NearbyRelation.OWN)))
         assertTrue(target.admits(ask("ask", NearbyRelation.FRIEND)))
@@ -132,6 +134,29 @@ class RemoteTargetTest {
         now += 1000
         s.send(RemoteWire.button(0, false))
         assertEquals(listOf("button 0 true", "cancel"), did)
+    }
+
+    @Test
+    fun aFingerStaysDownWhileItIsRepeated() {
+        val s = session(true)
+        s.send(RemoteWire.point(0, 1, 2)) // a move alone presses nothing, and there is nothing to release
+        s.send(RemoteWire.point(2, 1, 2))
+        s.send(RemoteWire.point(1, 3, 4))
+        now += 900
+        s.send(RemoteWire.point(0, 5, 6))
+        now += 900
+        s.send(RemoteWire.point(2, 7, 8))
+        s.send(RemoteWire.point(1, 9, 10))
+        now += 1000
+        s.send(RemoteWire.point(2, 9, 10))
+        assertEquals(listOf("point 0 1 2", "point 1 3 4", "point 0 5 6", "point 2 7 8", "point 1 9 10", "cancel"), did)
+    }
+
+    @Test
+    fun aFriendCannotPointAtGhostDesk() {
+        guarded = true
+        session(false).send(RemoteWire.point(1, 1, 1))
+        assertEquals(listOf("cancel"), did)
     }
 
     @Test

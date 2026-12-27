@@ -51,6 +51,10 @@ tr_uinput_remote_t *tr_uinput_remote_create(void) {
 void tr_uinput_remote_key(tr_uinput_remote_t *d, uint32_t code, bool down) { (void)d; note("k", code, down); }
 void tr_uinput_remote_move(tr_uinput_remote_t *d, int dx, int dy) { (void)d; note("m", dx, dy); }
 void tr_uinput_remote_button(tr_uinput_remote_t *d, int i, bool down) { (void)d; note("b", i, down); }
+void tr_uinput_remote_point(tr_uinput_remote_t *d, uint16_t x, uint16_t y, bool down) {
+    (void)d;
+    note(down ? "P" : "p", x, y);
+}
 void tr_uinput_remote_wheel(tr_uinput_remote_t *d, int dx, int dy) { (void)d; note("w", dx, dy); }
 void tr_uinput_remote_release_all(tr_uinput_remote_t *d) { (void)d; }
 void tr_uinput_remote_destroy(tr_uinput_remote_t *d) {
@@ -98,15 +102,15 @@ static size_t from_hex(const char *hex, uint8_t *out, size_t cap) {
     return n;
 }
 
-static void test_packets(void) {
+static void test_packets(const char *path, size_t least) {
     static char text[65536];
-    FILE *f = fopen(FIXTURES "/remote-packets.json", "r");
+    FILE *f = fopen(path, "r");
     assert(f);
     size_t len = fread(text, 1, sizeof(text), f);
     fclose(f);
     tr_jv_t *root = tr_json_parse(text, len);
     const tr_jv_t *list = tr_jv_get(root, "packets");
-    assert(tr_jv_len(list) >= 20);
+    assert(tr_jv_len(list) >= least);
     for (size_t i = 0; i < tr_jv_len(list); ++i) {
         const tr_jv_t *p = tr_jv_at(list, i);
         uint8_t data[1100];
@@ -123,6 +127,11 @@ static void test_packets(void) {
             assert(e.dx == tr_jv_i64(tr_jv_get(p, "dx"), 0) && e.dy == tr_jv_i64(tr_jv_get(p, "dy"), 0));
         }
         if (tr_jv_get(p, "mods")) assert(e.mods == tr_jv_i64(tr_jv_get(p, "mods"), -1));
+        if (tr_jv_get(p, "x")) {
+            assert(e.code == tr_jv_i64(tr_jv_get(p, "phase"), -1));
+            assert(e.x == tr_jv_i64(tr_jv_get(p, "x"), -1) && e.y == tr_jv_i64(tr_jv_get(p, "y"), -1));
+            assert(gd_remote_droppable(GD_REMOTE_POINT, data, n) == (e.code == 0));
+        }
         if (tr_jv_get(p, "dom")) assert(strcmp(e.dom, tr_jv_str(tr_jv_get(p, "dom"), "")) == 0);
     }
     tr_json_free(root);
@@ -157,6 +166,43 @@ static void test_held(void) {
     assert(strcmp(g_log, "k42,1 k30,1 k30,0 ") == 0);
     gd_remote_release_all(&h, &out);
     assert(strstr(g_log, "k42,0") && h.keys == 0);
+}
+
+static void fake_point(void *user, uint16_t x, uint16_t y, bool down) {
+    (void)user;
+    note(down ? "P" : "p", x, y);
+}
+
+static void test_point(void) {
+    const gd_remote_out_t out = {.key = fake_key, .button = fake_button, .point = fake_point};
+    gd_remote_held_t h = {0};
+    clear_log();
+    gd_remote_hold_point(&h, &out, 0, 1, 2, 0); /* a move alone presses nothing */
+    gd_remote_hold_point(&h, &out, 2, 1, 2, 0); /* and nothing is released */
+    gd_remote_hold_point(&h, &out, 1, 3, 4, 0);
+    gd_remote_hold_point(&h, &out, 0, 5, 6, 900);
+    gd_remote_held_tick(&h, &out, 1899);
+    assert(strcmp(g_log, "p1,2 P3,4 P5,6 ") == 0);
+    clear_log();
+    gd_remote_held_tick(&h, &out, 1900);
+    assert(strcmp(g_log, "p5,6 ") == 0);
+    clear_log();
+    gd_remote_hold_point(&h, &out, 1, 7, 8, 2000);
+    gd_remote_release_all(&h, &out);
+    gd_remote_release_all(&h, &out);
+    assert(strcmp(g_log, "P7,8 p7,8 ") == 0);
+
+    uint16_t x = 65535, y = 0;
+    gd_remote_area(1920, 0, 1920, 1080, 3840, 1080); /* the right one of two displays */
+    gd_remote_area_map(&x, &y);
+    assert(x == 65535 && y == 0);
+    x = 0;
+    gd_remote_area_map(&x, &y);
+    assert(x == 32767);
+    gd_remote_area(0, 0, 0, 0, 0, 0);
+    x = 1234;
+    gd_remote_area_map(&x, &y);
+    assert(x == 1234);
 }
 
 /* ---- two devices ---- */
@@ -270,6 +316,9 @@ static void test_sessions(void) {
     assert(!logged("k28,0"));
     WAIT(logged("k28,0"));
     SEND("\x11\x00\x05\xff\xfb");
+    SEND("\x16\x01\x00\x0a\x00\x14"); /* a press that is not repeated */
+    WAIT(logged("P10,20"));
+    WAIT(logged("p10,20"));
     SEND("\x14" "aAб€");
     WAIT(strcmp(session("untyped"), "1") == 0);
     assert(logged("m5,-5") && logged("k30,1 k30,0 k42,1 k30,1 k30,0 k42,0 t1,0"));
@@ -326,8 +375,10 @@ int main(void) {
     snprintf(path, sizeof(path), "%s:%s", g_root, getenv("PATH"));
     assert(setenv("PATH", path, 1) == 0);
     assert((g_transfer = tr_transfer_create()));
-    test_packets();
+    test_packets(FIXTURES "/remote-packets.json", 20);
+    test_packets(FIXTURES "/remote-point.json", 8);
     test_held();
+    test_point();
     test_sessions();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

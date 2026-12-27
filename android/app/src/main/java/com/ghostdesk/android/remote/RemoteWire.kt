@@ -13,7 +13,8 @@ enum class RemoteAction(val code: Int) {
 
 class RemotePacket(val kind: Int, val data: ByteArray) {
     /** May give way to a newer one when the connection does not keep up. */
-    val droppable: Boolean get() = kind == RemoteWire.MOVE || kind == RemoteWire.SCROLL || kind == RemoteWire.PAD_STATE
+    val droppable: Boolean get() = kind == RemoteWire.MOVE || kind == RemoteWire.SCROLL || kind == RemoteWire.PAD_STATE ||
+        kind == RemoteWire.POINT && data.firstOrNull()?.toInt() == 0
 }
 
 object RemoteWire {
@@ -23,6 +24,7 @@ object RemoteWire {
     const val SCROLL = 0x13
     const val TEXT = 0x14
     const val KEY = 0x15
+    const val POINT = 0x16
     const val PAD_CONNECT = 0x20
     const val PAD_STATE = 0x21
     const val PAD_DISCONNECT = 0x22
@@ -50,6 +52,12 @@ object RemoteWire {
 
     /** Positive is right and down; 120 is one notch. */
     fun scroll(dx: Int, dy: Int) = vector(SCROLL, dx, dy)
+
+    /** A place on the shared picture, [x] and [y] as parts of 65 535; [phase] 0 move, 1 down, 2 up. */
+    fun point(phase: Int, x: Int, y: Int): RemotePacket {
+        fun part(v: Int) = v.coerceIn(0, 65535).toShort()
+        return RemotePacket(POINT, ByteBuffer.allocate(5).put(phase.toByte()).putShort(part(x)).putShort(part(y)).array())
+    }
 
     /** One packet for each 1 024 bytes, cut between characters. */
     fun text(s: String): List<RemotePacket> {

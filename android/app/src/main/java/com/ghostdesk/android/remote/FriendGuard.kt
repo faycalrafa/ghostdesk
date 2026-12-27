@@ -31,7 +31,7 @@ fun friendMayAlways(event: RemoteEvent): Boolean = when (event) {
         event.code in RemoteAction.VOLUME_UP.code..RemoteAction.REWIND.code
     is RemoteEvent.Key -> event.domCode == "Escape"
     is RemoteEvent.Move, RemoteEvent.Pad, RemoteEvent.Ignored -> true
-    is RemoteEvent.Button, is RemoteEvent.Scroll, is RemoteEvent.Text -> false
+    is RemoteEvent.Button, is RemoteEvent.Scroll, is RemoteEvent.Text, is RemoteEvent.Point -> false
 }
 
 /**

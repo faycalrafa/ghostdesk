@@ -20,6 +20,8 @@ struct tr_uinput_remote {
     bool keys[KEY_LAST_USED + 1];
     bool buttons[3];
     int rest_x, rest_y; /* wheel that has not made a whole notch yet */
+    int pointer;        /* the absolute mouse, -1 until the first point */
+    bool pointing;      /* its button is down */
 };
 
 static int open_uinput(void) {
@@ -57,9 +59,32 @@ static bool setup(int fd) {
     return ioctl(fd, UI_DEV_SETUP, &s) == 0 && ioctl(fd, UI_DEV_CREATE) == 0;
 }
 
+/* BTN_LEFT with ABS_X and ABS_Y and no INPUT_PROP_DIRECT: a mouse that says where it is. */
+static bool setup_pointer(int fd) {
+    if (ioctl(fd, UI_SET_EVBIT, EV_KEY) != 0 || ioctl(fd, UI_SET_EVBIT, EV_ABS) != 0 ||
+        ioctl(fd, UI_SET_KEYBIT, BTN_LEFT) != 0) {
+        return false;
+    }
+    static const uint16_t axes[2] = {ABS_X, ABS_Y};
+    for (size_t i = 0; i < 2; ++i) {
+        struct uinput_abs_setup a;
+        memset(&a, 0, sizeof(a));
+        a.code = axes[i];
+        a.absinfo.maximum = 65535;
+        if (ioctl(fd, UI_SET_ABSBIT, axes[i]) != 0 || ioctl(fd, UI_ABS_SETUP, &a) != 0) return false;
+    }
+    struct uinput_setup s;
+    memset(&s, 0, sizeof(s));
+    s.id.bustype = BUS_VIRTUAL;
+    s.id.version = 1;
+    snprintf(s.name, sizeof(s.name), "%s", "GhostDesk Pointer");
+    return ioctl(fd, UI_DEV_SETUP, &s) == 0 && ioctl(fd, UI_DEV_CREATE) == 0;
+}
+
 tr_uinput_remote_t *tr_uinput_remote_create(void) {
     tr_uinput_remote_t *d = calloc(1, sizeof(*d));
     if (!d) return NULL;
+    d->pointer = -1;
     d->fd = open_uinput();
     if (d->fd >= 0 && setup(d->fd)) return d;
     if (d->fd >= 0) close(d->fd);
@@ -99,6 +124,25 @@ void tr_uinput_remote_button(tr_uinput_remote_t *d, int i, bool down) {
     report(d);
 }
 
+void tr_uinput_remote_point(tr_uinput_remote_t *d, uint16_t x, uint16_t y, bool down) {
+    if (!d) return;
+    if (d->pointer < 0) {
+        int fd = open_uinput();
+        if (fd >= 0 && !setup_pointer(fd)) {
+            close(fd);
+            fd = -1;
+        }
+        if (fd < 0) return;
+        d->pointer = fd;
+    }
+    const tr_uinput_remote_t p = {.fd = d->pointer};
+    put(&p, EV_ABS, ABS_X, x);
+    put(&p, EV_ABS, ABS_Y, y);
+    if (d->pointing != down) put(&p, EV_KEY, BTN_LEFT, down);
+    d->pointing = down;
+    report(&p);
+}
+
 /* The fine value, and a notch for who reads only whole ones. */
 static void turn(const tr_uinput_remote_t *d, uint16_t fine, uint16_t whole, int v, int *rest) {
     if (!v) return;
@@ -121,11 +165,21 @@ void tr_uinput_remote_release_all(tr_uinput_remote_t *d) {
     if (!d) return;
     for (uint32_t k = 1; k <= KEY_LAST_USED; ++k) tr_uinput_remote_key(d, k, false);
     for (int i = 0; i < 3; ++i) tr_uinput_remote_button(d, i, false);
+    if (d->pointing) {
+        const tr_uinput_remote_t p = {.fd = d->pointer};
+        put(&p, EV_KEY, BTN_LEFT, 0);
+        report(&p);
+        d->pointing = false;
+    }
 }
 
 void tr_uinput_remote_destroy(tr_uinput_remote_t *d) {
     if (!d) return;
     tr_uinput_remote_release_all(d);
+    if (d->pointer >= 0) {
+        ioctl(d->pointer, UI_DEV_DESTROY);
+        close(d->pointer);
+    }
     ioctl(d->fd, UI_DEV_DESTROY);
     close(d->fd);
     free(d);

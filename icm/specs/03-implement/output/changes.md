@@ -476,3 +476,22 @@ Deviations:
 - A headset that is connected keeps the sound of a call.
 - `check_caps` reports `desktop/test/sample-state.json` (670 lines): this slice did not touch it; it was changed in the
   working tree while the slice ran.
+
+## Slice 18 — Pointing on a shared screen
+
+Files: `linux/src/services/gd_remote_wire.{c,h}`, `gd_remote.c`, `gd_remote_page.c`, `linux/src/input/tr_uinput_remote.{c,h}`,
+`A/remote/{RemoteWire,RemoteTarget,RemoteAccessibilityService,FriendGuard}.kt`, `desktop/src/shared/hub/remote-wire.js`,
+`icm/docs/nearby-services.md` (C5).
+
+Tests: `tests/fixtures/remote-point.json` (8 packets); point cases in `test_remote_wire.c`, `RemoteWireTest.kt` (1),
+`RemoteTargetTest.kt` (2), `tests/hub-remote.test.mjs` (1). No real uinput device was made and no gesture was run on a
+phone: the pointer and the strokes are untried. `NearbyFriendsTest.aRequestOutlivesARestartIsAcceptedAndEnds` (not of
+this slice) timed out in the first Gradle run and passed in the second.
+
+Deviations:
+- `gd_remote_page.c` (not listed): `gd_remote_droppable` now takes the payload, because only phase 0 is droppable.
+- `FriendGuard.kt` (not listed): the new event is guarded as a button is.
+- `gd_remote_area` and `gd_remote_area_map` are in `gd_remote_wire.{c,h}`, for Slice 19 to call.
+- Android lifts a silent finger with a 1 s timer of its own, since nothing else runs when no packet comes. A lift,
+  also a forced one (silence, guard, end), is an ordinary release where the finger is.
+- The sending side does not keep the target's `point` in the hub state.

@@ -27,7 +27,12 @@ static void device_button(void *user, int i, bool down) {
     tr_uinput_remote_button(((gd_remote_t *)user)->device, i, down);
 }
 
-#define OUTPUT(r) (&(gd_remote_out_t){.key = device_key, .button = device_button, .user = (r)})
+static void device_point(void *user, uint16_t x, uint16_t y, bool down) {
+    gd_remote_area_map(&x, &y);
+    tr_uinput_remote_point(((gd_remote_t *)user)->device, x, y, down);
+}
+
+#define OUTPUT(r) (&(gd_remote_out_t){.key = device_key, .button = device_button, .point = device_point, .user = (r)})
 
 /* ---- being controlled; all with the lock held ---- */
 
@@ -150,6 +155,7 @@ static void act(gd_remote_t *r, in_t *s, const gd_remote_event_t *e) {
     case GD_REMOTE_MOVE: tr_uinput_remote_move(r->device, e->dx, e->dy); break;
     case GD_REMOTE_SCROLL: tr_uinput_remote_wheel(r->device, e->dx, e->dy); break;
     case GD_REMOTE_BUTTON: gd_remote_hold_button(&s->held, OUTPUT(r), e->code, e->down, now); break;
+    case GD_REMOTE_POINT: gd_remote_hold_point(&s->held, OUTPUT(r), e->code, e->x, e->y, now); break;
     case GD_REMOTE_TEXT: type_text(r, s, e->data, e->len); break;
     case GD_REMOTE_KEY:
         gd_remote_hold_key(&s->held, OUTPUT(r), tr_input_dom_keycode(e->dom), e->mods, e->down, now);
@@ -239,6 +245,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
     tr_jb_kv_bool(&jb, "text", true);
     tr_jb_kv_bool(&jb, "pointer", true);
     tr_jb_kv_bool(&jb, "nav", true);
+    tr_jb_kv_bool(&jb, "point", true); /* uinput works, or it was turned away above */
     tr_jb_kv_bool(&jb, "gamepad", !gd_gamepad_unavailable_reason());
     tr_jb_obj_end(&jb);
     free(*answer_args);
