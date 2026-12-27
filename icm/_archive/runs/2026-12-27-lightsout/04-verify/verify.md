@@ -146,3 +146,10 @@ Against the plan, found and fixed for the next release:
 The real app went from 2.5.1 to 3.0.0 on the phone at 08:13 that day, by the owner. Its chats and account after the update were not looked at.
 
 Not run on it: files over 1 MB, camera, Photos picker, sharing from another app, Bluetooth, battery.
+
+## Release result, 3.0.1 (2026-12-27)
+
+- v3.0.1 published from `9b4e355`; CI, Release and Pages green on the first run; the site shows 3.0.1 and the new logo.
+- Contents: the audit fixes above and the owner's logo. Before it, three Linux tests that failed on a busy computer were repaired, in the tests only.
+- This computer: host updated over the air, `ghostdesk` and `ghostdesk-desktop` packages from 2.4.0 to 3.0.1 (checksums verified); the host answers.
+- Not installed on the Pixel by this run. Rollback: install the 3.0.0 packages; Android goes forward only.
