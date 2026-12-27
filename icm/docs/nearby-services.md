@@ -23,8 +23,8 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 
 ## C2 — `friend`, and who may do what
 
-- `args` `{"op":"ask"}`: the host's owner is asked (60 s). `accept` makes both friends. `{"op":"end"}`: the host
-  forgets the asker and answers `accept`; no question.
+- Since 3.1 friends are people: the ops, the answer at once or later, the file and the sync between own devices
+  are contract R4 in `reach.md`. A request without `v` (older version) is still asked for 60 s and answered then.
 - Own devices are refused with `invalid`, removed ones with `unpaired`, and a 65th friend with `full`.
 - Relation of a device: OWN (paired by account), else FRIEND (stored), else STRANGER.
 

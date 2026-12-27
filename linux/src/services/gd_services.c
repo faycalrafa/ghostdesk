@@ -3,6 +3,7 @@
 #include "gd_av.h"
 #include "gd_cast.h"
 #include "gd_chat.h"
+#include "gd_friends.h"
 #include "gd_link.h"
 #include "gd_remote.h"
 #include "gd_screen.h"
@@ -71,11 +72,16 @@ struct gd_services {
     gd_cast_t *cast;
     gd_link_t *link;
     gd_screen_t *screen;
+    _Atomic(gd_friends_t *) friends;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
     int waiting;
 };
+
+static void revoke_friend(gd_services_t *s, const char *device_id) {
+    if (s->remote) gd_remote_revoke(s->remote, device_id);
+}
 
 gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     gd_services_t *s = calloc(1, sizeof(*s));
@@ -104,6 +110,7 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (gd_cast_new && n && trust && (s->cast = gd_cast_new(s, trust))) gd_cast_serve(s->cast);
     if (gd_link_new && n && trust && (s->link = gd_link_new(s, trust))) gd_link_serve(s->link);
     if (gd_screen_new && n && trust && (s->screen = gd_screen_new(s, trust))) gd_screen_serve(s->screen);
+    if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }
 
@@ -116,10 +123,13 @@ void gd_services_free(gd_services_t *s) {
     s->cast = NULL;
     s->link = NULL;
     s->screen = NULL;
+    gd_friends_t *friends = s->friends;
+    s->friends = NULL;
     for (size_t i = s->count; i-- > 0;) {
         if (s->ops[i].stop) s->ops[i].stop(s->self[i]);
     }
     if (sync) gd_sync_free(sync); /* after the chat, whose last change may still tell it */
+    gd_friends_free(friends);
     pthread_cond_destroy(&s->cond);
     pthread_mutex_destroy(&s->mu);
     free(s);
@@ -181,6 +191,7 @@ void gd_services_changed(gd_services_t *s) {
     gd_sync_t *sync = s->sync;
     if (chat) gd_chat_devices_changed(chat); /* also how it learns of a device that appeared */
     if (sync) gd_sync_changed(sync);
+    gd_friends_changed(s->friends);
 }
 
 static int64_t now_ms(void) {
@@ -217,7 +228,7 @@ static void add_code(tr_jb_t *jb, const char *id) {
     tr_jb_kv_str(jb, "code", code);
 }
 
-static void add_device(tr_jb_t *jb, const char *id, const char *name, const char *type, const char *form,
+static void add_device(gd_friends_t *who, tr_jb_t *jb, const char *id, const char *name, const char *type, const char *form,
                        const char *relation, bool online, bool remote, const char *route, const char *through) {
     tr_jb_obj_begin(jb);
     tr_jb_kv_str(jb, "id", id);
@@ -230,6 +241,7 @@ static void add_device(tr_jb_t *jb, const char *id, const char *name, const char
     tr_jb_kv_bool(jb, "remote", remote);
     tr_jb_kv_str(jb, "route", route); /* "bluetooth", "direct" or "" */
     tr_jb_kv_str(jb, "through", through); /* who passes on, or "" */
+    gd_friends_device(who, jb, id);
     tr_jb_obj_end(jb);
 }
 
@@ -239,11 +251,19 @@ static bool listed(const tr_nearby_device_t *list, size_t count, const char *id)
     return i < count;
 }
 
+/* A friend of which a device is there is listed with those. */
+static bool there(const tr_nearby_device_t *list, size_t count, const tr_nearby_friend_t *f) {
+    bool yes = listed(list, count, f->id);
+    for (size_t i = 0; !yes && f->card && i < f->card->count; ++i) yes = listed(list, count, f->card->devices[i]);
+    return yes;
+}
+
 /* The devices that are there, then the own ones and friends that are not. */
 static void add_devices(gd_services_t *s, tr_jb_t *jb) {
     tr_nearby_device_t devices[TR_NEARBY_DEVICES_MAX];
     tr_nearby_paired_t paired[TR_NEARBY_PAIRED_MAX];
     tr_nearby_friend_t friends[TR_NEARBY_FRIENDS_MAX];
+    gd_friends_t *who = s->friends;
     size_t count = tr_nearby_devices(s->n, devices, TR_NEARBY_DEVICES_MAX);
     size_t paired_count = tr_nearby_trust_list(s->trust, paired);
     size_t friend_count = tr_nearby_friends_list(tr_nearby_friends_of(s->n), friends);
@@ -252,20 +272,23 @@ static void add_devices(gd_services_t *s, tr_jb_t *jb) {
         tr_nearby_friend_t f = {0};
         bool is_friend = !devices[i].paired && devices[i].friend_ &&
                          tr_nearby_friends_find(tr_nearby_friends_of(s->n), devices[i].id, &f);
-        add_device(jb, devices[i].id, devices[i].name, devices[i].type,
+        add_device(who, jb, devices[i].id, devices[i].name, devices[i].type,
                    devices[i].tv ? "tv" : "", devices[i].paired ? "own" : devices[i].friend_ ? "friend" : "stranger", true,
                    is_friend && f.remote,
                    devices[i].via_bluetooth ? "bluetooth" : devices[i].via_direct ? "direct" : "", devices[i].through);
     }
     for (size_t i = 0; i < paired_count; ++i) {
         if (listed(devices, count, paired[i].id)) continue;
-        add_device(jb, paired[i].id, paired[i].name, paired[i].type, "", "own", false, false, "", "");
+        add_device(who, jb, paired[i].id, paired[i].name, paired[i].type, "", "own", false, false, "", "");
     }
     for (size_t i = 0; i < friend_count; ++i) {
-        if (listed(devices, count, friends[i].id) || tr_nearby_trust_find(s->trust, friends[i].id, NULL)) continue;
-        add_device(jb, friends[i].id, friends[i].name, friends[i].type, "", "friend", false, friends[i].remote, "", "");
+        if (there(devices, count, &friends[i]) || tr_nearby_trust_find(s->trust, friends[i].id, NULL)) continue;
+        add_device(who, jb, friends[i].id, friends[i].name, friends[i].type, "", "friend", false, friends[i].remote, "",
+                   "");
     }
     tr_jb_arr_end(jb);
+    gd_friends_state(who, jb, devices, count);
+    tr_nearby_friends_list_free(friends, friend_count);
     OPENSSL_cleanse(paired, sizeof(paired));
 }
 
@@ -363,28 +386,9 @@ int gd_services_prompt(gd_services_t *s, const tr_jv_t *body, char *err, size_t 
 }
 
 int gd_services_friend(gd_services_t *s, const tr_jv_t *body, char *err, size_t err_cap) {
-    const char *id = whole(tr_jv_get(body, "id")), *op = whole(tr_jv_get(body, "op"));
-    const tr_jv_t *on = tr_jv_get(body, "on");
-    char code[TR_NEARBY_CODE_LEN + 1], channel[17];
-    if (!tr_nearby_code(id, code)) return fail(400, "Invalid request.", err, err_cap);
-    if (strcmp(op, "ask") == 0) {
-        if (!tr_nearby_friend_ask(s->n, id, channel, err, err_cap)) return 409;
-    } else if (strcmp(op, "end") == 0) {
-        if (!tr_nearby_friend_end(s->n, id)) return fail(404, "That device is not a friend.", err, err_cap);
-    } else if (strcmp(op, "remote") == 0 && tr_jv_is_bool(on)) {
-        tr_nearby_friends_t *friends = tr_nearby_friends_of(s->n);
-        if (!tr_nearby_friends_find(friends, id, NULL)) {
-            return fail(404, "That device is not a friend.", err, err_cap);
-        }
-        if (!tr_nearby_friends_set_remote(friends, id, tr_jv_bool(on, false))) {
-            return fail(503, "This setting could not be saved.", err, err_cap);
-        }
-        if (!tr_jv_bool(on, false) && s->remote) gd_remote_revoke(s->remote, id);
-    } else {
-        return fail(400, "Invalid request.", err, err_cap);
-    }
-    gd_services_changed(s);
-    return 200;
+    gd_friends_t *friends = s->friends;
+    if (!friends) return fail(503, "Friends are not available.", err, err_cap);
+    return gd_friends_action(friends, body, err, err_cap);
 }
 
 /* "link/bluetooth-on" powers the adapter, "link/bluetooth" stores the owner's switch. */

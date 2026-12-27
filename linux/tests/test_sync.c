@@ -397,6 +397,26 @@ static void test_left(void) {
     stop_side(&g_a), stop_side(&g_c), stop_side(&g_e);
 }
 
+/* Accepted on one own device: a friend on the other too (R4). */
+static void test_friend_sync(void) {
+    fresh(&g_a, "fa"), fresh(&g_b, "fb"), fresh(&g_c, "fc");
+    own(&g_a, &g_c);
+    meet(&g_a, &g_c);
+    WAIT(one_key(&g_a, &g_c));
+    meet(&g_b, &g_c);
+    char id[17], err[320];
+    assert(tr_nearby_friend_ask(g_b.n, g_c.id, id, err, sizeof(err)));
+    tr_nearby_friends_t *a = tr_nearby_friends_of(g_a.n), *b = tr_nearby_friends_of(g_b.n),
+                        *c = tr_nearby_friends_of(g_c.n);
+    WAIT(tr_nearby_friends_request_find(a, TR_NEARBY_ASKED, g_b.id, NULL));
+    WAIT(tr_nearby_friends_request_find(b, TR_NEARBY_ASKS, g_c.id, NULL));
+    assert(tr_nearby_friend_accept(g_c.n, g_b.id));
+    WAIT(tr_nearby_friends_find(a, g_b.id, NULL) && tr_nearby_friends_find(b, g_c.id, NULL));
+    WAIT(!tr_nearby_friends_request_find(a, TR_NEARBY_ASKED, g_b.id, NULL));
+    assert(tr_nearby_friends_find(b, g_a.id, NULL) && tr_nearby_friends_find(c, g_b.id, NULL));
+    stop_side(&g_a), stop_side(&g_b), stop_side(&g_c);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-sync-XXXXXX");
@@ -412,6 +432,7 @@ int main(void) {
     snprintf(path, sizeof(path), "%s:%s", g_root, getenv("PATH"));
     assert(setenv("PATH", path, 1) == 0);
     assert((g_transfer = tr_transfer_create()));
+    test_friend_sync();
     test_merge();
     test_chain();
     test_away();

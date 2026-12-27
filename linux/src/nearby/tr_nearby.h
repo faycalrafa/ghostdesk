@@ -161,10 +161,10 @@ bool tr_nearby_unpair(tr_nearby_t *n, const char *device_id);
 bool tr_nearby_device_at(tr_nearby_t *n, const char *ip, char out_id[33]);
 
 /* Asks a listed device to become friends; `err` as for tr_nearby_send(). The channel `out_id`
- * of the service `friend` closes once it is decided. */
+ * of the service `friend` closes once answered: friends, or a request that waits (R4). */
 bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17], char *err, size_t err_cap);
-/* Ends the friendship here, with its channels, and tells the other device if it is listed.
- * False unless a friend, and saved. */
+/* Ends the friendship here, with its channels, and tells every device of the person, now or when
+ * it appears. `device_id` may be a person id. False unless a friend, and saved. */
 bool tr_nearby_friend_end(tr_nearby_t *n, const char *device_id);
 /* The person of this device (tr_person.h), which whoever opened it closes after tr_nearby_stop().
  * Set right after starting, before the services. NULL: none, and chat speaks version 1. */

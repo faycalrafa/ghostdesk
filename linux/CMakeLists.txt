@@ -173,6 +173,8 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_service.c
   src/nearby/tr_nearby_friends.c
+  src/nearby/tr_nearby_friends_file.c
+  src/nearby/tr_nearby_friend_service.c
   src/nearby/tr_person.c
   src/nearby/tr_card.c
   src/nearby/tr_nearby_direct.c
@@ -211,6 +213,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_hub.c
   src/host/tr_host_still.c
   src/services/gd_services.c
+  src/services/gd_friends.c
   src/services/gd_chat.c
   src/services/gd_chat_deliver.c
   src/services/gd_chat_page.c
@@ -1005,6 +1008,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
@@ -1064,6 +1069,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
@@ -1150,6 +1157,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_bt_services
     tests/test_bt_services.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_share.c
     src/services/gd_share_fs.c
     src/services/gd_share_page.c
@@ -1198,7 +1206,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_test(NAME test_bt_services COMMAND test_bt_services)
   add_executable(test_hotspot tests/test_hotspot.c src/util/gd_hotspot.c src/tr_settings.c src/tr_json.c
     src/tr_proc.c src/util/tr_proc_spawn.c)
-  add_executable(test_link tests/test_link.c src/services/gd_services.c src/services/gd_link.c
+  add_executable(test_link tests/test_link.c src/services/gd_services.c src/services/gd_friends.c src/services/gd_link.c
     src/services/gd_link_peer.c src/util/gd_hotspot.c src/tr_proc.c src/util/tr_proc_spawn.c ${NEARBY_SOURCES})
   target_compile_definitions(test_link PRIVATE GD_LINK_TEST_HOOKS)
   foreach(t test_hotspot test_link)
@@ -1230,6 +1238,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_chat
     tests/test_chat.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
@@ -1271,6 +1280,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_chat_media
     tests/test_chat_media.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
@@ -1308,6 +1318,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_sync
     tests/test_sync.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_chat.c
     src/services/gd_chat_deliver.c
     src/services/gd_chat_page.c
@@ -1367,6 +1378,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_remote_wire
     tests/test_remote_wire.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_remote.c
     src/services/gd_remote_page.c
     src/services/gd_remote_wire.c
@@ -1409,6 +1421,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_walkie
     tests/test_walkie.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_walkie.c
     src/services/gd_walkie_channel.c
     src/services/gd_walkie_page.c
@@ -1444,6 +1457,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_av
     tests/test_av.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_av.c
     src/services/gd_av_page.c
     src/services/gd_av_sink.c
@@ -1472,6 +1486,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_screen
     tests/test_screen.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_screen.c
     src/services/gd_screen_page.c
     src/nearby/tr_nearby_notify.c
@@ -1541,6 +1556,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     tests/test_cast.c
     tests/test_cast_upstream.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_cast.c
     src/services/gd_cast_link.c
     src/services/gd_cast_page.c
@@ -1570,6 +1586,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_share
     tests/test_share.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/services/gd_share.c
     src/services/gd_share_fs.c
     src/services/gd_share_page.c
@@ -1613,6 +1630,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
@@ -1677,6 +1696,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
@@ -1734,6 +1755,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c
@@ -1847,6 +1870,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     tests/test_host_hub.c
     src/host/tr_host_hub.c
     src/services/gd_services.c
+    src/services/gd_friends.c
+    src/nearby/tr_card.c
     src/host/tr_host_http.c
     src/host/tr_host_portal.c
     src/host/tr_host_grants.c
@@ -1893,6 +1918,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/tr_settings.c
     src/host/tr_host_hub.c
     src/services/gd_services.c
+    src/services/gd_friends.c
     src/tr_json.c
   )
   target_include_directories(test_host_nearby PRIVATE
@@ -1925,6 +1951,8 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_nearby_receive.c
     src/nearby/tr_nearby_service.c
     src/nearby/tr_nearby_friends.c
+    src/nearby/tr_nearby_friends_file.c
+    src/nearby/tr_nearby_friend_service.c
     src/nearby/tr_person.c
     src/nearby/tr_card.c
     src/nearby/tr_nearby_direct.c

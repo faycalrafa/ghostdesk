@@ -40,7 +40,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 6 — Isolated network test `reach-e2e`
 
 **Part B — people**
-- [ ] Slice 7 — Linux: friends are people
+- [x] Slice 7 — Linux: friends are people
 - [ ] Slice 8 — Android: friends are people
 - [ ] Slice 9 — Desktop: people in the list
 - [ ] Slice 10 — Android: people in the list

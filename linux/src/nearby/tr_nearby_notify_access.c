@@ -94,19 +94,26 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
     char person[TR_NOTIFY_PERSON_CAP], code[TR_NEARBY_CODE_LEN + 1] = "";
     char summary[TR_NOTIFY_PERSON_CAP + 64], body[TR_NOTIFY_BODY_CAP], out[16] = "";
     tr_notify_person(p->user, p->name, person);
-    snprintf(summary, sizeof(summary), "%s %s", person, wish(p));
+    /* A request to be friends is state, not a waiting channel: it names the person (R4). */
+    const bool request = strcmp(p->service, "request") == 0;
+    char who[TR_NOTIFY_NAME_CAP], device[TR_NOTIFY_NAME_CAP];
+    tr_notify_name(p->user[0] ? p->user : p->name, who);
+    tr_notify_name(p->name, device);
+    if (request) snprintf(summary, sizeof(summary), "%s wants to be friends", who);
+    else snprintf(summary, sizeof(summary), "%s %s", person, wish(p));
     if (s->shown.prompt.over) {
         if (s->notice[0]) tr_notify_end(s, NULL, summary, "The request ended.", out);
         return;
     }
     (void)tr_nearby_code(p->peer_id, code);
     snprintf(body, sizeof(body), "Device code %s%s", code, tr_notify_lookalike(s, p->peer_id, p->user));
+    if (request) snprintf(body, sizeof(body), "%s · %s%s", device, code, tr_notify_lookalike(s, p->peer_id, p->user));
     if (strcmp(p->service, "link") == 0) { /* B5 */
         snprintf(body, sizeof(body), "To reach %s, this computer leaves its Wi-Fi for a while.\nDevice code %s%s",
                  person, code, tr_notify_lookalike(s, p->peer_id, p->user));
     }
-    tr_notify_ask(s, "allow=Allow", strcmp(p->service, "chat") == 0 ? "refuse=Block" : "refuse=Refuse", summary,
-                  body, out);
+    tr_notify_ask(s, request ? "allow=Accept" : "allow=Allow",
+                  strcmp(p->service, "chat") == 0 ? "refuse=Block" : "refuse=Refuse", summary, body, out);
     if (!actions->prompt_answer) return;
     if (strcmp(out, "allow") == 0) actions->prompt_answer(actions->user, p->id, true);
     if (strcmp(out, "refuse") == 0) actions->prompt_answer(actions->user, p->id, false);

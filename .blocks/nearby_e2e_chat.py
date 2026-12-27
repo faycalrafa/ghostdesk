@@ -123,10 +123,10 @@ def scenario(e, binary, td):
 
         friend = until(e, "Bob is found", lambda: pc.device("bob-pc"))
         pc.post("friend", id=friend["id"], op="ask")
-        ask = until(e, "Bob is asked", lambda: next((p for p in bob.state()["prompts"] if p["service"] == "friend"), None))
-        bob.post("prompt", id=ask["id"], accept=True)
+        ask = until(e, "Bob is asked", lambda: next(iter(bob.state().get("asked", [])), None))
+        bob.post("friend", key=ask["key"], op="accept")
         until(e, "friends", lambda: (pc.device("bob-pc") or {}).get("relation") == "friend")
-        e.need("friend of alice-pc only", laptop.device("bob-pc")["relation"] == "stranger", laptop.device("bob-pc"))
+        until(e, "friends on the laptop too", lambda: (laptop.device("bob-pc") or {}).get("relation") == "friend")
 
         pc.post("chat/send", id=friend["id"], text="hello from the pc")
         until(e, "Bob hears", lambda: bob.thread("alice"))

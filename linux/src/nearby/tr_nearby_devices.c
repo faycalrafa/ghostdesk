@@ -64,14 +64,11 @@ typedef struct {
     size_t count;
     char removed[TR_NEARBY_PAIRED_MAX][TR_NEARBY_ID_LEN + 1];
     size_t removed_count;
-    tr_nearby_friend_t friends[TR_NEARBY_FRIENDS_MAX];
-    size_t friend_count;
 } names_t;
 
 static void read_names(tr_nearby_t *n, names_t *names) {
     names->count = n->trust ? tr_nearby_trust_list(n->trust, names->paired) : 0;
     names->removed_count = n->trust ? tr_nearby_trust_removed_list(n->trust, names->removed) : 0;
-    names->friend_count = tr_nearby_friends_list(n->friends, names->friends);
 }
 
 /* A paired device keeps its stored name, whatever it calls itself now. */
@@ -96,12 +93,6 @@ static bool is_removed(const names_t *names, const char *id) {
     while (i < names->removed_count && strcmp(names->removed[i], id) != 0) i++;
     return i < names->removed_count;
 }
-static bool is_befriended(const names_t *names, const char *id) {
-    size_t i = 0;
-    while (i < names->friend_count && strcmp(names->friends[i].id, id) != 0) i++;
-    return i < names->friend_count;
-}
-
 static bool mismatched_locked(const tr_nearby_t *n, const char *id) {
     size_t i = 0;
     while (i < n->candidate_count && strcmp(n->candidates[i].id, id) != 0) i++;
@@ -124,7 +115,7 @@ static size_t copy_devices_locked(const tr_nearby_t *n, const names_t *names, tr
         const tr_nearby_seen_t *by = out[i].via_reach ? tr_nearby_listed_locked(n, r[TR_NEARBY_REACH].via) : NULL;
         snprintf(out[i].through, sizeof(out[i].through), "%s", by ? by->found.name : "");
         out[i].paired = is_named(names, f->id);
-        out[i].friend_ = !out[i].paired && is_befriended(names, f->id);
+        out[i].friend_ = !out[i].paired && !is_removed(names, f->id) && tr_nearby_friends_find(n->friends, f->id, NULL);
         snprintf(out[i].user, sizeof(out[i].user), "%s", f->user);
         out[i].tv = strcmp(f->form, "tv") == 0;
         snprintf(out[i].address, sizeof(out[i].address), "%s",

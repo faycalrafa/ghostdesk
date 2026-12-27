@@ -189,6 +189,7 @@ static bool welcomed(void *user, const char *device_id) {
               tr_card_names(p->card, friends[i].id);
     }
     pthread_mutex_unlock(&c->mu);
+    tr_nearby_friends_list_free(friends, count);
     return yes;
 }
 

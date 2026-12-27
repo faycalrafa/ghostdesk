@@ -208,14 +208,150 @@ static void test_store(void) {
     tr_nearby_friends_close(f);
     f = tr_nearby_friends_open(dir);
     assert(tr_nearby_friends_find(f, d.id, &got) && got.remote && got.since == 7 && !strcmp(got.name, "Renamed"));
-    tr_nearby_friend_t list[TR_NEARBY_FRIENDS_MAX];
-    assert(tr_nearby_friends_list(f, list) == TR_NEARBY_FRIENDS_MAX);
+    assert(tr_nearby_friends_count(f) == TR_NEARBY_FRIENDS_MAX);
     tr_nearby_friends_close(f);
 
     FILE *file = fopen(in_root("s/nearby-friends.json"), "w");
     assert(file && fputs("{\"v\":1,\"friends\":[{\"id\":\"no\"}]}", file) >= 0 && fclose(file) == 0);
     f = tr_nearby_friends_open(dir);
-    assert(tr_nearby_friends_list(f, list) == 0 && access(in_root("s/nearby-friends.json.damaged"), F_OK) == 0);
+    assert(tr_nearby_friends_count(f) == 0 && access(in_root("s/nearby-friends.json.damaged"), F_OK) == 0);
+    tr_nearby_friends_close(f);
+}
+
+/* ---- friends are people (R4) ---- */
+
+#define OLD_DEVICE "0123456789abcdef0123456789abcdef" /* a second device of B's person */
+
+static tr_person_t *g_pa, *g_pb;
+
+/* A person for one side, whose card also names `also` unless NULL. */
+static tr_person_t *person(tr_nearby_t *n, const char *dir, const char *also) {
+    tr_person_t *p = tr_person_open(in_root(dir), tr_nearby_id(n));
+    assert(p);
+    char ids[1][TR_NEARBY_ID_LEN + 1];
+    if (also) snprintf(ids[0], sizeof(ids[0]), "%s", also);
+    (void)tr_person_refresh(p, dir, (const char (*)[TR_NEARBY_ID_LEN + 1])ids, also ? 1 : 0);
+    tr_nearby_set_person(n, p);
+    return p;
+}
+
+static void begin_people(void) {
+    begin_friends();
+    g_pa = person(A, "a", NULL);
+    g_pb = person(B, "b", OLD_DEVICE);
+}
+
+static void end_people(void) {
+    end_friends();
+    tr_person_close(g_pa);
+    tr_person_close(g_pb);
+}
+
+/* Whether `n` lists a request of this device. */
+static bool request(tr_nearby_t *n, tr_nearby_friend_list_t of, const char *id) {
+    return tr_nearby_friends_request_find(n->friends, of, id, NULL);
+}
+
+static void test_wait_and_accept(void) {
+    begin_people();
+    ask_b();
+    WAIT(request(B, TR_NEARBY_ASKED, tr_nearby_id(A)) && request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    tr_nearby_prompt_t none[1];
+    assert(tr_nearby_prompts(B, none, 1) == 0 && !on_disk("a", tr_nearby_id(B)) && !on_disk("b", tr_nearby_id(A)));
+
+    /* The request outlives a restart. */
+    tr_nearby_friends_t *again = tr_nearby_friends_open(in_root("b"));
+    tr_nearby_friend_t q;
+    assert(tr_nearby_friends_request_find(again, TR_NEARBY_ASKED, tr_nearby_id(A), &q) && q.person[0]);
+    tr_nearby_friends_close(again);
+
+    assert(tr_nearby_friend_accept(B, tr_nearby_id(A)));
+    WAIT(on_disk("a", tr_nearby_id(B)) && on_disk("b", tr_nearby_id(A)));
+    WAIT(!request(A, TR_NEARBY_ASKS, tr_nearby_id(B)) && !request(B, TR_NEARBY_ASKED, tr_nearby_id(A)));
+    assert(on_disk("a", OLD_DEVICE)); /* every device on the card */
+
+    /* A removed device of the card only leaves the match. */
+    assert(tr_nearby_trust_block(g_ta, OLD_DEVICE));
+    tr_nearby_devices_changed(A);
+    assert(!tr_nearby_is_friend(A, OLD_DEVICE) && tr_nearby_is_friend(A, tr_nearby_id(B)));
+
+    assert(tr_nearby_friend_end(A, tr_nearby_id(B)));
+    WAIT(!on_disk("b", tr_nearby_id(A)) && !on_disk("a", tr_nearby_id(B)));
+    end_people();
+}
+
+static void test_refuse_cancel_unasked(void) {
+    begin_people();
+    ask_b();
+    WAIT(request(B, TR_NEARBY_ASKED, tr_nearby_id(A)) && request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    assert(tr_nearby_friend_refuse(B, tr_nearby_id(A)));
+    WAIT(!request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    ask_b();
+    WAIT(request(B, TR_NEARBY_ASKED, tr_nearby_id(A)) && request(A, TR_NEARBY_ASKS, tr_nearby_id(B)));
+    assert(tr_nearby_friend_cancel(A, tr_nearby_id(B)));
+    WAIT(!request(B, TR_NEARBY_ASKED, tr_nearby_id(A)));
+
+    /* A "yes" that nobody asked for. */
+    tr_card_t card;
+    tr_person_card(g_pa, &card);
+    tr_jb_t jb;
+    tr_jb_init(&jb, 1024);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "op", "yes");
+    tr_jb_kv_int(&jb, "v", 2);
+    tr_jb_key(&jb, "person");
+    tr_card_json(&jb, &card);
+    tr_jb_obj_end(&jb);
+    char *args = tr_jb_take(&jb, NULL), id[17];
+    assert(tr_nearby_channel_open(A, tr_nearby_id(B), "friend", args, NULL, id, g_err, sizeof(g_err)));
+    free(args);
+    usleep(300000);
+    assert(!on_disk("b", tr_nearby_id(A)) && !on_disk("a", tr_nearby_id(B)));
+    end_people();
+}
+
+/* An older version on the asked side: its owner is asked, and the answer makes friends. */
+static void test_older_peer(void) {
+    begin_friends();
+    g_pa = person(A, "a", NULL);
+    ask_b();
+    assert(tr_nearby_prompt_answer(B, prompted().id, true));
+    WAIT(on_disk("a", tr_nearby_id(B)) && on_disk("b", tr_nearby_id(A)));
+    end_friends();
+    tr_person_close(g_pa);
+}
+
+/* Version 1 with two devices of one person: one entry once a card arrives. */
+static void test_upgrade(void) {
+    const char *dir = in_root("u");
+    assert(mkdir(dir, 0700) == 0 && mkdir(in_root("up"), 0700) == 0);
+    FILE *file = fopen(in_root("u/nearby-friends.json"), "w");
+    assert(file && fprintf(file,
+                           "{\"v\":1,\"friends\":[{\"id\":\"%032x\",\"name\":\"PC\",\"user\":\"\",\"type\":"
+                           "\"desktop\",\"since\":9,\"remote\":false},{\"id\":\"%s\",\"name\":\"Phone\","
+                           "\"user\":\"\",\"type\":\"phone\",\"since\":7,\"remote\":true}]}",
+                           1, OLD_DEVICE) > 0 && fclose(file) == 0);
+    char pc[TR_NEARBY_ID_LEN + 1], ids[1][TR_NEARBY_ID_LEN + 1];
+    snprintf(pc, sizeof(pc), "%032x", 1);
+    snprintf(ids[0], sizeof(ids[0]), "%s", OLD_DEVICE);
+    tr_person_t *p = tr_person_open(in_root("up"), pc);
+    assert(p);
+    (void)tr_person_refresh(p, "Lea", (const char (*)[TR_NEARBY_ID_LEN + 1])ids, 1);
+    tr_card_t card;
+    tr_person_card(p, &card);
+    tr_person_close(p);
+
+    tr_nearby_friends_t *f = tr_nearby_friends_open(dir);
+    tr_nearby_friend_t d = {.name = "PC", .type = "desktop", .since = 20, .card = &card};
+    snprintf(d.id, sizeof(d.id), "%s", pc);
+    assert(tr_nearby_friends_add(f, &d));
+    tr_nearby_friends_close(f);
+    f = tr_nearby_friends_open(dir);
+    tr_nearby_friend_t list[TR_NEARBY_FRIENDS_MAX];
+    size_t count = tr_nearby_friends_list(f, list);
+    assert(count == 1 && list[0].remote && list[0].since == 7 && list[0].card && !strcmp(list[0].person, card.id));
+    tr_nearby_friends_list_free(list, count);
+    assert(access(in_root("u/nearby-friends.json.v1"), F_OK) == 0);
     tr_nearby_friends_close(f);
 }
 
@@ -231,6 +367,10 @@ int main(void) {
     test_revoked();
     test_still_asked();
     test_paired();
+    test_upgrade();
+    test_wait_and_accept();
+    test_refuse_cancel_unasked();
+    test_older_peer();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

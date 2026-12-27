@@ -288,7 +288,7 @@ static void test_two_devices(void) {
     WAIT(arrived(&g_a) == 1);
     assert(act(&g_b, "open", g_a.id, NULL) == 200);
 
-    /* Only paired devices may ask: the friend's other device may still chat, and nothing else. */
+    /* Only paired devices may ask: the friend's other device is a friend's too, and may ask. */
     assert(tr_nearby_set_who(g_b.n, TR_NEARBY_WHO_PAIRED));
     add_other(&g_b);
     add_other(&g_c);
@@ -299,9 +299,10 @@ static void test_two_devices(void) {
     WAIT(arrived(&g_c) == 2 && said(&g_b, "from the computer") == 1);
     tr_nearby_prompt_t p;
     assert(said(&g_b, "from both") == 1 && threads(&g_b) == 1 && tr_nearby_prompts(g_b.n, &p, 1) == 0);
+    /* The friendship holds the person's card: every device of that person is a friend's (R4). */
+    WAIT(tr_nearby_friends_find(tr_nearby_friends_of(g_b.n), g_c.id, NULL));
     open_raw(&g_c, &g_b, "other", NULL);
-    usleep(500 * 1000);
-    assert(atomic_load(&g_other_asked) == 0);
+    WAIT(atomic_load(&g_other_asked) >= 1);
     WAIT(count(&g_c, "seen") >= 1); /* "from both" may have been told to ka alone: sync brings it */
 
     /* Block holds for the second device. */

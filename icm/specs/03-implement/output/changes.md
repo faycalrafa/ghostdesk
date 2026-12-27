@@ -122,3 +122,46 @@ Deviations:
   Ubuntu 24.04 refuses user namespaces to others, and the run would be skipped.
 - `check_caps.py` (not listed) skips `build-hooks`, as it does the other build folders.
 - The CI step itself has not run yet.
+
+## Slice 7 — Linux: friends are people
+
+Files: `linux/src/nearby/tr_nearby_friends.{c,h}`, `tr_nearby_friends_file.c` and `tr_nearby_friend_service.c`
+(new), `services/gd_friends.{c,h}` (new), `services/{gd_services,gd_sync_records}.c`, `cli_nearby.c`,
+`linux/CMakeLists.txt`, `icm/docs/nearby-services.md`, `linux/CONTEXT.md`, and those under "Deviations".
+
+Tests added: `test_nearby_friends` (version 1 to 2 with joining; request outlives a restart, accept, removed
+device of a card, end; refuse, cancel, unasked `yes`; older peer is asked), `test_sync` (accepted on one own
+device, friend on the other). `nearby-e2e --chat` passes; whole ctest but `test_mdns` 73/73.
+
+Deviations (Android, Slice 8, does the same where it concerns the wire, the file or the rules):
+- `remote` is **never taken from a `sync` record**: a friend who may control one computer must not get the others
+  by itself. A record keeps the local value; a new entry has false. Joining two local entries still ORs it.
+- Records go in their own `sync` message `{"t":"friends","list":[...]}` (R4 record form, `q` with
+  `"of":"asked"|"asks"`, chunks of about 14 KB, no confirmation): all of them on each new channel and after each
+  change. The sync "clock" that opens a channel is the chat's clock plus the friends' change counter.
+- `ver` is `max(old + 1, now in seconds)`, so a change also beats an entry whose tombstone was forgotten.
+  Gone entries stay, at most 128 slots in each list. `gone` requests and friends lose their card.
+- The file has a fourth member `"tell":[{"op","id","person","at"}]`: what a device still has to be told ("yes",
+  "no", "end"), one for each device of the person, for 30 days, tried again after 30 s. A refusal
+  `invalid` or `unavailable` drops it. The friends file has its own reader (up to 1 MiB; cards exceed the 64 KiB
+  of the other files).
+- "Cancel" of a request is told as `end`; an `end` also removes the asker's waiting request.
+- A `yes` is also let in from who is a friend already. A request answered `waiting` is stored in `asks` only then.
+- Hub state: `code` of a friend or request is the entry's device code; `key` is the person id, else the device id.
+- Notification of a request: the slot id is the first 16 characters of the key; wording is in
+  `tr_nearby_notify_access.c` (not `_text.c` or `_notify.c`), with `gd_friends` owning its own notifier.
+- Edits to files not listed: `tr_nearby_devices.c` (a friend by card; no list copy), `tr_nearby.h` (two
+  comments), `gd_chat.c` (frees the list's cards), `gd_sync.c`, `gd_sync_internal.h`, `tr_nearby_notify_access.c`,
+  `.blocks/nearby_e2e_chat.py` (accepts from `asked`; the laptop is a friend too, through `sync`),
+  `tests/{test_host_hub,test_host_nearby}.c` (fakes), `tests/{test_chat.c,test_chat_sides.h}` (friends are stored
+  with a card; a friend's other device is a friend's).
+- Over the planned budgets, under the caps: store 440 lines (260), file 317 (300).
+- The `--android` story of `nearby-e2e` may still wait for a `friend` prompt: Slice 8 must check it.
+
+Open gap in R4 (not solved here): a stored card is only replaced by a friend op, so a device that a friend pairs
+later is not counted until one comes (`card` is asked only for entries without a card). A daily `card` exchange
+for every friend would close it, on both systems.
+
+Seen while testing: the host takes at most 3 connections from one address at once, and chat does not retry a
+failed open until a device changes. Tests where all sides are 127.0.0.1 failed now and then while cards were
+being exchanged; with friends stored with cards they passed 12 times in a row.

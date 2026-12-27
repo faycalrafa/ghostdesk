@@ -161,6 +161,20 @@ bool tr_nearby_friend_ask(tr_nearby_t *n, const char *id, char out[17], char *er
     return (void)n, (void)id, (void)out, (void)err, (void)cap, false;
 }
 bool tr_nearby_friend_end(tr_nearby_t *n, const char *id) { return (void)n, (void)id, false; }
+void tr_nearby_friends_list_free(tr_nearby_friend_t *list, size_t count) { (void)list, (void)count; }
+size_t tr_nearby_friends_requests(tr_nearby_friends_t *f, tr_nearby_friend_list_t of,
+                                  tr_nearby_friend_t out[TR_NEARBY_REQUESTS_MAX]) {
+    return (void)f, (void)of, (void)out, 0;
+}
+bool tr_nearby_friends_request_find(tr_nearby_friends_t *f, tr_nearby_friend_list_t of, const char *key,
+                                    tr_nearby_friend_t *out) {
+    return of == TR_NEARBY_FRIENDS && tr_nearby_friends_find(f, key, out);
+}
+void tr_nearby_friends_on_change(tr_nearby_friends_t *f, void (*fn)(void *user), void *user) { (void)f, (void)fn, (void)user; }
+void tr_nearby_friends_flush(tr_nearby_t *n) { (void)n; }
+bool tr_nearby_friend_accept(tr_nearby_t *n, const char *key) { return (void)n, (void)key, false; }
+bool tr_nearby_friend_refuse(tr_nearby_t *n, const char *key) { return (void)n, (void)key, false; }
+bool tr_nearby_friend_cancel(tr_nearby_t *n, const char *key) { return (void)n, (void)key, false; }
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
     return (void)host, (void)req, (void)is_direct_req, false;
 }

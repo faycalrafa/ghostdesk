@@ -262,7 +262,8 @@ void gd_sync_changed(gd_sync_t *s) {
     for (size_t i = 0; i < count; ++i) {
         if (gd_sync_allowed(s, devices[i].id)) devices[own++] = devices[i];
     }
-    const uint64_t clock = gd_chat_clock(s->chat);
+    /* Both only grow, so their sum tells of a change of either. */
+    const uint64_t clock = gd_chat_clock(s->chat) + tr_nearby_friends_stamp(tr_nearby_friends_of(s->n));
     stamp_of(s, id, stamp);
     pthread_mutex_lock(&s->mu);
     for (size_t i = 0; i < TR_NEARBY_PAIRED_MAX; ++i) {

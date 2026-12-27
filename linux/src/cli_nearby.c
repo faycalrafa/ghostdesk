@@ -21,6 +21,8 @@ static const char k_nearby_help[] =
     "Usage:\n"
     "  ghostdesk nearby [--json]              List nearby devices and waiting requests\n"
     "  ghostdesk nearby scan                  Search every network now, then list\n"
+    "  ghostdesk nearby friends               List friends and requests to be friends\n"
+    "  ghostdesk nearby friends accept|refuse <code>\n"
     "  ghostdesk nearby accept <request>      Accept files, or let a device control this computer\n"
     "  ghostdesk nearby refuse <request>      Refuse a waiting request\n"
     "  ghostdesk nearby pair <name or code>   Pair again with one of your devices\n"
@@ -204,6 +206,43 @@ static int scan(uint16_t port) {
     return 0;
 }
 
+/* `friends`, and `friends accept|refuse <code or name>`; the page's state says who is who. */
+static int friends(uint16_t port, const char *verb, const char *to) {
+    static const char *const lists[][2] = {{"friends", "Friends"}, {"asked", "Want to be friends"}, {"asks", "Asked"}};
+    const bool accept = verb && strcmp(verb, "accept") == 0;
+    if (verb && (!to || (!accept && strcmp(verb, "refuse") != 0))) {
+        fputs(k_nearby_help, stderr);
+        return 1;
+    }
+    tr_jv_t *root = gd_nearby_request(port, "GET", "/api/hub/state", NULL, false);
+    if (!root) return 1;
+    int result = 0;
+    for (size_t k = 0; !verb && k < sizeof(lists) / sizeof(lists[0]); ++k) {
+        const tr_jv_t *list = tr_jv_get(root, lists[k][0]);
+        if (tr_jv_len(list)) printf("%s:\n", lists[k][1]);
+        for (size_t i = 0; i < tr_jv_len(list); ++i) {
+            const tr_jv_t *f = tr_jv_at(list, i);
+            const bool user = gd_nearby_field(f, "user")[0] != '\0';
+            printf("  %s  %s (%s)%s\n", gd_nearby_field(f, "code"), gd_nearby_shown(f, user ? "user" : "name"),
+                   gd_nearby_shown(f, "name"), tr_jv_bool(tr_jv_get(f, "online"), false) ? " · online" : "");
+        }
+    }
+    if (verb) {
+        const tr_jv_t *found = gd_nearby_find(root, "asked", to);
+        result = !found;
+        if (found) {
+            char body[128];
+            snprintf(body, sizeof(body), "{\"op\":\"%s\",\"key\":\"%.32s\"}", verb, gd_nearby_field(found, "key"));
+            tr_jv_t *done = gd_nearby_request(port, "POST", "/api/hub/friend", body, false);
+            result = !done;
+            tr_json_free(done);
+            if (!result) puts(accept ? "You are friends now." : "Refused.");
+        }
+    }
+    tr_json_free(root);
+    return result;
+}
+
 int gd_cmd_nearby(int argc, char **argv) {
     if (gd_nearby_wants_help(argc, argv)) {
         fputs(k_nearby_help, stdout);
@@ -240,6 +279,7 @@ int gd_cmd_nearby(int argc, char **argv) {
         tr_json_free(root);
         return ok ? 0 : 1;
     }
+    if (!json && count <= 3 && strcmp(words[0], "friends") == 0) return friends(port, words[1], words[2]);
     const char *verb = !json && count < 3 ? words[0] : "", *what = count == 2 ? words[1] : NULL;
     if (!what && strcmp(verb, "scan") == 0) return scan(port);
     if (what && strcmp(verb, "pair") == 0) return gd_nearby_pair(port, what);
@@ -289,7 +329,7 @@ const tr_jv_t *gd_nearby_find(const tr_jv_t *root, const char *list, const char 
         matches++;
     }
     if (matches == 1) return found;
-    const char *kind = strcmp(list, "devices") == 0 ? "nearby" : "paired";
+    const char *kind = strcmp(list, "devices") == 0 ? "nearby" : strcmp(list, "asked") == 0 ? "asking" : "paired";
     if (matches == 0) {
         fprintf(stderr, "No %s device is called \"%s\". See: ghostdesk nearby\n", kind, to);
     } else {

@@ -49,6 +49,7 @@ typedef struct {
     bool heard, awaiting, dirty;
     uint64_t sent, last; /* what they have; the number of the packet they have not confirmed */
     uint64_t done;       /* the store's number when nothing was left to send */
+    uint64_t friends;    /* 1 + the friends' stamp that was sent; 0: nothing yet */
     /* files that come in: only the channel's own thread */
     char (*asked)[65];
     size_t asked_count;

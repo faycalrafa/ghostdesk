@@ -155,8 +155,11 @@ static void pair(const side_t *s, const side_t *other) {
     assert(tr_nearby_trust_add(s->trust, &d));
 }
 
+/* As a friendship of 3.1 is stored: with the other's card, when it has a person. */
 static void befriend(const side_t *s, const side_t *other) {
     tr_nearby_friend_t f = {.user = "Lea", .type = "desktop"};
+    tr_card_t card;
+    if (other->person) tr_person_card(other->person, &card), f.card = &card;
     snprintf(f.name, sizeof(f.name), "%s", other->name);
     memcpy(f.id, other->id, sizeof(f.id));
     assert(tr_nearby_friends_add(tr_nearby_friends_of(s->n), &f));

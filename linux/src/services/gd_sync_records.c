@@ -1,5 +1,6 @@
-/* The chat's changes as records, both ways, and then the small files they name. */
+/* The chat's changes as records, both ways, then the small files they name; friends and requests. */
 
+#define TR_NEARBY_INTERNAL
 #include "gd_sync_internal.h"
 
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #define ROOM 59000    /* of a list of records: with the rest of the packet under 60 000 */
 #define ROOM_BT 16000 /* its queue is short */
 #define CHUNK 65536u
+#define ROOM_FRIENDS 14000 /* and one entry more: a queue over Bluetooth takes it */
 
 /* {"t":type} with a number or a file's name and size */
 static void say(tr_nearby_channel_t *ch, const char *type, const char *key, uint64_t c, const char *sha, uint64_t size) {
@@ -27,7 +29,36 @@ static void say(tr_nearby_channel_t *ch, const char *type, const char *key, uint
 
 /* ---- the chat's changes ---- */
 
+/* Friends and requests, whole each time one of them changed: the newer entry wins, so nothing
+ * has to be confirmed. */
+static void push_friends(gd_sync_t *s, tr_nearby_channel_t *ch) {
+    tr_nearby_friends_t *f = tr_nearby_friends_of(s->n);
+    const uint64_t stamp = tr_nearby_friends_stamp(f) + 1;
+    pthread_mutex_lock(&s->mu);
+    sync_link_t *l = gd_sync_link(s, ch);
+    bool go = l && l->step == READY && l->heard && l->friends != stamp;
+    if (go) l->friends = stamp;
+    pthread_mutex_unlock(&s->mu);
+    size_t from = 0;
+    for (bool more = go; more;) {
+        tr_jb_t jb;
+        tr_jb_init(&jb, 1024);
+        tr_jb_obj_begin(&jb);
+        tr_jb_kv_str(&jb, "t", "friends");
+        tr_jb_kv_arr_begin(&jb, "list");
+        const size_t first = from;
+        more = tr_nearby_friends_records(f, &jb, &from, ROOM_FRIENDS);
+        tr_jb_arr_end(&jb);
+        tr_jb_obj_end(&jb);
+        const bool any = from > first && gd_sync_allowed(s, tr_nearby_channel_device(ch));
+        if (any) (void)tr_nearby_channel_json(ch, &jb);
+        else tr_jb_free(&jb);
+        more = more && from > first;
+    }
+}
+
 void gd_sync_push(gd_sync_t *s, tr_nearby_channel_t *ch) {
+    push_friends(s, ch);
     for (bool again = true; again;) {
         pthread_mutex_lock(&s->mu);
         sync_link_t *l = gd_sync_link(s, ch);
@@ -163,6 +194,11 @@ void gd_sync_packet(gd_sync_t *s, sync_link_t *l, const char *type, const tr_jv_
     if (strcmp(type, "have") == 0) {
         take_have(s, l->ch, root, l->computer);
         want_next(s, l);
+    } else if (strcmp(type, "friends") == 0) {
+        /* A new pairing may make a friend an own device. */
+        if (tr_nearby_friends_merge(tr_nearby_friends_of(s->n), tr_jv_get(root, "list"))) {
+            tr_nearby_devices_changed(s->n);
+        }
     } else if (strcmp(type, "rec") == 0) {
         take_records(s, l, root);
     } else if (strcmp(type, "got") == 0) {
