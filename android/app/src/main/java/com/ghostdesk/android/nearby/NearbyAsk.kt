@@ -26,16 +26,21 @@ internal fun askWhoLan(
     host: String, port: Int, subnets: List<NearbySubnet>, open: Int?, name: () -> String, user: () -> String,
     identity: NearbyIdentity, everyone: Boolean, trusts: (String) -> Boolean,
     ips: () -> List<String> = { emptyList() }, peers: (String) -> List<NearbyPeerHint> = { emptyList() },
+    /** Networks behind the router: our address there is the router's, so naming a port would list us wrongly. */
+    outer: List<NearbySubnet> = emptyList(),
     onAnswer: (peerId: String, hello: NearbyHello, peer: InetAddress, port: Int) -> Unit = { _, _, _, _ -> }
 ): NearbyDevice {
+    val behind = outer.isNotEmpty() && isNearbyAddress(InetAddress.getByName(host), outer) &&
+        !InetAddress.getByName(host).isLoopbackAddress
     val makeHello: (String) -> NearbyHello = { peerId ->
-        if (open == null) NearbyHello() else NearbyHello(name(), "phone", open, user(), ips(), peers(peerId))
+        if (open == null || behind) NearbyHello() else NearbyHello(name(), "phone", open, user(), ips(), peers(peerId))
     }
     val allowed = { peer: InetAddress, _: InetAddress -> !peer.isLoopbackAddress && isNearbyAddress(peer, subnets) }
+    val asSelf = behind && open != null
     val dev = if (everyone) {
-        askHello(host, port, identity, makeHello(""), onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+        askHello(host, port, identity, makeHello(""), onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed, asSelf = asSelf)
     } else {
-        askHelloIfPaired(host, port, identity, makeHello, trusts, onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed)
+        askHelloIfPaired(host, port, identity, makeHello, trusts, onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed, asSelf = asSelf)
     }
     return dev.copy(routes = dev.routes.map { it.copy(kind = NearbyRouteKind.LAN, host = "") })
 }

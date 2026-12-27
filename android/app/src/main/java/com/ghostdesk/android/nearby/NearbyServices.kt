@@ -9,9 +9,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObject
 
-private const val SERVICES_MAX = 12
-private const val CHANNELS_MAX = 32
-private const val CHANNELS_PER_DEVICE = 6
+private const val SERVICES_MAX = 16
+private const val CHANNELS_MAX = 48
+private const val CHANNELS_PER_DEVICE = 8
+/** Its channels stay open for good, so they alone do not keep the app alive. */
+private const val CARRIER = "reach"
 private const val BT_DEVICES_MAX = 4
 private const val PROMPTS_MAX = 3
 private const val PROMPT_ARGS_MAX = 8192 // a person card does not fit in less
@@ -208,7 +210,7 @@ class NearbyServices(
 
     private fun release(slot: Slot) = synchronized(slots) {
         slots.remove(slot)
-        busyNow.value = slots.any { it.channel?.open?.value == true }
+        busyNow.value = slots.any { it.service != CARRIER && it.channel?.open?.value == true }
     }
 
     /* ---- asked ---- */
@@ -341,7 +343,7 @@ class NearbyServices(
         }
         channel.start()
         slot.attach(channel)
-        synchronized(slots) { busyNow.value = busyNow.value || channel.open.value }
+        synchronized(slots) { busyNow.value = busyNow.value || slot.service != CARRIER && channel.open.value }
         guarded { handler.onOpen(channel, ask) }
         guarded { opened(channel) }
         val why = channel.receive { kind, data -> guarded { handler.onPacket(channel, kind, data) } }

@@ -27,7 +27,7 @@ fun isOverTailnet(peer: InetAddress?, local: InetAddress?, own: InetAddress?): B
     own != null && local == own && isTailnetAddress(own) && isTailnetAddress(peer)
 
 /** A network this device is on: its own address there, and how many bits all addresses share. */
-class NearbySubnet(private val address: InetAddress, private val prefix: Int) {
+class NearbySubnet(internal val address: InetAddress, private val prefix: Int) {
     internal operator fun contains(other: Inet4Address): Boolean {
         // A single address, as VPNs have, is no network.
         if (address !is Inet4Address || prefix !in 1..31) return false
@@ -48,6 +48,8 @@ class NearbyGuard(
     internal sealed interface PeerKey {
         data class Ip(val address: InetAddress) : PeerKey
         data class Bluetooth(val address: String) : PeerKey
+        /** A stream of the service `reach`: strikes count for the device, never for an address. */
+        data class Reach(val id: String) : PeerKey
     }
 
     private class History {
@@ -81,6 +83,13 @@ class NearbyGuard(
         val normalized = btAddress.uppercase()
         if (normalized.isEmpty()) return null
         val (visit, victim) = admit(PeerKey.Bluetooth(normalized), drop)
+        victim?.drop?.invoke()
+        return visit
+    }
+
+    /** Admits a stream of the service `reach` under the id it claims. Close the visit with the connection. */
+    fun enterReach(deviceId: String, drop: () -> Unit = {}): Visit? {
+        val (visit, victim) = admit(PeerKey.Reach(deviceId), drop)
         victim?.drop?.invoke()
         return visit
     }

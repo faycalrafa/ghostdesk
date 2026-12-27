@@ -116,10 +116,14 @@ internal fun nearbyOf(machine: SavedMachine, devices: List<NearbyDevice>): Nearb
 private fun folded(user: String): String = buildString { user.forEach { append(if (it in 'A'..'Z') it + 32 else it) } }
 
 /** The way to [device] when it is not the local network or Tailscale, for its card; null otherwise. */
-internal fun hubBadge(device: NearbyDevice?): String? = when (device?.routes?.minByOrNull { it.kind.ordinal }?.kind) {
-    NearbyRouteKind.BLUETOOTH -> "Bluetooth"
-    NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
-    else -> null
+internal fun hubBadge(device: NearbyDevice?): String? {
+    val route = device?.routes?.minByOrNull { it.kind.ordinal } ?: return null
+    return when (route.kind) {
+        NearbyRouteKind.BLUETOOTH -> "Bluetooth"
+        NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
+        NearbyRouteKind.REACH -> route.through.takeIf { route.via.isNotEmpty() }?.let { "Through ${nearbyPlain(it)}" }
+        else -> null
+    }
 }
 
 /** The device's address on Tailscale, as [SavedMachine.tailnetUrl] keeps it; empty when none is known. */

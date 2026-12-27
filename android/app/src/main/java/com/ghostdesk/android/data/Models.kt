@@ -64,7 +64,9 @@ data class AppSettings(
     /** The volume-down key is the talk key while the walkie-talkie screen is open. */
     val walkieVolumeKey: Boolean = false,
     /** Find and be found over Bluetooth when there is no network. */
-    val bluetoothWithoutNetwork: Boolean = true
+    val bluetoothWithoutNetwork: Boolean = true,
+    /** Search the networks of the routers above ours. */
+    val lookBehindRouter: Boolean = true
 )
 
 sealed interface MachineStatus {

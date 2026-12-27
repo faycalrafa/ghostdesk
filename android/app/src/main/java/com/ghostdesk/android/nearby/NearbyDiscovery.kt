@@ -35,8 +35,8 @@ private const val PROBE_MS = 2_000
 private const val PROBE_MISSES_MAX = 2
 private const val TAG = "Nearby"
 
-/** Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> BLUETOOTH. */
-enum class NearbyRouteKind { LAN, DIRECT, TAILNET, BLUETOOTH }
+/** Route kinds in priority order: LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH. */
+enum class NearbyRouteKind { LAN, DIRECT, TAILNET, REACH, BLUETOOTH }
 
 /** Where a device can be reached. [host] is the name of the saved computer that was asked and found there, if any. */
 data class NearbyRoute(
@@ -45,7 +45,10 @@ data class NearbyRoute(
     val kind: NearbyRouteKind = NearbyRouteKind.LAN,
     val host: String = "",
     val btAddress: String = "",
-    val btPsm: Int = 0
+    val btPsm: Int = 0,
+    /** For REACH: the id and the name of the device that passes on; empty over an own channel. */
+    val via: String = "",
+    val through: String = ""
 ) {
     constructor(
         address: InetAddress,
@@ -64,6 +67,10 @@ data class NearbyRoute(
     val bluetooth: Boolean get() = kind == NearbyRouteKind.BLUETOOTH
 
     companion object {
+        /** A route through a `reach` channel; it has no IP address of its own. */
+        fun reach(via: String = "", through: String = ""): NearbyRoute =
+            NearbyRoute(InetAddress.getLoopbackAddress(), 0, NearbyRouteKind.REACH, via = via, through = through)
+
         /** A Bluetooth L2CAP route with no IP address. */
         fun bluetooth(btAddress: String, btPsm: Int): NearbyRoute = NearbyRoute(
             address = InetAddress.getLoopbackAddress(),

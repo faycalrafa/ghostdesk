@@ -229,11 +229,11 @@ class BtServicesTest {
     @Test
     fun capsAndSlowReason() {
         assertEquals("slow", NearbyReply.parse(NearbyReply.refuse("slow").encode()).reason)
-        // 6 already registered (chat, friend, remote, av, folder, walkie); add 6 more => 12 total.
-        for (i in 1..6) {
+        // 6 already registered (chat, friend, remote, av, folder, walkie); add 10 more => 16 total.
+        for (i in 1..10) {
             assertTrue("register extra #$i", host.register(BtEchoService("extra${'a' + i}")))
         }
-        assertFalse("13th service must fail", host.register(BtEchoService("thirteen")))
+        assertFalse("17th service must fail", host.register(BtEchoService("seventeen")))
     }
 
     @Test

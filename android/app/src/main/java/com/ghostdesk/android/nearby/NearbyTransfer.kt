@@ -180,6 +180,15 @@ fun sendFiles(
     return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
 }
 
+/** How `reach/` opens a stream to a device: over its own channel when [via] is empty, else passed on by [via]. */
+internal fun interface ReachDial {
+    fun dial(via: String, id: String): Socket?
+}
+
+/** Set by [NearbyHub]; every way of dialling goes through it for a REACH route. */
+@Volatile
+internal var nearbyReachDial: ReachDial? = null
+
 internal typealias NearbyBluetoothDialer = (
     route: NearbyRoute,
     expectedId: String,
@@ -218,6 +227,11 @@ private fun reach(
     if (route.bluetooth) {
         val dial = dialBluetooth ?: throw NearbyException("unreachable")
         return dial(route, id, identity, ticket, clock, waits)
+    }
+    if (route.kind == NearbyRouteKind.REACH) {
+        val stream = nearbyReachDial?.dial(route.via, id) ?: throw NearbyException("unreachable")
+        ticket.attach(stream, orderly = false)
+        return nearbySecureStream(stream, id, identity, client = true, clock = clock, handshakeMs = waits.handshake)
     }
     // Without Tailscale such an address may belong to anybody.
     if (route.tailnet && ownTailnet() == null) throw NearbyException("unreachable")

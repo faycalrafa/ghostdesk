@@ -36,7 +36,7 @@ Executed top to bottom, one fresh subagent or session per slice (`icm/_rules/01-
 - [x] Slice 2 — Linux: search on every interface
 - [x] Slice 3 — Android: search on every interface
 - [x] Slice 4 — Linux: outer router, `reach` service
-- [ ] Slice 5 — Android: outer router, `reach` service
+- [x] Slice 5 — Android: outer router, `reach` service
 - [ ] Slice 6 — Isolated network test `reach-e2e`
 
 **Part B — people**

@@ -82,3 +82,16 @@ internal fun nearbyInterfaces(context: Context): List<Pair<NetworkInterface, Nea
         subnets.firstOrNull { address in it }?.let { iface to NearbySubnet(address, e.prefix) }
     }
 }
+
+/**
+ * The /24 of each router above ours that lies in no own network, at most two. These addresses may be dialled; who
+ * may connect to us does not change.
+ */
+internal fun outerSubnets(routers: List<ByteArray>?, own: List<NearbySubnet>): List<NearbySubnet> =
+    routers.orEmpty().filter { it.size == 4 }.map { InetAddress.getByAddress(it) as Inet4Address }
+        .filter { router ->
+            isLocalAddress(router) && !router.isLoopbackAddress && !router.isLinkLocalAddress && own.none { router in it }
+        }
+        .map { InetAddress.getByAddress(it.address.also { bytes -> bytes[3] = 0 }) }
+        .distinct().take(2)
+        .map { NearbySubnet(it, 24) }

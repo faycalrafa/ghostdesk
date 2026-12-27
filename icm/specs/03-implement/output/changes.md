@@ -78,3 +78,23 @@ Deviations:
   router's address.
 - `tr_settings.c` was condensed in places to stay at 500 lines; `nearbyOuter` is written only when false.
 - Transfers still report `lan` for the route `reach`; devices report `reach`.
+
+## Slice 5 — Android: outer router, `reach` service
+
+Files: `android/.../reach/{ReachService,ReachStreams}.kt` (new), `nearby/{NearbyDiscovery,NearbyMesh,NearbyAsk,
+NearbyTransfer,NearbyGuard,NearbySubnets,NearbyHub,NearbyServices,NearbyTailnet}.kt`, `data/Models.kt`,
+`ui/hub/HubDevices.kt`, `android/CONTEXT.md`.
+
+Tests added: `ReachTest.kt` (4). Changed for the new route and limits: `NearbyRoutesTest.kt`, `BtServicesTest.kt`.
+
+Deviations:
+- R3 `args` and `accept` args carry `"all":bool`, as Slice 4 wrote it; `node` is always false.
+- Not listed but needed: `NearbyServices.kt` (16 services, 48 channels, 8 for each device, as Linux; an open
+  `reach` channel alone does not count as busy, so it never keeps the app alive by itself) and
+  `NearbyTailnet.kt` (`asSelf`: behind the router our `hello` names no port but keeps our own key).
+- `NearbyListener.kt` is unchanged (`track` was enough). `ReachDial` and its holder are in `NearbyTransfer.kt`.
+- A phone sends no `list`, as it passes nothing on; an `open` with `to` gets `limit`. Datagrams `0x81` are dropped.
+- Streams need no pump thread: the writer itself waits for the window. `createReach`, `reachHello` and the
+  channel wrapper are in `ReachStreams.kt`.
+- `outerSubnets(routers, own)` takes the traced addresses; `NearbyHub` passes `ReachNative.traceOuter`.
+- `NearbyRoute` got `through` (the name) beside `via`; a few blank lines left `NearbyHub.kt` to stay under 500.

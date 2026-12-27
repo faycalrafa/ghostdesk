@@ -110,6 +110,8 @@ internal fun askHello(
     host: String, port: Int, identity: NearbyIdentity, hello: NearbyHello, clock: () -> Long = ::nearbyClock,
     onPeer: (String) -> Unit = {},
     onAnswer: (peerId: String, answer: NearbyHello, peer: InetAddress) -> Unit = { _, _, _ -> },
+    /** Shows the own key also with a hello that names nothing. */
+    asSelf: Boolean = false,
     allowed: (peer: InetAddress, local: InetAddress) -> Boolean
 ): NearbyDevice {
     val saved = host.endsWith(".ts.net")
@@ -119,7 +121,7 @@ internal fun askHello(
     try {
         plain.connect(InetSocketAddress(address, port), ASK_MS.toInt())
         if (!allowed(address, plain.localAddress)) throw NearbyException("unreachable")
-        val key = if (hello.port == 0) throwawayIdentity() else identity
+        val key = if (hello.port == 0 && !asSelf) throwawayIdentity() else identity
         val tls = nearbySslContext(key).socketFactory.createSocket(plain, address.hostAddress, port, false) as SSLSocket
         tls.useClientMode = true
         tls.enabledProtocols = tls.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
@@ -145,13 +147,14 @@ internal fun askHello(
 internal fun askHelloIfPaired(
     host: String, port: Int, identity: NearbyIdentity, hello: (String) -> NearbyHello, paired: (String) -> Boolean,
     onAnswer: (peerId: String, answer: NearbyHello, peer: InetAddress) -> Unit = { _, _, _ -> },
+    asSelf: Boolean = false,
     allowed: (peer: InetAddress, local: InetAddress) -> Boolean
 ): NearbyDevice {
     var id = ""
     val asStranger = runCatching { askHello(host, port, identity, NearbyHello(), onPeer = { id = it }, onAnswer = onAnswer, allowed = allowed) }
     val named = hello(id)
-    if (named.port == 0 || !paired(id)) return asStranger.getOrThrow()
-    return askHello(host, port, identity, named, onPeer = { if (it != id) throw NearbyException("identity") }, onAnswer = onAnswer, allowed = allowed)
+    if (named.port == 0 && !asSelf || !paired(id)) return asStranger.getOrThrow()
+    return askHello(host, port, identity, named, onPeer = { if (it != id) throw NearbyException("identity") }, onAnswer = onAnswer, allowed = allowed, asSelf = asSelf)
 }
 
 internal fun askHelloIfPaired(

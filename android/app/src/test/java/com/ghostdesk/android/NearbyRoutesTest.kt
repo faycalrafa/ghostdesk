@@ -28,7 +28,10 @@ class NearbyRoutesTest {
     @Test
     fun routeKindsFollowB6PriorityOrder() {
         assertEquals(
-            listOf(NearbyRouteKind.LAN, NearbyRouteKind.DIRECT, NearbyRouteKind.TAILNET, NearbyRouteKind.BLUETOOTH),
+            listOf(
+                NearbyRouteKind.LAN, NearbyRouteKind.DIRECT, NearbyRouteKind.TAILNET, NearbyRouteKind.REACH,
+                NearbyRouteKind.BLUETOOTH
+            ),
             NearbyRouteKind.entries
         )
 

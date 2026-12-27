@@ -23,6 +23,8 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
 import com.ghostdesk.android.folders.FolderHost
+import com.ghostdesk.android.reach.ReachNative
+import com.ghostdesk.android.reach.createReach
 import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
 import com.ghostdesk.android.screen.ScreenService
@@ -106,7 +108,6 @@ object NearbyHub {
     /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
     lateinit var av: AvService
         private set
-
     /** Casting, both directions. Only after [settings]. */
     lateinit var cast: CastService
         private set
@@ -195,10 +196,15 @@ object NearbyHub {
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
+            val reach = createReach(worker, { services }, { identity }, ::ownName, { repository.settings.value.who == NearbyWho.EVERYONE },
+                { trust.find(it) != null }, { friendStore.find(it) != null }, { needs.browse }, deviceList::value, { mesh.outer() },
+                { socket, id -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }) { mesh.onReach(it) }
+            services.register(reach); nearbyReachDial = reach
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,
-                { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value, ::mergeDevices
+                { trust.devices.value.map { it.id }.toSet() + friendStore.list.value.map { it.id }.toSet() }, deviceList::value,
+                { repository.settings.value.lookBehindRouter }, { ReachNative.traceOuter(1_000) }, ::mergeDevices
             )
             discovery = NearbyDiscovery(this.context, worker, mesh::onNetworkChanged, mesh::onNetwork)
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
@@ -216,7 +222,6 @@ object NearbyHub {
 
     /** From an activity's `onStart`. */
     fun appStarted(context: Context) { settings(context); change { it.copy(activities = it.activities + 1) } }
-
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */
     fun appStopped() {
         if (::voice.isInitialized) { voice.screen(false); walkie.screen(false) } // stops screen-held PTT while keeping notification reply alive
@@ -224,7 +229,6 @@ object NearbyHub {
     }
 
     internal fun serviceStarted(context: Context) { settings(context); change { it.copy(service = true) } }
-
     internal fun serviceStopped() = change { it.copy(service = false) }
 
     /** Android did not allow the service. Without this the switch would claim something untrue. */
@@ -276,10 +280,8 @@ object NearbyHub {
     private fun stop() {
         visibleNow.value = false
         listener.close(); kept.cancelAll()
-        walkie.leave(); pairer.cancel { true }
-        listener.cancelAll(); services.closeAll()
-        discovery.announce("", "", null); discovery.browse(false, "")
-        mesh.browse(false, ""); ble.stop()
+        walkie.leave(); pairer.cancel { true }; listener.cancelAll(); services.closeAll()
+        discovery.announce("", "", null); discovery.browse(false, ""); mesh.browse(false, ""); ble.stop()
     }
 
     /** Immediately refreshes mDNS, Tailscale/LAN mesh gossip, and BLE discovery. */
@@ -336,7 +338,6 @@ object NearbyHub {
     private fun ownName(): String = phoneName(context)
 
     /* ---- receiving ---- */
-
     private fun dial(device: NearbyDevice, ticket: NearbyTicket, used: (NearbyRoute) -> Unit = {}): NearbyLink =
         reach(device, { ownTailnetAddress(context) }, identity, ticket, SystemClock::elapsedRealtime, NearbyWaits(), ble::connectBluetooth, used)
 
@@ -349,7 +350,6 @@ object NearbyHub {
     }
 
     /* ---- transfers ---- */
-
     /** Sends the files behind [uris] to [device]. Returns what is wrong when nothing can be started. */
     fun send(context: Context, device: NearbyDevice, uris: List<Uri>): String? {
         if (uris.isEmpty()) return "There is nothing to send."
@@ -403,6 +403,7 @@ object NearbyHub {
 
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = kept.dismiss(id)
+
     /* ---- the account and pairing ---- */
 
     /** Sets or changes the username and passkey. [done] gets what is wrong, or null, on another thread: this takes a moment. */
@@ -417,7 +418,6 @@ object NearbyHub {
 
     /** The owner does not want an account for now, and is not asked again. */
     fun setupLater() = repository.update { it.copy(setupDone = true) }
-
     /** Ends every pairing with the old account, and tells those that can be reached. Blocks. */
     private fun applyAccount(account: NearbyAccount?): String? {
         val before = trust.devices.value

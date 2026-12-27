@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -165,7 +166,8 @@ internal class NearbyPeerIpStore(private val folder: File) {
  */
 internal class NearbyLanMesh(
     private val worker: ScheduledExecutorService,
-    private val subnets: () -> List<NearbySubnet>,
+    /** The own networks and those behind the router. */
+    private val dialable: () -> List<NearbySubnet>,
     private val ask: (host: String, port: Int, subnets: List<NearbySubnet>) -> NearbyDevice,
     private val clock: () -> Long = ::nearbyClock,
     private val onDevices: (List<NearbyDevice>) -> Unit
@@ -207,7 +209,7 @@ internal class NearbyLanMesh(
         guarded {
             if (looking == null) return@guarded
             val time = clock()
-            val nets = subnets()
+            val nets = dialable()
             for ((ip, port) in hints) {
                 if (port !in 1..65535 || !isShareableIpv4(ip)) continue
                 val addr = runCatching { InetAddress.getByName(ip) }.getOrNull() ?: continue
@@ -264,7 +266,7 @@ internal class NearbyLanMesh(
 
     internal fun tick() {
         if (looking == null) return
-        val nets = subnets()
+        val nets = dialable()
         if (nets.isEmpty()) return
         val now = clock()
         targets.entries.removeAll { !it.value.fromMdns && !it.value.busy && now - it.value.seenMs >= MESH_HINT_TTL_MS }
@@ -319,14 +321,24 @@ internal class NearbyMeshCoordinator(
     private val trusts: (String) -> Boolean,
     private val knownIds: () -> Set<String>,
     private val currentDevices: () -> List<NearbyDevice>,
+    private val lookBehind: () -> Boolean,
+    /** The routers above ours; blocks. */
+    private val traceOuter: () -> List<ByteArray>?,
     private val onChanged: () -> Unit
 ) {
     private val store = NearbyPeerIpStore(File(context.noBackupFilesDir, "nearby"))
     private var onLan = emptyList<NearbyDevice>()
     private var onLanMesh = emptyList<NearbyDevice>()
     private var onTailnet = emptyList<NearbyDevice>()
-    private val lanMesh = NearbyLanMesh(worker, { nearbySubnets(context) }, { host, port, nets ->
-        askWhoLan(host, port, nets, openPort(), ownName, user, identity(), everyone(), trusts, ::ownIps, ::peerHints) { id, ans, peer, p ->
+    private var onReach = emptyList<NearbyDevice>()
+    @Volatile
+    private var behindRouter = emptyList<NearbySubnet>()
+    private val tracing = AtomicBoolean()
+
+    /** Networks behind the router: they may be dialled, nobody there may connect for being in one. */
+    fun outer(): List<NearbySubnet> = if (lookBehind()) behindRouter else emptyList()
+    private val lanMesh = NearbyLanMesh(worker, { nearbySubnets(context) + outer() }, { host, port, nets ->
+        askWhoLan(host, port, nets, openPort(), ownName, user, identity(), everyone(), trusts, ::ownIps, ::peerHints, outer()) { id, ans, peer, p ->
             ingest(id, ans, peer, p)
         }
     }) { onLanMesh = it; onChanged() }
@@ -376,13 +388,32 @@ internal class NearbyMeshCoordinator(
         }
     }
 
+    /** Traces the routers again and searches what lies behind them. */
+    private fun searchOuter() {
+        if (!browsing || !lookBehind() || !tracing.compareAndSet(false, true)) return
+        thread(name = "nearby-outer", isDaemon = true) {
+            try {
+                behindRouter = outerSubnets(traceOuter(), nearbySubnets(context))
+                // From .0, which the search leaves out, so that the router is asked too.
+                outer().forEach { scan.run(it.address as Inet4Address, BEACON_PORT, ::heard) }
+            } catch (e: Exception) {
+                AppLog.w(TAG, "The search behind the router failed: $e")
+            } finally {
+                tracing.set(false)
+            }
+        }
+    }
+
     private fun scanSoon() {
         worker.schedule({
-            runCatching { scanNetworks(byHand = false) }.onFailure { AppLog.w(TAG, "The network search failed: $it") }
+            runCatching { scanNetworks(byHand = false); searchOuter() }.onFailure { AppLog.w(TAG, "The network search failed: $it") }
         }, SCAN_DELAY_MS, TimeUnit.MILLISECONDS)
     }
 
+    fun onReach(devices: List<NearbyDevice>) { onReach = devices; onChanged() }
+
     fun onNetworkChanged() {
+        behindRouter = emptyList()
         beacon.restart()
         if (browsing) scanSoon()
     }
@@ -392,7 +423,7 @@ internal class NearbyMeshCoordinator(
         paired: List<NearbyPaired>, removed: List<String>, mismatched: (String) -> Boolean,
         direct: NearbyDevice?, bluetooth: List<NearbyDevice>
     ): List<NearbyDevice> {
-        val merged = mergedDevices(onLan + onLanMesh, onTailnet, paired, removed, mismatched, listOfNotNull(direct), bluetooth)
+        val merged = mergedDevices(onReach + onLan + onLanMesh, onTailnet, paired, removed, mismatched, listOfNotNull(direct), bluetooth)
         recordRoutes(merged)
         return merged
     }
@@ -419,6 +450,7 @@ internal class NearbyMeshCoordinator(
         lanMesh.scanNow()
         beacon.burst()
         scanNetworks(byHand = true)
+        searchOuter()
     }
 
     fun recordRoutes(devices: List<NearbyDevice>) {
