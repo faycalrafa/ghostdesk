@@ -1,6 +1,7 @@
 #include "gd_services.h"
 
 #include "gd_av.h"
+#include "gd_call.h"
 #include "gd_cast.h"
 #include "gd_chat.h"
 #include "gd_friends.h"
@@ -22,6 +23,9 @@
 #define SLICE_MS 200
 
 /* Weak: tests that fake the nearby engine link the registry without the features. */
+#pragma weak gd_call_new
+#pragma weak gd_call_people
+#pragma weak gd_call_serve
 #pragma weak gd_chat_new
 #pragma weak gd_chat_serve
 #pragma weak gd_chat_devices_changed
@@ -110,6 +114,9 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (gd_cast_new && n && trust && (s->cast = gd_cast_new(s, trust))) gd_cast_serve(s->cast);
     if (gd_link_new && n && trust && (s->link = gd_link_new(s, trust))) gd_link_serve(s->link);
     if (gd_screen_new && n && trust && (s->screen = gd_screen_new(s, trust))) gd_screen_serve(s->screen);
+    gd_call_t *call = gd_call_new && n && trust ? gd_call_new(s, trust) : NULL;
+    if (call && s->chat && gd_chat_people) gd_call_people(call, gd_chat_people(s->chat));
+    if (call) gd_call_serve(call);
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }

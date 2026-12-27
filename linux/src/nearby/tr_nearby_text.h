@@ -29,6 +29,9 @@ void tr_nearby_quoted_name(const char *name, char *out, size_t cap);
  * "·" that joins them. `cap` of `out` is TR_NEARBY_PERSON_CAP. */
 void tr_nearby_person(const char *user, const char *name, char *out);
 
+/* "Karim is calling": the notification of a ringing call. */
+void tr_nearby_call_title(const char *name, char *out, size_t cap);
+
 /* Why a request to control failed, as a sentence for people. Never NULL. */
 const char *tr_nearby_access_failure_text(const char *reason);
 

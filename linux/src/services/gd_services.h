@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gd_chat_contacts.h" /* gd_talk_t */
 #include "nearby/tr_nearby.h"
 #include "tr_json.h"
 
@@ -25,6 +26,25 @@ typedef struct {
 } gd_service_ops_t;
 
 typedef struct gd_services gd_services_t;
+
+/* The people of the chat, for the services that talk (C6, R9). None of these may be called with a
+ * lock of the chat held; `busy` is called with the walkie-talkie's held and takes none. */
+typedef struct {
+    /* The contact of a device, "" for none, and how a talk from them is answered. */
+    gd_talk_t (*talk_of)(void *user, const char *device_id, char contact[GD_CHAT_ID_LEN + 1]);
+    /* Is this device on the card of somebody accepted here, or of a friend? */
+    bool (*knows)(void *user, const char *device_id);
+    /* The devices of a contact that are in reach, at most TR_NEARBY_DEVICES_MAX; -1 for no such
+     * contact, -2 for a blocked one. */
+    int (*devices_of)(void *user, const char *contact, char (*ids)[GD_CHAT_ID_LEN + 1]);
+    void (*busy)(void *user, bool recording, bool talking);
+    /* The name of a contact, "" without one. */
+    void (*name_of)(void *user, const char *contact, char out[64]);
+    /* A call ended: one line of the chat, kept here and on the own devices. `ms`: 0 when it never
+     * opened; `call`: its id, 16 hex. */
+    void (*call_line)(void *user, const char *contact, const char *call, bool out, int64_t ms, const char *why);
+    void *user;
+} gd_people_t;
 
 /* `n` and `trust` must outlive every call but gd_services_free(). */
 gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust);

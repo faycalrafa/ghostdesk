@@ -9,7 +9,7 @@
 #define NAME_MAX_BYTES 255
 
 static const char *const STATES[] = {"waiting", "delivered", "seen", "new", "read"};
-static const char *const KINDS[] = {"text", "file", "voice", "react", "ask"};
+static const char *const KINDS[] = {"text", "file", "voice", "react", "ask", "call"};
 
 bool gd_chat_id_ok(const char *id) {
     return id && strlen(id) == GD_CHAT_ID_LEN && strspn(id, "0123456789abcdef") == GD_CHAT_ID_LEN;
@@ -150,7 +150,7 @@ bool gd_chat_msg_parse(const tr_jv_t *v, gd_chat_msg_t *m) {
     const char *kind = tr_jv_str(tr_jv_get(v, "kind"), "text");
     size_t s = 0, k = 0;
     while (s < 5 && strcmp(STATES[s], state) != 0) ++s;
-    while (k < 5 && strcmp(KINDS[k], kind) != 0) ++k;
+    while (k < 6 && strcmp(KINDS[k], kind) != 0) ++k;
     if (!gd_chat_id_ok(id) || s == 5 || !tr_jv_is_bool(out) || !tr_jv_is_int(at) ||
         tr_jv_bool(out, false) != (s <= GD_CHAT_SEEN)) {
         return false;
@@ -159,7 +159,7 @@ bool gd_chat_msg_parse(const tr_jv_t *v, gd_chat_msg_t *m) {
     m->out = tr_jv_bool(out, false);
     m->state = (gd_chat_state_t)s;
     m->at = tr_jv_i64(at, 0);
-    m->kind = k < 5 ? (gd_chat_kind_t)k : GD_KIND_TEXT;
+    m->kind = k < 6 ? (gd_chat_kind_t)k : GD_KIND_TEXT;
     m->told = tr_jv_bool(tr_jv_get(v, "told"), false);
     m->gone = tr_jv_bool(tr_jv_get(v, "gone"), false);
     m->lost = tr_jv_bool(tr_jv_get(v, "lost"), false);
@@ -170,6 +170,10 @@ bool gd_chat_msg_parse(const tr_jv_t *v, gd_chat_msg_t *m) {
               take_num(tr_jv_get(v, "c"), NUMBER_MAX, &c);
     if (tr_jv_is_int(tr_jv_get(v, "sort"))) m->sort = tr_jv_i64(tr_jv_get(v, "sort"), m->at);
     m->c = (uint64_t)c;
+    if (ok && m->kind == GD_KIND_CALL) {
+        ok = take_num(tr_jv_get(v, "ms"), NUMBER_MAX, &m->ms) &&
+             take_str(tr_jv_get(v, "why"), m->why, 0, sizeof(m->why) - 1, "abcdefghijklmnopqrstuvwxyz");
+    }
     bool carries = m->kind == GD_KIND_FILE || m->kind == GD_KIND_VOICE;
     if (ok && carries && !m->gone) ok = (m->file = take_file(file)) != NULL;
     if (ok && m->kind == GD_KIND_REACT && !m->reply[0]) ok = false;
@@ -237,6 +241,10 @@ static void common_json(tr_jb_t *jb, const gd_chat_msg_t *m, size_t max_points, 
     tr_jb_kv_str(jb, "state", STATES[m->state]);
     if (m->kind != GD_KIND_TEXT) tr_jb_kv_str(jb, "kind", KINDS[m->kind]);
     if (m->reply[0]) tr_jb_kv_str(jb, "reply", m->reply);
+    if (m->kind == GD_KIND_CALL) {
+        tr_jb_kv_int(jb, "ms", m->ms);
+        tr_jb_kv_str(jb, "why", m->why);
+    }
     if (m->file) file_json(jb, m->file, view);
     if (m->gone) tr_jb_kv_bool(jb, "gone", true);
     if (m->lost) tr_jb_kv_bool(jb, "lost", true);

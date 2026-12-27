@@ -251,6 +251,7 @@ void gd_chat_receive(gd_chat_t *c, const link_t *l, const tr_jv_t *root, char na
     const tr_jv_t line = {.type = TR_JV_OBJECT, .u.obj = {.pairs = pairs, .count = count}};
     gd_chat_msg_t m;
     if (!stored && gd_chat_msg_parse(&line, &m)) {
+        if (m.kind == GD_KIND_CALL) m.kind = GD_KIND_TEXT; /* only this person's devices tell of calls */
         /* A small file is stored and acknowledged only with its bytes. */
         if (m.file && m.file->size <= GD_CHAT_SMALL) {
             gd_chat_want(c, l, &m, name, notice);

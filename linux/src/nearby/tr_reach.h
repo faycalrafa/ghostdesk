@@ -22,6 +22,19 @@ void tr_reach_set_node(tr_nearby_t *n, bool node);
  * empty, else passed on by `through`. -1 with errno ENOENT (gone), EDQUOT (limit) or ECONNREFUSED. */
 int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
 
+/* ---- datagrams (R3, kind 0x81), in tr_reach_pass.c ---- */
+
+/* Called without a lock for each datagram of the device `from`. One listener; NULL: none. */
+typedef void (*tr_reach_dgram_fn)(void *user, const char *from, const uint8_t *data, size_t len);
+void tr_reach_dgram_listen(tr_nearby_t *n, tr_reach_dgram_fn fn, void *user);
+/* A stream of its own for datagrams to `to`, over its own channel or through who reaches it.
+ * Blocks until `deadline` at most. */
+bool tr_reach_dgram_open(tr_nearby_t *n, const char *to, int64_t deadline);
+/* Droppable. False without a stream to `to` (ours, or else one it opened), or above 1 400 bytes. */
+bool tr_reach_dgram_send(tr_nearby_t *n, const char *to, const uint8_t *data, size_t len);
+/* Ends every stream of datagrams with `to`. */
+void tr_reach_dgram_close(tr_nearby_t *n, const char *to);
+
 #ifdef TR_REACH_INTERNAL
 #include "tr_nearby.h"
 
@@ -54,6 +67,8 @@ typedef struct {
     int other_at;
     bool gone;            /* the far side said shut: give out what is held, then end */
     bool limited;         /* passed on for a stranger */
+    bool dgram;           /* carries datagrams alone: it has no socket here */
+    char peer[TR_NEARBY_ID_LEN + 1]; /* who is at the other end of one that ends here */
     reach_chunk_t *head, *tail;
     size_t held, unconfirmed, taken;
     int error; /* of a DEAD one */
@@ -98,6 +113,8 @@ struct tr_reach {
     int wake_fd;
     bool node;
     reach_link_t *links[REACH_LINKS_MAX];
+    tr_reach_dgram_fn dgram_fn;
+    void *dgram_user;
     reach_want_t wants[TR_NEARBY_DEVICES_MAX];
 };
 
@@ -110,6 +127,8 @@ void tr_reach_wake(const reach_link_t *l);
 int tr_reach_slot_locked(const reach_link_t *l);
 void tr_reach_say_locked(reach_link_t *l, const char *type, uint32_t s, const char *key, const char *value);
 void tr_reach_release_locked(reach_stream_t *st);
+void tr_reach_dgram_mark_locked(reach_stream_t *st);
+bool tr_reach_dgram_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
 /* tr_reach_stream.c, without the lock */
 void *tr_reach_pump(void *arg);
 void tr_reach_message(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t *m);

@@ -230,6 +230,10 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat_blob.c
   src/services/gd_chat_fetch.c
   src/services/gd_chat_sync.c
+  src/services/gd_call.c
+  src/services/gd_call_page.c
+  src/services/gd_call_bridge.c
+  src/services/gd_call_serve.c
   src/services/gd_sync.c
   src/services/gd_sync_records.c
   src/services/gd_sync_store.c
@@ -1240,6 +1244,56 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     target_link_libraries(${t} PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
+
+  add_executable(test_call
+    tests/test_call.c
+    src/services/gd_call.c
+    src/services/gd_call_page.c
+    src/services/gd_call_bridge.c
+    src/services/gd_call_serve.c
+    src/services/gd_services.c
+    src/services/gd_friends.c
+    src/services/gd_chat.c
+    src/services/gd_chat_deliver.c
+    src/services/gd_chat_page.c
+    src/services/gd_chat_actions.c
+    src/services/gd_chat_compose.c
+    src/services/gd_chat_voice.c
+    src/services/gd_walkie_sound.c
+    src/services/gd_voice.c
+    src/services/gd_jitter.c
+    src/services/gd_walkie.c
+    src/services/gd_walkie_channel.c
+    src/services/gd_walkie_judge.c
+    src/services/gd_walkie_page.c
+    src/services/gd_walkie_room.c
+    src/services/gd_chat_store.c
+    src/services/gd_chat_msg.c
+    src/services/gd_chat_contacts.c
+    src/services/gd_chat_media.c
+    src/services/gd_chat_blob.c
+    src/services/gd_chat_fetch.c
+    src/services/gd_chat_sync.c
+    src/services/gd_sync.c
+    src/services/gd_sync_records.c
+    src/services/gd_sync_store.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_call PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_call PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_call PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_call PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
+  add_test(NAME test_call COMMAND test_call)
 
   add_executable(test_chat
     tests/test_chat.c

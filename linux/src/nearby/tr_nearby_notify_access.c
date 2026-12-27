@@ -95,14 +95,15 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
     char summary[TR_NOTIFY_PERSON_CAP + 64], body[TR_NOTIFY_BODY_CAP], out[16] = "";
     tr_notify_person(p->user, p->name, person);
     /* A request to be friends is state, not a waiting channel: it names the person (R4). */
-    const bool request = strcmp(p->service, "request") == 0;
+    const bool request = strcmp(p->service, "request") == 0, call = strcmp(p->service, "call") == 0;
     char who[TR_NOTIFY_NAME_CAP], device[TR_NOTIFY_NAME_CAP];
     tr_notify_name(p->user[0] ? p->user : p->name, who);
     tr_notify_name(p->name, device);
     if (request) snprintf(summary, sizeof(summary), "%s wants to be friends", who);
+    else if (call) tr_nearby_call_title(p->name, summary, sizeof(summary));
     else snprintf(summary, sizeof(summary), "%s %s", person, wish(p));
     if (s->shown.prompt.over) {
-        if (s->notice[0]) tr_notify_end(s, NULL, summary, "The request ended.", out);
+        if (s->notice[0]) tr_notify_end(s, NULL, summary, call ? "The call stopped ringing." : "The request ended.", out);
         return;
     }
     (void)tr_nearby_code(p->peer_id, code);
@@ -112,8 +113,9 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
         snprintf(body, sizeof(body), "To reach %s, this computer leaves its Wi-Fi for a while.\nDevice code %s%s",
                  person, code, tr_notify_lookalike(s, p->peer_id, p->user));
     }
-    tr_notify_ask(s, request ? "allow=Accept" : "allow=Allow",
-                  strcmp(p->service, "chat") == 0 ? "refuse=Block" : "refuse=Refuse", summary, body, out);
+    tr_notify_ask(s, request ? "allow=Accept" : call ? "allow=Answer" : "allow=Allow",
+                  strcmp(p->service, "chat") == 0 ? "refuse=Block" : call ? "refuse=Decline" : "refuse=Refuse",
+                  summary, body, out);
     if (!actions->prompt_answer) return;
     if (strcmp(out, "allow") == 0) actions->prompt_answer(actions->user, p->id, true);
     if (strcmp(out, "refuse") == 0) actions->prompt_answer(actions->user, p->id, false);

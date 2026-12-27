@@ -21,7 +21,7 @@
 /* Own messages wait, are delivered or seen; received ones are new or read. A state only rises. */
 typedef enum { GD_CHAT_WAITING, GD_CHAT_DELIVERED, GD_CHAT_SEEN, GD_CHAT_NEW, GD_CHAT_READ } gd_chat_state_t;
 
-typedef enum { GD_KIND_TEXT, GD_KIND_FILE, GD_KIND_VOICE, GD_KIND_REACT, GD_KIND_ASK } gd_chat_kind_t;
+typedef enum { GD_KIND_TEXT, GD_KIND_FILE, GD_KIND_VOICE, GD_KIND_REACT, GD_KIND_ASK, GD_KIND_CALL } gd_chat_kind_t;
 
 typedef struct {
     char *name; /* as sent: clean it before showing or saving */
@@ -46,6 +46,8 @@ typedef struct {
     int64_t sort; /* 0 when not placed yet */
     uint64_t c;   /* the store's number of the last change */
     bool told, gone, lost, held;
+    int64_t ms;   /* of a call: 0 when it never opened */
+    char why[16]; /* of a call: why it ended */
 } gd_chat_msg_t;
 
 typedef struct {

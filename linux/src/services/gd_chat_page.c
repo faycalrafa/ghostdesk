@@ -223,6 +223,44 @@ static void busy(void *user, bool recording, bool talking) {
     gd_chat_voice_walkie(((gd_chat_t *)user)->voice, recording, talking);
 }
 
+/* ---- for calls (gd_call) ---- */
+
+static void name_of(void *user, const char *contact, char out[64]) {
+    gd_chat_t *c = user;
+    char id[GD_CHAT_ID_LEN + 1];
+    out[0] = '\0';
+    pthread_mutex_lock(&c->mu);
+    const gd_contact_t *k = gd_chat_resolve(c, contact, id) ? gd_contacts_find(c->contacts, id) : NULL;
+    if (k) snprintf(out, 64, "%s", k->name);
+    pthread_mutex_unlock(&c->mu);
+}
+
+/* "Call · 3 min", "Missed call", "Declined call" or "No answer": what an app shows that does not
+ * know the kind `call`. Never sent to the other side; the id is the same on every own device that
+ * tells of this call. */
+static void call_line(void *user, const char *contact, const char *call, bool out, int64_t ms, const char *why) {
+    gd_chat_t *c = user;
+    char id[GD_CHAT_ID_LEN + 1], text[48];
+    if (ms > 0) snprintf(text, sizeof(text), "Call · %lld min", (long long)((ms + 59999) / 60000));
+    else snprintf(text, sizeof(text), "%s", out ? "No answer" : strcmp(why, "declined") ? "Missed call" : "Declined call");
+    gd_chat_msg_t m = {.out = out, .kind = GD_KIND_CALL, .told = true, .ms = ms, .text = text,
+                       .at = gd_chat_clock_ms(CLOCK_REALTIME)};
+    m.sort = m.at;
+    snprintf(m.id, sizeof(m.id), "%.16s%.16s", call, call);
+    snprintf(m.why, sizeof(m.why), "%s", why);
+    pthread_mutex_lock(&c->mu);
+    const gd_contact_t *k = gd_chat_resolve(c, contact, id) ? gd_chat_reach(c, contact, id) : NULL;
+    thread_t *t = k && !k->blocked ? gd_chat_thread_of(c, k->id) : NULL;
+    if (t && !gd_chat_message_of(t, m.id)) {
+        bool missed = !out && ms == 0 && strcmp(why, "declined") != 0 && !gd_chat_viewed(c, k->id);
+        m.state = out ? GD_CHAT_DELIVERED : missed ? GD_CHAT_NEW : GD_CHAT_READ;
+        (void)gd_chat_log_add(c->dir, &t->log, &m);
+        (void)gd_chat_save(c);
+    }
+    pthread_mutex_unlock(&c->mu);
+}
+
 gd_walkie_people_t gd_chat_people(gd_chat_t *c) {
-    return (gd_walkie_people_t){.talk_of = talk_of, .knows = knows, .devices_of = devices_of, .busy = busy, .user = c};
+    return (gd_walkie_people_t){.talk_of = talk_of, .knows = knows, .devices_of = devices_of, .busy = busy,
+                                .name_of = name_of, .call_line = call_line, .user = c};
 }

@@ -137,3 +137,71 @@ void tr_reach_take_list(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_
     pthread_mutex_unlock(&r->mu);
     free(next);
 }
+
+/* ---- datagrams ---- */
+
+void tr_reach_dgram_listen(tr_nearby_t *n, tr_reach_dgram_fn fn, void *user) {
+    struct tr_reach *r = n->reach;
+    if (!r) return;
+    pthread_mutex_lock(&r->mu);
+    r->dgram_fn = fn;
+    r->dgram_user = user;
+    pthread_mutex_unlock(&r->mu);
+}
+
+bool tr_reach_dgram_open(tr_nearby_t *n, const char *to, int64_t deadline) {
+    struct tr_reach *r = n->reach;
+    if (!r) return false;
+    char through[TR_NEARBY_ID_LEN + 1] = "";
+    pthread_mutex_lock(&n->mu);
+    const tr_nearby_seen_t *d = tr_nearby_listed_locked(n, to);
+    if (d) snprintf(through, sizeof(through), "%s", d->routes[TR_NEARBY_REACH].via);
+    pthread_mutex_unlock(&n->mu);
+    pthread_mutex_lock(&r->mu);
+    if (tr_reach_link_locked(r, to)) through[0] = '\0'; /* its own channel */
+    pthread_mutex_unlock(&r->mu);
+    return tr_reach_dgram_dial(n, through, to, deadline);
+}
+
+bool tr_reach_dgram_send(tr_nearby_t *n, const char *to, const uint8_t *data, size_t len) {
+    struct tr_reach *r = n->reach;
+    if (!r || !len || len > REACH_DGRAM_MAX) return false;
+    uint8_t frame[4 + REACH_DGRAM_MAX];
+    memcpy(frame + 4, data, len);
+    pthread_mutex_lock(&r->mu);
+    reach_link_t *link = NULL;
+    uint32_t s = 0;
+    bool ours = false;
+    for (size_t k = 0; k < REACH_LINKS_MAX && !ours; ++k) {
+        reach_link_t *l = r->links[k];
+        for (int i = 0; l && !l->dead && i < REACH_STREAMS_MAX && !ours; ++i) {
+            const reach_stream_t *st = &l->st[i];
+            if (st->state != REACH_OPEN || !st->dgram || st->gone || strcmp(st->peer, to) != 0) continue;
+            link = l;
+            s = st->s;
+            ours = (st->s & 1) == (l->next_s & 1);
+        }
+    }
+    if (link) {
+        for (int i = 0; i < 4; ++i) frame[i] = (uint8_t)(s >> (24 - 8 * i));
+        (void)tr_nearby_channel_send(link->ch, REACH_DGRAM, frame, len + 4, true);
+    }
+    pthread_mutex_unlock(&r->mu);
+    return link != NULL;
+}
+
+void tr_reach_dgram_close(tr_nearby_t *n, const char *to) {
+    struct tr_reach *r = n->reach;
+    if (!r) return;
+    pthread_mutex_lock(&r->mu);
+    for (size_t k = 0; k < REACH_LINKS_MAX; ++k) {
+        reach_link_t *l = r->links[k];
+        for (int i = 0; l && !l->dead && i < REACH_STREAMS_MAX; ++i) {
+            reach_stream_t *st = &l->st[i];
+            if (st->state != REACH_OPEN || !st->dgram || strcmp(st->peer, to) != 0) continue;
+            if (!st->gone) tr_reach_say_locked(l, "shut", st->s, "why", "ended");
+            tr_reach_release_locked(st);
+        }
+    }
+    pthread_mutex_unlock(&r->mu);
+}

@@ -151,6 +151,10 @@ static void took(reach_link_t *l, reach_stream_t *st, size_t len) {
 /* A stream that ends at a socket here. True when bytes moved. */
 static bool turn_local(reach_link_t *l, reach_stream_t *st, uint8_t *frame, short *events) {
     bool moved = false;
+    if (st->dgram) {
+        if (st->gone) tr_reach_release_locked(st);
+        return false;
+    }
     if (st->head) {
         ssize_t w = send(st->fd, st->head->data + st->head->off, st->head->len - st->head->off,
                          MSG_DONTWAIT | MSG_NOSIGNAL);
@@ -261,18 +265,33 @@ static int stream_of(const reach_link_t *l, uint32_t s) {
     return -1;
 }
 
+/* The socket here closes: whoever waits at its other end sees the end. */
+void tr_reach_dgram_mark_locked(reach_stream_t *st) {
+    st->dgram = true;
+    if (st->fd >= 0) close(st->fd);
+    st->fd = -1;
+}
+
 void tr_reach_data(struct tr_reach *r, tr_nearby_channel_t *c, uint8_t kind, const uint8_t *data, size_t len) {
     if (len <= 4 || len - 4 > (kind == REACH_DGRAM ? REACH_DGRAM_MAX : REACH_CHUNK)) return;
     uint32_t s = (uint32_t)data[0] << 24 | (uint32_t)data[1] << 16 | (uint32_t)data[2] << 8 | data[3];
+    tr_reach_dgram_fn give = NULL;
+    void *user = NULL;
+    char from[TR_NEARBY_ID_LEN + 1] = "";
     pthread_mutex_lock(&r->mu);
     reach_link_t *l = tr_reach_link_of_locked(r, c);
     int at = l ? stream_of(l, s) : -1;
     reach_stream_t *st = at >= 0 ? &l->st[at] : NULL;
     if (!st || st->state != REACH_OPEN || st->gone) {
         /* nothing to carry it */
-    } else if (kind == REACH_DGRAM) { /* only passed on; droppable */
+    } else if (kind == REACH_DGRAM) { /* droppable */
         uint8_t copy[4 + REACH_DGRAM_MAX];
-        if (st->other) {
+        if (!st->other) { /* for us */
+            tr_reach_dgram_mark_locked(st);
+            give = r->dgram_fn;
+            user = r->dgram_user;
+            memcpy(from, st->peer, sizeof(from));
+        } else {
             const reach_stream_t *p = &st->other->st[st->other_at];
             memcpy(copy, data, len);
             for (int i = 0; i < 4; ++i) copy[i] = (uint8_t)(p->s >> (24 - 8 * i));
@@ -296,6 +315,7 @@ void tr_reach_data(struct tr_reach *r, tr_nearby_channel_t *c, uint8_t kind, con
         }
     }
     pthread_mutex_unlock(&r->mu);
+    if (give) give(user, from, data + 4, len - 4);
 }
 
 static int error_of(const char *why) {
@@ -329,13 +349,14 @@ static void answered_locked(reach_link_t *l, reach_stream_t *st, const char *typ
 }
 
 /* An `open` without `to`: the stream is for us. Returns the far end of the socket, or -1. */
-static int take_locked(reach_link_t *l, uint32_t s) {
+static int take_locked(reach_link_t *l, uint32_t s, const char *from) {
     int at = tr_reach_slot_locked(l), pair[2];
     if (at < 0 || socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, pair) != 0) {
         tr_reach_say_locked(l, "shut", s, "why", "limit");
         return -1;
     }
     l->st[at] = (reach_stream_t){.state = REACH_OPEN, .s = s, .fd = pair[0]};
+    snprintf(l->st[at].peer, sizeof(l->st[at].peer), "%s", from);
     tr_reach_say_locked(l, "ok", s, NULL, NULL);
     return pair[1];
 }
@@ -369,7 +390,7 @@ void tr_reach_message(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t 
             } else if (to[0]) {
                 tr_reach_pass_locked(l, (uint32_t)s, to, from_close, to_close);
             } else {
-                give = take_locked(l, (uint32_t)s);
+                give = take_locked(l, (uint32_t)s, from[0] ? from : l->device);
                 key = tr_nearby_reach_key(from[0] ? from : l->device);
             }
         }
@@ -389,7 +410,8 @@ void tr_reach_message(struct tr_reach *r, tr_nearby_channel_t *c, const tr_jv_t 
     if (give >= 0 && !tr_nearby_accept_conn(r->n, give, key)) close(give); /* its end then reads EOF */
 }
 
-int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline) {
+/* With `dgram` the stream is for datagrams alone and the socket returned is only closed. */
+static int dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline, bool dgram) {
     struct tr_reach *r = n->reach;
     int pair[2], out = -1, error = ENOENT;
     if (!r) {
@@ -418,6 +440,10 @@ int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t d
         error = ECONNREFUSED;
         if (st->s == s && st->state == REACH_OPEN && !l->dead) {
             out = pair[1];
+            if (dgram) {
+                snprintf(st->peer, sizeof(st->peer), "%s", to);
+                tr_reach_dgram_mark_locked(st);
+            }
         } else {
             if (st->s == s && st->state == REACH_DEAD) error = st->error;
             if (st->s == s) {
@@ -431,4 +457,14 @@ int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t d
     pthread_mutex_unlock(&r->mu);
     if (out < 0) errno = error;
     return out;
+}
+
+int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline) {
+    return dial(n, through, to, deadline, false);
+}
+
+bool tr_reach_dgram_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline) {
+    int fd = dial(n, through, to, deadline, true);
+    if (fd >= 0) close(fd);
+    return fd >= 0;
 }

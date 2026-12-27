@@ -372,3 +372,46 @@ Deviations:
   room and sound-buffer tests moved there, `WalkieTest.kt` went over 500 lines).
 - `WalkieScreen.kt` looks for channels whatever the switch says; the radio marks on the hub still follow it.
 - The notification of a request to join still says "wants to talk with you"; the dialog has the right words.
+
+## Slice 15 — Linux: service `call`, signalling
+
+Files: `linux/src/services/gd_call{.c,_serve.c,_page.c,_bridge.c,.h,_internal.h}` (new), `gd_services.{c,h}`,
+`gd_walkie.h`, `gd_chat_{page,msg,deliver}.c`, `gd_chat_store.h`, `linux/src/nearby/{tr_reach.h,tr_reach_stream.c,
+tr_reach_pass.c,tr_nearby_text.{c,h},tr_nearby_notify_access.c}`, `linux/CMakeLists.txt`, `linux/CONTEXT.md`,
+`icm/_rules/11-stack-adapters.md`.
+
+Tests added: `linux/tests/test_call.c`.
+
+Hub (for Slice 16). `services.call`: `{"state":"idle"|"ringing_out"|"ringing_in"|"open","id","mode":"call",
+"contact","name","device","incoming","since" (ms since 1970; 0 when idle),"media":{"mic","cam","screen","w","h"},
+"theirs":{same},"why" (only when idle: of the last end),"ice":[] (servers, empty until the Internet slices),
+"seq","signals":[{"n","type":"sdp","sdp":{"type":"offer"|"answer","sdp"}} | {"n","type":"ice","ice":{"c","mid","line"}}]}`.
+Signals are the other side's, the last 64, oldest first, gone when the call ends; `n` never starts again.
+`why`: `ended`, `declined`, `timeout`, `taken`, `busy`, `off`, `hidden`, `unpaired`, `old`, `connection`, or another
+channel reason. Actions `POST /api/hub/call/<x>`: `start {contact}` (400, 404, 409 with a sentence), `take {}`,
+`decline {}` (409 unless ringing in), `end {}` (always 200), `signal {sdp:{type,sdp}}` or `{ice:{c,mid,line}}`
+(409 unless open), `media {mic,cam,screen,w?,h?}` (409 when idle; sent when open). The caller offers once `open`.
+Chat messages of kind `call` carry `out`, `ms` (0: never opened), `why` and an English `text`.
+
+Deviations (Android, Slice 17, does the same where it speaks to the wire or the store):
+- `mode` `screen` is answered `unavailable` for own devices and `unpaired` for others: it comes with Slice 19.
+- "bye" is the channel's own `bye` with its reason; `take` and `no` are JSON packets. The caller's other channels
+  close with `taken`; the service is `fast_only`, quiet 0.
+- A blocked person is also found by the verified card in `args`, whose id is the contact of a device the chat does
+  not know yet. The caller ends ringing at 45 s, the asked side at 50 s.
+- Datagram stream (R3, `0x81`): no new field. Its opener sends no data on it; the receiver, at the first datagram,
+  closes what waits there for TLS and keeps the stream. Each side sends on the stream it opened, else on the other's,
+  and opens one again (at most once a second) when it has none. It is shut when the call ends.
+- The bridge takes datagrams from this computer's own addresses only; candidate
+  `candidate:lo 1 udp 1 <ip> <port> typ host`, `mid` "0", `line` 0. It exists where that side's channel runs over
+  `reach`; a side that dialled the other directly has none.
+- Chat line: record kind `call` with `ms`, `why`; id = the call id twice (32 hex), so two own devices tell of one call
+  once; `told` true, never sent to the other person, a peer's `call` becomes `text`. Texts `Call · N min`,
+  `Missed call`, `Declined call`, `No answer`. A missed call counts as unread. Not logged: `taken`, and for the
+  caller `old`, `off`, `hidden`, `unpaired`, `unreachable`, `identity`, `limit` (nothing rang).
+- `call/start` also takes the id of a listed device that has no contact yet.
+- `gd_call_serve.c` is a fourth source file (the line cap). `gd_walkie.h` keeps `gd_walkie_people_t` as a name of
+  `gd_people_t`. Not listed but needed: the chat files for the line, `tr_reach_pass.c` and `tr_reach.h` for the
+  datagrams, `tr_nearby_notify_access.c` for the buttons, `CMakeLists.txt`.
+- On the Linux host "Answer" opens `/usr/bin/ghostdesk-desktop` when it was answered from the notification.
+

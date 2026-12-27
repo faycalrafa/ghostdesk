@@ -263,6 +263,14 @@ void tr_nearby_person(const char *user, const char *name, char *out) {
     snprintf(out, TR_NEARBY_PERSON_CAP, "%s \u00B7 %s", who, device);
 }
 
+void tr_nearby_call_title(const char *name, char *out, size_t cap) {
+    char shown[TR_NEARBY_DISPLAY_CAP];
+    tr_nearby_display_name(name, shown, sizeof(shown));
+    char safe[TR_NEARBY_DISPLAY_CAP * 5];
+    tr_nearby_escape(shown, safe, sizeof(safe));
+    snprintf(out, cap, "%s is calling", safe);
+}
+
 const char *tr_nearby_access_failure_text(const char *reason) {
     static const char *const texts[][2] = {
         {"declined", "The other computer refused."},
