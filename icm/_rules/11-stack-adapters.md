@@ -55,6 +55,7 @@ The product is Lightsout. These stay as they were, so that installed copies upda
 | Test (Linux mDNS, isolated) | `unshare -rn sh -c 'ip link set lo up; ip link set lo multicast on; ip route add 224.0.0.0/4 dev lo; ctest --test-dir linux/build-full -R "^test_mdns$" --output-on-failure'` |
 | Build (Linux Full) | `cmake -S linux -B linux/build-full -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=ON && cmake --build linux/build-full` |
 | Build (Linux Headless CLI) | `cmake -S linux -B linux/build-headless -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF && cmake --build linux/build-headless` |
+| Test (Linux, networks of namespaces; never package this build) | `cmake -S linux -B linux/build-hooks -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF -DGHOSTDESK_TEST_HOOKS=ON && cmake --build linux/build-hooks && python3 .blocks/reach-e2e.py --bin linux/build-hooks/ghostdesk-cli` |
 | Package (`.deb` Full + Headless) | `./scripts/build-local-deb.sh` |
 | Package (desktop app, after its build and runtime) | `bash linux/packaging/deb/build-desktop-deb.sh --version <ver> --out-dir dist && python3 .blocks/desktop-deb.py --deb dist/ghostdesk-desktop_<ver>_<arch>.deb` |
 | Build (Windows x64, paused) | `pwsh windows/build.ps1 -Architecture x64` (CI/release paused by owner request 2026-12-26) |
@@ -75,7 +76,7 @@ The product is Lightsout. These stay as they were, so that installed copies upda
 |---|---|
 | File extensions covered by size cap | `.c`, `.h`, `.cpp`, `.hpp`, `.js`, `.mjs`, `.css`, `.html`, `.py`, `.sh`, `.yml`, `.yaml`, `.json`, `.toml` |
 | Max source lines | `500` (ported upstream files >500 lines carry explicit `cap-exception:` headers) |
-| Extra folders `check_caps.py` skips | `build-full`, `build-headless`, `assets` (plus default skips) |
+| Extra folders `check_caps.py` skips | `build-full`, `build-headless`, `build-hooks`, `assets` (plus default skips) |
 | Generated files (never hand-edit) | Wayland protocol headers/sources in `build*/`, `dist/*.deb`, minified web copies in staging |
 | Design aesthetic | Linear / Obsidian Dark: canvas `#111113`, chrome `#171719`, surface `#1B1B1E`/`#1E1E21`, active `#262629`, borders `rgba(255,255,255,0.08)`/`0.06`, text `#E4E4E7`/`#8E8E93`, CTA `#F4F4F5` on `#111113`, monospace chips `#8FB2F2` on `rgba(255,255,255,0.07)`, status `#4ADE80`/`#5CB874` & `#F87171`/`#E06C75`; no neon gradients or glowing shadows |
 

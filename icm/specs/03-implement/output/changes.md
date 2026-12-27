@@ -98,3 +98,27 @@ Deviations:
   channel wrapper are in `ReachStreams.kt`.
 - `outerSubnets(routers, own)` takes the traced addresses; `NearbyHub` passes `ReachNative.traceOuter`.
 - `NearbyRoute` got `through` (the name) beside `via`; a few blank lines left `NearbyHub.kt` to stay under 500.
+
+## Slice 6 — Isolated network test `reach-e2e`
+
+Files: `.blocks/{reach-e2e.py,reach_net.py}` (new), `.blocks/INDEX.md`, `.github/workflows/ci.yml`,
+`linux/CMakeLists.txt` (option `GHOSTDESK_TEST_HOOKS`, default OFF), `linux/src/nearby/tr_nearby_guard.c`
+(`GHOSTDESK_TEST_LAN_IF` in `tr_nearby_is_lan`, test builds only), `tests/CONTEXT.md`,
+`icm/_rules/11-stack-adapters.md`, `icm/_tools/check_caps.py`.
+
+Tests added: stories `two-nets`, `no-multicast`, `two-routers`, `hotspot`, and the control `one-net`.
+
+Result against the installed 3.0.1 (`/usr/bin/ghostdesk` copied, `--fake-sysfs`): `one-net` passes; `two-nets`
+("middle lists first, second"), `no-multicast` ("one lists two"), `two-routers` ("inner lists outer") and
+`hotspot` ("laptop lists friend") fail, each by timeout. This proves the causes of findings F1. On the 3.1.0
+test build all five pass, the four of the run in about 2 s. No fault in the product code of Slices 2 or 4 showed.
+
+Deviations:
+- `--fake-sysfs`: 3.0.1 has no test hook and would refuse every veth, failing for the wrong reason. The option
+  mounts a made-up `/sys/class/net` in the test's own mount namespace, so that the old build sees hardware.
+- `--stories` and `--log-dir` were added, and the control story `one-net`.
+- `two-routers` also checks that the outer host's way to the inner one is `reach`.
+- As root (the CI runner) the script uses `unshare -nm` without a user namespace, and CI runs it with `sudo`:
+  Ubuntu 24.04 refuses user namespaces to others, and the run would be skipped.
+- `check_caps.py` (not listed) skips `build-hooks`, as it does the other build folders.
+- The CI step itself has not run yet.

@@ -5,3 +5,4 @@ pass
 - Slice 3: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug BUILD SUCCESSFUL; NearbyBeaconTest 4/4; check_caps 0 violations
 - Slice 4: pass — cmake --build linux/build-full; ctest -E '^test_mdns$' 73/73, test_reach among them; check_caps 0 violations
 - Slice 5: pass — Gradle testDebugUnitTest, lintDebug, assembleDebug BUILD SUCCESSFUL; ReachTest 4/4; check_caps 0 violations
+- Slice 6: pass — reach-e2e on build-hooks ok, four stories (3.0.1 fails all four); no GHOSTDESK_TEST_LAN_IF in build-full; ctest nearby|reach 21/21; check_caps 0 violations

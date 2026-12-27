@@ -7,6 +7,7 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -190,6 +191,11 @@ bool tr_nearby_is_lan(const char *sysfs, const char *name) {
     char base[IF_NAMESIZE + 1];
     snprintf(base, sizeof(base), "%.*s", (int)strcspn(name, ":"), name);
     if (!base[0] || base[0] == '.' || strchr(base, '/')) return false;
+#ifdef GHOSTDESK_TEST_HOOKS
+    /* veth has no hardware behind it: the network test names its prefix. */
+    const char *test = getenv("GHOSTDESK_TEST_LAN_IF");
+    if (test && test[0] && strncmp(base, test, strlen(test)) == 0) return true;
+#endif
     return leads_to_hardware(sysfs, base, 2);
 }
 

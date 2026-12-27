@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 project(GhostDeskLinux LANGUAGES C)
 
 option(GHOSTDESK_ENABLE_HUB_UI "Build full host (ON) or headless CLI (OFF)" ON)
+# For .blocks/reach-e2e.py, which builds networks of veth pairs. Never in a package.
+option(GHOSTDESK_TEST_HOOKS "Take interfaces named by GHOSTDESK_TEST_LAN_IF for real ones" OFF)
+if(GHOSTDESK_TEST_HOOKS)
+  add_compile_definitions(GHOSTDESK_TEST_HOOKS)
+endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
