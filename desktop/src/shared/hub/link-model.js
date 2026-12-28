@@ -1,11 +1,15 @@
 // The way to a device when there is no network, as pure functions: no DOM, no network.
 
 const SENTENCES = { busy: 'hub.link.busy', denied: 'hub.link.denied', radio: 'hub.link.radio', timeout: 'hub.link.timeout' };
-const ROUTES = { bluetooth: 'hub.route.bluetooth', direct: 'hub.route.direct' };
+// `node` is not here: the caller says who passes on.
+const ROUTES = {
+  lan: 'hub.route.lan', tailnet: 'hub.route.tailnet', internet: 'hub.route.internet', router: 'hub.route.router',
+  direct: 'hub.route.direct', bluetooth: 'hub.route.bluetooth',
+};
 
-// The i18n key of a device's route badge; '' on the local network and elsewhere.
+// The i18n key of the way to a device; '' for a word we do not know.
 export function routeKey(device) {
-  return ROUTES[device?.route] ?? '';
+  return Object.hasOwn(ROUTES, device?.route) ? ROUTES[device.route] : '';
 }
 
 // What the banner of the direct connection says: null for nothing. `opening` can be cancelled.

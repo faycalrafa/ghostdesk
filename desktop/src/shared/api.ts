@@ -138,6 +138,14 @@ export interface HostCalls {
   netSet: (change: { on?: boolean; relays?: string[] }) => Done;
   /** Looks for somebody by username and device code; takes up to 20 s. */
   netFind: (user: string, code: string) => { found: { id: string; name: string; user: string } };
+  /** The text that finds this person (R13), and the rows of its QR picture. */
+  netCode: () => { text: string; rows: string[] };
+  /** Finds whom a code names; a friend code of a phone also asks them. Takes up to 18 s. */
+  netOpen: (text: string) => { found: { id: string; name: string; user: string; relation: 'friend' | 'stranger' }; friends?: boolean };
+
+  /** The own picture: a JPEG of 256 × 256 in base64, at most 48 KB. */
+  faceSet: (data: string) => Done;
+  faceClear: () => Done;
 
   directOn: (on: boolean) => Done;
   directPort: (port: number) => Done;
@@ -151,6 +159,10 @@ export interface HostCalls {
 
 /** What the main process does without the host. */
 export interface SystemCalls {
+  /** The clipboard's text when it holds a Lightsout code. */
+  pasteCode: () => string;
+  /** The code that the app was started with (`system.link`) is on the screen. */
+  linkTaken: () => void;
   startHost: () => void;
   stopHost: () => void;
   startAtLogin: (on: boolean) => void;
@@ -160,6 +172,10 @@ export interface SystemCalls {
   openPeer: (id: string) => void;
   copyPeerUrl: (id: string) => void;
   revealDownloads: () => void;
+  /** Puts what is in this clipboard into that of an own device; `why`: nothing was sent. */
+  clipSend: (id: string) => { send?: string; why?: 'empty' | 'large' };
+  /** Starts the app again, so that it runs what an update brought. Not while in a call. */
+  restartApp: () => void;
 }
 
 export type Calls = HostCalls & SystemCalls;
@@ -178,6 +194,8 @@ export interface Bridge {
   copy(text: string): Promise<void>;
   /** The bytes of a picture in a chat, at most 1 MiB. */
   media(contact: string, message: string): Promise<Uint8Array>;
+  /** The picture of a person, a JPEG of at most 48 KB; `self`: the own one. */
+  face(person: string): Promise<Uint8Array>;
   /** Sends a JPEG of at most 1 MiB that the page made. */
   sendPhoto(contact: string, bytes: Uint8Array, info: PhotoInfo): Promise<void>;
   /** The bytes of a picture that the host has ready. */
@@ -194,5 +212,5 @@ export const CHANNEL = {
   call: 'ghostdesk:call', state: 'ghostdesk:state', ready: 'ghostdesk:ready', files: 'ghostdesk:files',
   folder: 'ghostdesk:folder', copy: 'ghostdesk:copy', picture: 'ghostdesk:picture',
   copyPicture: 'ghostdesk:copy-picture', savePicture: 'ghostdesk:save-picture',
-  media: 'ghostdesk:media', sendPhoto: 'ghostdesk:send-photo',
+  media: 'ghostdesk:media', sendPhoto: 'ghostdesk:send-photo', face: 'ghostdesk:face',
 } as const;

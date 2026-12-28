@@ -377,7 +377,17 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
     fun picture(done: (Bitmap?) -> Unit): Unit = picture(again = true, done)
 
     @RequiresApi(30)
-    private fun picture(again: Boolean, done: (Bitmap?) -> Unit) {
+    private fun picture(again: Boolean, done: (Bitmap?) -> Unit): Unit = shot { bitmap, code ->
+        if (again && code == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) main.postDelayed({ picture(false, done) }, PICTURE_AGAIN_MS)
+        else {
+            if (code != 0) AppLog.w("Remote", "Android gives no picture of the screen: $code")
+            done(bitmap)
+        }
+    }
+
+    /** One try. [done] gets the picture, or null with Android's code (0: it came and could not be read), as [picture]. */
+    @RequiresApi(30)
+    fun shot(done: (Bitmap?, Int) -> Unit) {
         val away = Executor { thread(name = "screen-picture", isDaemon = true) { it.run() } }
         takeScreenshot(Display.DEFAULT_DISPLAY, away, object : TakeScreenshotCallback {
             override fun onSuccess(shot: ScreenshotResult) = done(
@@ -389,16 +399,10 @@ class RemoteAccessibilityService : AccessibilityService(), RemoteHands {
                 } catch (e: Throwable) { // no memory, too
                     AppLog.w("Remote", "The picture of the screen cannot be read: ${e.javaClass.simpleName}")
                     null
-                }
+                }, 0
             )
 
-            override fun onFailure(code: Int) {
-                if (again && code == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) main.postDelayed({ picture(false, done) }, PICTURE_AGAIN_MS)
-                else {
-                    AppLog.w("Remote", "Android gives no picture of the screen: $code")
-                    done(null)
-                }
-            }
+            override fun onFailure(code: Int) = done(null, code)
         })
     }
 

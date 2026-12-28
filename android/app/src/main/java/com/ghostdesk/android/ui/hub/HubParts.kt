@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.data.TransferUiState
+import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.nearby.ownAdvertisedIps
+import com.ghostdesk.android.nearby.ownTailnetAddress
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.ltr
@@ -63,6 +67,13 @@ internal fun OwnCode(code: String, modifier: Modifier = Modifier.padding(start =
                 "This phone's code", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(code, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurface)
+            val net by NearbyHub.net.state.collectAsState()
+            val ways = remember(net) {
+                ownWays(ownAdvertisedIps(context), ownTailnetAddress(context)?.hostAddress, net.state == "ready")
+            }
+            if (ways.isNotEmpty()) Text(
+                ways, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         TextButton(onClick = {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)

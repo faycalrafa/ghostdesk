@@ -135,7 +135,11 @@ test('the end of a call is said to who made it', () => {
   expect(endWords('busy', 'Karim', false)).toBe('Karim is in another call.');
   expect(endWords('unreachable', 'Karim', false)).toBe('No direct way to Karim. A computer in node mode would help.');
   expect(endWords('connection', 'Karim', true)).toBe('The connection was lost.');
+  expect(endWords('locked', 'Karim', false)).toBe('Unlock Karim first.');
   expect([endWords('ended', 'Karim', false), endWords('timeout', 'Karim', true)]).toEqual(['', '']);
+  expect(endWords('declined', 'Karim', false, true)).toBe('Karim did not allow it.');
+  expect(endWords('unpaired', 'Karim', false, true)).toBe("Update the app on Karim's device.");
+  expect(endWords('timeout', 'Karim', false, true)).toBe('Karim did not answer.');
 });
 
 test('a call is a line of the chat', () => {
@@ -212,9 +216,13 @@ test('questions about the screen and a look at an own device', () => {
   const device = { id, type: 'phone', relation: 'own', online: true, removed: false } as Parameters<typeof deviceTiles>[0];
   const services = app.hub!.services.call ? app.hub!.services : { ...app.hub!.services, call };
   const labels = (change: object) => deviceTiles({ ...device, ...change }, services).map((tile) => tile.label);
-  expect(labels({})).toContain('See and control');
+  expect(labels({})).toContain('Control');
   expect(labels({ type: 'desktop' })).toContain('See live');
-  expect(labels({ relation: 'friend' })).not.toContain('See and control');
+  expect(labels({ relation: 'friend' })).toContain('Control');
+  expect(labels({ relation: 'friend', type: 'desktop' })).not.toContain('See live');
+  expect(labels({ relation: 'stranger' })).not.toContain('Control');
+  const asking = { ...call, mode: 'screen' as const, state: 'ringing_out' as const };
+  expect(renderToStaticMarkup(<CallBar call={asking} />)).toContain('Asking Karim for control');
 });
 
 test('the page of a shared screen: the menu, control, and no microphone for a look', () => {

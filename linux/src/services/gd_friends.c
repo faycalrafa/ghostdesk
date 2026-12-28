@@ -1,5 +1,6 @@
 #include "gd_friends.h"
 
+#include "gd_face.h"
 #include "nearby/tr_nearby_notify.h"
 
 #include <pthread.h>
@@ -11,6 +12,9 @@
 #pragma weak tr_nearby_notify_start
 #pragma weak tr_nearby_notify_stop
 #pragma weak tr_nearby_notify_prompts
+/* Weak: tests of the registry link it without the pictures. */
+#pragma weak gd_face_sha
+#pragma weak gd_face_read
 
 #define SHOWN_ID 16 /* a notification's id holds the first half of the key */
 
@@ -22,6 +26,18 @@ struct gd_friends {
     tr_nearby_notify_t *notify; /* started with the first request */
     size_t shown;
 };
+
+bool gd_services_face(gd_services_t *s, const char *person, gd_chat_media_fn fn, void *user) {
+    gd_face_t *face = s ? gd_services_face_of(s) : NULL;
+    return face && gd_face_read && gd_face_read(face, person, fn, user);
+}
+
+void gd_services_face_kv(gd_services_t *s, tr_jb_t *jb, const char *person) {
+    gd_face_t *face = gd_services_face_of(s);
+    char sha[65] = "";
+    if (face && gd_face_sha) gd_face_sha(face, person, sha);
+    tr_jb_kv_str(jb, "face", sha);
+}
 
 static tr_nearby_friends_t *store(const gd_friends_t *f) { return tr_nearby_friends_of(f->n); }
 
@@ -114,13 +130,14 @@ static const tr_nearby_device_t *seen(const tr_nearby_device_t *list, size_t cou
     return NULL;
 }
 
-static void add_head(tr_jb_t *jb, const tr_nearby_friend_t *e) {
+static void add_head(const gd_friends_t *f, tr_jb_t *jb, const tr_nearby_friend_t *e) {
     char code[TR_NEARBY_CODE_LEN + 1] = "";
     (void)tr_nearby_code(e->id, code);
     tr_jb_kv_str(jb, "key", key_of(e));
     tr_jb_kv_str(jb, "user", e->user);
     tr_jb_kv_str(jb, "name", e->name);
     tr_jb_kv_str(jb, "code", code);
+    gd_services_face_kv(f->s, jb, e->person);
 }
 
 static void add_requests(gd_friends_t *f, tr_jb_t *jb, const char *name, tr_nearby_friend_list_t of) {
@@ -129,7 +146,7 @@ static void add_requests(gd_friends_t *f, tr_jb_t *jb, const char *name, tr_near
     tr_jb_kv_arr_begin(jb, name);
     for (size_t i = 0; i < count; ++i) {
         tr_jb_obj_begin(jb);
-        add_head(jb, &list[i]);
+        add_head(f, jb, &list[i]);
         tr_jb_kv_int(jb, "at", list[i].since);
         tr_jb_obj_end(jb);
     }
@@ -148,7 +165,7 @@ void gd_friends_state(gd_friends_t *f, tr_jb_t *jb, const tr_nearby_device_t *de
         bool online = seen(devices, count, e->id) != NULL;
         for (size_t k = 0; !online && card && k < card->count; ++k) online = seen(devices, count, card->devices[k]);
         tr_jb_obj_begin(jb);
-        add_head(jb, e);
+        add_head(f, jb, e);
         tr_jb_kv_bool(jb, "online", online);
         tr_jb_kv_bool(jb, "remote", e->remote);
         tr_jb_kv_arr_begin(jb, "devices");

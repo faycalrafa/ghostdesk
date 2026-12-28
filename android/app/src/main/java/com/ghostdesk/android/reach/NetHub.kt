@@ -301,7 +301,18 @@ internal class NetHub(
     fun want(id: String): Boolean = wanted() && onThread { people.want(id, clock()) } == true
 
     /** A search by hand; [done] gets who was found, or null and why not, on another thread. */
-    fun find(user: String, code: String, done: (NetFound?, String) -> Unit) = netFind(this, host, people, user, code, done)
+    fun find(user: String, code: String, done: (NetFound?, String) -> Unit) = find(user, code, null, NET_FIND_MS, done)
+
+    /** With what a code of R13 says of the device, and at most [ms] long. */
+    fun find(user: String, code: String, first: NetRecord?, ms: Long, done: (NetFound?, String) -> Unit) =
+        netFind(this, host, people, user, code, first, ms, done)
+
+    /** For our code of R13: our public address, and up to two nodes with theirs. Not on the net thread. */
+    fun invitePlaces(): Pair<ByteArray?, List<Pair<String, ByteArray?>>> {
+        val nodes = host.nodes().take(2)
+        return onThread { ReachNative.netOutside(net) to nodes.map { it to people.publicAddress(it) } }
+            ?: (null to nodes.map { it to null })
+    }
 
     /* ---- streams ---- */
 

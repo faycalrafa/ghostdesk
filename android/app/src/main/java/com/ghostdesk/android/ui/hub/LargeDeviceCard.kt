@@ -73,6 +73,7 @@ internal fun LargeDeviceCard(item: HubItem, status: MachineStatus?, waiting: Boo
                     StatusLine(item, status, waiting)
                 }
                 if (radio) RadioMark()
+                PasteButton(item, actions)
                 CardMenu(item.name) { options = true }
             }
             val buttons = listOfNotNull(

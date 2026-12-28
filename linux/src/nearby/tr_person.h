@@ -42,6 +42,8 @@ typedef struct {
  * signature and every `was` verify. Whether the sender is in it is for tr_card_names(). */
 bool tr_card_parse(const tr_jv_t *v, tr_card_t *out);
 bool tr_card_names(const tr_card_t *c, const char *device_id);
+/* Whether `sig_hex` is a signature of `data` by the key `public_hex`. */
+bool tr_card_verify(const char *public_hex, const char *sig_hex, const void *data, size_t len);
 void tr_card_json(tr_jb_t *jb, const tr_card_t *c); /* writes the object */
 /* Both parsed or issued cards: whether `next` may take the place of `stored`. */
 bool tr_card_replaces(const tr_card_t *next, const tr_card_t *stored);

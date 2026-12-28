@@ -6,7 +6,7 @@ params: --bin PATH (required), --mb N (size of the sent file, default 8), --chat
 effects: read, exec; everything runs in its own network and temporary folders, away from the installed GhostDesk and the desktop session; --android also writes android/app/build
 example: python3 .blocks/nearby-e2e.py --bin linux/build-headless/ghostdesk-cli --android
 """
-import argparse, hashlib, http.client, json, os, pty, socket, ssl, struct, subprocess, sys, tempfile, termios, time
+import base64, argparse, hashlib, http.client, json, os, pty, socket, ssl, struct, subprocess, sys, tempfile, termios, time
 from pathlib import Path
 
 import nearby_e2e_chat
@@ -380,6 +380,10 @@ def android_pairing(host, td, step, seen, ident):
 
     restart(); run("account", 0, "", "account", "set", "karim", typed=SECRET + "\n"); code = listed(); tell("account")
     told("paired 1"); step("paired by Android", lambda: host.paired() == [ident])
+    told("clip sent"); copied = host.home / "clipboard"
+    step("clip from Android", lambda: copied.exists() and copied.read_text() == "from the phone")
+    page = nearby_e2e_chat.Hub(sys.modules[__name__], host)
+    page.post("clip/send", id=ident, type="text/plain", data=base64.b64encode(b"from the computer").decode()); told("clip got")
     told("sent 1"); need("direct file", (host.down / "direct from phone.txt").stat().st_size == 9)
     run("direct to Android", 0, "Sent.", "send", "--to", code, small)
     told("removed 1"); step("removed here too", unpaired); tell("removed there")
@@ -403,7 +407,13 @@ def android_pairing(host, td, step, seen, ident):
     asked = step("friend request", lambda: seen() or page.state().get("asked"))[0]
     run("accept the friend", 0, "", "nearby", "friends", "accept", asked["code"])
     step("friends on the host", lambda: seen() or page.state().get("friends")); told("befriended")
-    return ["account both ways", "direct both ways", "control", "removal", "other passkey", "stranger allowed and refused", "friends"]
+    # Pictures, both ways: the host's is the fixture's, the phone's another one.
+    face = json.loads((ROOT / "tests/fixtures/face.json").read_text())["jpeg"]
+    told("face set"); page.post("face/set", data=face)
+    theirs = lambda: seen() or page.state()["friends"][0].get("face")
+    step("the phone's picture here", lambda: theirs() not in (None, "", hashlib.sha256(base64.b64decode(face)).hexdigest()))
+    told("face got"); tell("face seen")
+    return ["account both ways", "clip", "direct both ways", "control", "removal", "other passkey", "stranger allowed and refused", "friends", "face"]
 
 
 def android(binary, td, mb, classpath):
@@ -411,6 +421,8 @@ def android(binary, td, mb, classpath):
     host, big, empty = Host(binary, td / "a", 17682), td / "big.bin", td / "empty"
     big.write_bytes(os.urandom(mb << 20)); empty.touch(); test = None
     subprocess.run(["ip", "addr", "add", "100.64.0.1/32", "dev", "lo"], check=True)
+    # No clipboard here: a stand-in keeps what the host copies.
+    (host.home / "bin" / "wl-copy").write_text('#!/bin/sh\ncat > "$HOME/clipboard"\n'); (host.home / "bin" / "wl-copy").chmod(0o755)
     try:
         host.start(); wait("identity", lambda: host.state().get("code"))
         pem = (host.config / "nearby-key.pem").read_text()

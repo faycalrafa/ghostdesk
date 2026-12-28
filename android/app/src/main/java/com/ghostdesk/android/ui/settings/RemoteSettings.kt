@@ -1,6 +1,8 @@
 package com.ghostdesk.android.ui.settings
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -23,8 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ghostdesk.android.call.projectsWithoutAsking
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.nearby.NearbyHub
+import com.ghostdesk.android.theme.CodeTextStyle
+import com.ghostdesk.android.theme.ltr
 import com.ghostdesk.android.remote.RemoteAccessibilityService
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.tv.LocalTv
+import com.ghostdesk.android.ui.shell.PageRow
+import com.ghostdesk.android.ui.shell.RowLine
 
 private fun serviceOn(context: Context): Boolean =
     context.getSystemService(AccessibilityManager::class.java)
@@ -61,9 +73,51 @@ internal fun rememberRemoteOn(): State<Boolean> {
 
 /** What the accessibility service is for, whether it is on, and the way to Android's switch. */
 @Composable
-internal fun RemotePage() {
+internal fun RemotePage(onShareLink: () -> Unit) {
     val on by rememberRemoteOn()
     RemotePage(on)
+    OwnControlCard()
+    if (!LocalTv.current) PageRow(Icons.Outlined.Share, "Share a control link", onShareLink) {
+        RowLine("A browser can see and control this phone, after your yes")
+    }
+}
+
+/** Whether own devices need a yes, and how they get video without Android's question. */
+@Composable
+private fun OwnControlCard() {
+    val context = LocalContext.current
+    val repository = remember { NearbyHub.settings(context) }
+    val settings by repository.settings.collectAsState()
+    var spared by remember { mutableStateOf(projectsWithoutAsking(context)) }
+    LifecycleResumeEffect(context) {
+        spared = projectsWithoutAsking(context)
+        onPauseOrDispose {}
+    }
+    SettingsCard {
+        SettingSwitchRow(
+            title = "My devices need no yes",
+            subtitle = "Your own devices control this phone at once while it is unlocked. You always see a notification with Stop.",
+            checked = settings.ownControl,
+            onCheckedChange = { checked -> repository.update { it.copy(ownControl = checked) } }
+        )
+        if (!spared) {
+            val command = "adb shell appops set ${context.packageName} PROJECT_MEDIA allow"
+            Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Smooth video without a question: connect this phone to a computer with adb and run",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(command, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    onClick = {
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("Command", command))
+                    },
+                    modifier = Modifier.tvFocus(), shape = MaterialTheme.shapes.small
+                ) { Text("Copy") }
+            }
+        }
+    }
 }
 
 @Composable

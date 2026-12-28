@@ -9,6 +9,7 @@ import { ChatList, askText, chatEntries } from '../src/ui/chat/ChatList.tsx';
 import { ThreadPage } from '../src/ui/chat/Thread.tsx';
 import { fitting } from '../src/ui/chat/Composer.tsx';
 import { FileRow } from '../src/ui/chat/Media.tsx';
+import { faceOf } from '../src/ui/parts/Face.ts';
 import { FILES_AT_ONCE, within } from '../src/ui/chat/photo.ts';
 import emoji from '../../web/emoji.json';
 import { contactOf, knownDevices } from '../src/ui/devices/deviceModel.ts';
@@ -152,4 +153,12 @@ test('an address is found by message and number, and only http and https open', 
   expect(linkOf(app.hub, id, 1)).toBeNull();
   expect(linkOf(app.hub, 'nothing', 0)).toBeNull();
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'smb://x', '']) expect(webAddress(bad), bad).toBeNull();
+});
+
+test('a person with a picture keeps the letter until it is there', () => {
+  const state = structuredClone(app);
+  state.hub!.services.chat!.threads[0]!.face = 'ab'.repeat(32);
+  expect(page(state)).toMatch(/class="avatar"><span aria-hidden="true">/);
+  expect(faceOf(state.hub, state.hub!.services.chat!.threads[0]!.id)).toBe('ab'.repeat(32));
+  expect(faceOf(state.hub, 'f'.repeat(32))).toBe(undefined);
 });

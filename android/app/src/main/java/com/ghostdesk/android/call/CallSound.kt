@@ -13,8 +13,10 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.app.Person
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.face.faceShown
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.tv.isTv
 import com.ghostdesk.android.ui.call.CallRingActivity
@@ -107,13 +109,16 @@ internal class CallRinger(private val context: Context) {
             val builder = NotificationCompat.Builder(context, CALLS)
                 .setSmallIcon(android.R.drawable.stat_sys_phone_call)
                 .setContentTitle("$name is calling")
+                .setLargeIcon(faceShown.value?.bitmap(state.contact))
                 .setContentIntent(open)
                 .setFullScreenIntent(open, true)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setOngoing(true)
             if (Build.VERSION.SDK_INT >= 31) {
-                builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(Person.Builder().setName(name).build(), decline, answer))
+                builder.setStyle(NotificationCompat.CallStyle.forIncomingCall(Person.Builder().setName(name).setIcon(
+                    faceShown.value?.bitmap(state.contact)?.let(IconCompat::createWithBitmap)
+                ).build(), decline, answer))
             } else builder.addAction(0, "Decline", decline).addAction(0, "Answer", answer)
             manager.notify(RING_ID, builder.build().apply { flags = flags or Notification.FLAG_INSISTENT })
         } catch (e: Exception) {

@@ -10,8 +10,10 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { CHANNEL } from '../shared/api.ts';
 import type { AppState, Reply, SystemState } from '../shared/api.ts';
 import { setStartAtLogin, startsAtLogin } from './autostart.ts';
-import { buildCall, isHostCall, mediaOf, pictureOf, shareArea } from './calls.ts';
-import { HostError, PICTURE_MAX, callHost, fetchMedia, fetchPicture, sendPhoto } from './host.ts';
+import { buildCall, codeFrom, codeLink, faceOf, isHostCall, mediaOf, pictureOf, shareArea, shownAnswer } from './calls.ts';
+import { clipSend } from './clip.ts';
+import type { ClipPicture } from './clip.ts';
+import { HostError, PICTURE_MAX, callHost, fetchFace, fetchMedia, fetchPicture, sendPhoto } from './host.ts';
 import { createLeaving } from './leaving.ts';
 import { followState } from './state.ts';
 import type { Follower } from './state.ts';
@@ -19,13 +21,15 @@ import { PAGES, linkOf, ownAddresses, runHost, webAddress } from './system.ts';
 import { ORIGIN, claimScheme, createWindow, lockDown, serveInterface } from './window.ts';
 
 /** Not `__dirname`: the bundler would write this computer's folder into it. */
-const built = () => join(app.getAppPath(), 'dist');
+const built = () => join(globalThis.lightsoutApp?.dir || app.getAppPath(), 'dist');
 
 let window: BrowserWindow | null = null;
 let follower: Follower | null = null;
 let waiting = new Set<string>();
 /** A call that this window takes part in: it ends when the window goes. */
 let inCall = false;
+/** A code that the app was started with, until the page took it. */
+let link = codeLink(process.argv);
 const leaving = createLeaving();
 
 // Asking systemd starts a program, so the answer is kept for a minute.
@@ -36,7 +40,8 @@ function atLogin(): Promise<boolean> {
 }
 
 const system = async (): Promise<SystemState> => ({
-  appVersion: app.getVersion(), addresses: ownAddresses(), startAtLogin: await atLogin(), packaged: app.isPackaged,
+  appVersion: globalThis.lightsoutApp?.version ?? app.getVersion(), stale: globalThis.lightsoutApp?.stale ?? false,
+  addresses: ownAddresses(), startAtLogin: await atLogin(), packaged: app.isPackaged, ...(link ? { link } : {}),
 });
 
 function browse(address: string | null) {
@@ -59,7 +64,20 @@ function attention(state: AppState) {
   if (fresh && window && !window.isFocused()) window.flashFrame(true);
 }
 
+async function clipPicture(): Promise<ClipPicture | null> {
+  for (const item of await clipboard.read()) {
+    const type = (['image/png', 'image/jpeg'] as const).find((one) => item.types.includes(one));
+    if (type) return { type, bytes: Buffer.from(await ((await item.getType(type)) as Blob).arrayBuffer()) };
+  }
+  return null;
+}
+
 const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
+  clipSend: (id) => clipSend(id, {
+    picture: clipPicture, text: () => clipboard.readText(), call: (call) => callHost(call), runtime: process.env.XDG_RUNTIME_DIR,
+  }),
+  pasteCode: async () => codeFrom(await clipboard.readText()),
+  linkTaken: () => { link = ''; },
   startHost: () => runHost('up'),
   stopHost: () => runHost('stop'),
   startAtLogin: (on) => {
@@ -81,6 +99,12 @@ const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
     clipboard.writeText(url);
   },
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
+  restartApp: async () => {
+    if (inCall) throw new Error('Lightsout is in a call.');
+    await tidyUp();
+    app.relaunch();
+    app.exit(0);
+  },
 };
 
 /** Where the shared screen is: only this process knows the displays. */
@@ -92,9 +116,9 @@ function withArea(media: unknown): unknown {
 
 async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   if (typeof name === 'string' && Object.hasOwn(SYSTEM, name)) {
-    await SYSTEM[name]!(...values);
+    const value = await SYSTEM[name]!(...values);
     follower?.refresh();
-    return {};
+    return name === 'clipSend' || name === 'pasteCode' ? value : {};
   }
   if (!isHostCall(name)) throw new Error('Invalid request.');
   if (name === 'callMedia') values = [withArea(values[0])];
@@ -103,9 +127,7 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access), 'open');
   else if (name === 'copyControlUrl') follower?.expect(String((result as { access?: unknown }).access), 'copy');
   else if (!['remoteEvents', 'walkieScan', 'callSignal', 'callMedia'].includes(name)) follower?.refresh();
-  // The new session code comes with the status; nothing of an answer is needed but these.
-  const { channel, transfer, pairing, ok } = result as Record<string, unknown>;
-  return { channel, transfer, pairing, ok };
+  return shownAnswer(name, result);
 }
 
 function bytesOf(value: unknown): Buffer {
@@ -141,6 +163,7 @@ function answerWindow() {
     return clipboard.writeText(text);
   });
   handle(CHANNEL.media, (contact, message) => fetchMedia(mediaOf(contact, message)));
+  handle(CHANNEL.face, (person) => fetchFace(faceOf(person)));
   handle(CHANNEL.sendPhoto, async (contact, bytes, info) => {
     await sendPhoto(app.getPath('temp'), contact, bytes, info);
     follower?.refresh();
@@ -215,7 +238,9 @@ if (app.requestSingleInstanceLock()) {
   app.enableSandbox();
   claimScheme();
   Menu.setApplicationMenu(null);
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    link = codeLink(argv) || link;
+    follower?.refresh();
     if (window?.isMinimized()) window.restore();
     window?.show();
     window?.focus();

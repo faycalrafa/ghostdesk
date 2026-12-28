@@ -96,10 +96,18 @@ class ReachTest {
         assertEquals("there", String(far.inputStream.readNBytes(5)))
         assertEquals("back", String(near.inputStream.readNBytes(4)))
         assertEquals(NearbyRouteKind.REACH, a.listed.single().routes.single().kind)
+        assertEquals(false, a.listed.single().routes.single().wan)
         a.service.closed(toB, b.id, false)
         assertEquals(-1, near.inputStream.read())
         assertTrue(a.listed.isEmpty())
         assertNull(a.service.dial("", b.id))
+    }
+
+    @Test
+    fun aChannelMadeOverTheInternetIsSaidSo() {
+        toB.far = toA
+        a.service.attach(toB, b.id, "Bee", "", "desktop", false, buildJsonObject { put("v", 1) }, wan = true)
+        assertEquals("Internet", hubBadge(a.listed.single()))
     }
 
     @Test
@@ -148,7 +156,7 @@ class ReachTest {
         ).single()
         assertEquals(listOf(lan, through, bluetooth), merged.routes)
         assertEquals("Through Bee", hubBadge(device(through)))
-        assertNull(hubBadge(device(NearbyRoute.reach())))
+        assertEquals("Behind the router", hubBadge(device(NearbyRoute.reach())))
 
         val own = listOf(NearbySubnet(InetAddress.getByName("192.168.1.5"), 24))
         val routers = listOf(byteArrayOf(192.toByte(), 168.toByte(), 1, 1), byteArrayOf(192.toByte(), 168.toByte(), 0, 1),

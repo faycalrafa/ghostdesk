@@ -49,11 +49,13 @@ import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.PersonActions
+import com.ghostdesk.android.ui.hub.pasteToOwn
 import com.ghostdesk.android.ui.hub.shownTransfers
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
 import com.ghostdesk.android.ui.qr.QrLinkQuestion
+import com.ghostdesk.android.ui.qr.pastedCode
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
@@ -130,6 +132,9 @@ fun AppNav(
         }
     }
 
+    // Without the microphone the call opens muted, and says so.
+    val calling = askThen()
+
     fun personActions(person: HubPerson): PersonActions {
         val near = person.items.firstOrNull { it.device != null }
         val devices = person.items.map { it.key.removePrefix("d:") }
@@ -144,6 +149,7 @@ fun AppNav(
                     ?: chats.find { thread -> (devices + person.key).any { it in thread.ids || it in thread.devices } }
                 stack.showChat(own?.id ?: (near ?: person.items.first()).key.removePrefix("d:"))
             },
+            onCall = { calling { NearbyHub.calls.call(person.key, viewModel::postMessage) } },
             onControl = { NearbyHub.setFriendRemote(person.key, it) },
             onEnd = { NearbyHub.endFriend(person.key) }
         )
@@ -169,11 +175,11 @@ fun AppNav(
             },
             onSendFiles = sendFiles,
             onPaste = when {
-                !item.computer -> null
                 item.own && device != null -> {
-                    { viewModel.connect.start(item, HubPurpose.Paste) }
+                    val older: (() -> Unit)? = if (item.computer) ({ viewModel.connect.start(item, HubPurpose.Paste) }) else null
+                    { pasteToOwn(context, device, name, viewModel::postMessage, older) }
                 }
-                machine != null -> {
+                item.computer && machine != null -> {
                     { viewModel.pasteLocalClipboardToMachine(machine) }
                 }
                 else -> null
@@ -200,7 +206,7 @@ fun AppNav(
             onCast = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CAST, it.key.removePrefix("d:"))) }
             },
-            onLive = item.takeIf { it.own && it.key.startsWith("d:") && !it.removed }?.let {
+            onLive = item.takeIf { (it.own || it.friend && !it.computer) && it.key.startsWith("d:") && !it.removed }?.let {
                 { NearbyHub.calls.look(it.key.removePrefix("d:"), viewModel::postMessage) }
             },
             onScreen = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
@@ -254,6 +260,7 @@ fun AppNav(
 
     val scanQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SCAN)) }
     val showQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SHOW)) }
+    val shareLink = { stack.add(AppRoute.Feature(FeatureRoutes.LINK)) }
     // A call that begins shows its page; it is left with Back and found again through the bar.
     val call by NearbyHub.calls.state.collectAsState()
     val callRoute = AppRoute.Feature(FeatureRoutes.CALL)
@@ -343,6 +350,15 @@ fun AppNav(
                                 },
                                 onScanQr = { scanQr() },
                                 onShowQr = { showQr() },
+                                onShareLink = { shareLink() },
+                                onPasteCode = {
+                                    val code = pastedCode(context) // read now: only the app in front may
+                                    if (code == null) viewModel.postMessage("There is no Lightsout code in the clipboard.")
+                                    else {
+                                        NearbyHub.qr.pasted = code
+                                        scanQr()
+                                    }
+                                },
                                 onAddByUsername = viewModel.finder::show,
                                 onRefresh = viewModel::refreshAllStatuses,
                                 nearbyTransfers = shownTransfers(nearbyTransfers),
@@ -369,7 +385,7 @@ fun AppNav(
                         }
                     }
                 }
-                is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, onOpenLogs = { stack.add(AppRoute.Logs) })
+                is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, { shareLink() }) { stack.add(AppRoute.Logs) }
                 AppRoute.Logs -> {
                     LogsScreen(onBack = ::back)
                 }
@@ -382,12 +398,12 @@ fun AppNav(
             }
         }
     }
-    if (call.ask.isNotEmpty()) ShareAsk()
+    if (call.ask.isNotEmpty() || call.friendLook) ShareAsk()
     if (call.phase == CallPhase.RINGING_IN && !call.screenMode) {
         val name = nearbyPlain(call.name)
         if (tv) RingDialog(name, ::answer, NearbyHub.calls::hangUp) else {
             BackHandler {} // answered or declined, not left
-            RingScreen(name, ::answer, NearbyHub.calls::hangUp)
+            RingScreen(name, ::answer, NearbyHub.calls::hangUp, call.contact)
         }
     }
 

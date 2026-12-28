@@ -14,6 +14,7 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 
 - **Area / Module:** `linux/`, `windows/`, `web/`
 - **Purpose:** Allow secure remote access over Tailscale Serve HTTPS (`7443`) or direct LAN/VPN (`7442`/`7444`) with a short session token. When `tailscale serve` is unavailable, `tr_host_access_grant()` falls back to an IP-bound 64-hex token on a temporary direct HTTP listener (`http://<peer-ip>:<port>/t/<token>`), handled identically on Android (`NearbyAccess.kt`). Each computer's 3-dots menu on Android and Desktop includes **Copy remote desktop URL** (with `/t/<token>` attached; marked `EXTRA_IS_SENSITIVE` on Android 13+, copied in Electron main process on Desktop).
+- **Direct link:** `Let browsers in with a link` is on by default on computers since 3.2.0, also with Tailscale. Until the owner has chosen it, only private and Tailscale addresses are let in.
 - **Entry points:** `ghostdesk up`, `ghostdesk status`, `ghostdesk code`, `ghostdesk link`, `/T/<code>`, `POST /api/auth`, 3-dots `Copy remote desktop URL`.
 - **Owning files:** `linux/src/host/{tr_host_http,tr_host_access}.c`, `linux/src/nearby/tr_nearby_access.c`, `linux/src/cli_commands.c`, `linux/src/tr_tailscale.c`, `web/api.js`, `android/.../nearby/NearbyAccess.kt`, `android/.../ui/hub/{HubConnect,DeviceSheet,HubViewModel}.kt`, `desktop/src/main/{calls,state,main}.ts`.
 - **Status:** `active`
@@ -92,9 +93,10 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 ### SHA-256 Verified OTA Updates
 
 - **Area / Module:** `linux/`, `scripts/`, `.github/`
-- **Purpose:** Fetch `latest.json` from GitHub Releases, verify SHA-256 checksums, atomically activate `~/.local/share/ghostdesk/ota/current`, sync user-space icons, and cleanly restart without requiring `sudo` or a terminal.
+- **Purpose:** Fetch `latest.json` from GitHub Releases, verify SHA-256 checksums, atomically activate `~/.local/share/ghostdesk/ota/current`, sync user-space icons, bring the desktop app of the same version (its packaged `boot.cjs` loads it; an app older than 3.2.0 needs one install of its `.deb`; a line in the app says when the two differ), and cleanly restart without requiring `sudo` or a terminal.
 - **Entry points:** Hub UI Update button, `ghostdesk update [--check]`, `POST /api/update/install`.
-- **Owning files:** `linux/src/host/tr_ota.c`, `linux/src/host/tr_update.c`, `.github/workflows/release.yml`.
+- **Tested:** `desktop/test/boot.test.ts` and a packaged start against fake update folders; a real update of the desktop app has not run.
+- **Owning files:** `linux/src/host/tr_ota.c`, `linux/src/host/tr_update.c`, `desktop/src/main/{boot,pick}.ts`, `.github/workflows/release.yml`.
 - **Status:** `active`
 
 ### Top Dock, Overflow Menu & Stats HUD

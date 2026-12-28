@@ -168,6 +168,7 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
     const char *rest = req->path + strlen("/api/hub/");
     const char *picture = "screen/picture/"; /* then the channel */
     const char *file = "chat/media/";        /* then the contact and the message */
+    const char *face = "face/";              /* then the person */
     if (!s || !hub) {
         tailhttp_send_error(conn, 503, "Nearby sharing is not available.", NULL, false);
     } else if (strcmp(rest, "ticket") == 0) {
@@ -180,6 +181,10 @@ bool tr_host_handle_hub(struct tr_host *host, tailhttp_conn_t *conn, const tailh
         }
     } else if (get && strncmp(rest, file, strlen(file)) == 0) {
         if (!media(s, rest + strlen(file), conn)) {
+            tailhttp_send_error(conn, 404, "This file is not here.", NULL, false);
+        }
+    } else if (get && strncmp(rest, face, strlen(face)) == 0) {
+        if (!gd_services_face(s, rest + strlen(face), send_media, conn)) {
             tailhttp_send_error(conn, 404, "This file is not here.", NULL, false);
         }
     } else if (post) {

@@ -120,7 +120,9 @@ internal fun SettingsFrame(title: String, onBack: (() -> Unit)?, gap: Dp = 16.dp
 
 /** One page with what it changes. */
 @Composable
-internal fun SettingsPageScreen(page: SettingsPage, viewModel: HubViewModel, onBack: () -> Unit, onOpenLogs: () -> Unit) {
+internal fun SettingsPageScreen(
+    page: SettingsPage, viewModel: HubViewModel, onBack: () -> Unit, onShareLink: () -> Unit, onOpenLogs: () -> Unit
+) {
     val settings by viewModel.settings.collectAsState()
     val account by NearbyHub.account.collectAsState()
     val paired by NearbyHub.pairedDevices.collectAsState()
@@ -137,7 +139,7 @@ internal fun SettingsPageScreen(page: SettingsPage, viewModel: HubViewModel, onB
             )
             SettingsPage.PRIVACY -> PrivacyPage(settings, viewModel::updateSettings)
             SettingsPage.NOTIFY -> NotifyPage()
-            SettingsPage.REMOTE -> RemotePage()
+            SettingsPage.REMOTE -> RemotePage(onShareLink)
             SettingsPage.CONNECTION -> ConnectionPage(settings, viewModel::updateSettings)
             SettingsPage.INTERNET -> InternetPage(settings, account, ownCode, viewModel::updateSettings)
             SettingsPage.APPEARANCE -> AppearancePage(settings, viewModel::updateSettings)

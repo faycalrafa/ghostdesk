@@ -381,6 +381,19 @@ static void on_close(void *user, tr_nearby_channel_t *c, const char *reason) {
     if (l || given) tr_reach_sync_routes(r);
 }
 
+bool tr_reach_is_wan(tr_nearby_t *n, const char *device_id) {
+    struct tr_reach *r = n->reach;
+    if (!r) return false;
+    bool wan = false;
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_LINKS_MAX && !wan; ++i) {
+        const reach_link_t *l = r->links[i];
+        wan = l && !l->dead && !l->dup && l->wan && strcmp(l->device, device_id) == 0;
+    }
+    pthread_mutex_unlock(&r->mu);
+    return wan;
+}
+
 void tr_reach_want(tr_nearby_t *n) {
     if (n->reach) (void)eventfd_write(n->reach->wake_fd, 1);
 }

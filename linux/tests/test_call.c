@@ -299,7 +299,7 @@ static void test_screen_mode(void) {
     friends(&g_c, &g_b);
     char json[96];
     snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
-    assert(call_act(&g_c, "start", json) == 404); /* not an own device */
+    assert(call_act(&g_c, "start", json) == 409); /* a friend's computer */
     assert(call_act(&g_a, "start", json) == 200);
     WAIT(is(&g_b, "ringing_in") && has(&g_b, "mode", "screen"));
     assert(call_act(&g_b, "take", "{}") == 200);
@@ -316,6 +316,32 @@ static void test_screen_mode(void) {
     stop_side(&g_a);
     stop_side(&g_b);
     stop_side(&g_c);
+}
+
+/* What `s` lists `other` as; a test engine is always announced as a computer. */
+static void listed_as(side_t *s, const side_t *other, const char *type) {
+    pthread_mutex_lock(&s->n->mu);
+    for (size_t i = 0; i < s->n->device_count; ++i) {
+        tr_mdns_found_t *f = &s->n->devices[i].found;
+        if (strcmp(f->id, other->id) == 0) snprintf(f->type, sizeof(f->type), "%s", type);
+    }
+    pthread_mutex_unlock(&s->n->mu);
+}
+
+/* A friend's phone is dialed; a friend's computer is asked another way. The test engine behind the
+ * phone is a computer, which still answers `unpaired` (R11). */
+static void test_friend_phone(void) {
+    fresh(&g_a, "fa");
+    fresh(&g_b, "fb");
+    friends(&g_a, &g_b);
+    char json[96];
+    snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
+    assert(call_act(&g_a, "start", json) == 409); /* a computer */
+    listed_as(&g_a, &g_b, "phone");
+    assert(call_act(&g_a, "start", json) == 200);
+    WAIT(ended(&g_a, "unpaired") && is(&g_b, "idle"));
+    stop_side(&g_a);
+    stop_side(&g_b);
 }
 
 /* A UDP socket as WebRTC would have one, and the address the host gave for the other side. */
@@ -423,6 +449,7 @@ int main(void) {
     test_two_devices();
     test_control();
     test_screen_mode();
+    test_friend_phone();
     test_bridge();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

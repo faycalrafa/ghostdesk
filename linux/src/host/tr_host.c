@@ -536,10 +536,12 @@ tr_host_t *tr_host_create(const tr_host_config_t *cfg) {
     host->device_type = detect_device_type();
 
     host->direct_port = TR_DIRECT_DEFAULT_PORT;
+    host->direct_anywhere = cfg->direct_mode; /* asked for on the command line */
     if (!cfg->direct_mode) {
         tr_direct_settings_t ds;
         tr_settings_load_direct(&ds);
-        host->direct_want_enabled = tr_settings_resolve_direct_enabled(&ds, tr_tailscale_is_installed());
+        host->direct_want_enabled = tr_settings_resolve_direct_enabled(&ds);
+        host->direct_anywhere = ds.anywhere;
         if (tr_settings_is_valid_direct_port((int)ds.port, cfg->port)) {
             host->direct_port = ds.port;
         }

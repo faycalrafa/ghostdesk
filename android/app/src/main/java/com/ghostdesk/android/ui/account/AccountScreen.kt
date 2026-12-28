@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.tv.LocalTv
@@ -79,6 +81,9 @@ fun AccountScreen(
         }
     }
     BackHandler(enabled = changing, onBack = onLater)
+    // The first start says below that the switch is on, so the card above the chats need not.
+    val context = LocalContext.current
+    if (!changing) LaunchedEffect(Unit) { NearbyHub.settings(context).update { it.copy(internetTold = true) } }
     var arrived by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(500L)
@@ -140,6 +145,11 @@ fun AccountScreen(
                 ) { Text("Scan from another device") }
             }
             Field("Username", user, { user = it }, secret = false, enabled = !busy)
+            if (!changing) Text(
+                "With a username, people who know it and your device code can reach you over the internet. " +
+                    "You can turn this off in Settings.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Field("Passkey", passkey, { passkey = it }, secret = true, enabled = !busy)
             Field("Repeat passkey", repeated, { repeated = it }, secret = true, enabled = !busy)
             Text(

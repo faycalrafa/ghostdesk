@@ -16,9 +16,11 @@ export interface Device {
 /** A friend. `key` is the person's id, or the device's when that person has no card; `old` then. */
 export interface Person {
   key: string; user: string; name: string; code: string; online: boolean; remote: boolean; devices: string[]; old: boolean;
+  /** The sha of their picture, "" without one; absent from a host before 3.2. */
+  face?: string;
 }
 /** A request to be friends that waits: from them (`asked`) or from here (`asks`). */
-export interface PersonRequest { key: string; user: string; name: string; code: string; at: number }
+export interface PersonRequest { key: string; user: string; name: string; code: string; at: number; face?: string }
 /** Reached over the Internet. `nat` "": not known. */
 export interface NetState {
   on: boolean; state: 'off' | 'starting' | 'ready' | 'offline'; relays: number; dht: boolean;
@@ -74,7 +76,7 @@ export interface ChatMessage {
 }
 /** A person, or a device without a card; `devices` are those in reach. */
 export interface Thread {
-  id: string; name: string; unread: number; blocked: boolean; talk: Talk; online: boolean; devices: string[];
+  id: string; name: string; unread: number; blocked: boolean; talk: Talk; online: boolean; devices: string[]; face?: string;
   /** The contact and every device known to be it, in reach or not. */
   ids?: string[];
   v2: boolean; last: ChatMessage | null;
@@ -148,7 +150,10 @@ export interface NodeState {
   nodes: { id: string; name: string; online: boolean }[];
   log: NodeLine[];
 }
+/** A send to the clipboard of an own device; finished ones stay for 10 s. */
+export interface ClipSend { id: string; device: string; state: 'sending' | 'done' | 'failed'; why: string }
 export interface Services {
+  clip?: { sends: ClipSend[] };
   node?: NodeState;
   net?: NetState;
   chat?: Chat;
@@ -163,7 +168,7 @@ export interface Services {
 }
 export interface HubState {
   version: number;
-  self: { name: string; code: string };
+  self: { name: string; code: string; face?: string };
   devices: Device[];
   friends?: Person[];
   asked?: PersonRequest[];
@@ -209,8 +214,8 @@ export interface StatusState {
   wakeablePeers?: { id: string; name: string; deviceType?: string; lastSeen?: string }[];
 }
 
-/** What the main process knows by itself. */
-export interface SystemState { appVersion: string; addresses: string[]; startAtLogin: boolean; packaged: boolean }
+/** What the main process knows by itself. `stale`: the host's newer app needs a newer package. */
+export interface SystemState { appVersion: string; addresses: string[]; startAtLogin: boolean; packaged: boolean; stale?: boolean; link?: string }
 
 /** `down` while nothing answers, `refused` when the host does not take this computer's key. */
 export type Connection = 'starting' | 'up' | 'down' | 'refused';

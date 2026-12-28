@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; connect-src wss:; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#111113" /> <!-- ui-exception: a meta tag takes no variable -->
+    <title>Lightsout: control a phone</title>
+    <link rel="stylesheet" href="r.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <main id="card" class="card">
+      <h1>Lightsout</h1>
+      <p id="words" role="status">Connecting…</p>
+      <noscript><p>This browser cannot do this.</p></noscript>
+    </main>
+    <div id="stage" class="stage" hidden>
+      <div id="screen" class="screen" role="application" tabindex="0" aria-label="The phone's screen">
+        <video id="video" autoplay muted playsinline></video>
+        <p id="locked" class="locked" role="status" hidden>The phone is locked.</p>
+      </div>
+      <nav id="bar" class="bar" aria-label="Phone controls">
+        <button type="button" id="back" data-touch>Back</button>
+        <button type="button" id="home" data-touch>Home</button>
+        <button type="button" id="recents" data-touch>Recents</button>
+        <button type="button" id="keyboard" data-touch>Keyboard</button>
+        <button type="button" id="full">Full screen</button>
+        <button type="button" id="end">End</button>
+      </nav>
+      <input id="keys" class="keys" type="text" aria-label="Type on the phone" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" />
+    </div>
+  </body>
+</html>

@@ -113,3 +113,46 @@ A receiver opens a job only from an accepted contact or a friend, or treats it a
 - `remote`, new kind `0x16` point: `[phase: 0 move, 1 down, 2 up][x 16 bit][y 16 bit]`, both as parts of 65 535 of the shared picture; droppable only for phase 0. A target without it ignores it (C5: unknown kind). `accept` args get `"point":bool`.
 - Every end is `bye`: `ended`, `declined`, `timeout`, `taken`, `busy`, `off`, `connection`.
 
+## R10 — The way to a device
+
+`route` of a device in `GET /api/hub/state`: `lan`, `direct`, `tailnet`, `bluetooth`; for the route `reach`: `node` when `through` is not empty, else `internet` when its link was made by R6, else `router` (R2). `""` for a device not in reach. A window treats an unknown word as `""`. Nothing changes between devices.
+
+## R11 — Screen and control outside a call (extends R9)
+
+- Mode `screen` from OWN: as in R9. A phone that is locked answers `locked`.
+- Mode `screen` from FRIEND, asked side a **phone**: let in with `{"ring":true}`; nothing is sent before its owner agreed. `take` comes after the owner's yes **and** Android's. A no is `{"t":"no"}`. 45 s without either: `timeout`. A computer still answers `unpaired`: it is asked through `nearby/connect`.
+- STRANGER: `unpaired`. A blocked friend: `hidden`.
+- A side older than 3.2 answers a friend with `unpaired`; the caller then says "Update Lightsout on {name}."
+
+## R12 — The service `clip`
+
+- `args` `{"v":1,"type":"text/plain"|"image/png"|"image/jpeg","size":int}`; `accept` args `{"v":1}`. Judge: OWN only, else `unpaired`; other type or `size` 0: `invalid`; text above 262 144 bytes or picture above 12 582 912: `limit`; a picture over Bluetooth: `limit`.
+- Packets `0xA0` of 1 to 65 536 bytes (4096 over Bluetooth), then `{"t":"end"}` → `{"t":"set"}` or `{"t":"no","why":"invalid"|"unavailable"}`; then the asker closes with `ended`. More bytes than `size`: `invalid`. Text must be UTF-8 without NUL; a picture must begin with the magic bytes of its type. `quiet` 15 s. One at a time for each device, else `busy`. Content is never logged or stored in a file.
+
+## R13 — The code that finds a person
+
+- Text: `lightsout://me/` + base64url without padding. At most 271 characters in all.
+- Bytes: `[version 1][16 id][4 made at, Unix seconds][1 n][n user][1 m][m name][1 e][e × 6: IPv4, port][1 k][k × 22: 16 id of a node, IPv4, port][4 CRC-32 (IEEE) of all before]`. `n` 0 to 64, `m` 0 to 63, `e` 0 to 6, `k` 0 to 2; address `0.0.0.0:0`: not known.
+- Addresses in this order: own networks, Tailscale, the public one of R6. Too long: shorten the name at a character border to 16 bytes, then drop nodes, then addresses from the end, then the name.
+- A reader refuses another version, a wrong length or CRC, control characters, and addresses that are loopback, multicast, broadcast or `0.0.0.0` with a port.
+- It holds no secret and gives nothing: it leads to an ordinary friend request (R4). It is not signed; every connection requires that the TLS key has this `id`.
+- **Finding**: (1) the id is listed → found. (2) A `hello` to each private or Tailscale address, 3 s. (3) With `internet` on and a user: the search of R6 for user and first 16 digits of the id, with the public address and nodes of the code as its first endpoint record, 18 s in all. Found only when the id proved itself.
+
+## R14 — The service `face`
+
+- Picture: JPEG, 256 × 256, at most 49 152 bytes, no metadata. `sha`: SHA-256, 64 lower-case hex.
+- Head `H` = `{"person":id,"sha":hex|"","at":s,"key":130 hex,"sig":hex}`; `sig` by the person key over `lightsout-face-v1\n` + person + `\n` + at + `\n` + sha. `sha` `""`: removed. The larger `at` wins; one more than 600 s ahead of the clock is refused.
+- `args` `{"v":1,"head":H|null,"have":hex|""}`; `accept` args the same of the asked side. Judge: OWN, FRIEND, and an accepted contact; else `unpaired`; blocked: `hidden`. Not over Bluetooth (`limit`).
+- After opening, each side whose picture the other lacks (`have` differs from its `sha`) sends it in packets `0xA8` of at most 65 536 bytes, then `{"t":"end"}`. The opener closes with `ended` once both ends came, or at once when nothing is missing.
+- A head is taken only when `sig` is right and `key` has the id `person`, and that is the person of the device's card. From OWN also one's own head. Opened to each own device and friend in reach: after a change, when it appears and was not asked for 24 h.
+
+## R15 — The control link
+
+- Link: `https://faycalrafa.github.io/ghostdesk/r/#1` + 64 hex digits (32 random bytes, `S`). The part after `#` never leaves the browser. One link at a time; it works for 10 min until a browser was let in, then until the session ends or `Stop`.
+- Keys, both sides: `K(c)` = the find keys of R6 with user `S` (the 64 digits) and code `c`; `c` = `0000000000000001` for the phone, `0000000000000002` for the page. Of each only `nostr` (receiver's key) is used. `E` = HMAC-SHA-256(`F` of the phone's `K`, `link`): AES-256-GCM key.
+- Message: event kind `20445` with `p` = the receiver's x-only key, signed with a fresh key; content = base64 of `[12 random][ciphertext and 16-byte tag]`, additional data `phone` or `page` (who sends). Plain: JSON with `"s"` (16 hex, chosen by the page for each visit), `"n"` (from 1, each used once) and `"at"` (Unix seconds; older than 90 s: dropped).
+- Relays: the first four of the usual list, on both sides. A phone with an own relay list uses the usual ones for the link.
+- `{"t":"hello","name":≤ 40 characters}` from the page, every 4 s until answered → `{"t":"wait"}`, then `{"t":"no","why":"declined"|"busy"|"ended"|"timeout"}` or `{"t":"sdp","type":"offer","sdp"}` → `{"t":"sdp","type":"answer","sdp"}`; `{"t":"ice","c","mid","line"}` both ways, `{"t":"bye"}`.
+- WebRTC, the phone offers: one video line `sendonly` (H.264 constrained baseline, then VP8) and the data channel `control`, ordered. STUN servers of R6. No sound.
+- On `control`, binary, page → phone: `[kind][payload]` with the kinds `0x10`, `0x13`, `0x14`, `0x15`, `0x16` of C5. Phone → page: JSON `{"t":"size","w","h"}`, `{"t":"need","what":"accessibility"}`, `{"t":"locked","on":bool}`.
+- The browser counts as a **friend** for every rule of C5: nothing on a locked phone, nothing in Lightsout's own windows.

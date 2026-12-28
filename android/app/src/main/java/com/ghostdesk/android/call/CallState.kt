@@ -43,8 +43,13 @@ data class CallState(
     /** Grow with each "no" to a question of ours, and each wish to end our sharing. */
     val refused: Int = 0, val stops: Int = 0,
     /** A friend out of reach is looked for over the Internet: "Looking for {name}…". */
-    val looking: Boolean = false
+    val looking: Boolean = false,
+    /** The other side is a device of this phone's owner. */
+    val own: Boolean = false
 ) {
+    /** A friend asks to see and control this phone, and its owner has not agreed. */
+    val friendLook: Boolean get() = screenMode && incoming && !own && phase == CallPhase.RINGING_IN
+
     /** The microphone may be open. */
     val live: Boolean get() = phase == CallPhase.RINGING_OUT || phase == CallPhase.OPEN
 }
@@ -80,6 +85,9 @@ internal interface CallLines {
     fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String?
     fun card(): PersonCard?
 
+    /** This phone is locked. */
+    fun locked(): Boolean = false
+
     /** Over `reach`: a candidate of the other side that leads through the channel; null when it cannot be made. */
     fun bridge(device: String): CallDatagramBridge?
 
@@ -106,10 +114,13 @@ internal fun telling(a: String, b: String): String =
 internal val NEVER_RANG = setOf("old", "off", "hidden", "unpaired", "unreachable", "identity", "limit", "noway")
 
 /** What is said when a call is over; empty when there is nothing to tell. */
-internal fun callEndWords(why: String, name: String, incoming: Boolean): String = when {
+internal fun callEndWords(why: String, name: String, incoming: Boolean, screen: Boolean = false): String = when {
     why == "connection" -> "The connection was lost."
+    why == "locked" -> "Unlock $name first."
     incoming -> ""
     why == "unavailable" -> "$name cannot show its screen."
+    screen && why == "declined" -> "$name did not allow it."
+    screen && why == "unpaired" -> "Update the app on $name's device."
     why == "timeout" -> "$name did not answer."
     why == "noway" -> "$name cannot be reached now."
     why == "declined" -> "$name declined."
@@ -130,15 +141,23 @@ internal fun contactOf(people: CallPeople, ask: NearbyServiceAsk): Triple<String
     return Triple(contact, talk?.second ?: ChatTalk.ASK, blocked)
 }
 
-internal fun judgeCall(people: CallPeople, ask: NearbyServiceAsk, busy: Boolean): NearbyVerdict {
+internal fun judgeCall(people: CallPeople, ask: NearbyServiceAsk, busy: Boolean, locked: Boolean): NearbyVerdict {
     val mode = ask.args.str("mode")
     fun away(reason: String) = NearbyVerdict.TurnAway(reason)
     if (ask.args.num("v") != 1L || !hex16(ask.args.str("call")) || mode != "call" && mode != "screen") return away("invalid")
-    // A look at a screen: own devices only, without ringing.
-    if (mode == "screen") return when {
-        ask.relation != NearbyRelation.OWN -> away("unpaired")
-        busy -> away("busy")
-        else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", false) })
+    // A look at a screen: an own device without ringing; a friend's rings until its owner agreed.
+    if (mode == "screen") return when (ask.relation) {
+        NearbyRelation.OWN -> when {
+            locked -> away("locked")
+            busy -> away("busy")
+            else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", false) })
+        }
+        NearbyRelation.FRIEND -> when {
+            contactOf(people, ask).third -> away("hidden")
+            busy -> away("busy")
+            else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", true) })
+        }
+        else -> away("unpaired")
     }
     val (_, talk, blocked) = contactOf(people, ask)
     return when {

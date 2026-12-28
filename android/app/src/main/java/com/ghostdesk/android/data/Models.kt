@@ -1,6 +1,8 @@
 package com.ghostdesk.android.data
 
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -53,6 +55,8 @@ data class AppSettings(
     val autoSyncClipboard: Boolean = true,
     val receiveInBackground: Boolean = true,
     val who: NearbyWho = NearbyWho.EVERYONE,
+    /** Own devices control this phone without a question (R11). */
+    val ownControl: Boolean = true,
     /** The owner was asked for a username and passkey, or has set them. */
     val setupDone: Boolean = false,
     /** The on-screen gamepad: 1 Xbox, 2 PlayStation, 3 Generic, which sends keys and makes no controller. */
@@ -67,8 +71,10 @@ data class AppSettings(
     val bluetoothWithoutNetwork: Boolean = true,
     /** Search the networks of the routers above ours. */
     val lookBehindRouter: Boolean = true,
-    /** Reached over the Internet (R6); off sends nothing there. */
-    val internet: Boolean = false,
+    /** Reached over the Internet (R6); off sends nothing there. Always written: a file without it is from before 3.2. */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault val internet: Boolean = true,
+    /** The owner knows that the switch is on: said on the first start, or on the card above the chats. */
+    val internetTold: Boolean = false,
     /** Android's question for notifications was answered once. */
     val notifyAsked: Boolean = false,
     /** The card about notifications above the chats was closed. */

@@ -1,9 +1,11 @@
 package com.ghostdesk.android.call
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -41,6 +43,8 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 private const val TICK_MS = 200L
+/** For Android's consent of an own look that needs no question; then pictures. */
+private const val VIDEO_WAIT_MS = 3_000L
 private val CALL_STUN = listOf("stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302")
 
 private data class ChannelCallWire(val channel: NearbyChannel) : CallWire {
@@ -83,6 +87,8 @@ class CallHub internal constructor(
         override fun devices(): List<NearbyDevice> = this@CallHub.devices()
         override fun card() = card()
 
+        override fun locked() = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
         override fun want(contact: String) = knock(contact)
 
         override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? =
@@ -96,7 +102,7 @@ class CallHub internal constructor(
     private val shown = MutableStateFlow(CallView())
     val view: StateFlow<CallView> = shown.asStateFlow()
 
-    private val engine by lazy { CallEngine(context) }
+    internal val engine by lazy { CallEngine(context) }
     private var peer: CallPeer? = null
     private var peerCall = ""
     private var seen = 0L
@@ -111,12 +117,17 @@ class CallHub internal constructor(
     private var last = CallState()
     private var consent: Intent? = null
     private var afterShare: () -> Unit = {}
-    private var capture: CallCapture? = null
+    /** What of this phone's screen is in the call. */
+    private val line = ScreenLine({ peer?.set(SCREEN_LINE, it?.track) }) { close ->
+        // After the sender let go of the track.
+        if (peer == null) close() else main.postDelayed(close, 500)
+    }
+    private val capture: ScreenTrack? get() = line.current
     private val notices = CallNotices(context)
     private var askedFor = ""
 
     /** The foreground service must have the projection type now. */
-    internal val projecting: Boolean get() = consent != null || capture != null
+    internal val projecting: Boolean get() = consent != null || capture is CallCapture
 
     /* ---- the service ---- */
 
@@ -179,7 +190,7 @@ class CallHub internal constructor(
     fun share(data: Intent, then: () -> Unit = {}) {
         val call = state.value
         if (call.screenMode && call.phase == CallPhase.RINGING_IN && !service.take()) return
-        if (!state.value.live || capture != null) return
+        if (!state.value.live || !line.free) return
         consent = data
         afterShare = then
         CallForegroundService.start(context)
@@ -190,13 +201,14 @@ class CallHub internal constructor(
         val data = consent ?: return
         consent = null
         try {
-            val made = CallCapture(
+            lateinit var made: CallCapture
+            made = CallCapture(
                 context, engine, data,
                 size = { _, _ -> main.post { sized() } },
-                ended = { main.post { if (capture != null) { stopShare(); say("Sharing ended.") } } }
+                ended = { main.post { if (capture === made) { stopShare(); say("Sharing ended.") } } }
             )
-            capture = made
-            peer?.set(SCREEN_LINE, made.track)
+            line.share(made)
+            notices.controlled(null)
             shown.value = shown.value.copy(screen = true)
             tell()
             afterShare()
@@ -212,17 +224,44 @@ class CallHub internal constructor(
         consent = null
         afterShare = {}
         say("The screen cannot be shared.")
-        if (state.value.screenMode) hangUp()
+        // Pictures stay when video cannot replace them.
+        if (state.value.screenMode && capture !is Pictures) hangUp()
+    }
+
+    /** A look from an own device, taken without a question. */
+    private fun takeOwn(way: Way, id: String) {
+        if (way == Way.PICTURES) return pictures()
+        // Android gives the consent by itself: the screen that asks for it takes the look.
+        RemoteAccessibilityService.screen()?.startActivity(shareScreen(context))
+        main.postDelayed({ if (state.value.id == id && capture == null && consent == null) pictures() }, VIDEO_WAIT_MS)
+    }
+
+    private fun pictures() {
+        val hands = RemoteAccessibilityService.screen()
+        if (Build.VERSION.SDK_INT < 30 || hands == null) return notices.show(state.value, NearbyHub.onScreen, isPhone(state.value.device))
+        try {
+            lateinit var made: PictureShare
+            made = PictureShare(
+                engine, hands,
+                size = { _, _ -> main.post { sized() } },
+                ended = { main.post { if (capture === made) hangUp() } }
+            )
+            if (state.value.phase == CallPhase.RINGING_IN && !service.take()) return made.close()
+            line.share(made)
+            shown.value = shown.value.copy(screen = true)
+            notices.controlled(nearbyPlain(state.value.name))
+            tell()
+        } catch (e: Exception) {
+            AppLog.w("Call", "No pictures of the screen: ${e.javaClass.simpleName}")
+            projectionFailed()
+        }
     }
 
     fun stopShare() {
-        val old = capture ?: return
-        capture = null
-        peer?.set(SCREEN_LINE, null)
+        if (!line.stop()) return
+        notices.controlled(null)
         shown.value = shown.value.copy(screen = false)
         tell()
-        // After the sender let go of the track.
-        peer?.let { main.postDelayed({ old.close() }, 500) } ?: old.close()
         if (state.value.screenMode) CallForegroundService.stop() else CallForegroundService.start(context)
     }
 
@@ -284,7 +323,9 @@ class CallHub internal constructor(
         val before = last
         last = state
         ringer.show(state)
-        notices.show(state, NearbyHub.onScreen, isPhone(state.device))
+        val way = ownWay(context, state)
+        notices.show(if (way == Way.ASK) state else CallState(), NearbyHub.onScreen, isPhone(state.device))
+        if (way != Way.ASK && before.id != state.id) takeOwn(way, state.id)
         if (state.phase != CallPhase.IDLE && before.phase == CallPhase.IDLE && !state.incoming) quiet()
         if (state.phase == CallPhase.OPEN && before.phase == CallPhase.RINGING_IN) quiet()
         if (state.live && !before.live && !state.screenMode) {
@@ -306,7 +347,7 @@ class CallHub internal constructor(
         if (state.stops > before.stops) stopShare()
         look(state)
         if (state.phase == CallPhase.IDLE && before.phase != CallPhase.IDLE) {
-            val words = callEndWords(state.why, nearbyPlain(state.name), before.incoming)
+            val words = callEndWords(state.why, nearbyPlain(state.name), before.incoming, state.screenMode)
             if (words.isNotEmpty()) say(words)
             finish()
         }
@@ -426,8 +467,8 @@ class CallHub internal constructor(
     private fun finish() {
         consent = null
         afterShare = {}
-        val shared = capture
-        capture = null
+        val shared = line.release()
+        notices.controlled(null)
         CallForegroundService.stop()
         val connection = peer
         peer = null

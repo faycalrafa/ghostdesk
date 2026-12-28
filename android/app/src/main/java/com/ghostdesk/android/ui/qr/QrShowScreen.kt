@@ -1,5 +1,9 @@
 package com.ghostdesk.android.ui.qr
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.QrKind
 import com.ghostdesk.android.nearby.QrShown
@@ -53,7 +58,7 @@ import kotlinx.coroutines.withContext
 private const val SHOWN_MS = 5 * 60 * 1000L
 private const val QUIET = 4 // modules of white around the code
 
-/** A code that another phone scans: to become friends, or to join this account. */
+/** The own code that finds this person, or one that another phone scans: to become friends, or to join this account. */
 @Composable
 internal fun QrShowScreen(onBack: () -> Unit, onSetUp: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -61,19 +66,20 @@ internal fun QrShowScreen(onBack: () -> Unit, onSetUp: () -> Unit) {
     val account by NearbyHub.account.collectAsState()
     val visible by NearbyHub.visible.collectAsState()
     val context = LocalContext.current
-    val kind = if (tab == 0) QrKind.FRIEND else QrKind.DEVICE
+    val kind = when (tab) { 0 -> null; 1 -> QrKind.FRIEND; else -> QrKind.DEVICE }
     val needsAccount = kind == QrKind.DEVICE && account == null
     var shown by remember { mutableStateOf<QrShown?>(null) }
     var ended by remember { mutableStateOf(false) }
 
     // Leaving the page, or the other tab, hides the code.
-    DisposableEffect(kind) { onDispose { NearbyHub.qr.hide(kind) } }
+    DisposableEffect(kind) { onDispose { kind?.let(NearbyHub.qr::hide) } }
     LaunchedEffect(kind, needsAccount, visible, round) {
         shown = null
         ended = false
         if (needsAccount) return@LaunchedEffect
-        val made = withContext(Dispatchers.IO) { NearbyHub.qr.show(kind) }
+        val made = withContext(Dispatchers.IO) { kind?.let(NearbyHub.qr::show) ?: NearbyHub.qr.code() }
         shown = made
+        if (made.text != null && kind == null) return@LaunchedEffect // the own code does not end
         if (made.text != null) delay(SHOWN_MS)
         ended = true
     }
@@ -85,7 +91,7 @@ internal fun QrShowScreen(onBack: () -> Unit, onSetUp: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Segments(listOf("Add a friend", "Add my own device"), tab, Modifier.widthIn(max = 640.dp)) { tab = it }
+            Segments(listOf("My code", "Add a friend", "Add my own device"), tab, Modifier.widthIn(max = 640.dp)) { tab = it }
             val code = shown?.text
             if (needsAccount) {
                 Words("Set a username and passkey first.")
@@ -93,6 +99,11 @@ internal fun QrShowScreen(onBack: () -> Unit, onSetUp: () -> Unit) {
             } else if (ended) {
                 shown?.problem?.takeIf { it.isNotEmpty() }?.let { Words(it) }
                 Action("Show a new code") { round++ }
+            } else if (code != null && kind == null) {
+                QrPicture(code, "QR code of my Lightsout code")
+                Action("Copy") { copy(context, code) }
+                Action("Share") { share(context, code) }
+                Words("Anyone with this code sees your username and your current addresses, and can ask to be your friend.")
             } else if (code != null) {
                 val name = nearbyPlain(account?.takeIf { kind == QrKind.DEVICE } ?: phoneName(context))
                 QrPicture(code, "QR code to add $name")
@@ -100,6 +111,17 @@ internal fun QrShowScreen(onBack: () -> Unit, onSetUp: () -> Unit) {
             }
         }
     }
+}
+
+private fun copy(context: Context, code: String) {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Lightsout code", code))
+}
+
+/** Android's Share menu with the text of the code. */
+private fun share(context: Context, code: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code)
+    runCatching { context.startActivity(Intent.createChooser(send, null)) }
+        .onFailure { AppLog.w("Qr", "Nothing can share the code: ${it.javaClass.simpleName}") }
 }
 
 @Composable

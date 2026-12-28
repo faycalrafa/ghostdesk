@@ -146,12 +146,13 @@ static char *call_args(gd_call_t *c, const char *id, bool screen) {
     return tr_jb_take(&jb, NULL);
 }
 
-/* A look at an own device: that device alone. */
-static int find_own(gd_call_t *c, const char *device, char (*ids)[TR_NEARBY_ID_LEN + 1], char name[64]) {
+/* A look at a screen: that device alone, an own one or a friend's phone. -3: a friend's computer. */
+static int find_screen(gd_call_t *c, const char *device, char (*ids)[TR_NEARBY_ID_LEN + 1], char name[64]) {
     tr_nearby_device_t list[TR_NEARBY_DEVICES_MAX];
     size_t n = tr_nearby_devices(c->n, list, TR_NEARBY_DEVICES_MAX);
     for (size_t i = 0; i < n; ++i) {
-        if (!list[i].paired || strcmp(list[i].id, device) != 0) continue;
+        if (strcmp(list[i].id, device) != 0 || (!list[i].paired && !list[i].friend_)) continue;
+        if (!list[i].paired && strcmp(list[i].type, "phone") != 0) return -3;
         memcpy(ids[0], list[i].id, sizeof(ids[0]));
         snprintf(name, 64, "%s", list[i].name);
         return 1;
@@ -207,8 +208,9 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
     if (len != TR_NEARBY_ID_LEN || strspn(contact, "0123456789abcdef") != len) {
         return fail(400, "Invalid request.", err, cap);
     }
-    int count = screen ? find_own(c, contact, ids, name) : find(c, contact, ids, name);
+    int count = screen ? find_screen(c, contact, ids, name) : find(c, contact, ids, name);
     if (count == -2) return fail(409, "You blocked this device.", err, cap);
+    if (count == -3) return fail(409, "Ask this computer with Control.", err, cap);
     if (count < 0) {
         return fail(404, screen ? "This device is not in reach." : "This chat is no longer here.", err, cap);
     }

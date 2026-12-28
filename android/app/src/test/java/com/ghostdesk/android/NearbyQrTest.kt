@@ -1,11 +1,16 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.nearby.Invite
+import com.ghostdesk.android.nearby.NearbyFriends
 import com.ghostdesk.android.nearby.NearbyQr
 import com.ghostdesk.android.nearby.NearbyQrCodes
+import com.ghostdesk.android.nearby.NearbyQrDesk
+import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.QrAdd
 import com.ghostdesk.android.nearby.QrAddress
 import com.ghostdesk.android.nearby.QrKind
 import com.ghostdesk.android.nearby.joinToken
+import java.nio.file.Files
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -80,6 +85,36 @@ class NearbyQrTest {
         repeat(5) { assertFalse(codes.take(QrKind.FRIEND, wrong)) }
         assertFalse(codes.take(QrKind.FRIEND, friend))
         assertFalse(codes.take(QrKind.DEVICE, device))
+    }
+
+    @Test
+    fun aPastedCodeIsRefusedInPlainWordsAndOnlyOfferedUntilTheYes() {
+        val folder = Files.createTempDirectory("desk").toFile()
+        val me = testIdentity()
+        val trust = NearbyTrust(folder)
+        var port: Int? = 7445
+        val desk = NearbyQrDesk(
+            trust, NearbyFriends(folder, { me.id }), { error("not asked") }, { me }, { "Phone" }, { port }, { emptyList() },
+            { null }, { null }, { null }, { error("nothing is looked for") }
+        )
+        fun said(text: String): String {
+            var out = ""
+            desk.open(text) { out = it.said }
+            return out
+        }
+        val own = Invite.text(Invite(me.id, 1, "zoe", "Phone", emptyList(), emptyList()))!!
+        val other = Invite.text(Invite("0".repeat(32), 1, "bob", "Box", emptyList(), emptyList()))!!
+        assertEquals("This is not a Lightsout code.", said("hello"))
+        assertEquals("This code is not complete. Copy it again.", said(own.dropLast(3)))
+        assertEquals("This is your own code.", said(own))
+        port = null
+        assertEquals("This phone is hidden, so a code cannot reach it.", said(other))
+        assertEquals("bob", desk.who(other))
+        assertEquals("This is not a Lightsout code.", desk.offer("lightsout://x"))
+        assertNull(desk.linked.value)
+        assertNull(desk.offer(" $other\n"))
+        assertEquals(other, desk.linked.value)
+        folder.deleteRecursively()
     }
 
     @Test

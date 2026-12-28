@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AskWhat, Chat, ChatMessage } from '../../shared/api.ts';
 import { act, quietly } from '../act.ts';
-import { control } from '../devices/DevicePage.tsx';
+import { control } from '../devices/quick.tsx';
 import type { Known } from '../devices/deviceModel.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';

@@ -32,6 +32,7 @@ import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountSetting
+import com.ghostdesk.android.ui.account.FaceSetting
 import com.ghostdesk.android.ui.hub.OwnCode
 import com.ghostdesk.android.ui.nearby.PairedDevices
 import com.ghostdesk.android.ui.nearby.WhoChoice
@@ -48,6 +49,7 @@ internal typealias SettingsUpdate = ((AppSettings) -> AppSettings) -> Unit
 internal fun AccountPage(
     account: String?, paired: List<NearbyPaired>, ownCode: String, onChange: () -> Unit, onRemove: () -> Unit, onUnpair: (String) -> Unit
 ) {
+    FaceSetting(account ?: "You")
     SettingsCard { Box(Modifier.padding(vertical = 8.dp)) { AccountSetting(account, onChange, onRemove) } }
     SettingsCard { Box(Modifier.padding(vertical = 8.dp)) { PairedDevices(paired, onUnpair) } }
     if (ownCode.isNotEmpty()) SettingsCard { OwnCode(ownCode, Modifier) }

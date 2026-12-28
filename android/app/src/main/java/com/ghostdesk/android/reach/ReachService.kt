@@ -97,7 +97,10 @@ internal class ReachService(
 
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) = attach(
         ChannelWire(channel), ask.id, ask.name, ask.user, ask.type, channel.incoming,
-        if (channel.incoming) ask.args else ask.accepted
+        if (channel.incoming) ask.args else ask.accepted,
+        // A stream passed on never carries `reach`, so one that does came over the Internet. The side that
+        // opened it sees the stream's loopback address.
+        if (channel.incoming) ask.overReach else !ask.overBluetooth && channel.peerAddress?.isLoopbackAddress == true
     )
 
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) = packet(ChannelWire(channel), kind, data)
@@ -111,7 +114,7 @@ internal class ReachService(
         val old = synchronized(lock) { if (linkTo(id) != null) socket else given.put(id, socket) }
         old?.close()
         if (old === socket) return
-        val device = NearbyDevice(id, name, "desktop", listOf(NearbyRoute.reach()), user = user)
+        val device = NearbyDevice(id, name, "desktop", listOf(NearbyRoute.reach(wan = true)), user = user)
         val dropped = { synchronized(lock) { given.remove(id, socket) }; socket.close() }
         if (!open(device, args(), dropped)) dropped()
     }
@@ -130,9 +133,13 @@ internal class ReachService(
 
     private fun linkTo(device: String) = links.find { !it.dead && !it.dup && it.device == device }
 
-    fun attach(wire: ReachWire, id: String, name: String, user: String, type: String, incoming: Boolean, theirs: JsonObject) {
+    fun attach(
+        wire: ReachWire, id: String, name: String, user: String, type: String, incoming: Boolean, theirs: JsonObject,
+        wan: Boolean = false
+    ) {
         synchronized(lock) {
             val link = ReachLink(lock, wire, id, name, user, type, incoming, theirs.flag("node"), clock())
+            link.wan = wan
             // One channel for each pair: the one opened by the smaller id stays.
             linkTo(id)?.let { old ->
                 val smallerIsUs = ownId() < id
@@ -379,7 +386,7 @@ internal class ReachService(
     private fun publish() {
         val found = LinkedHashMap<String, NearbyDevice>()
         val live = links.filter { !it.dead && !it.dup && !(it.incoming && stranger(it.device)) }
-        for (l in live) found.getOrPut(l.device) { NearbyDevice(l.device, l.name, l.type, listOf(NearbyRoute.reach()), user = l.user) }
+        for (l in live) found.getOrPut(l.device) { NearbyDevice(l.device, l.name, l.type, listOf(NearbyRoute.reach(wan = l.wan)), user = l.user) }
         for (l in live) for (c in l.claims) if (c.proved) found.getOrPut(c.id) {
             NearbyDevice(c.id, c.name, c.type, listOf(NearbyRoute.reach(l.device, l.name)), user = c.user)
         }

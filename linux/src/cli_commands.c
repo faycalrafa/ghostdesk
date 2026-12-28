@@ -207,6 +207,7 @@ int gd_cmd_code(int argc, char **argv) {
         printf("Direct URL:    http://%s:%lld/T/%s\n", best_ip, (long long)dport, code);
     }
     tr_json_free(root);
+    (void)gd_cmd_person_code(port);
     return 0;
 }
 

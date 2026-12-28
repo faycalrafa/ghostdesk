@@ -20,9 +20,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.isOthersContent
+import com.ghostdesk.android.nearby.Invite
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyQr
-import com.ghostdesk.android.nearby.QrKind
 import com.ghostdesk.android.remote.RemoteAction
 import com.ghostdesk.android.remote.RemoteKeys
 import com.ghostdesk.android.theme.GhostDeskTheme
@@ -139,16 +139,15 @@ class MainActivity : ComponentActivity() {
         handleLink(intent)
     }
 
-    /** A `lightsout://add` link: the owner is asked first, and only the own scanner may join an account. */
+    /** A `lightsout://` link: the owner is asked first, and only the own scanner may join an account. */
     private fun handleLink(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW || intent.data?.scheme != "lightsout") return
+        offerCode(intent.dataString.orEmpty())
+    }
+
+    private fun offerCode(text: String) {
         NearbyHub.settings(this)
-        val add = NearbyQr.parse(intent.dataString.orEmpty())
-        when (add?.kind) {
-            QrKind.FRIEND -> NearbyHub.qr.linked.value = add
-            QrKind.DEVICE -> viewModel.postMessage("To join an account, scan the code with Lightsout.")
-            null -> viewModel.postMessage("This is not a Lightsout code.")
-        }
+        NearbyHub.qr.offer(text)?.let(viewModel::postMessage)
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -161,6 +160,9 @@ class MainActivity : ComponentActivity() {
             }
             else -> return
         }
+        // A shared text that is a code leads to the question, not to sharing it on.
+        val code = Invite.compact(share.text.orEmpty())
+        if (share.uris.isEmpty() && !share.castOnly && (Invite.claims(code) || NearbyQr.claims(code))) return offerCode(code)
         when {
             // One check for all, before anything is asked or sent.
             !share.uris.all { isOthersContent(it.scheme, it.authority, packageName) } -> {

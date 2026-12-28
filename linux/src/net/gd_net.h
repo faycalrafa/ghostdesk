@@ -30,7 +30,7 @@ gd_net_t *gd_net_new(tr_nearby_t *n, tr_nearby_trust_t *trust, void (*changed)(v
 /* After the nearby engine stopped. */
 void gd_net_free(gd_net_t *net);
 void gd_net_state(void *self, tr_jb_t *jb);
-/* "set" {on?, relays?} and "find" {user, code}; returns the HTTP status. */
+/* "set" {on?, relays?}, "find" {user, code}, "code" and "open" {text} (R13); returns the HTTP status. */
 int gd_net_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
 void gd_net_hooks(gd_net_t *net, gd_net_mail_fn mail, gd_net_done_fn done, void *user);
 
@@ -221,5 +221,10 @@ void gd_net_people_heard(struct gd_net *net, const uint8_t *sealed, size_t len);
 /* A kind 4455 content, sealed with our key. */
 void gd_net_people_mail(struct gd_net *net, const uint8_t *sealed, size_t len);
 void gd_net_people_clear(struct gd_net *net);
-net_target_t *gd_net_target_search(struct gd_net *net, const char *user, const char *code);
+/* `first`, or NULL: the device's id, addresses and nodes as a code told them, tried before a lookup. */
+net_target_t *gd_net_target_search(struct gd_net *net, const char *user, const char *code, const lo_record_t *first);
+
+/* gd_net_invite.c, without `mu` */
+int gd_net_code(struct gd_net *net, tr_jb_t *out, char *err, size_t cap);
+int gd_net_open(struct gd_net *net, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
 #endif

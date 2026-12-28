@@ -10,9 +10,10 @@ import { Row } from '../parts/Row.tsx';
 import type { Presence } from '../parts/Row.tsx';
 import { ListPane } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
-import { FindPerson } from './FindPerson.tsx';
+import { AddPerson } from './AddPerson.tsx';
 import { FriendRows, RequestRows, StrangerRows } from './PeopleRows.tsx';
-import { deviceIcon, peerStateLine, peopleGroups, stateLine, tailscalePeers } from './deviceModel.ts';
+import { QuickControl, QuickPaste } from './quick.tsx';
+import { deviceIcon, ownWays, peerStateLine, peopleGroups, stateLine, tailscalePeers } from './deviceModel.ts';
 import type { Known } from './deviceModel.ts';
 
 /** What happens with a device now, in place of its state. */
@@ -30,17 +31,24 @@ export function activityOf(device: Known, { hub, nearby, status }: AppState): st
 
 const presenceOf = (device: Known, busy: boolean): Presence => (busy ? 'busy' : device.online ? 'on' : 'off');
 
-function OwnComputer({ hub, who }: { hub: HubState; who: string }) {
+function OwnComputer({ app, hub, who }: { app: AppState; hub: HubState; who: string }) {
   const { go } = useNav();
+  const ways = ownWays(app);
+  const setting = ways.includes('internet') ? 'privacy' : 'internet';
+  const copyMine = async () => {
+    const mine = await act('netCode');
+    if (mine) await copy(mine.text);
+  };
   return (
     <footer className="ownComputer">
-      <button type="button" className="ownWords" onClick={() => go({ tab: 'settings', setting: 'privacy' })}>
+      <button type="button" className="ownWords" onClick={() => go({ tab: 'settings', setting })}>
         <span className="ownName" dir="auto">{hub.self.name}</span>
-        <span className="rowText">{who}</span>
+        <span className="rowText">{[who, ...ways.map((way) => t(`hub.route.${way}`))].join(' · ')}</span>
       </button>
       <button type="button" className="codeChip" title={t('desk.copyCode')} onClick={() => void copy(hub.self.code)}>
         {hub.self.code}
       </button>
+      <IconButton icon="copy" label={t('desk.copyMyCode')} onClick={() => void copyMine()} />
     </footer>
   );
 }
@@ -65,11 +73,11 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
       title={t('hub.devices')}
       actions={(
         <>
-          <IconButton icon="personAdd" label={t('desk.addByName')} onClick={() => setFinding(true)} />
+          <IconButton icon="personAdd" label={t('desk.addPerson')} onClick={() => setFinding(true)} />
           <IconButton icon="qr" label={t('desk.addByCode')} onClick={() => go({ tab: 'settings', setting: 'code' })} />
         </>
       )}
-      foot={hub && <OwnComputer hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
+      foot={hub && <OwnComputer app={app} hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
     >
       {setUp && (
         <section className="callout">
@@ -89,11 +97,15 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           {people.own.map((device) => {
             const activity = activityOf(device, app);
             return (
-              <Row
-                key={device.id} icon={deviceIcon(device)} presence={presenceOf(device, Boolean(activity))} title={shownName(device.name)}
-                text={activity || stateLine(device)} current={device.id === chosen} dim={!device.online}
-                onClick={() => go({ device: device.id })}
-              />
+              <div key={device.id} className="personLine">
+                <Row
+                  icon={deviceIcon(device)} presence={presenceOf(device, Boolean(activity))} title={shownName(device.name)}
+                  text={activity || stateLine(device)} current={device.id === chosen} dim={!device.online}
+                  onClick={() => go({ device: device.id })}
+                />
+                <QuickControl device={device} app={app} />
+                <QuickPaste device={device} app={app} />
+              </div>
             );
           })}
         </section>
@@ -126,7 +138,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           ))}
         </section>
       )}
-      {finding && <FindPerson app={app} onClose={() => setFinding(false)} />}
+      {finding && <AddPerson app={app} onClose={() => setFinding(false)} />}
     </ListPane>
   );
 }

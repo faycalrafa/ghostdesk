@@ -21,6 +21,7 @@ import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.StrangerSheet
+import com.ghostdesk.android.ui.link.LinkAsk
 import com.ghostdesk.android.ui.nearby.LinkBanner
 import com.ghostdesk.android.ui.nearby.NearbyRequestDialog
 import com.ghostdesk.android.ui.nearby.PromptDialog
@@ -121,6 +122,7 @@ internal fun AppDialogs(
 
     val devices by NearbyHub.devices.collectAsState()
     LinkBanner(devices)
+    LinkAsk()
 
     // Last, so these lie above everything else, but only one at a time: the others wait. The oldest request comes first.
     val request = nearbyTransfers.lastOrNull { it.incoming && it.state == null }

@@ -70,6 +70,9 @@ typedef struct {
     void *user;
     int quiet_ms;
     bool fast_only;
+    /* Optional: the engine is about to stop. A thread of the service that calls the engine on its
+     * own ends here; called once, on the thread that stops, without a lock. */
+    void (*on_stop)(void *user);
 } tr_nearby_service_t;
 
 /* A request that waits for the owner */
@@ -89,6 +92,9 @@ typedef struct {
 /* Before any channel of it may exist, which is right after tr_nearby_start(). False for a bad or
  * repeated name, a missing callback or too many. */
 bool tr_nearby_service_add(tr_nearby_t *n, const tr_nearby_service_t *service);
+
+/* For tr_nearby_stop(): calls every on_stop. */
+void tr_nearby_service_stopping(tr_nearby_t *n);
 
 /* Asks a listed device for a channel. `args_json`: a JSON object, or NULL for an empty one. On
  * false nothing will be called and `err` holds a sentence. Otherwise on_close tells why when it

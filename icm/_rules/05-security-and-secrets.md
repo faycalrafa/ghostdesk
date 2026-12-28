@@ -34,6 +34,11 @@ Canonical source for caller trust, tenant/scope isolation, input safety, and sec
   SVG, and HTML where images are expected.
 - The desktop window may use microphone, camera and screen only for its own page and only while a call is
   `open` or `ringing_out` (`mayUseMedia` in `desktop/src/main/calls.ts`); every other permission stays refused.
+- An own device controls an own phone without a question (`ownControl`, on by default), only while the phone is
+  unlocked and its accessibility service is on; a notification with `Stop` stays up. Friends and strangers never get this.
+- A picture (R14) is taken only with a head signed by the person it is of, and only when it is a 256 px JPEG of at
+  most 48 KB without metadata (`gd_face_jpeg_ok`, checked for own and foreign ones before storing); strangers get
+  `unpaired`, blocked people `hidden`.
 
 ## 4. Money and state transitions
 
@@ -74,7 +79,8 @@ whenever a route or handler changes. Security fixes are release-critical.
 
 ## 8. Reach me over the internet
 
-Off by default, and off means no socket, name lookup or packet (`test_net`, `net-e2e` story `off`).
+On by default since 3.2.0 by the owner's decision (run `desktop-parity`); it sends nothing before an
+account exists. Off means no socket, name lookup or packet (`test_net`, `net-e2e` story `off`).
 While on, and only with an account, this leaves the device (contract R6, `icm/docs/reach.md`):
 
 - to the DHT, sealed with a key from username and device code: the public and local addresses, the device
@@ -85,4 +91,15 @@ While on, and only with an account, this leaves the device (contract R6, `icm/do
 - to a device that was met: the ordinary nearby TLS connection. A stranger who knocks is answered only
   while `who` is `everyone`, is not listed here, and gets no list of other devices.
 
+The code that finds a person (R13), which its owner copies and sends, tells every reader: the device
+id, username and name, the addresses of its own networks, of Tailscale and the public one, and the ids
+and public addresses of up to two nodes. It holds no secret and lets nobody in.
+
 Never log an address, name or code from this path. Publishing and answering stop while `who` is `nobody`.
+
+The control link of a browser (R15) works also while the switch is off: making the link is the consent.
+It holds 32 random bytes after `#`, which never reach a web server; the phone keeps them in memory only.
+Who has it can ask, and nothing is shown or done before the owner's yes and Android's question, every
+time. The relays see the two relay keys of this link, sizes and times; names, descriptions and addresses
+of the connection are sealed for the link. STUN servers see the public address; phone and browser learn
+each other's addresses. The browser counts as a friend for input (C5).

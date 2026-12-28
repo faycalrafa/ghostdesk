@@ -13,11 +13,13 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
 import com.ghostdesk.android.MainActivity
 import com.ghostdesk.android.chat.ChatThread
 import com.ghostdesk.android.chat.chatCut
 import com.ghostdesk.android.chat.chatPreview
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.face.faceShown
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonPrimitive
@@ -228,7 +230,9 @@ internal class NearbyNotifications(private val context: Context) {
 
     /** The last messages of a chat, with a direct reply. The lock screen shows only that there is one. */
     fun showChat(thread: ChatThread) = attempt {
-        val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightsout" }).setKey(thread.id).build()
+        val face = faceShown.value?.bitmap(thread.id)
+        val them = Person.Builder().setName(nearbyPlain(thread.name).ifEmpty { "Lightsout" }).setKey(thread.id)
+            .setIcon(face?.let(IconCompat::createWithBitmap)).build()
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         for (m in thread.messages.takeLast(CHAT_SHOWN)) {
             style.addMessage(chatCut(chatPreview(m, nearbyPlain(thread.name)), CHAT_CUT), m.at, if (m.out) null else them)
@@ -250,6 +254,7 @@ internal class NearbyNotifications(private val context: Context) {
         val notification = builder(MESSAGES, android.R.drawable.stat_notify_chat)
             .setContentIntent(activity(open))
             .setStyle(style)
+            .setLargeIcon(face)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

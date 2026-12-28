@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Avatar } from '../parts/Avatar.tsx';
+import { faceOf } from '../parts/Face.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { PageHead } from '../shell/Layout.tsx';
 import { quietly } from '../act.ts';
@@ -31,6 +32,7 @@ export function CallPage({ app, view }: { app: AppState; view: CallView }) {
   const time = useCallTime(call);
   const shared = call.theirs.screen ? view.theirs.screen : null;
   const picture = shared ?? (call.theirs.cam ? view.theirs.cam : null);
+  const face = faceOf(app.hub, call.contact);
   const talk = call.mode !== 'screen'; // a look at an own device has no sound and no camera
   const phone = app.hub?.devices?.some((device) => device.id === call.device && device.type === 'phone') ?? false;
   const asks: MenuItem[] = call.state !== 'open' ? [] : [
@@ -41,7 +43,7 @@ export function CallPage({ app, view }: { app: AppState; view: CallView }) {
   return (
     <div className="page callPage">
       <PageHead onBack={() => go({ call: false })}>
-        <Avatar name={view.name} />
+        <Avatar name={view.name} person={call.contact} face={face} />
         <div className="headWords">
           <h1 dir="auto">{view.name}</h1>
           <p className="headState" role="status"><span>{time}</span></p>
@@ -56,7 +58,7 @@ export function CallPage({ app, view }: { app: AppState; view: CallView }) {
       )}
       <div className="callStage">
         {shared ? <SharedScreen app={app} device={call.device} name={view.name} track={shared} control={call.got} phone={phone} />
-          : picture ? <Video className="callPicture" track={picture} label={view.name} /> : <Avatar name={view.name} />}
+          : picture ? <Video className="callPicture" track={picture} label={view.name} /> : <Avatar name={view.name} person={call.contact} face={face} />}
         {view.cam && view.own && <Video className="callSelf" track={view.own} label={t('desk.callOwnCamera')} />}
       </div>
       <div className="callControls">

@@ -394,7 +394,7 @@ fun remoteTarget(
     return target
 }
 
-private fun phoneSound(audio: AudioManager, a: RemoteAction) {
+internal fun phoneSound(audio: AudioManager, a: RemoteAction) {
     fun volume(direction: Int) =
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
     fun media(code: Int) {

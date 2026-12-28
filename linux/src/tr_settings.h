@@ -2,6 +2,7 @@
 
 #include "tr_json.h"
 
+#include <arpa/inet.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -18,9 +19,24 @@ extern "C" {
 typedef struct {
     bool enabled;
     bool has_enabled;
+    bool anywhere; /* the owner chose the link: it is not held to private and Tailscale addresses */
     uint16_t port;
     char token[65];
 } tr_direct_settings_t;
+
+/* Loopback, private, link-local or Tailscale. */
+static inline bool tr_settings_is_private_address(const char *ip) {
+    uint8_t b[16];
+    if (!ip) return false;
+    if (inet_pton(AF_INET, ip, b) == 1) {
+        return b[0] == 127 || b[0] == 10 || (b[0] == 172 && (b[1] & 0xF0) == 16) || (b[0] == 192 && b[1] == 168) ||
+               (b[0] == 169 && b[1] == 254) || (b[0] == 100 && (b[1] & 0xC0) == 64);
+    }
+    if (inet_pton(AF_INET6, ip, b) != 1) return false;
+    bool loopback = b[15] == 1;
+    for (int i = 0; i < 15; ++i) loopback = loopback && b[i] == 0;
+    return loopback || (b[0] == 0xFE && (b[1] & 0xC0) == 0x80) || (b[0] & 0xFE) == 0xFC;
+}
 
 bool tr_settings_config_dir(char *out, size_t cap);
 bool tr_settings_path(char *out, size_t cap);
@@ -37,7 +53,7 @@ bool tr_settings_is_valid_direct_port(int port, uint16_t host_port);
 bool tr_settings_parse_direct_port_jv(const tr_jv_t *v, uint16_t host_port, uint16_t *port_out);
 
 void tr_settings_load_direct(tr_direct_settings_t *out);
-bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg, bool tailscale_installed);
+bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg);
 bool tr_settings_save_direct(const tr_direct_settings_t *cfg);
 
 bool tr_settings_load_share_tab_is_direct(void);

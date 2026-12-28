@@ -29,7 +29,7 @@ Canonical source for releasing a verified build. Run only when deployment is exp
 3. Push to `main` with `VERSION` bumped and `site/index.html` ready (no `id="next"` banner): `.github/workflows/release.yml` automatically checks readiness, runs TailRTC + Linux + Desktop + Android builds/tests/lint, creates and pushes the immutable `v<ver>` tag, and publishes the GitHub Release as soon as every build finishes. (Manual `v*` tag pushes and `workflow_dispatch` remain supported.)
 4. Deploy the exact tag; never deploy “latest” without noting the resolved digest/tag.
 5. Verify health, version, and the changed route/shape live.
-6. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version.
+6. Update the local host machine installation (OTA via `ghostdesk update` + restart daemon, or `.deb` install) and verify `ghostdesk status` reports the new version. The OTA also brings the desktop app's code (it loads it at its next start); only a new Electron needs the new `ghostdesk-desktop` `.deb`.
 7. Monitor GitHub Actions workflows (`CI`, `Release`, `Deploy GitHub Pages`) to completion after every push to `main` or `v*` tag (`gh run list` / `gh run watch`).
 8. Record the result and rollback trigger in `icm/specs/04-verify/output/verify.md`.
 

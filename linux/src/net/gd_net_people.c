@@ -106,7 +106,7 @@ static void sources(struct gd_net *net, int64_t now) {
     }
 }
 
-net_target_t *gd_net_target_search(struct gd_net *net, const char *user, const char *code) {
+net_target_t *gd_net_target_search(struct gd_net *net, const char *user, const char *code, const lo_record_t *first) {
     net_target_t *t = NULL;
     for (size_t i = 0; i < NET_TARGETS && !t; ++i) {
         net_target_t *o = &net->target[i];
@@ -123,6 +123,18 @@ net_target_t *gd_net_target_search(struct gd_net *net, const char *user, const c
     t->has_record = false;
     t->answered_ms = t->lookup_ms = t->knock_ms = t->delay_ms = 0;
     t->wanted_ms = tr_nearby_now_ms() + SEARCH_MS;
+    if (first) {
+        snprintf(t->id, sizeof(t->id), "%s", first->id);
+        memcpy(t->ep, first->ep, sizeof(t->ep));
+        t->ep_count = first->ep_count;
+        t->has_record = true;
+        for (int i = 0; i < first->node_count; ++i) {
+            net_target_t *node = gd_net_target_by_id(net, first->node[i].id);
+            if (!node) continue;
+            node->node = true;
+            node->wanted_ms = t->wanted_ms;
+        }
+    }
     net->people_ms = 0;
     return t;
 }
@@ -144,7 +156,7 @@ static void looked_up(void *user, const lo_dht_result_t *result) {
               lo_record_open(result->value, result->len, t->keys.seal, NULL, (int64_t)time(NULL), &signer, &r) &&
               (t->id[0] ? strcmp(r.id, t->id) == 0 : strncmp(r.id, t->code, 16) == 0);
     if (!ok) {
-        if (t->kind == NET_FIND && !t->found) t->found = -1;
+        if (t->kind == NET_FIND && !t->found && !t->has_record) t->found = -1;
         else if (t->wanted_ms > tr_nearby_now_ms()) t->lookup_ms = tr_nearby_now_ms() + LOOKUP_AGAIN_MS;
         pthread_cond_broadcast(&net->cond);
         return;

@@ -70,7 +70,7 @@ fun CallScreen(onBack: () -> Unit) {
         modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            PageBar(name, onBack, lead = { Avatar(name, null, 36.dp) }, state = callTime(state)) {
+            PageBar(name, onBack, lead = { Avatar(name, null, 36.dp, person = state.contact) }, state = callTime(state)) {
                 if (state.phase == CallPhase.OPEN && !tv && (talk || !state.incoming)) {
                     IconButton({ menu = true }, Modifier.tvFocus()) { Icon(Icons.Outlined.MoreVert, "Options for this call") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -136,7 +136,7 @@ fun CallScreen(onBack: () -> Unit) {
                 shared, calls.eglContext, name, state.theirs.w, state.theirs.h, state.got, state.device,
                 calls.isPhone(state.device), Modifier.fillMaxSize()
             ) else if (picture != null) VideoView(picture, calls.eglContext, name, Modifier.fillMaxSize())
-            else Avatar(name, null, 96.dp)
+            else Avatar(name, null, 96.dp, person = state.contact)
             val own = view.own
             if (own != null) VideoView(
                 own, calls.eglContext, "Your camera",

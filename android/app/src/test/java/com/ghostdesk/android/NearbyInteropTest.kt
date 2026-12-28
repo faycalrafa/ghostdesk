@@ -1,9 +1,11 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.chat.ChatState
+import com.ghostdesk.android.clip.ClipService
 import com.ghostdesk.android.chat.PreparedPhoto
 import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.nearby.Invite
 import com.ghostdesk.android.nearby.NearbyAccess
 import com.ghostdesk.android.nearby.NearbyAccessState
 import com.ghostdesk.android.nearby.NearbyDevice
@@ -338,6 +340,17 @@ class NearbyInteropTest {
         net.update(foreground = true, running = true)
         until("ready") { net.state.value.run { state == "ready" && relays > 0 && dht } }
         File(folder, "phone.tmp").apply { writeText("${phone.id} ${phone.id.take(16)} zoe") }.renameTo(File(folder, "phone"))
+        until("its code") { File(folder, "code").exists() } // R13: found by the pasted code, whose addresses are wrong
+        val code = Invite.parse(File(folder, "code").readText())!!
+        var coded: NetFound? = null
+        net.find(code.user, code.id.take(16), code.record(), 18_000) { who, _ -> coded = who }
+        until("found by its code") { coded?.id == code.id }
+        fun switch(on: Boolean) = enabled.set(on).also { net.update(foreground = true, running = true) }
+        fun gone() = all.closeAll().also { Thread.sleep(1500) }.also { switch(false) } // the channel's end arrives first
+            .also { until("off") { net.state.value.state == "off" && shown.get().isEmpty() } }
+        gone().also { switch(true) } // the computer must not keep the channel that we opened
+        until("ready again") { net.state.value.run { state == "ready" && relays > 0 && dht } }
+        tell("coded")
         until("asked by the host") { friends.asked.value.isNotEmpty() }
         friendService.accept(friends.asked.value.first().key)
         until("friends") { friends.list.value.any { it.id.startsWith(hostCode) } }
@@ -347,12 +360,7 @@ class NearbyInteropTest {
         tell("friends")
         until("seen there") { File(folder, "seen").exists() }
 
-        all.closeAll()
-        Thread.sleep(1500) // the end of the channel is still to arrive
-        enabled.set(false)
-        net.update(foreground = true, running = true)
-        until("off") { net.state.value.state == "off" && shown.get().isEmpty() }
-        tell("off")
+        gone().also { tell("off") }
         until("the host lost it") { File(folder, "gone").exists() }
         enabled.set(true)
         net.update(foreground = true, running = true)
@@ -429,6 +437,18 @@ class NearbyInteropTest {
         told("account")
         assertEquals(NearbyPairState.PAIRED to "", ask())
         tell("paired 1")
+        // The clipboard, both ways: the phone sends by `clip`, then the script has the host send.
+        val pasted = CopyOnWriteArrayList<String>()
+        val clip = ClipService(services, { _, data, _ -> pasted.add(String(data)) }, { trust.find(it) != null })
+        services.register(clip)
+        val sent = AtomicReference<String?>(null)
+        clip.send(host, "text/plain", "from the phone".toByteArray()) { sent.set(it) }
+        until("the clip") { sent.get() != null }
+        assertEquals("", sent.get())
+        tell("clip sent")
+        until("a clip from the host") { pasted.isNotEmpty() }
+        assertEquals(listOf("from the computer"), pasted.toList())
+        tell("clip got")
         assertEquals("direct", done, sendFiles(
             here, port, peer, phone, "Other name", listOf(source("direct from phone.txt", ByteArray(9))), NearbyTicket(), Recorder()
         ))
@@ -473,6 +493,7 @@ class NearbyInteropTest {
         tell("asked")
         until("friends") { friends.find(peer)?.card != null && friends.asks.value.isEmpty() }
         tell("befriended")
+        faceStory(folder, services, person, friends, host)
         services.closeAll()
     }
 }

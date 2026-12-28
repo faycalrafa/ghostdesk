@@ -69,6 +69,7 @@ static void threads_json(gd_chat_t *c, tr_jb_t *jb) {
         tr_jb_obj_begin(jb);
         tr_jb_kv_str(jb, "id", k->id);
         tr_jb_kv_str(jb, "name", k->name);
+        gd_services_face_kv(c->services, jb, k->id);
         tr_jb_kv_uint(jb, "unread", unread);
         tr_jb_kv_bool(jb, "blocked", k->blocked);
         tr_jb_kv_str(jb, "talk", talks[k->talk]);

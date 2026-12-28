@@ -11,12 +11,16 @@ import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.ui.hub.Ask
+import com.ghostdesk.android.ui.hub.HubActions
+import com.ghostdesk.android.ui.hub.deviceTiles
 import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.hubDevices
 import com.ghostdesk.android.ui.hub.hubBadge
 import com.ghostdesk.android.ui.hub.hubGroups
 import com.ghostdesk.android.ui.hub.hubTailnetUrl
+import com.ghostdesk.android.ui.hub.ownWays
+import com.ghostdesk.android.ui.hub.personStatus
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.share.shareTarget
 import java.net.InetAddress
@@ -37,6 +41,13 @@ class HubDevicesTest {
     private fun items(groups: List<com.ghostdesk.android.ui.hub.HubGroup>) = groups.flatMap { it.items }
     private fun shape(machines: List<SavedMachine>, devices: List<NearbyDevice>, paired: List<NearbyPaired> = emptyList()) =
         hubGroups(machines, devices, paired, "Karim").map { group -> group.title to group.items.map(HubItem::name) }
+
+    @Test
+    fun theLiveTileOfAPhoneIsNamedControl() {
+        val actions = HubActions({}, onLive = {})
+        assertEquals(listOf("Control"), deviceTiles(actions, false).map { it.title })
+        assertEquals(listOf("Control", "See live"), deviceTiles(actions, true).map { it.title })
+    }
 
     @Test
     fun everyCombinationGivesEachThingOnce() {
@@ -173,12 +184,42 @@ class HubDevicesTest {
     }
 
     @Test
-    fun aCardNamesOnlyTheWaysThatAreNotTheNetwork() {
+    fun aCardNamesItsWay() {
         val bluetooth = NearbyRoute.bluetooth("AA:BB:CC:DD:EE:FF", 129)
         val direct = NearbyRoute(InetAddress.getByName("192.168.49.1"), 7445, NearbyRouteKind.DIRECT)
-        assertEquals("Bluetooth", hubBadge(device(1, routes = arrayOf(bluetooth))))
-        assertEquals("Direct Wi-Fi", hubBadge(device(1, routes = arrayOf(direct, bluetooth))))
-        assertEquals(null, hubBadge(device(1, routes = arrayOf(lan(1), bluetooth))))
+        fun badge(vararg routes: NearbyRoute) = hubBadge(device(1, routes = routes))
+        assertEquals("Bluetooth", badge(bluetooth))
+        assertEquals("Direct Wi-Fi", badge(direct, bluetooth))
+        assertEquals("Local network", badge(lan(1), bluetooth))
+        assertEquals("Behind the router", badge(lan(1).copy(outer = true)))
+        assertEquals("Local network", badge(lan(1).copy(outer = true), lan(2)))
+        assertEquals("Tailscale", badge(far(1), bluetooth))
+        assertEquals("Through Bee", badge(NearbyRoute.reach(id(2), "Bee")))
+        assertEquals("Internet", badge(NearbyRoute.reach(wan = true)))
+        assertEquals("Behind the router", badge(NearbyRoute.reach()))
         assertEquals(null, hubBadge(null))
+    }
+
+    @Test
+    fun aFriendSaysTheBestWayOfTheirDevices() {
+        val card = card(1, 2)
+        val friend = NearbyFriend(id(1), "D1", "Nouh", "desktop", 0, remote = false, person = card.id, card = card)
+        fun person(vararg devices: NearbyDevice) =
+            people(hubGroups(emptyList(), devices.toList(), emptyList(), "karim", listOf(friend))).single().second
+        val bluetooth = device(1, routes = arrayOf(NearbyRoute.bluetooth("AA:BB:CC:DD:EE:FF", 129)))
+        val tailscale = person(bluetooth, device(2, routes = arrayOf(far(2))))
+        assertEquals("Tailscale", tailscale.way)
+        assertEquals("Online · Tailscale", personStatus(tailscale, false))
+        val through = person(device(2, routes = arrayOf(NearbyRoute.reach(id(3), "Bee"))))
+        assertEquals("Bee" to "Through Bee", through.through to through.way)
+        assertEquals("", person().way)
+        assertEquals("Offline", personStatus(person(), false))
+    }
+
+    @Test
+    fun ownWaysNameWhatIsOn() {
+        assertEquals("Local network · Tailscale · Internet", ownWays(listOf("192.168.1.5", "100.64.0.1"), "100.64.0.1", true))
+        assertEquals("Tailscale", ownWays(listOf("100.64.0.1"), "100.64.0.1", false))
+        assertEquals("", ownWays(emptyList(), null, false))
     }
 }

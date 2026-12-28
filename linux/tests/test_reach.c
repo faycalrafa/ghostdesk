@@ -2,6 +2,7 @@
  * the router: A lives there, and B and C dial it. */
 
 #define TR_NEARBY_INTERNAL
+#define TR_REACH_INTERNAL
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_reach.h"
 #include "transfer/tr_transfer_internal.h"
@@ -144,6 +145,18 @@ int main(void) {
     WAIT(reaches(a, b, "") && reaches(b, a, ""));
     tr_nearby_device_t d;
     assert(find(a, b, &d) && d.via_reach && !d.through[0] && !d.address[0]);
+
+    /* R10: behind the router, not over the Internet; a link of R6 says so. */
+    assert(!tr_reach_is_wan(a, tr_nearby_id(b)) && !tr_reach_is_wan(a, "ffffffffffffffffffffffffffffffff"));
+    pthread_mutex_lock(&a->reach->mu);
+    reach_link_t *link = tr_reach_link_locked(a->reach, tr_nearby_id(b));
+    assert(link);
+    link->wan = true;
+    pthread_mutex_unlock(&a->reach->mu);
+    assert(tr_reach_is_wan(a, tr_nearby_id(b)) && !tr_reach_is_wan(a, tr_nearby_id(c)));
+    pthread_mutex_lock(&a->reach->mu);
+    link->wan = false;
+    pthread_mutex_unlock(&a->reach->mu);
 
     /* A opens a service channel to B, which dialled: it runs in a stream. */
     tr_nearby_channel_t *ch = open_probe(a, b, &SA, &SB);

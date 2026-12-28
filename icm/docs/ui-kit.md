@@ -13,9 +13,11 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Icon-only button | `IconButton` | `parts/Button.tsx` | `label` is its name and its tip; bars and rows |
 | Icon | `Icon` | `parts/Icon.tsx` | 24-unit line drawings of 1.75; 18 in buttons and menus, 20 in rows and bars, 22 in the rail. A new one is a path added to `PATHS`; `lock` marks what must be asked for |
 | Row | `Row` | `parts/Row.tsx` | `icon` or `lead`, `presence`, `title`, `text`, `end`, `current`, `dim`; without `onClick` it is not a button |
-| Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the first letter and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
+| Row with quick actions | `.personLine`: `Row`, then `IconButton`; `QuickControl`, `QuickCall` | `devices/quick.tsx`, `devices/devices.css` | two icons at most; a button never stands inside a `Row` that has `onClick`; long names are cut, the buttons stay |
+| Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the picture (`person`, `face`), else the first letter, and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
 | The other screen of a call | `SharedScreen` | `call/SharedScreen.tsx` | a call only; frame of 2 px in the accent while controlled |
+| Two versions differ | `VersionBar` | `shell/VersionBar.tsx` | a `.linkBar` on every page with the one action that ends it |
 | A call that goes on | `CallBar` | `call/CallBar.tsx` | a `.linkBar` on every page but the call's own, leads back; a ringing call uses the `.request` frame (`call/Ringing.tsx`); a channel is not this |
 | Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
@@ -27,11 +29,13 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Rare actions | `Menu` | `parts/Menu.tsx` | three dots at the end of a page head; what destroys comes last with `danger` |
 | Question | `Dialog` | `parts/Dialog.tsx` | `confirm` is a verb; `danger` for loss |
 | More about one thing | `Sheet` | `parts/Dialog.tsx` | from the right, one action in `foot` |
+| The own picture | `FaceDialog` | `settings/FaceDialog.tsx` | a `Dialog` with a 256 px square: drag or arrow keys move, slider and +/− zoom |
 | Text field | `.field`, `.fieldLabel`, `.input`, `.fieldError` | `theme/parts.css` | see `settings/AccountDialog.tsx` |
 | Result of an action | `say()`, `act()` | `act.ts` | drawn by `parts/Toast.tsx`; `act` reports failures itself |
 | Nothing here | `Empty` | `parts/Empty.tsx` | `mood` from `icm/_rules/14-mascot.md`; `small` in a list pane |
 | Request of another device | `Requests` | `requests/Requests.tsx` | the only thing that may appear over a page by itself |
 | QR code | `QrCode` | `parts/QrCode.tsx` | rows of 0 and 1; black on white in both themes, 220 px; only for what a camera scans |
+| Reading a QR picture | `readQr` | `ui/qr.ts` | a chosen, dropped or pasted picture; no camera |
 | Progress | `.progress` on `<progress>` | `theme/parts.css` | |
 
 ## Desktop page frames
@@ -50,7 +54,8 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Need | Component | File | Variants, limits, when not |
 |---|---|---|---|
 | Bar of a page | `PageBar` | `ui/shell/PageParts.kt` | `onBack` only above another page; at most two icon actions; `lead` and `state` for a conversation |
-| Picture of a person | `Avatar` | `ui/shell/Avatar.kt` | circle with the first letter and a presence dot; 44 in the list, 36 in the bar; chats only |
+| Picture of a person | `Avatar` | `ui/shell/Avatar.kt` | circle with the picture (`person`), else the first letter, and a presence dot; 44 in the list, 36 in the bar; a person (chats, friends, calls, the own account) |
+| The own picture | `FaceSetting`, `FaceCrop` | `ui/account/FaceCrop.kt` | first card of the account page; the crop is a full page: drag and pinch in a square, then `Save` |
 | Button | Material `Button`, `TextButton` with `shape = MaterialTheme.shapes.small` | — | one filled `Button` per screen; dialogs use `TextButton` |
 | Icon-only button | Material `IconButton` | — | `contentDescription` always; icons from `Icons.Outlined`, `Icons.Filled` only for the chosen tab |
 | Row that opens something | `PageRow` with `RowLine` | `ui/shell/PageParts.kt` | a card of its own; not for long lists |

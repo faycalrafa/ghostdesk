@@ -1,10 +1,16 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.ui.hub.HubActions
+import com.ghostdesk.android.ui.hub.HubItem
 import com.ghostdesk.android.ui.hub.SheetAction
 import com.ghostdesk.android.ui.hub.deviceRows
 import com.ghostdesk.android.ui.hub.deviceTiles
+import com.ghostdesk.android.ui.hub.showsPaste
+import java.net.InetAddress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the sheet of a device offers, and in which order. */
@@ -61,5 +67,15 @@ class DeviceSheetTest {
     fun copyRemoteDesktopUrlComesFirst() {
         val rows = deviceRows(known.copy(onCopyUrl = act, onPaste = act))
         assertEquals(listOf("Copy remote desktop URL", "Paste to clipboard"), rows.titles())
+    }
+
+    @Test
+    fun thePasteIconIsForOwnDevicesInReachAndNotOnATv() {
+        val phone = NearbyDevice("a", "Pixel", "phone", InetAddress.getByName("127.0.0.1"), 1)
+        val own = HubItem("d:a", "Pixel", device = phone, own = true)
+        assertTrue(showsPaste(own, tv = false))
+        assertFalse(showsPaste(own, tv = true))
+        assertFalse(showsPaste(own.copy(device = null), tv = false))
+        assertFalse(showsPaste(own.copy(own = false), tv = false))
     }
 }

@@ -16,10 +16,13 @@ const SCREEN_ASK = { video: { frameRate: 30 }, audio: false };
 const CAMERA = { video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } };
 
 /** What is said when a call is over, or nothing when there is nothing to tell. */
-export function endWords(why: string, name: string, incoming: boolean): string {
+export function endWords(why: string, name: string, incoming: boolean, look = false): string {
   if (why === 'connection') return t('desk.callLost');
+  if (why === 'locked') return t('desk.callLocked', { name });
   if (why === 'unavailable') return incoming ? '' : t('desk.callNoScreenThere', { name });
   if (incoming) return '';
+  if (look && why === 'declined') return t('desk.controlRefused', { name });
+  if (look && why === 'unpaired') return t('desk.updateApp', { name });
   if (why === 'timeout') return t('desk.callUnanswered', { name });
   if (why === 'declined') return t('desk.callRefused', { name });
   if (why === 'busy') return t('desk.callBusy', { name });
@@ -197,14 +200,14 @@ export function useCall(app: AppState): CallView {
     counts.current = { refused, stops };
   }, [call?.refused, call?.stops]);
 
-  const last = useRef({ state: 'idle', incoming: false });
+  const last = useRef({ state: 'idle', incoming: false, look: false });
   useEffect(() => {
     if (state === 'idle' && last.current.state !== 'idle') {
-      const words = endWords(said?.why ?? '', name, last.current.incoming);
+      const words = endWords(said?.why ?? '', name, last.current.incoming, last.current.look);
       if (words) say(words);
       setClosing(false);
     }
-    last.current = { state, incoming };
+    last.current = { state, incoming, look };
   }, [state]);
 
   // The window is not closed under a running call without a question.

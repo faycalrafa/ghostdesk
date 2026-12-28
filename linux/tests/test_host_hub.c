@@ -30,6 +30,7 @@
 
 static atomic_uint_fast64_t g_now = 1000;
 static atomic_bool g_remote;
+static atomic_int g_way; /* R10: how the listed device is reached */
 static atomic_int g_answers;
 static char g_nearby;
 
@@ -113,8 +114,12 @@ bool tr_nearby_code(const char *id, char out[TR_NEARBY_CODE_LEN + 1]) {
 size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
     (void)n, (void)cap;
     out[0] = (tr_nearby_device_t){.id = OTHER, .name = "Bob", .type = "desktop", .friend_ = true};
+    out[0].via_bluetooth = g_way == 1, out[0].via_direct = g_way == 2, out[0].via_tailnet = g_way == 3;
+    out[0].via_reach = g_way >= 4;
+    if (g_way == 4) snprintf(out[0].through, sizeof(out[0].through), "Attic");
     return 1;
 }
+bool tr_reach_is_wan(tr_nearby_t *n, const char *device_id) { return (void)n, g_way == 5 && strcmp(device_id, OTHER) == 0; }
 size_t tr_nearby_trust_list(tr_nearby_trust_t *t, tr_nearby_paired_t out[TR_NEARBY_PAIRED_MAX]) {
     (void)t;
     out[0] = (tr_nearby_paired_t){.id = PEER, .name = "Mum \"<b>", .type = "phone"};
@@ -482,6 +487,19 @@ static uint64_t version(void) {
     return strtoull(at + 10, NULL, 10);
 }
 
+/* R10: the word of each way. */
+static void test_ways(void) {
+    static const char *const words[] = {"lan", "bluetooth", "direct", "tailnet", "node", "internet", "router"};
+    for (g_way = 0; g_way < 7; ++g_way) {
+        char want[32];
+        snprintf(want, sizeof(want), "\"route\":\"%s\"", words[g_way]);
+        reply_t r = get("/api/hub/state", KEYED);
+        assert(strstr(r.text, want));
+        assert(strstr(r.text, "\"route\":\"\"")); /* the own device that is away */
+    }
+    g_way = 0;
+}
+
 static void test_waiting(tr_host_t *host) {
     static waiter_t w[GD_SERVICES_WAITING_MAX];
     uint64_t v = version();
@@ -550,6 +568,7 @@ int main(void) {
     test_refusals(host);
     test_routes(host);
     test_portal_route();
+    test_ways();
     test_waiting(host);
 
     tailhttp_stop(host->http);

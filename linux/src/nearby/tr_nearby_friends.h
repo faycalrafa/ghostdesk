@@ -99,6 +99,9 @@ bool tr_nearby_friends_merge(tr_nearby_friends_t *f, const tr_jv_t *list);
 bool tr_nearby_friend_accept(tr_nearby_t *n, const char *key);
 bool tr_nearby_friend_refuse(tr_nearby_t *n, const char *key);
 bool tr_nearby_friend_cancel(tr_nearby_t *n, const char *key);
+/* tr_nearby_friend_ask() with the token of a code that the device shows (R5): friends at once. */
+bool tr_nearby_friend_ask_code(tr_nearby_t *n, const char *device_id, const char *token, char out_id[17], char *err,
+                               size_t err_cap);
 /* Tells listed devices what waits for them, and once a day shows each friend in reach the card. */
 void tr_nearby_friends_flush(tr_nearby_t *n);
 

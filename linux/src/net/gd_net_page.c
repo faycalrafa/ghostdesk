@@ -6,6 +6,7 @@
 
 #include "tr_settings.h"
 
+#include <errno.h>
 #include <openssl/crypto.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,8 +98,12 @@ static bool set_relays(struct gd_net *net, const tr_jv_t *list) {
 
 static void load(struct gd_net *net) {
     char path[1024];
-    tr_jv_t *v = gd_net_file("internet.json", path) ? read_file(path) : NULL;
-    net->on = tr_jv_bool(tr_jv_get(v, "on"), false);
+    bool known = gd_net_file("internet.json", path);
+    tr_jv_t *v = known ? read_file(path) : NULL;
+    /* No file: on. A stored "off" stays, and a file that cannot be read counts as off. */
+    const tr_jv_t *on = tr_jv_get(v, "on");
+    if (tr_jv_is_obj(v)) net->on = on ? tr_jv_is_bool(on) && tr_jv_bool(on, false) : true;
+    else net->on = known && access(path, F_OK) != 0 && errno == ENOENT;
     (void)set_relays(net, tr_jv_get(v, "relays"));
     net->mail_seen = tr_jv_i64(tr_jv_get(v, "mailSeen"), 0);
     tr_json_free(v);
@@ -189,7 +194,7 @@ static int find(struct gd_net *net, const tr_jv_t *body, tr_jb_t *out, char *err
         pthread_mutex_unlock(&net->mu);
         return fail(409, "Turn on \"Reach me over the internet\" first.", err, cap);
     }
-    net_target_t *t = gd_net_target_search(net, user, code);
+    net_target_t *t = gd_net_target_search(net, user, code, NULL);
     gd_net_wake(net);
     int64_t end = tr_nearby_now_ms() + FIND_MS;
     while (t && !t->found && t->used && tr_nearby_now_ms() < end) {
@@ -220,6 +225,8 @@ int gd_net_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *
     struct gd_net *net = self;
     if (strcmp(action, "set") == 0) return set(net, body, err, cap);
     if (strcmp(action, "find") == 0) return find(net, body, out, err, cap);
+    if (strcmp(action, "code") == 0) return gd_net_code(net, out, err, cap);
+    if (strcmp(action, "open") == 0) return gd_net_open(net, body, out, err, cap);
     return fail(404, "Endpoint not implemented", err, cap);
 }
 /* ---- life ---- */

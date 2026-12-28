@@ -65,7 +65,7 @@
 
   <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
     <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
-    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes version 3.1.2. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet when you switch that on. There is no server of ours.</p>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes version 3.2.0. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet, which is on by default since 3.2.0 once you have an account and can be switched off. There is no server of ours.</p>
 
     <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
     <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
@@ -77,14 +77,38 @@
 
     <section id="calls" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Calls</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Call</span> in a chat. It rings on every device of the other person in reach for 45 seconds. Each side can mute and add its camera or screen, and can ask to see or control the other screen; the other one decides each time. On your own devices the same starts from the device page without ringing. It replaces Talk live.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before each screen share. Both sides need this version. Without a direct way or a node the call does not connect over the Internet.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Call</span> in a chat. It rings on every device of the other person in reach for 45 seconds. Each side can mute and add its camera or screen, and can ask to see or control the other screen; the other one decides each time. On your own devices the same starts with <span class="text-ink">Control</span> on the device, without ringing; your own unlocked phone needs no yes (switch off <span class="text-ink">My devices need no yes</span> to be asked) and shows a notification with <span class="text-ink">Stop</span>. A friend's phone can be asked for from the friend's page. It replaces Talk live.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before a screen share with others. An own phone without a touch is shown by still pictures unless Android was told once to allow video. Both sides need this version. Without a direct way or a node the call does not connect over the Internet.</p>
     </section>
 
     <section id="qr" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">QR codes</h2>
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Show a code on a computer or phone and scan it with a phone: to send a friend request that is accepted at once, or to put the phone into your own account without typing the passkey.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> A code works once and for 5 minutes. The computer only shows codes. Scanning has not yet been tried between two real devices.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> A code works once and for 5 minutes. The computer has no camera scanner; it reads a code from a picture, the clipboard or pasted text. Scanning has not yet been tried between two real devices.</p>
+    </section>
+
+    <section id="one-code" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">One code that finds you</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed"><span class="text-ink">Copy my code</span> gives one text, also as a QR code, with your username, device name and id, your addresses and up to two nodes. The other person pastes it, opens it or loads its picture and chooses <span class="text-ink">Add as a friend</span>.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> It holds no secret and gives no access, but whoever reads it learns your username and addresses. Not yet tried between two real devices.</p>
+    </section>
+
+    <section id="face" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Profile pictures</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Set a picture on your phone or computer. Your own devices and friends see it; strangers see your first letter.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> It is made anew at 256 × 256 without location or other metadata. Not over Bluetooth.</p>
+    </section>
+
+    <section id="clip-device" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Paste to another device</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">The <span class="text-ink">Paste to clipboard</span> icon on one of your devices puts the text or picture in this clipboard into its clipboard.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Your own devices only. Text up to 256 KB, pictures up to 12 MB and not over Bluetooth.</p>
+    </section>
+
+    <section id="control-link" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Control link for a browser</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">On the phone, <span class="text-ink">Share a control link</span> makes a link for somebody with only a browser. You say yes to each browser and answer Android's question; then it sees the screen and can tap and type. <span class="text-ink">Stop</span> ends it, and an unused link ends after 10 minutes.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Whoever has the link can ask. Nothing on a locked phone or in Lightsout itself. No sound and no TURN server, so some mobile networks do not connect. Not yet tried with a real phone.</p>
     </section>
 
     <section id="node" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -95,8 +119,8 @@
 
     <section id="internet" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Over the Internet</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Switch on <span class="text-ink">Reach me over the internet</span>, then somebody who knows your username and device code can add you with <span class="text-ink">Add by username</span>. Devices connect directly, else through a node, else messages and call setup go through public Nostr relays. There is no server of ours and no account with anybody.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Off by default. Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents; DHT nodes see an address and a random-looking number. Neither hides who talks to whom. Direct connections work for most pairs of routers, not all. Tried between a computer and an Android emulator, not yet on a physical phone.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed"><span class="text-ink">Reach me over the internet</span> is on by default since 3.2.0 on computers and phones; turn it off in <span class="text-ink">Settings › Over the internet</span> or with <code class="font-mono text-xs text-ink">ghostdesk internet off</code>. It sends nothing before you set a username and passkey. Somebody who knows your username and device code can add you with <span class="text-ink">Add by username</span>. Devices connect directly, else through a node, else messages and call setup go through public Nostr relays. There is no server of ours and no account with anybody.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents; DHT nodes see an address and a random-looking number. Neither hides who talks to whom. Direct connections work for most pairs of routers, not all. Tried between a computer and an Android emulator, not yet on a physical phone.</p>
     </section>
 
     <section id="desktop-app" class="mt-4 bg-surface rounded-2xl p-5 hairline">

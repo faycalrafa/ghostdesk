@@ -18,14 +18,17 @@ private val json = Json {
     prettyPrint = true
 }
 
-/** Up to 1.8 the file had `nearbyVisible` in place of `who`. A damaged file must not open this phone to everyone. */
+/**
+ * Up to 1.8 the file had `nearbyVisible` in place of `who`. A file without `internet` gets it on, and the card tells.
+ * A damaged file must not open this phone to everyone, or to the Internet.
+ */
 internal fun parseSettings(text: String): AppSettings = try {
     val fields = json.parseToJsonElement(text).jsonObject
     val settings = json.decodeFromJsonElement<AppSettings>(fields)
     val hidden = (fields["nearbyVisible"] as? JsonPrimitive)?.booleanOrNull == false
     if ("who" !in fields && hidden) settings.copy(who = NearbyWho.NOBODY) else settings
 } catch (_: Exception) {
-    AppSettings(who = NearbyWho.NOBODY)
+    AppSettings(who = NearbyWho.NOBODY, internet = false)
 }
 
 class SettingsRepository(context: Context) {
@@ -46,7 +49,7 @@ class SettingsRepository(context: Context) {
             if (!file.baseFile.exists()) return AppSettings()
             parseSettings(file.readFully().toString(Charsets.UTF_8))
         } catch (_: Exception) {
-            AppSettings(who = NearbyWho.NOBODY)
+            AppSettings(who = NearbyWho.NOBODY, internet = false)
         }
     }
 

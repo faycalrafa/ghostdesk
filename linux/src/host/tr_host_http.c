@@ -229,6 +229,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
     uint16_t prev_port = host->direct_port ? host->direct_port : TR_DIRECT_DEFAULT_PORT;
     char cand_tok[65];
     snprintf(cand_tok, sizeof(cand_tok), "%s", host->direct_token);
+    bool anywhere = host->direct_anywhere || (has_enabled && want_enabled);
     pthread_mutex_unlock(&host->mu);
 
     if (want_rotate) {
@@ -266,6 +267,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
         tr_direct_settings_t ds;
         memset(&ds, 0, sizeof(ds));
         ds.enabled = next_enabled;
+        ds.anywhere = anywhere;
         ds.port = target_port;
         snprintf(ds.token, sizeof(ds.token), "%s", cand_tok);
         if (!tr_settings_save_direct(&ds)) {
@@ -297,6 +299,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
         }
         host->direct_port = target_port;
         host->direct_want_enabled = next_enabled;
+        host->direct_anywhere = anywhere;
         host->direct_error[0] = '\0';
         if (next_enabled || !host->direct_http) host->direct_access_only = false;
         if (has_enabled && !want_enabled) tr_host_grants_forget_all(&host->grants);
@@ -419,6 +422,19 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     bool clear_stale_cookie = false;
     char device_id[33] = ""; /* of the permission that the cookie holds */
     if (is_direct_req) {
+        pthread_mutex_lock(&host->mu);
+        bool anywhere = host->direct_anywhere;
+        pthread_mutex_unlock(&host->mu);
+        if (!anywhere && !tr_settings_is_private_address(req->peer_ip)) {
+            int retry_after = auth_rate_limit_retry_after(host, req->peer_ip);
+            if (retry_after > 0) {
+                auth_send_rate_limited(conn, retry_after, false);
+                return;
+            }
+            auth_record_failure(host, req->peer_ip);
+            tailhttp_send_error(conn, 403, "This link works in the same network only.", NULL, false);
+            return;
+        }
         if (strcmp(req->method, "GET") == 0 &&
             (strncmp(req->path, "/T/", 3) == 0 || strncmp(req->path, "/t/", 3) == 0)) {
             const char *ptok = req->path + 3;

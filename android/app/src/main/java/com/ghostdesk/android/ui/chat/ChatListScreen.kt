@@ -26,12 +26,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +54,7 @@ import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyCode
 import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.theme.hairlineBorder
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
@@ -67,7 +71,9 @@ internal fun chatTitle(thread: ChatThread?, id: String, listed: String?): String
 /** A row of the list: a conversation, or somebody one could write to. */
 internal data class ChatEntry(
     val id: String, val name: String, val online: Boolean, val blocked: Boolean = false, val unread: Int = 0,
-    val last: ChatMessage? = null
+    val last: ChatMessage? = null,
+    /** Whose picture it shows. */
+    val person: String = id
 )
 
 /** What the list shows: conversations, the newest first, and the people one could write to. */
@@ -87,10 +93,10 @@ internal fun newPeople(
     // A chat is with a person: a stranger's device without a username is on the Devices page only.
     val near = devices.filter { !it.removed && it.id !in taken && (it.user.isNotEmpty() || it.id in people) }
         .distinctBy { people[it.id]?.key ?: it.id } // a friend once, however many devices are near
-        .map { ChatEntry(it.id, title(it.id, it.user, it.name), true) }
+        .map { ChatEntry(it.id, title(it.id, it.user, it.name), true, person = people[it.id]?.key ?: it.id) }
     val met = near.mapNotNull { people[it.id]?.key }.toSet()
     val away = friends.filter { it.id !in taken && it.key !in met && near.none { entry -> entry.id == it.id } }
-        .distinctBy { it.key }.map { ChatEntry(it.id, title(it.id, it.user, it.name), false) }
+        .distinctBy { it.key }.map { ChatEntry(it.id, title(it.id, it.user, it.name), false, person = it.key) }
     return near + away
 }
 
@@ -123,14 +129,22 @@ fun ChatListScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < WIDE_DP.dp) {
-            ChatListView(state, onBack, onOpen, onChannels) { NotifyCard(onNotify) }
+            ChatListView(state, onBack, onOpen, onChannels) {
+                NotifyCard(onNotify)
+                InternetCard()
+            }
             return@BoxWithConstraints
         }
         // Wide enough for the chosen chat beside the list.
         var chosen by rememberSaveable { mutableStateOf("") }
         BackHandler(enabled = chosen.isNotEmpty()) { chosen = "" }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatListView(state, onBack, { chosen = it }, onChannels) { NotifyCard(onNotify) } }
+            Box(Modifier.width(320.dp).fillMaxHeight()) {
+                ChatListView(state, onBack, { chosen = it }, onChannels) {
+                    NotifyCard(onNotify)
+                    InternetCard()
+                }
+            }
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 if (chosen.isEmpty()) GhostState(GhostMood.CALM, "Chats", "Choose a conversation.", Modifier.padding(24.dp))
                 else key(chosen) { ChatScreen(chosen, { chosen = "" }, onPhoto) }
@@ -154,7 +168,7 @@ internal fun ChatListView(
     ) { padding ->
         if (state.open.isEmpty() && state.others.isEmpty() && state.channel == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Box(Modifier.align(Alignment.TopCenter)) { notice() }
+                Column(Modifier.align(Alignment.TopCenter)) { notice() }
                 GhostState(
                     GhostMood.CALM, "No chats yet", "Devices need the same Wi-Fi or Tailscale network, or Bluetooth.",
                     Modifier.padding(24.dp)
@@ -171,6 +185,31 @@ internal fun ChatListView(
                 )
             }
             items(state.others, key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
+        }
+    }
+}
+
+/** Says once that the Internet switch is on, to whoever did not learn it on the first start. */
+@Composable
+private fun InternetCard() {
+    val context = LocalContext.current
+    val repository = remember(context) { NearbyHub.settings(context) }
+    val settings by repository.settings.collectAsState()
+    val account by NearbyHub.account.collectAsState()
+    if (!settings.internet || settings.internetTold || account == null) return
+    Surface(
+        Modifier.fillMaxWidth().padding(16.dp), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer, border = hairlineBorder()
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                "You can now be reached over the internet by people who know your username and device code.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(Modifier.align(Alignment.End)) {
+                TextButton({ repository.update { it.copy(internet = false, internetTold = true) } }, Modifier.tvFocus()) { Text("Turn off") }
+                TextButton({ repository.update { it.copy(internetTold = true) } }, Modifier.tvFocus()) { Text("OK") }
+            }
         }
     }
 }
@@ -204,7 +243,7 @@ internal fun ChatRow(entry: ChatEntry, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().tvFocus().clickable(onClick = onOpen).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Avatar(entry.name, entry.online, 44.dp)
+        Avatar(entry.name, entry.online, 44.dp, person = entry.person)
         Column(Modifier.weight(1f).alpha(if (entry.blocked) 0.6f else 1f)) {
             Text(entry.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val ink = if (waits) colors.onSurface else colors.onSurfaceVariant

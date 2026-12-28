@@ -4,6 +4,8 @@
 #include "gd_call.h"
 #include "gd_cast.h"
 #include "gd_chat.h"
+#include "gd_clip.h"
+#include "gd_face.h"
 #include "gd_friends.h"
 #include "gd_link.h"
 #include "gd_node.h"
@@ -13,6 +15,7 @@
 #include "gd_sync.h"
 #include "gd_walkie.h"
 #include "nearby/tr_nearby_identity.h"
+#include "nearby/tr_reach.h"
 #include "net/gd_net.h"
 
 #include <openssl/crypto.h>
@@ -26,6 +29,8 @@
 
 /* Weak: tests that fake the nearby engine link the registry without the features. */
 #pragma weak gd_call_has_control
+#pragma weak gd_clip_new
+#pragma weak gd_face_new
 #pragma weak gd_call_new
 #pragma weak gd_call_people
 #pragma weak gd_call_serve
@@ -74,6 +79,7 @@ void tr_nearby_ble_wake(tr_nearby_t *n); /* internal to the engine: looks again 
 #pragma weak tr_nearby_ble_wake
 #pragma weak tr_nearby_trust_bluetooth
 #pragma weak tr_nearby_trust_set_bluetooth
+#pragma weak tr_reach_is_wan
 
 struct gd_services {
     tr_nearby_t *n;
@@ -91,6 +97,7 @@ struct gd_services {
     gd_node_t *node;
     _Atomic(gd_net_t *) net;
     _Atomic(gd_friends_t *) friends;
+    _Atomic(gd_face_t *) face;
     pthread_mutex_t mu; /* guards what follows */
     pthread_cond_t cond;
     uint64_t version;
@@ -153,6 +160,9 @@ gd_services_t *gd_services_new(tr_nearby_t *n, tr_nearby_trust_t *trust) {
     if (gd_node_new && n && trust && (s->node = gd_node_new(s, trust))) gd_node_serve(s->node);
     if (gd_chat_mail_start && s->chat && s->node) gd_chat_mail_start(s->chat, s->node);
     add_net(s);
+    if (gd_clip_new && n && trust) gd_clip_new(s, trust);
+    const gd_people_t people = s->chat && gd_chat_people ? gd_chat_people(s->chat) : (gd_people_t){0};
+    if (gd_face_new && n && trust) s->face = gd_face_new(s, trust, people);
     if (n) s->friends = gd_friends_new(s, revoke_friend); /* last: it may tell of a change at once */
     return s;
 }
@@ -169,6 +179,7 @@ void gd_services_free(gd_services_t *s) {
     s->screen = NULL;
     s->node = NULL;
     s->net = NULL;
+    s->face = NULL;
     gd_friends_t *friends = s->friends;
     s->friends = NULL;
     for (size_t i = s->count; i-- > 0;) {
@@ -209,6 +220,8 @@ gd_cast_t *gd_services_cast(gd_services_t *s) { return s->cast; }
 gd_node_t *gd_services_node(gd_services_t *s) { return s->node; }
 
 gd_net_t *gd_services_net(gd_services_t *s) { return s->net; }
+
+gd_face_t *gd_services_face_of(gd_services_t *s) { return s->face; }
 
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user) {
     if (s && s->link) gd_link_screen_probe(s->link, fn, user);
@@ -289,7 +302,7 @@ static void add_device(gd_friends_t *who, tr_jb_t *jb, const char *id, const cha
     tr_jb_kv_str(jb, "relation", relation);
     tr_jb_kv_bool(jb, "online", online);
     tr_jb_kv_bool(jb, "remote", remote);
-    tr_jb_kv_str(jb, "route", route); /* "bluetooth", "direct" or "" */
+    tr_jb_kv_str(jb, "route", route); /* R10; "" when not in reach */
     tr_jb_kv_str(jb, "through", through); /* who passes on, or "" */
     gd_friends_device(who, jb, id);
     tr_jb_obj_end(jb);
@@ -306,6 +319,16 @@ static bool there(const tr_nearby_device_t *list, size_t count, const tr_nearby_
     bool yes = listed(list, count, f->id);
     for (size_t i = 0; !yes && f->card && i < f->card->count; ++i) yes = listed(list, count, f->card->devices[i]);
     return yes;
+}
+
+/* R10: the way to a device that is there. */
+static const char *route_of(gd_services_t *s, const tr_nearby_device_t *d) {
+    if (d->via_bluetooth) return "bluetooth";
+    if (d->via_direct) return "direct";
+    if (d->via_tailnet) return "tailnet";
+    if (!d->via_reach) return "lan";
+    if (d->through[0]) return "node";
+    return tr_reach_is_wan && tr_reach_is_wan(s->n, d->id) ? "internet" : "router";
 }
 
 /* The devices that are there, then the own ones and friends that are not. */
@@ -325,7 +348,7 @@ static void add_devices(gd_services_t *s, tr_jb_t *jb) {
         add_device(who, jb, devices[i].id, devices[i].name, devices[i].type,
                    devices[i].tv ? "tv" : "", devices[i].paired ? "own" : devices[i].friend_ ? "friend" : "stranger", true,
                    is_friend && f.remote,
-                   devices[i].via_bluetooth ? "bluetooth" : devices[i].via_direct ? "direct" : "", devices[i].through);
+                   route_of(s, &devices[i]), devices[i].through);
     }
     for (size_t i = 0; i < paired_count; ++i) {
         if (listed(devices, count, paired[i].id)) continue;
@@ -383,6 +406,7 @@ void gd_services_state(gd_services_t *s, tr_jb_t *jb) {
     tr_jb_kv_obj_begin(jb, "self");
     tr_jb_kv_str(jb, "name", tr_nearby_name(s->n));
     add_code(jb, tr_nearby_id(s->n));
+    gd_services_face_kv(s, jb, NULL);
     tr_jb_obj_end(jb);
     add_ble(s, jb);
     add_devices(s, jb);

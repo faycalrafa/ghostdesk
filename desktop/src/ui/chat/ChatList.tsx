@@ -4,6 +4,7 @@ import { shortWhen } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Avatar } from '../parts/Avatar.tsx';
+import { faceOf } from '../parts/Face.ts';
 import { IconButton } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Icon } from '../parts/Icon.tsx';
@@ -85,7 +86,7 @@ export function ChatList({ app, devices, chosen }: { app: AppState; devices: Kno
     }
     return (
       <Row
-        key={id} lead={<Avatar name={shownName(name)} presence={online ? 'on' : 'off'} />} title={shownName(name)} text={text}
+        key={id} lead={<Avatar name={shownName(name)} person={id} face={faceOf(app.hub, id)} presence={online ? 'on' : 'off'} />} title={shownName(name)} text={text}
         current={id === chosen} dim={Boolean(thread?.blocked)}
         end={(last || thread?.unread) && (
           <span className="chatEnd">

@@ -55,6 +55,15 @@ bool tr_nearby_service_add(tr_nearby_t *n, const tr_nearby_service_t *service) {
     return ok;
 }
 
+void tr_nearby_service_stopping(tr_nearby_t *n) {
+    pthread_mutex_lock(&n->mu);
+    const size_t count = n->service_count;
+    pthread_mutex_unlock(&n->mu);
+    for (size_t i = 0; i < count; ++i) { /* never changed once added */
+        if (n->services[i].on_stop) n->services[i].on_stop(n->services[i].user);
+    }
+}
+
 static bool removed(tr_nearby_t *n, const char *id) { return n->trust && tr_nearby_trust_removed(n->trust, id); }
 
 static tr_nearby_relation_t relation(tr_nearby_t *n, const char *id) {

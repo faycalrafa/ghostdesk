@@ -92,7 +92,7 @@
           </g>
         </svg>
         <span class="truncate">Lightsout</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v3.1.2</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v3.2.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -151,10 +151,10 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v3.1.2" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v3.2.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v3.1.2 Release Notes</span>
+          <span id="releaseBtnLabel">v3.2.0 Release Notes</span>
         </a>
       </div>
     </section>
@@ -164,12 +164,22 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v3.1.2</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v3.2.0</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
-        <p class="text-sm text-muted mb-4">Fixes for calls, notifications and friends, found on a Pixel 5 and a OnePlus 8T. Not yet tried over mobile data, or by scanning a QR code with a camera. Update all your own devices. <a href="features.html#calls" class="text-accent hover:underline">Details and limits</a></p>
+        <p class="text-sm text-muted mb-4">The desktop app does what the phone does. <span class="text-ink">Reaching you over the Internet is now on by default</span> once you have set a username and passkey; turn it off in <span class="text-ink">Settings › Over the internet</span> or with <code class="font-mono text-xs text-ink">ghostdesk internet off</code>. Tried with automated tests on one computer, not yet between real devices. <a href="features.html#internet" class="text-accent hover:underline">Details and limits</a></p>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="internet"><span class="text-ink font-medium">On by default.</span> Others who know your username and device code can find your device and learn its internet address. One switch turns this off.</li>
+          <li data-feature="p2p"><span class="text-ink font-medium">Browser link on by default.</span> Computers let browsers in with their link, from private and Tailscale addresses only until you choose otherwise.</li>
+          <li data-feature="desktop-app"><span class="text-ink font-medium">The desktop app updates itself.</span> It follows the host's version. An app older than 3.2.0 needs its <code class="font-mono text-xs text-ink">.deb</code> installed once.</li>
+          <li data-feature="calls"><span class="text-ink font-medium">Call and Control buttons.</span> On people and your own devices. Your own unlocked phone is controlled without a question, with a notification and <span class="text-ink">Stop</span> on it.</li>
+          <li data-feature="friends"><span class="text-ink font-medium">A friend's phone.</span> Ask to see and control it; nothing is shown before the friend says yes.</li>
+          <li data-feature="one-code"><span class="text-ink font-medium">One code finds you.</span> Copy it or send its QR picture. It holds no secret, but it tells your username and addresses.</li>
+          <li data-feature="face"><span class="text-ink font-medium">Profile pictures.</span> Seen by your own devices and friends.</li>
+          <li data-feature="clip-device"><span class="text-ink font-medium">Paste to another device.</span> One tap puts your clipboard into another device of yours.</li>
+          <li data-feature="control-link"><span class="text-ink font-medium">Control link for a browser.</span> Share a link from your phone; you say yes to each browser.</li>
+          <li data-feature="nearby"><span class="text-ink font-medium">The way is shown.</span> Each device says Local network, Tailscale, Internet, Through a device, Behind the router, Bluetooth or Direct Wi-Fi.</li>
           <li data-feature="chat"><span class="text-ink font-medium">Only people in Chats.</span> A nearby device without a username is listed under Devices alone.</li>
           <li data-feature="nearby"><span class="text-ink font-medium">Gone means gone.</span> A device that left no longer stays Online on a phone because others still mention it.</li>
           <li data-feature="calls"><span class="text-ink font-medium">Calls between phones.</span> Two phones with Tailscale on now connect; before, the call opened without sound or picture.</li>
@@ -177,11 +187,9 @@
           <li data-feature="friends"><span class="text-ink font-medium">Friends stay.</span> A friend whose device you once removed on one of your devices no longer disappears from all of them.</li>
           <li data-feature="chat"><span class="text-ink font-medium">Names in chats.</span> People you have not written to yet show their username, once, and a cleared chat keeps its name.</li>
           <li data-feature="calls"><span class="text-ink font-medium">Time to agree.</span> Sharing your phone's screen no longer fails when you take longer than 30 seconds at Android's own question.</li>
-          <li data-feature="calls"><span class="text-ink font-medium">Calls.</span> Call a person from their chat, add camera or screen, and ask to see or control theirs. It replaces Talk live.</li>
           <li data-feature="friends"><span class="text-ink font-medium">People, not devices.</span> One entry for each person; a friend request stays until it is answered.</li>
           <li data-feature="qr"><span class="text-ink font-medium">QR codes.</span> Scan a code with your phone to add a friend or your own device.</li>
           <li data-feature="node"><span class="text-ink font-medium">Node.</span> A computer keeps sealed messages for people who are away and connects devices that cannot reach each other.</li>
-          <li data-feature="internet"><span class="text-ink font-medium">Over the Internet, without a server of ours.</span> Find someone by username and device code. It is off until you switch it on. Whoever knows both can learn your internet address.</li>
           <li data-feature="nearby"><span class="text-ink font-medium">Found on every network.</span> Hotspots, networks without multicast and the router above yours.</li>
           <li data-feature="walkie"><span class="text-ink font-medium">Open channels.</span> Everybody nearby sees a channel and can join, unless you lock it.</li>
           <li data-feature="chat"><span class="text-ink font-medium">Originals and previews.</span> A picture sent from Android with <span class="text-ink">File</span> now arrives unchanged, and a picture sent as a file shows a small preview.</li>
@@ -244,11 +252,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v3.1.2</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v3.2.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/ghostdesk_3.1.2_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/ghostdesk_3.2.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -263,7 +271,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/ghostdesk-headless_3.1.2_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/ghostdesk-headless_3.2.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -278,7 +286,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/GhostDesk-3.1.2-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/GhostDesk-3.2.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -311,9 +319,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Desktop app, ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/ghostdesk_3.1.2_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/ghostdesk-desktop_3.1.2_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.1.2/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/ghostdesk_3.2.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/ghostdesk-desktop_3.2.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>

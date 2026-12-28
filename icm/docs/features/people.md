@@ -8,7 +8,7 @@ Part of the [feature catalog](../features.md), which holds the summary table. Pr
 - **Area / Module:** `linux/`, `android/`, `desktop/`
 - **Purpose:** Let another person use a few things without giving them your account. The list shows one entry for each person, with their username; their devices are on the person's page only.
 - **Adding:** `Add friend` on the card of somebody who is near or on the network of a friend's node; when they asked first the card shows `Accept`. A request also comes as a notification and stays until it is answered (30 days at most). An accepted request makes both people friends on all devices of both. A QR code or `Add by username` also sends a request (see QR Pairing and Over the Internet). Up to 64 friends.
-- **What it allows:** Chat and calls; the walkie-talkie when it is on at both ends. Remote control, speaker and casting ask each time (remote control can be switched on for one friend); microphone and webcam always ask. A shared folder is seen only when the friend is ticked for it. Friendship never accepts files, and the screen is shown only when its owner agrees in a call.
+- **What it allows:** Chat and calls; the walkie-talkie when it is on at both ends. Remote control, speaker and casting ask each time (remote control can be switched on for one friend); microphone and webcam always ask. A shared folder is seen only when the friend is ticked for it. Friendship never accepts files, and the screen is shown only when its owner agrees. A friend's phone can be asked to be seen and controlled from the person's page without a call: nothing is sent before its owner taps `Allow control` and answers Android's question, within 45 s. A friend's computer is asked with `Control`. `Call` is on a friend's row and page on the desktop and on the friend's sheet on the phone.
 - **Limits:** Linux and Android. An older version gets the former question for 60 s. The friends file is now version 2, which 3.0.x cannot read; a copy of version 1 is kept. An Android phone controlled by a friend keeps the friend out of Lightsout's own windows.
 - **Tested:** Automated tests (`test_nearby_friends`, `test_sync`, `NearbyFriendsTest`, `SyncTest`, `HubDevicesTest`, `desktop/test/devices.test.tsx`, `nearby-e2e --chat` and `--android` on one computer); the new lists and requests were not tried between two real devices.
 - **Entry points:** The device list of the desktop app and the Android app, the person's page, notifications, `ghostdesk nearby friends`, `POST /api/hub/friend`.
@@ -43,11 +43,33 @@ Part of the [feature catalog](../features.md), which holds the summary table. Pr
 
 - **Area / Module:** `linux/`, `android/`, `desktop/`
 - **Purpose:** Call a person from their chat with sound, and add the camera or the screen when wanted. It takes the place of `Talk live`.
-- **What it does:** It rings on every device of the other person in reach for 45 s; the first that answers takes it. Each side can mute, add or stop its camera and add or stop its screen. Each side can ask to see or to control the other's screen, and the other decides each time. For own devices the same view and control starts from the device page, without ringing. For each person `Calls from` is Ring (default) or Off.
+- **What it does:** It rings on every device of the other person in reach for 45 s; the first that answers takes it. Each side can mute, add or stop its camera and add or stop its screen. Each side can ask to see or to control the other's screen, and the other decides each time. For own devices the same view and control starts from the device page or row (`Control`), without ringing; an own phone needs no yes (see Remote Control). For each person `Calls from` is Ring (default) or Off.
 - **Limits:** One to one, no group and no recording. The computer needs the desktop app. On a phone, control needs the accessibility service and Android asks each time before the screen is shared; a locked phone ends the sharing. Both sides need this version. A call over the Internet needs a direct way or a node: without one the call says "No direct way to <name>. A computer in node mode would help." There is no TURN server. The Android app is about 35 MB larger (WebRTC library; debug APK).
 - **Tested:** Automated tests with a fake connection and faked sound (`test_call`, `CallTest`, `ChatScreensTest`, `desktop/test/call.test.tsx`); `CallPeerTest` (two ends in one app, on an emulator). On real devices (Pixel 5, OnePlus 8T, Linux): sound, camera, ringing also asleep, the phone's screen and control of it; not over mobile data.
 - **Entry points:** `Call` in a chat, the device page of an own device, the notification of a ringing call.
 - **Owning files:** `linux/src/services/gd_call*.c`, `desktop/src/ui/call/`, `android/.../call/`, `android/.../ui/call/`.
+- **Status:** `beta`
+
+### One Code
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** Be found by somebody on another network by sending them one text, or a picture of its QR code, instead of spelling a username and a device code.
+- **What it does:** `lightsout://me/…` carries the username, device name and id, up to 6 addresses (local, Tailscale, public) and up to 2 nodes. Pasting it, opening it as a link or loading its QR picture finds the device and offers `Add as a friend`, an ordinary friend request. Old addresses do not matter: then the search by username and code runs. Contract R13 in [`reach.md`](../reach.md).
+- **Limits:** It holds no secret and gives no access, but whoever reads it learns the username, name and addresses. It is not signed; every connection proves the device id by its key. A hidden device (`Nobody`) makes none.
+- **Tested:** `test_invite`, `test_net`, `InviteTest`, `desktop/test/devices.test.tsx`, a shared fixture, `net-e2e` story `code` on one computer; not tried between two real devices, nor scanned by a camera.
+- **Entry points:** `Add a person` and `My code` (desktop, Android), `Copy my code`, Android Share menu and gallery pictures, `lightsout://me/` links, `ghostdesk code`, `ghostdesk nearby add <code>`.
+- **Owning files:** `linux/src/nearby/tr_invite.c`, `linux/src/net/gd_net_invite.c`, `desktop/src/ui/devices/AddPerson.tsx`, `desktop/src/ui/qr.ts`, `android/.../nearby/Invite.kt`, `android/.../ui/qr/`.
+- **Status:** `beta`
+
+### Profile Picture
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** Recognise people in the lists, chats and calls.
+- **What it does:** Set, change or remove a picture on phone or computer. It is made anew as a 256 px JPEG of at most 48 KB without metadata, signed with the person key, and sent to own devices and friends (service `face`, contract R14). Strangers see the first letter.
+- **Limits:** Not over Bluetooth. A friend with an older version sees the letter.
+- **Tested:** `test_face`, `FaceTest`, `desktop/test/{settings,chat}.test.tsx`, `nearby-e2e` step `face`; the phone's screens and crop gestures and two real devices were not tried.
+- **Entry points:** The account settings of the desktop app and the Android app.
+- **Owning files:** `linux/src/services/gd_face*.c`, `desktop/src/ui/settings/FaceDialog.tsx`, `desktop/src/ui/parts/{Avatar.tsx,Face.ts}`, `android/.../face/`, `android/.../ui/account/FaceCrop.kt`.
 - **Status:** `beta`
 
 ### Walkie-Talkie

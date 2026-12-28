@@ -3,6 +3,7 @@ package com.ghostdesk.android.ui.share
 import android.content.Context
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,8 @@ import com.ghostdesk.android.ui.nearby.FileLines
 import com.ghostdesk.android.ui.nearby.TargetRow
 import com.ghostdesk.android.ui.nearby.rememberSettled
 import kotlinx.coroutines.Dispatchers
+import com.ghostdesk.android.ui.qr.readQrPicture
+import kotlin.concurrent.thread
 import kotlinx.coroutines.withContext
 
 private const val NAMES_SHOWN = 3
@@ -146,6 +149,11 @@ fun ShareTargetDialog(
             CASTABLE.any { type?.startsWith(it) == true }
         }
     }
+    val isPicture by produceState(false, share) {
+        value = withContext(Dispatchers.IO) {
+            share.uris.singleOrNull()?.let { context.contentResolver.getType(it) }?.startsWith("image/") == true
+        }
+    }
     val link = castLink(share)
     val castable = share.castOnly || isMedia || link != null
     var cast by rememberSaveable(share) { mutableStateOf(share.castOnly) }
@@ -211,6 +219,13 @@ fun ShareTargetDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 cover.Notice()
+                if (isPicture && !casting) TargetRow(
+                    Icons.Outlined.QrCodeScanner, "Look for a QR code in it", "To add a person", "Look", cover.uncovered(), ready
+                ) {
+                    ready = false
+                    share.uris.singleOrNull()?.let { lookForCode(context, it, onMessage) }
+                    onDismiss()
+                }
                 if (people.isNotEmpty()) GroupTitle("People")
                 for (person in people) TargetRow(Icons.Outlined.Person, person.name, "Chat", "Send", cover.uncovered(), ready) {
                     ready = false
@@ -241,6 +256,14 @@ fun ShareTargetDialog(
             }
         }
     )
+}
+
+/** A shared picture may hold a code: it only leads to the question. */
+private fun lookForCode(context: Context, uri: Uri, onMessage: (String) -> Unit) {
+    thread(name = "qr-picture", isDaemon = true) {
+        val text = readQrPicture(context, uri)
+        if (text == null) onMessage("There is no QR code in this picture.") else NearbyHub.qr.offer(text)?.let(onMessage)
+    }
 }
 
 @Composable

@@ -69,6 +69,7 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 - **Controls:** The keyboard page has a trackpad, mouse buttons, Esc, Tab, arrows, F keys and Ctrl, Alt, Shift and Super that hold for the next key. The gamepad is the viewer's own (`web/pad/`), with its presets and layout editor.
 - **Targets:** A Linux computer needs access to `/dev/uinput`. An Android phone takes media and volume keys; pointer, navigation and typing need its accessibility service, which the owner turns on. A notification there has `Stop`.
 - **In a call:** A side that says yes to `control` can be pointed at and typed to on its shared screen (see Calls); on an own device the same starts from the device page.
+- **Own phone:** `Control` on its row opens it without a touch there when its accessibility service is on, `My devices need no yes` is on (default) and it is unlocked; a notification with `Stop` stays up. Without the app operation `PROJECT_MEDIA` the picture is a series of still pictures, and the notification offers smooth video.
 - **Limits:** Own devices and friends only. Held keys are released 1 s after the sender stops repeating them.
 - **Tested:** Automated tests of packets, permissions and pages (`test_remote_wire`, `RemoteWireTest`, `RemoteTargetTest`, `tests/hub-remote.test.mjs`); pointing and control in a call were not run with a real uinput device or a gesture on a phone.
 - **Entry points:** `Remote` in the local hub page and the Android app.
@@ -122,7 +123,8 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 - **Area / Module:** `linux/`, `android/`, `desktop/`
 - **Purpose:** Become friends, or put a phone into your own account, by showing a code instead of typing.
 - **What it does:** `Add a friend` shows a code; scanning it sends a friend request that is accepted without a further question. `Add my own device` on a signed-in device puts the scanning phone into the same account without typing the passkey. The phone scans and shows; the computer only shows.
-- **Limits:** A code works once and for 5 minutes; five wrong tries within 10 minutes end every shown code. There is no scanner on the computer. Somebody who photographs a code in that time can use it.
+- **Without a camera:** A code can be read from a picture, from the clipboard or as pasted text, on the phone also from the gallery and the Share menu (see One Code).
+- **Limits:** A code to add works once and for 5 minutes; five wrong tries within 10 minutes end every shown code. A computer has no camera scanner. Somebody who photographs a code in that time can use it.
 - **Tested:** Automated tests (`test_nearby_qr`, `NearbyQrTest`, fixture `tests/fixtures/qr-add.json`) and one desktop screen test; camera scanning between two real devices has not run.
 - **Entry points:** Settings and the add menu of the Android app and the desktop app; `lightsout://add` links.
 - **Owning files:** `linux/src/nearby/tr_nearby_qr.c`, `desktop/src/ui/settings/AddCode.tsx`, `android/.../nearby/{NearbyQr,NearbyJoin}.kt`, `android/.../ui/qr/`.
@@ -144,10 +146,32 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 
 - **Area / Module:** `shared/reach/`, `linux/`, `android/`, `desktop/`
 - **Purpose:** People who share no network find and reach each other by username and device code, without a server of ours and without an account.
-- **What it does:** `Reach me over the internet` (off by default, on phone and computer). `Add by username` finds such a device and sends a friend request; friends found once are reached again without typing. The order is direct, then through a node, then public Nostr relays (messages and call setup only). It uses the BitTorrent DHT, public STUN servers and up to four of five relays; the relay list is a setting.
+- **What it does:** `Reach me over the internet` (on by default since 3.2.0, on phone and computer; it sends nothing before an account exists; turn it off in `Settings -> Over the internet` or with `ghostdesk internet off`; a stored off on a computer stays, a phone is turned on once and shows a card with `Turn off`). `Add by username` finds such a device and sends a friend request; friends found once are reached again without typing. The order is direct, then through a node, then public Nostr relays (messages and call setup only). It uses the BitTorrent DHT, public STUN servers and up to four of five relays; the relay list is a setting.
 - **What others learn:** Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents. DHT nodes see an address and a random-looking number. Nothing here hides who talks to whom.
 - **Limits:** Both sides need an account. Direct connections work for most pairs of routers, not all. Mobile data gives no DHT in the background. A message through relays is at most 45 KiB sealed; larger ones wait. Relays may refuse or be down.
 - **Tested:** Automated tests (`test_net`, `test_reach_*`, `NetTest`) and `net-e2e` with fake DHT, STUN and relays and address-translating networks on one computer, Linux and Android code. On the real Internet only the relays (4 of 5 took both kinds of event) and a DHT write and read were checked. No two real devices have met, and it has not run on a phone on mobile data.
 - **Entry points:** `Settings -> Over the internet` (desktop, Android), `Add by username`, `ghostdesk internet on|off|status`, `ghostdesk nearby find <username> <code>`, `POST /api/hub/net/{set,find}`.
 - **Owning files:** `shared/reach/`, `linux/src/net/`, `linux/src/cli_net.c`, `android/.../reach/Net*.kt`, `android/.../reach/RelayClient.kt`, `desktop/src/ui/settings/Internet.tsx`, `desktop/src/ui/devices/FindPerson.tsx`.
+- **Status:** `beta`
+
+### Clipboard to a Device
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** Put what is in this device's clipboard into another own device's, without a viewer or a file.
+- **What it does:** A `Paste to clipboard` icon on each own device sends text (up to 256 KB) or a PNG or JPEG picture (up to 12 MB) with the service `clip` (contract R12 in [`reach.md`](../reach.md)). The content is never logged or stored in a file by the protocol.
+- **Limits:** Own devices only. No picture over Bluetooth. One at a time for each device. Both sides need 3.2.0.
+- **Tested:** `test_clip`, `ClipTest`, `desktop/test/devices.test.tsx`, `nearby-e2e` step `clip` on one computer; not tried between two real devices.
+- **Entry points:** A device's row in the desktop app and card in the Android app.
+- **Owning files:** `linux/src/services/gd_clip*.c`, `desktop/src/main/clip.ts`, `android/.../clip/`, `android/.../ui/hub/HubClipboard.kt`.
+- **Status:** `beta`
+
+### Control Link for a Browser
+
+- **Area / Module:** `android/`, `site/`
+- **Purpose:** Get help on a phone from somebody who has nothing installed.
+- **What it does:** `Share a control link` makes a link to a page on GitHub Pages (`site/r/`). The owner says yes to each browser, then Android asks to share the screen. The browser sees the screen, taps, types and presses Back, Home and Recents like a friend: nothing on a locked phone or in Lightsout's own windows. One browser at a time; the link ends after 10 minutes unused, or with `Stop`. Contract R15 in [`reach.md`](../reach.md).
+- **Limits:** No sound. There is no TURN server, so it fails between two routers that change ports, often on mobile data. Public Nostr relays carry the sealed setup. Control needs the accessibility service. Whoever can change the site's repository could change the page: the yes on the phone is the guard.
+- **Tested:** `tests/control-link.test.mjs`, `BrowserLinkTest`, the page in headless Chrome against a fake phone and fake relays; not tried with real relays, a real phone, Firefox or a touch screen.
+- **Entry points:** `Settings -> Remote control -> Share a control link` on the phone.
+- **Owning files:** `android/.../link/`, `android/.../ui/link/`, `site/r/`.
 - **Status:** `beta`

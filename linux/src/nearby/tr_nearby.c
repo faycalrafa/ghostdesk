@@ -426,6 +426,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
 
 void tr_nearby_stop(tr_nearby_t *n) {
     if (!n) return;
+    tr_nearby_service_stopping(n);
     pthread_mutex_lock(&n->mu);
     n->stopping = true;
     atomic_store(&n->quit, true);

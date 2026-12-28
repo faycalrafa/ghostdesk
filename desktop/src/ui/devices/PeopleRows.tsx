@@ -10,9 +10,10 @@ import { Badge, Row } from '../parts/Row.tsx';
 import { activityOf } from './DeviceList.tsx';
 import { deviceIcon, personTitle, stateLine } from './deviceModel.ts';
 import type { AskedRow, FriendRow, StrangerRow } from './deviceModel.ts';
+import { QuickCall } from './quick.tsx';
 
-export const friendState = ({ online, through }: { online: boolean; through: string }) =>
-  (through ? t('desk.through', { name: through }) : t(online ? 'hub.online' : 'hub.offline'));
+export const friendState = ({ online, way }: { online: boolean; way: string }) =>
+  [t(online ? 'hub.online' : 'hub.offline'), online && way].filter(Boolean).join(' · ');
 
 export function RequestRows({ requests }: { requests: PersonRequest[] }) {
   if (requests.length === 0) return null;
@@ -23,7 +24,7 @@ export function RequestRows({ requests }: { requests: PersonRequest[] }) {
         const name = personTitle(request);
         return (
           <Row
-            key={request.key} lead={<Avatar name={name} />} title={name} text={t('desk.wantsFriend')}
+            key={request.key} lead={<Avatar name={name} person={request.key} face={request.face} />} title={name} text={t('desk.wantsFriend')}
             end={(
               <>
                 <IconButton icon="check" label={t('desk.acceptFriend', { name })} onClick={() => void act('friendAccept', request.key)} />
@@ -47,12 +48,15 @@ export function FriendRows({ app, friends, asked = [], chosen }: { app: AppState
         const { person, title, unread } = friend;
         const activity = friend.devices.map((device) => activityOf(device, app)).find(Boolean);
         return (
-          <Row
-            key={person.key} lead={<Avatar name={title} presence={activity ? 'busy' : friend.online ? 'on' : 'off'} />} title={title}
-            text={activity || friendState(friend)} current={person.key === chosen} dim={!friend.online}
-            end={<Badge count={unread} label={t('hub.chat.unread', { count: unread })} />}
-            onClick={() => go({ person: person.key })}
-          />
+          <div key={person.key} className="personLine">
+            <Row
+              lead={<Avatar name={title} person={person.key} face={person.face} presence={activity ? 'busy' : friend.online ? 'on' : 'off'} />} title={title}
+              text={activity || friendState(friend)} current={person.key === chosen} dim={!friend.online}
+              end={<Badge count={unread} label={t('hub.chat.unread', { count: unread })} />}
+              onClick={() => go({ person: person.key })}
+            />
+            <QuickCall person={person} app={app} />
+          </div>
         );
       })}
       {asked.map(({ request, device }) => {
@@ -60,7 +64,7 @@ export function FriendRows({ app, friends, asked = [], chosen }: { app: AppState
         return (
           <div key={request.key} className="personLine">
             <Row
-              lead={<Avatar name={name} presence={device?.online ? 'on' : 'off'} />} title={name} text={t('desk.askedFriend')}
+              lead={<Avatar name={name} person={request.key} face={request.face} presence={device?.online ? 'on' : 'off'} />} title={name} text={t('desk.askedFriend')}
               current={device?.id === chosen} dim={!device?.online} onClick={device && (() => go({ device: device.id }))}
             />
             <IconButton icon="close" label={t('desk.takeBack')} onClick={() => void act('friendCancel', request.key)} />

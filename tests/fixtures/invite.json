@@ -1,0 +1,264 @@
+{
+ "made": [
+  {
+   "what": "full",
+   "in": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "alice",
+    "name": "Alice's computer",
+    "ep": [
+     "192.168.1.20:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     }
+    ]
+   },
+   "out": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "alice",
+    "name": "Alice's computer",
+    "ep": [
+     "192.168.1.20:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     }
+    ]
+   },
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCi3CYRv"
+  },
+  {
+   "what": "no user",
+   "in": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "",
+    "name": "Alice's computer",
+    "ep": [
+     "192.168.1.20:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111"
+    ],
+    "node": []
+   },
+   "out": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "",
+    "name": "Alice's computer",
+    "ep": [
+     "192.168.1.20:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111"
+    ],
+    "node": []
+   },
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaAABBBbGljZSdzIGNvbXB1dGVyA8CoARQdFWRaAQIdFcsAcQecrwBJw7W3"
+  },
+  {
+   "what": "name cut before an emoji",
+   "in": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+    "name": "abcdefghijklmn😀xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "out": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+    "name": "abcdefghijklmn",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaAKHV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXUOYWJjZGVmZ2hpamtsbW4GwKgBFB0VCgAABR0VrBADBB0VZFoBAh0VywBxB5yvxjNkCZywAqGhoaGhoaGhoaGhoaGhoaHGM2QEoCiysrKysrKysrKysrKysrKyAAAAAAAAL_1kCg"
+  },
+  {
+   "what": "six addresses and two nodes",
+   "in": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "bob",
+    "name": "Box",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "out": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "bob",
+    "name": "Box",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaAA2JvYgNCb3gGwKgBFB0VCgAABR0VrBADBB0VZFoBAh0VywBxB5yvxjNkCZywAqGhoaGhoaGhoaGhoaGhoaHGM2QEoCiysrKysrKysrKysrKysrKyAAAAAAAAtKAlyg"
+  },
+  {
+   "what": "longest user",
+   "in": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "out": {
+    "id": "00112233445566778899aabbccddeeff",
+    "at": 1798416000,
+    "user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+    "name": "nnnnnnnnnnnnnnnn",
+    "ep": [
+     "192.168.1.20:7445",
+     "10.0.0.5:7445",
+     "172.16.3.4:7445",
+     "100.90.1.2:7445",
+     "203.0.113.7:40111",
+     "198.51.100.9:40112"
+    ],
+    "node": [
+     {
+      "id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ep": "198.51.100.4:41000"
+     },
+     {
+      "id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "ep": "0.0.0.0:0"
+     }
+    ]
+   },
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaAP3V1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dRBubm5ubm5ubm5ubm5ubm5uBsCoARQdFQoAAAUdFawQAwQdFWRaAQIdFcsAcQecr8YzZAmcsAKhoaGhoaGhoaGhoaGhoaGhxjNkBKAosrKysrKysrKysrKysrKysgAAAAAAAJhhLo8"
+  }
+ ],
+ "refused": [
+  {
+   "what": "wrong CRC",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCgAAAAB"
+  },
+  {
+   "what": "cut",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaHGM2QE"
+  },
+  {
+   "what": "version 2",
+   "text": "lightsout://me/AgARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCjDpNSQ"
+  },
+  {
+   "what": "loopback address",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIBfwAAAR0VAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCgGzMkT"
+  },
+  {
+   "what": "multicast address",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIB4AAA-xTpAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCgadPhZ"
+  },
+  {
+   "what": "broadcast address",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaH_____AAGH_AnB"
+  },
+  {
+   "what": "zero address with a port",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIBAAAAAB0VAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCib8gwC"
+  },
+  {
+   "what": "control character",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlA2EKYgPAqAEUHRVkWgECHRXLAHEHnK8BoaGhoaGhoaGhoaGhoaGhocYzZASgKNj45mM"
+  },
+  {
+   "what": "a byte too many",
+   "text": "lightsout://me/AQARIjNEVWZ3iJmqu8zd7v9rMaaABWFsaWNlEEFsaWNlJ3MgY29tcHV0ZXIDwKgBFB0VZFoBAh0VywBxB5yvAaGhoaGhoaGhoaGhoaGhoaHGM2QEoCgAD7iawA"
+  }
+ ]
+}

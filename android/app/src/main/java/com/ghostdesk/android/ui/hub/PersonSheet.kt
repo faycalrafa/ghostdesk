@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +49,7 @@ internal fun PersonSheet(
     }
     AppSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(person.name, null, 48.dp)
+            Avatar(person.name, null, 48.dp, person = person.key)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(person.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -60,9 +61,15 @@ internal fun PersonSheet(
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(20.dp))
-        ActionTile(SheetAction("Chat", Icons.AutoMirrored.Outlined.Chat, run = actions.onChat), Modifier.fillMaxWidth()) {
-            onDismiss()
-            actions.onChat()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val tiles = listOfNotNull(
+                SheetAction("Call", Icons.Outlined.Call, run = actions.onCall).takeIf { !person.old },
+                SheetAction("Chat", Icons.AutoMirrored.Outlined.Chat, run = actions.onChat)
+            )
+            for (tile in tiles) ActionTile(tile, Modifier.weight(1f)) {
+                onDismiss()
+                tile.run()
+            }
         }
         Text(
             "Devices", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },

@@ -3,8 +3,8 @@ package com.ghostdesk.android
 import com.ghostdesk.android.call.CALL_AGREE_MS
 import com.ghostdesk.android.call.CALL_ASK_MS
 import com.ghostdesk.android.call.CALL_RING_MS
-import com.ghostdesk.android.call.captureSize
-import com.ghostdesk.android.call.CallBridge
+import com.ghostdesk.android.call.Way
+import com.ghostdesk.android.call.OwnControl
 import com.ghostdesk.android.call.CallContact
 import com.ghostdesk.android.call.CallDatagramBridge
 import com.ghostdesk.android.call.CallLines
@@ -15,8 +15,6 @@ import com.ghostdesk.android.call.CallService
 import com.ghostdesk.android.call.CallSignal
 import com.ghostdesk.android.call.CallWire
 import com.ghostdesk.android.call.callEndWords
-import com.ghostdesk.android.call.candidateOf
-import com.ghostdesk.android.call.preferredCodecs
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyRelation
@@ -24,17 +22,10 @@ import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyVerdict
 import com.ghostdesk.android.nearby.PersonCard
-import com.ghostdesk.android.reach.ReachService
-import com.ghostdesk.android.reach.ReachWire
-import com.ghostdesk.android.ui.call.pictureAt
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
-import java.util.concurrent.Executors
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,8 +46,11 @@ class CallTest {
         var blocked = false
         var talk = ChatTalk.ASK
         var old = false
+        var locked = false
         /** Devices of this side's own owner. */
         var paired = setOf<String>()
+        /** What every listed device is. */
+        var type = "phone"
         var contacts = HashMap<String, List<String>>()
         val lines = mutableListOf<String>()
         val taken = mutableListOf<CallDatagramBridge>()
@@ -70,7 +64,10 @@ class CallTest {
             }
         }, object : CallLines {
             override fun devices() = sides.keys.filter { it != id }.map {
-                NearbyDevice(it, "Device", "phone", listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)), paired = it in paired)
+                NearbyDevice(
+                    it, "Device", type, listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)),
+                    paired = it in paired
+                )
             }
 
             override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? {
@@ -80,6 +77,7 @@ class CallTest {
 
             override fun card(): PersonCard? = null
             override fun bridge(device: String): CallDatagramBridge? = null
+            override fun locked() = this@Side.locked
         }, { now }, { 1_000_000 + now })
 
         val state get() = service.state.value
@@ -223,7 +221,7 @@ class CallTest {
 
         val screen = buildJsonObject { put("v", 1); put("call", "0".repeat(16)); put("mode", "screen") }
         val asked = NearbyServiceAsk(a.id, "Device", "", "phone", "", NearbyRelation.FRIEND, false, screen)
-        assertEquals(NearbyVerdict.TurnAway("unpaired"), a.service.judge(asked))
+        assertEquals(NearbyVerdict.TurnAway("busy"), b.service.judge(asked))
     }
 
     private fun shared() = CallMedia(screen = true, w = 1920, h = 1080)
@@ -310,9 +308,9 @@ class CallTest {
     fun aLookIsAtAnOwnDeviceAndLeavesNoLine() {
         val a = side(1)
         val b = side(2)
-        assertEquals("This device is not in reach.", a.service.start(b.id, screen = true))
+        assertEquals("This device is not in reach.", a.service.start(id(9), screen = true))
         a.paired = setOf(b.id)
-        b.relation = NearbyRelation.FRIEND
+        b.relation = NearbyRelation.STRANGER
         a.service.start(b.id, screen = true)
         pump()
         assertEquals("unpaired", a.state.why)
@@ -330,103 +328,93 @@ class CallTest {
         assertTrue(a.lines.isEmpty() && b.lines.isEmpty())
     }
 
+    private fun way(side: Side, ownControl: Boolean = true, hands: Boolean = true, sdk: Int = 34) =
+        OwnControl.decide(side.state.own, ownControl, hands, sdk, projectMedia = false)
+
     @Test
-    fun letterBoxes() {
-        fun at(picW: Int, picH: Int, x: Float, y: Float) = pictureAt(800f, 800f, picW, picH, x, y)
-        assertEquals(0 to 0, at(1920, 1080, 0f, 175f)) // bars of 175 above and below
-        assertEquals(32768 to 32768, at(1920, 1080, 400f, 400f))
-        assertEquals(65535 to 65535, at(1920, 1080, 800f, 625f))
-        assertNull(at(1920, 1080, 400f, 170f))
-        assertNull(at(1920, 1080, 400f, 630f))
-        assertEquals(0 to 0, at(720, 1600, 220f, 0f)) // bars of 220 left and right
-        assertEquals(65535 to 65535, at(720, 1600, 580f, 800f))
-        assertNull(at(720, 1600, 100f, 400f))
-        assertNull(at(720, 1600, 700f, 400f))
-        assertNull(at(0, 0, 1f, 1f))
-        assertEquals(1280 to 720, captureSize(1920, 1080))
-        assertEquals(576 to 1280, captureSize(1080, 2400))
-        assertEquals(720 to 1280, captureSize(720, 1280))
+    fun anOwnDeviceNeedsNoYesWhileThePhoneIsUnlocked() {
+        val a = side(1)
+        val b = side(2)
+        a.paired = setOf(b.id)
+        b.relation = NearbyRelation.OWN
+        b.locked = true
+        a.service.start(b.id, screen = true)
+        pump()
+        assertEquals("locked", a.state.why)
+        assertEquals("Unlock Name first.", callEndWords(a.state.why, "Name", false))
+        assertEquals(CallPhase.IDLE, b.state.phase)
+
+        b.locked = false
+        a.service.start(b.id, screen = true)
+        pump()
+        assertTrue(b.state.own)
+        assertEquals(Way.PICTURES, way(b))
+        assertEquals(Way.VIDEO, OwnControl.decide(true, true, true, 34, projectMedia = true))
+        // Switch off, hands off, Android 10: it waits as before.
+        assertEquals(Way.ASK, way(b, ownControl = false))
+        assertEquals(Way.ASK, way(b, hands = false))
+        assertEquals(Way.ASK, way(b, sdk = 29))
+        assertEquals(CallPhase.RINGING_IN, b.state.phase)
+        // Taken without Android's consent: no `share`.
+        assertTrue(b.service.take())
+        b.service.media(shared())
+        pump()
+        allow(a, b)
     }
 
     @Test
-    fun wordsAndCandidates() {
-        assertEquals("candidate:lo 1 udp 1 192.168.1.2 5000 typ host", candidateOf("192.168.1.2", 5000))
-        assertEquals("Ada did not answer.", callEndWords("timeout", "Ada", false))
-        assertEquals("Ada declined.", callEndWords("declined", "Ada", false))
-        assertEquals("Ada is in another call.", callEndWords("busy", "Ada", false))
-        assertEquals("No direct way to Ada. A computer in node mode would help.", callEndWords("unreachable", "Ada", false))
-        assertEquals("The connection was lost.", callEndWords("connection", "Ada", true))
-        for (why in listOf("off", "hidden", "unpaired", "old")) assertEquals("Ada cannot be called.", callEndWords(why, "Ada", false))
-        for (why in listOf("ended", "taken")) assertEquals("", callEndWords(why, "Ada", false))
-        assertEquals("", callEndWords("timeout", "Ada", true))
-        val codecs = listOf("video/VP9" to "", "video/rtx" to "", "video/VP8" to "", "video/H264" to "640c1f", "video/H264" to "42e01f")
-        assertEquals(
-            listOf("video/H264" to "42e01f", "video/VP8" to "", "video/rtx" to ""),
-            preferredCodecs(codecs, { it.first }, { it.second })
-        )
+    fun aFriendsPhoneRingsAndNothingGoesBeforeTheYes() {
+        val a = side(1)
+        val b = side(2)
+        assertNull(a.service.start(b.id, screen = true))
+        pump()
+        assertEquals(CallPhase.RINGING_OUT, a.state.phase)
+        assertTrue(b.state.friendLook)
+        b.service.media(shared())
+        pump()
+        assertFalse(a.state.theirs.screen) // no picture, no size
+        assertEquals(0, a.state.theirs.w)
+        b.service.hangUp() // `Not now`
+        pump()
+        assertEquals("declined", a.state.why)
+        assertEquals("Name did not allow it.", callEndWords(a.state.why, "Name", false, screen = true))
+        assertTrue(a.lines.isEmpty() && b.lines.isEmpty())
+
+        b.blocked = true
+        a.service.start(b.id, screen = true)
+        pump()
+        assertEquals("hidden", a.state.why)
+        b.blocked = false
+        b.relation = NearbyRelation.STRANGER
+        a.service.start(b.id, screen = true)
+        pump()
+        assertEquals("unpaired", a.state.why)
+
+        b.relation = NearbyRelation.FRIEND
+        a.service.start(b.id, screen = true)
+        pump()
+        assertTrue(b.service.take())
+        b.service.media(shared())
+        pump()
+        allow(a, b)
+        a.service.hangUp()
+        pump()
+        assertFalse(b.service.controls(a.id)) // control ends with the call
+
+        a.type = "desktop"
+        assertEquals("Ask this computer with Control.", a.service.start(b.id, screen = true))
     }
 
-    /** The datagrams of a call through two `reach` services over a channel in memory, between real sockets. */
     @Test
-    fun datagramsPassThroughReach() {
-        class Node(val id: String) {
-            lateinit var service: ReachService
-        }
-        val near = Node(id(1))
-        val far = Node(id(2))
-        for (node in listOf(near, far)) node.service = ReachService(
-            { node.id }, { true }, { false }, { false }, { true }, { emptyList() }, { emptyList() }, { _, _, _ -> false },
-            { _, _ -> }, { _, _ -> null }
-        ) {}
-        class Pipe(private val to: Node) : ReachWire {
-            lateinit var back: Pipe
-            val inbox = Executors.newSingleThreadExecutor()
-            override val backlog = 0
-            override fun send(kind: Int, data: ByteArray): Boolean {
-                val copy = data.copyOf()
-                inbox.execute { to.service.packet(back, kind, copy) }
-                return true
-            }
-
-            override fun close(why: String) = Unit
-        }
-        val toFar = Pipe(far)
-        val toNear = Pipe(near)
-        toFar.back = toNear
-        toNear.back = toFar
-        val args = buildJsonObject { put("v", 1); put("node", false); put("all", true) }
-        near.service.attach(toFar, far.id, "Far", "", "phone", false, args)
-        far.service.attach(toNear, near.id, "Near", "", "phone", true, args)
-
-        val a = CallBridge(near.service, far.id)
-        val b = CallBridge(far.service, near.id)
-        near.service.onDatagram = { from, data -> if (from == far.id) a.give(data) }
-        far.service.onDatagram = { from, data -> if (from == near.id) b.give(data) }
-        fun target(bridge: CallBridge) = bridge.candidate.split(" ").let { InetAddress.getByName(it[4]) to it[5].toInt() }
-        val one = DatagramSocket().apply { soTimeout = 5_000 }
-        val two = DatagramSocket().apply { soTimeout = 5_000 }
-        try {
-            fun send(from: DatagramSocket, to: CallBridge, data: ByteArray) =
-                target(to).let { (host, port) -> from.send(DatagramPacket(data, data.size, host, port)) }
-            val buffer = DatagramPacket(ByteArray(2048), 2048)
-            send(two, b, "here".toByteArray()) // the bridge learns where its side is
-            Thread.sleep(200)
-            repeat(1000) { n ->
-                val data = ByteArray(100) { (n + it).toByte() }
-                send(one, a, data)
-                two.receive(buffer)
-                assertArrayEquals(data, buffer.data.copyOf(buffer.length))
-            }
-            send(two, b, "back".toByteArray())
-            one.receive(buffer)
-            assertEquals("back", String(buffer.data, 0, buffer.length))
-        } finally {
-            a.stop()
-            b.stop()
-            one.close()
-            two.close()
-            toFar.inbox.shutdownNow()
-            toNear.inbox.shutdownNow()
-        }
+    fun aFriendNeverReachesOwnControl() {
+        val a = side(1)
+        val b = side(2)
+        a.service.start(b.id)
+        pump()
+        assertEquals(CallPhase.RINGING_IN, b.state.phase)
+        assertFalse(b.state.own)
+        assertEquals(Way.ASK, way(b))
+        assertEquals(Way.ASK, OwnControl.decide(false, true, true, 34, projectMedia = true))
     }
+
 }

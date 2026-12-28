@@ -8,6 +8,7 @@ import { fullDay } from '../format.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Avatar } from '../parts/Avatar.tsx';
+import { faceOf } from '../parts/Face.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
@@ -168,7 +169,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
       }}
     >
       <PageHead>
-        <Avatar name={name} presence={online ? 'on' : 'off'} />
+        <Avatar name={name} person={id} face={faceOf(app.hub, id)} presence={online ? 'on' : 'off'} />
         <div className="headWords">
           <h1 dir="auto">{name}</h1>
           <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>

@@ -17,11 +17,7 @@ import { shownName } from '../web.ts';
 import { Activity } from './Activity.tsx';
 import { contactOf, deviceIcon, deviceTiles, kindKey, peerStateLine, stateLine } from './deviceModel.ts';
 import type { Action, Known } from './deviceModel.ts';
-
-/** Asks to control a computer. The main process opens the viewer when it is allowed. */
-export async function control(device: Known) {
-  if (await act('connect', device.id)) say(t('desk.askingName', { name: shownName(device.name) }));
-}
+import { control, QuickPaste } from './quick.tsx';
 
 export async function sendFiles(device: string, paths?: string[]) {
   const files = paths ?? await bridge().pickFiles();
@@ -125,6 +121,7 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
               <span>{action === 'control' && asking ? t('desk.asking') : label}</span>
             </button>
           ))}
+          <QuickPaste device={device} app={app} tile />
         </div>
         <Activity app={app} device={device} />
         {device.online && !device.removed && (

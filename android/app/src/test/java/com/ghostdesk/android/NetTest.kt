@@ -140,8 +140,8 @@ class NetTest {
     }
 
     @Test
-    fun theSwitchIsOffByDefault() {
-        assertFalse(parseSettings("{}").internet)
+    fun theSwitchIsOnByDefault() {
+        assertTrue(parseSettings("{}").internet)
         assertTrue(parseSettings("""{"internet":true,"internetRelays":["wss://a.example"]}""").internet)
     }
 

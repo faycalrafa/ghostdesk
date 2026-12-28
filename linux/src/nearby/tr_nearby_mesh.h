@@ -46,6 +46,9 @@ void tr_nearby_heard_lan(tr_nearby_t *n, const char *id, const tr_nearby_hello_t
  * unless it was asked in the last 10 s. */
 void tr_nearby_mesh_hint(tr_nearby_t *n, uint32_t addr, uint16_t port);
 
+/* An address out of a code (R13): asked like a heard one. Only an own network or Tailscale. */
+void tr_nearby_mesh_invite(tr_nearby_t *n, uint32_t addr, uint16_t port);
+
 /* A hello to `id` inside a `reach` stream passed on by `through`: true when it proved its key. */
 bool tr_nearby_mesh_hello_reach(tr_nearby_t *n, const char *through, const char *id, tr_nearby_hello_t *peer);
 

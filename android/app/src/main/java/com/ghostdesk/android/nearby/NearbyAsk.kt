@@ -42,5 +42,5 @@ internal fun askWhoLan(
     } else {
         askHelloIfPaired(host, port, identity, makeHello, trusts, onAnswer = { id, ans, addr -> onAnswer(id, ans, addr, port) }, allowed = allowed, asSelf = asSelf)
     }
-    return dev.copy(routes = dev.routes.map { it.copy(kind = NearbyRouteKind.LAN, host = "") })
+    return dev.copy(routes = dev.routes.map { it.copy(kind = NearbyRouteKind.LAN, host = "", outer = behind) })
 }

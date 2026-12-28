@@ -6,9 +6,59 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* `ghostdesk internet on|off|status` and `ghostdesk nearby find` (R6). */
+/* `ghostdesk internet on|off|status`, `ghostdesk nearby find` (R6) and the code of R13. */
 
 #define FIND_WAIT_S 25 /* the host gives up after 18 s */
+
+/* The answer of a `net` action, or NULL after printing why there is none. */
+static tr_jv_t *ask_net(uint16_t port, const char *action, const char *body) {
+    char path[64];
+    snprintf(path, sizeof(path), "/api/hub/net/%s", action);
+    char *text = body ? gd_local_http_req_wait(port, "POST", path, body, FIND_WAIT_S) : NULL;
+    tr_jv_t *root = text ? tr_json_parse(text, strlen(text)) : NULL;
+    free(text);
+    const char *error = tr_jv_str(tr_jv_get(root, "error"), NULL);
+    if (tr_jv_is_obj(root) && !error) return root;
+    if (error) fprintf(stderr, "%s\n", error);
+    else fprintf(stderr, "Lightsout is not running on port %u. Start it with: ghostdesk up\n", (unsigned)port);
+    tr_json_free(root);
+    return NULL;
+}
+
+int gd_cmd_person_code(uint16_t port) {
+    tr_jv_t *root = ask_net(port, "code", "{}");
+    if (!root) return 1;
+    printf("Your code:     %s\n", gd_nearby_field(root, "text"));
+    tr_json_free(root);
+    return 0;
+}
+
+int gd_cmd_add(uint16_t port, const char *code) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 512);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "text", code);
+    tr_jb_obj_end(&jb);
+    char *body = tr_jb_take(&jb, NULL);
+    tr_jv_t *root = ask_net(port, "open", body);
+    free(body);
+    if (!root) return 1;
+    const tr_jv_t *found = tr_jv_get(root, "found");
+    const char *name = gd_nearby_shown(found, gd_nearby_field(found, "user")[0] ? "user" : "name");
+    if (tr_jv_bool(tr_jv_get(root, "friends"), false)) {
+        printf("You and %s are friends now.\n", name);
+    } else if (tr_jv_get(root, "friends")) {
+        printf("Asked %s to be your friend.\n", name);
+    } else {
+        printf("Found: %s (%s)\nDevice id: %s\n", gd_nearby_shown(found, "name"), gd_nearby_shown(found, "user"),
+               gd_nearby_field(found, "id"));
+        if (strcmp(gd_nearby_field(found, "relation"), "friend") != 0) {
+            puts("Ask to be friends in the Lightsout window.");
+        }
+    }
+    tr_json_free(root);
+    return 0;
+}
 
 static const char k_help[] =
     "Usage:\n"

@@ -78,6 +78,12 @@ bool gd_services_picture(gd_services_t *s, const char *channel, gd_picture_fn fn
 typedef bool (*gd_chat_media_fn)(void *user, const char *mime, const uint8_t *data, size_t len);
 bool gd_services_chat_media(gd_services_t *s, const char *contact, const char *message, gd_chat_media_fn fn,
                             void *user);
+/* The picture of a person (R14), as "image/jpeg". Returns whether it was taken. */
+bool gd_services_face(gd_services_t *s, const char *person, gd_chat_media_fn fn, void *user);
+/* Writes "face": the sha of the picture of `person`, NULL for the own one, "" without one. */
+void gd_services_face_kv(gd_services_t *s, tr_jb_t *jb, const char *person);
+/* The service "face", or NULL. */
+struct gd_face *gd_services_face_of(gd_services_t *s);
 /* The web folder of the host, for the features that serve pages of their own. */
 void gd_services_web_dir(gd_services_t *s, const char *dir);
 

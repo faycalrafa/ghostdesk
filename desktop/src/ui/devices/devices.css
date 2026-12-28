@@ -18,10 +18,11 @@
 .dropping .dropPlace { border-color: var(--chip-fg); background: var(--chip-bg); color: var(--text-primary); }
 .moveRow { padding-block: 12px !important; }
 
-.ownComputer { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 60px; padding: 6px var(--space-4) 6px var(--space-2); border-top: 1px solid var(--border-divider); }
-.ownWords { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 5px var(--space-3); border: 0; border-radius: var(--radius-btn); background: transparent; text-align: left; transition: background-color var(--fast); }
+.ownComputer { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); min-height: 60px; padding: 6px var(--space-4) 6px var(--space-2); border-top: 1px solid var(--border-divider); }
+.ownWords { display: flex; flex: 1 1 100%; flex-direction: column; min-width: 0; padding: 5px var(--space-3); border: 0; border-radius: var(--radius-btn); background: transparent; text-align: left; transition: background-color var(--fast); }
 .ownWords:hover { background: var(--bg-hover); }
 .ownName { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ownWords .rowText { white-space: normal; }
 
 .callout { display: flex; flex-direction: column; gap: 2px; margin: 0 var(--space-1); padding: 12px 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-card); background: var(--bg-elevated); }
 .calloutButtons { display: flex; gap: var(--space-3); margin-top: 10px; }
@@ -35,5 +36,9 @@
 
 .personLine { display: flex; align-items: center; gap: var(--space-2); }
 .personLine > .row { flex: 1; min-width: 0; }
-.personLine > .iconButton { flex: none; margin-right: var(--space-2); }
+.personLine > .iconButton { flex: none; }
+.personLine > .iconButton:last-child { margin-right: var(--space-2); }
+.card > .personLine > .row { padding: 10px 16px; border-radius: 0; }
+.card > .personLine + .personLine { border-top: 1px solid var(--border-divider); }
+.personActions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .personRequests .rowText { white-space: normal; }

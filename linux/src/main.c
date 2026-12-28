@@ -100,7 +100,7 @@ static void print_help(void) {
         "  ghostdesk start [options]  Alias for 'up'\n"
         "  ghostdesk stop             Stop running Lightsout daemon/service\n"
         "  ghostdesk status           Show status, URL, token, diagnostics, and link\n"
-        "  ghostdesk code [--raw]     Print current session code and URLs (SSH-friendly)\n"
+        "  ghostdesk code [--raw]     Print session code, URLs and the code that finds you\n"
         "  ghostdesk link [--port N]  Print the browser link and session code\n"
         "  ghostdesk authorize        One-time Wayland portal permission setup\n"
         "  ghostdesk update [--check] Check & install GitHub OTA update\n"

@@ -19,9 +19,10 @@ async function bundle(options: Parameters<typeof Bun.build>[0]) {
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, 'ui'), { recursive: true });
 
-for (const name of ['main', 'preload']) {
+// `boot` loads `main.cjs` by a path it makes while running, so the two stay apart.
+for (const [folder, name] of [['main', 'boot'], ['main', 'main'], ['preload', 'preload']] as const) {
   await bundle({
-    entrypoints: [join(root, 'src', name, `${name}.ts`)], outdir: dist, target: 'node', format: 'cjs', external: ['electron'],
+    entrypoints: [join(root, 'src', folder, `${name}.ts`)], outdir: dist, target: 'node', format: 'cjs', external: ['electron'],
     naming: '[name].cjs',
   });
 }

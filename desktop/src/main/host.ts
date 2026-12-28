@@ -16,6 +16,8 @@ const JSON_MAX = 8 * 1024 * 1024;
 export const PICTURE_MAX = 32 * 1024 * 1024;
 /** Of a picture in a chat, both ways: what the host keeps as small media. */
 export const MEDIA_MAX = 1024 * 1024;
+/** Of a picture of a person (contract R14). */
+export const FACE_MAX = 49_152;
 const KEY = /^[0-9a-f]{64}$/;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -133,6 +135,15 @@ export async function fetchMedia(call: HostCall, options: { port?: number } = {}
   const raw = await send(call, options.port ?? hostPort(), key, MEDIA_MAX);
   if (raw.status !== 200) throw failure(raw, key);
   if (!isImage(raw.body)) throw new HostError(raw.status);
+  return raw.body;
+}
+
+/** The picture of a person; anything but a JPEG of at most 48 KB is refused. */
+export async function fetchFace(call: HostCall, options: { port?: number } = {}): Promise<Buffer> {
+  const key = await readKey();
+  const raw = await send(call, options.port ?? hostPort(), key, FACE_MAX);
+  if (raw.status !== 200) throw failure(raw, key);
+  if (raw.body[0] !== 0xff || raw.body[1] !== 0xd8 || raw.body[2] !== 0xff) throw new HostError(raw.status);
   return raw.body;
 }
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 name: net-e2e
-summary: Run built hosts behind two home routers, with a fake DHT, STUN and relays (net-fakes) as their Internet, and check being reached over it: `find` (search by name and code, friend request, chat, a 2 MiB file), `relay` (both routers give another port to each destination: only messages, once, and a call says `noway`), `node` (the same with a node on the Internet: chat, file and call pass), `off` (with the switch off no packet goes there). `--android` instead checks NearbyInteropTest.internet against one host: the host finds the phone and becomes its friend, then the phone finds the host.
-params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --stories a,b (default all four), --log-dir DIR (keep the hosts' logs), --android (needs JAVA_HOME)
+summary: Run built hosts behind two home routers, with a fake DHT, STUN and relays (net-fakes) as their Internet, and check being reached over it: `find` (search by name and code, friend request, chat, a 2 MiB file), `code` (found by a pasted code whose addresses are wrong), `relay` (both routers give another port to each destination: only messages, once, and a call says `noway`), `node` (the same with a node on the Internet: chat, file and call pass), `off` (with the switch off no packet goes there). `--android` instead checks NearbyInteropTest.internet against one host: the host finds the phone and becomes its friend, then the phone finds the host; before all of it the phone finds the host by its pasted code with wrong addresses.
+params: --bin PATH (required; built with -DGHOSTDESK_TEST_HOOKS=ON), --stories a,b (default all five), --log-dir DIR (keep the hosts' logs), --android (needs JAVA_HOME)
 effects: read, exec; own user, network and mount namespaces and temporary folders, away from the installed GhostDesk; nothing reaches the real Internet; --android also writes android/app/build; exits 77 when namespaces are not allowed
 example: python3 .blocks/net-e2e.py --bin linux/build-hooks/ghostdesk-cli
 """
-import argparse, importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, time
+import argparse, base64, importlib.util, json, os, shutil, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -117,7 +117,7 @@ def find(net, world):
     e2e.need("find", code == 0 and "Found: bob" in text, text)
     pc, far = hub(a), hub(b)
     friend = e2e.wait("listed", lambda: pc.device("bob"), 20)
-    e2e.need("the way", friend["route"] in ("", "reach") and friend["relation"] == "stranger", friend)
+    e2e.need("the way", friend["route"] in ("", "internet") and friend["relation"] == "stranger", friend)
     pc.post("friend", id=friend["id"], op="ask")
     ask = e2e.wait("asked", lambda: next(iter(far.state().get("asked", [])), None), 20)
     far.post("friend", key=ask["key"], op="accept")
@@ -129,6 +129,34 @@ def find(net, world):
     reach.send_file(net, a, b, "bob")
     code, text = a.run("nearby", "find", "nobody", "0123456789abcdef")
     e2e.need("nobody", code == 1 and "Nobody was found under this name and code." in text, text)
+
+
+def code(net, world):
+    """Two homes that never met, and a code whose addresses are wrong: the search finds them by it."""
+    a, b = world.home("alice"), world.home("bob")
+    account(a, "alice"); account(b, "bob")
+    internet(a, world); internet(b, world)
+    ready(a); ready(b)
+    time.sleep(7)  # the records are published 5 s after the start
+    r = b.run("code")
+    text = next(line.split()[-1] for line in r[1].splitlines() if line.startswith("Your code:"))
+    wrong = wrong_addresses(text)
+    r = a.run("nearby", "add", "\n ".join(wrong[i:i + 40] for i in range(0, len(wrong), 40)))
+    e2e.need("add", r[0] == 0 and "Found:" in r[1], r)
+    pc = hub(a)
+    e2e.need("listed", e2e.wait("listed", lambda: pc.device("bob"), 20)["relation"] == "stranger")
+    r = b.run("nearby", "add", text)
+    e2e.need("own", r[0] == 1 and "This is your own code." in r[1], r)
+
+
+def wrong_addresses(text):
+    """The same code (R13) with every address replaced by ones where nothing is."""
+    data = bytearray(base64.urlsafe_b64decode(text.split("me/")[1] + "=="))[:-4]
+    at = 21 + 1 + data[21]
+    at += 1 + data[at]
+    for i in range(data[at]):
+        data[at + 1 + 6 * i:at + 7 + 6 * i] = bytes([10, 250, 250, i + 1, 9, 9])
+    return "lightsout://me/" + base64.urlsafe_b64encode(bytes(data) + zlib.crc32(data).to_bytes(4, "big")).decode().rstrip("=")
 
 
 def relay(net, world):
@@ -183,10 +211,11 @@ def node(net, world):
 def off(net, world):
     """The switch off sends nothing; on sends; off again is quiet at once."""
     a = world.home("alice")
+    (a.config / "internet.json").write_text('{"on":false}')
     account(a, "alice")
     time.sleep(8)
     e2e.need("state", net_state(a)["state"] == "off" and not net_state(a)["on"], net_state(a))
-    e2e.need("off by default", world.sent("alice") == 0, world.sent("alice"))
+    e2e.need("off sends nothing", world.sent("alice") == 0, world.sent("alice"))
     internet(a, world)
     ready(a)
     e2e.need("the counter counts", world.sent("alice") > 0)
@@ -227,6 +256,12 @@ def android(args, net, world):
     try:
         step("the phone is ready", (folder / "phone").exists)
         time.sleep(8)  # its record, too
+        r = a.run("code")
+        text = next(line.split()[-1] for line in r[1].splitlines() if line.startswith("Your code:"))
+        (folder / "code.tmp").write_text(wrong_addresses(text))
+        (folder / "code.tmp").rename(folder / "code")
+        step("the phone finds the host by its code", (folder / "coded").exists)
+        time.sleep(8)  # its record, after it was off and on
         _, phone_code, user = (folder / "phone").read_text().split()
         r = a.run("nearby", "find", user, phone_code)
         e2e.need("the host finds the phone", r[0] == 0 and "Found:" in r[1], r)
@@ -244,7 +279,7 @@ def android(args, net, world):
         if test.poll() is None: test.kill(); test.wait()
 
 
-STORIES = {"find": (find, False), "relay": (relay, True), "node": (node, True), "off": (off, False)}
+STORIES = {"find": (find, False), "code": (code, False), "relay": (relay, True), "node": (node, True), "off": (off, False)}
 
 
 def inside(args):
@@ -262,7 +297,7 @@ def inside(args):
             run(net, world)
             out = {"ok": True}
         except Exception as error:
-            out = {"ok": False, "why": str(error)[-300:]}
+            out = {"ok": False, "why": str(error)[:200] + str(error)[-100:]}
         out["seconds"] = round(time.monotonic() - t, 1)
         net.close()
         if world: world.close()
@@ -288,7 +323,7 @@ def inside(args):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--bin", required=True); p.add_argument("--stories", default="find,relay,node,off"); p.add_argument("--log-dir")
+    p.add_argument("--bin", required=True); p.add_argument("--stories", default="find,code,relay,node,off"); p.add_argument("--log-dir")
     p.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--android", action="store_true"); p.add_argument("--classpath", help=argparse.SUPPRESS); p.add_argument("--lib", help=argparse.SUPPRESS)
     args = p.parse_args()

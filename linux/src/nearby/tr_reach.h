@@ -41,6 +41,8 @@ int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t d
 bool tr_reach_link(tr_nearby_t *n, const tr_reach_peer_t *peer, int fd);
 /* This computer is a node (tr_reach_set_node). */
 bool tr_reach_is_node(tr_nearby_t *n);
+/* An open channel of that device goes over the Internet (R10). Never with the engine's lock held. */
+bool tr_reach_is_wan(tr_nearby_t *n, const char *device_id);
 
 /* ---- datagrams (R3, kind 0x81), in tr_reach_pass.c ---- */
 

@@ -76,6 +76,9 @@ internal class ReachLink(
     /** Another channel to the same device stays in place of this one. */
     var dup = false
 
+    /** It was made over the Internet. */
+    var wan = false
+
     /** Packets since the channel's queue was last empty. */
     private var queued = 0
 

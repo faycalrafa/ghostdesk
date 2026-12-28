@@ -29,19 +29,27 @@ internal fun captureSize(width: Int, height: Int): Pair<Int, Int> {
     return side(width) to side(height)
 }
 
+/** This phone's screen as a track of a call. */
+internal interface ScreenTrack {
+    val track: VideoTrack
+    val width: Int
+    val height: Int
+    fun close()
+}
+
 /**
  * This phone's screen as a track, from Android's consent [data]; the foreground service must have the projection type
  * already. [ended] is told when the system stops it (locked, or stopped there), [size] after a rotation. Main thread.
  */
 internal class CallCapture(
     context: Context, engine: CallEngine, data: Intent, private val size: (Int, Int) -> Unit, ended: () -> Unit
-) {
+) : ScreenTrack {
     private val displays = context.getSystemService(DisplayManager::class.java)
     private var closed = false
 
-    var width = 0
+    override var width = 0
         private set
-    var height = 0
+    override var height = 0
         private set
 
     private val capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
@@ -51,7 +59,7 @@ internal class CallCapture(
     })
     private val helper = SurfaceTextureHelper.create("call-screen", engine.egl.eglBaseContext)
     private val source = engine.factory.createVideoSource(true)
-    val track: VideoTrack
+    override val track: VideoTrack
 
     private val turned = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
@@ -84,7 +92,7 @@ internal class CallCapture(
         return captureSize(metrics.widthPixels, metrics.heightPixels)
     }
 
-    fun close() {
+    override fun close() {
         if (closed) return
         closed = true
         displays.unregisterDisplayListener(turned)
@@ -100,15 +108,47 @@ internal class CallCapture(
 
 private const val ASKS = "ghostdesk_call_ask"
 private const val ASK_ID = 4214
+private const val CONTROLLED = "ghostdesk_call_controlled"
+private const val CONTROLLED_ID = 4215
 
 /** The notification of a question about this screen: of a look, and of a call while the app is behind. */
 internal class CallNotices(private val context: Context) {
     private var shown = ""
 
+    /** While an own device sees this screen by pictures: [name] with `Stop`, a tap asks for video. Null takes it away. */
+    fun controlled(name: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (name == null) return manager.cancel(CONTROLLED_ID)
+        try {
+            manager.createNotificationChannel(NotificationChannel(CONTROLLED, "Control by your devices", NotificationManager.IMPORTANCE_LOW))
+            val smooth = PendingIntent.getActivity(
+                context, 1, shareScreen(context).putExtra(CallShareActivity.SMOOTH, true),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val stop = PendingIntent.getBroadcast(
+                context, 0, Intent(context, CallDeclineReceiver::class.java), PendingIntent.FLAG_IMMUTABLE
+            )
+            manager.notify(
+                CONTROLLED_ID, NotificationCompat.Builder(context, CONTROLLED)
+                    .setSmallIcon(android.R.drawable.stat_sys_warning)
+                    .setContentTitle("$name controls this phone")
+                    .setContentText("Tap for smooth video")
+                    .setContentIntent(smooth)
+                    .addAction(0, "Stop", stop)
+                    .setOngoing(true)
+                    .build()
+            )
+        } catch (e: Exception) {
+            AppLog.w("Call", "The control cannot be shown: ${e.javaClass.simpleName}")
+        }
+    }
+
     fun show(state: CallState, visible: Boolean, phone: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val name = nearbyPlain(state.name)
         val words = when {
+            // The app on screen asks a friend's question itself.
+            state.friendLook -> if (visible) "" else "$name wants to see and control this phone"
             state.screenMode && state.phase == CallPhase.RINGING_IN ->
                 "Your ${if (phone) "phone" else "computer"} $name wants to see this phone"
             state.ask.isNotEmpty() && !visible && state.ask == "control" -> "$name wants to see and control your screen."
@@ -121,8 +161,7 @@ internal class CallNotices(private val context: Context) {
         try {
             manager.createNotificationChannel(NotificationChannel(ASKS, "Screen requests", NotificationManager.IMPORTANCE_HIGH))
             val open = PendingIntent.getActivity(
-                context, 0, Intent(context, CallShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE
+                context, 0, shareScreen(context), PendingIntent.FLAG_IMMUTABLE
             )
             manager.notify(
                 ASK_ID, NotificationCompat.Builder(context, ASKS)
@@ -138,3 +177,7 @@ internal class CallNotices(private val context: Context) {
         }
     }
 }
+
+/** The screen that asks Android for this phone's screen. */
+internal fun shareScreen(context: Context): Intent = Intent(context, CallShareActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

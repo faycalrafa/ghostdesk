@@ -1,0 +1,31 @@
+{
+  "s": "4bb254095cdaad59e12a8a04a37b71ef677c7923e9f122d7232158b9288765b3",
+  "link": "https://faycalrafa.github.io/ghostdesk/r/#14bb254095cdaad59e12a8a04a37b71ef677c7923e9f122d7232158b9288765b3",
+  "phone": {
+    "code": "0000000000000001",
+    "f": "d92a740dd2d519b4ff6ec0c4acba4498c3e0953f93f7cdf25e7b22d59b2355f5",
+    "secret": "e91ec24d5c5ed8b7b1e721118d02ebc0628e12df9d724dd7b0cb12eedc5873ac",
+    "public": "bb62c172144f07645434ab0e4085129c06ca0b8dbc3ad9ec202ecdbcd965b78a"
+  },
+  "page": {
+    "code": "0000000000000002",
+    "f": "74806530d73aafacc639a11a3ca90cfb1f826d4b5c7e3d3cf2b7c18cd24a89af",
+    "secret": "2c914e249f9dbd135113f060722bf6c6e3318b0b8c63824c574f5bbdd4c62b0d",
+    "public": "6dd2344b04d61b407f17e661b6a17950bc461d5dccd353d11fcad43dc692d40a"
+  },
+  "e": "b64f99f0f8bdd9708c1b1da4edb3d1393b82cdb6942eaceaa6fc71aaedcb7703",
+  "messages": [
+    {
+      "from": "page",
+      "iv": "000102030405060708090a0b",
+      "plain": "{\"t\":\"hello\",\"name\":\"Firefox on Linux\",\"s\":\"0011223344556677\",\"n\":1,\"at\":1800000000}",
+      "content": "AAECAwQFBgcICQoLdHSt6WBlc7/ch1p5mmqKwxw5PPXbJVRtZbBIl5sYMQGhI+ho8GB/jL+nbhpESFUWmz6+ZghOlAmd8q/JXE79nO0gLd46DEJa/9x0mJ5z5qIvwFQkMrk2VUOu/jLusd5ZbcMP3A=="
+    },
+    {
+      "from": "phone",
+      "iv": "0c0d0e0f1011121314151617",
+      "plain": "{\"t\":\"wait\",\"s\":\"0011223344556677\",\"n\":1,\"at\":1800000000}",
+      "content": "DA0ODxAREhMUFRYX4Gxf4s0l7L5OqYWn6Rvm0PLMhi3wyGVPH2GmxpydZB6E+k3AXWLY/nCdS/RuOju+DkqSQZq6CtUmyFJ7+1X5JA3h0v4xrkg2GA=="
+    }
+  ]
+}

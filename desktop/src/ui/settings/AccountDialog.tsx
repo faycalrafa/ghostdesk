@@ -50,6 +50,7 @@ export function AccountDialog({ user: first, changing, onClose }: { user: string
     <Dialog title={t(changing ? 'desk.accountChange' : 'desk.setUpTitle')} confirm={t(busy ? 'desk.saving' : 'hub.folders.save')} ready={!problem && !busy} onClose={onClose} onConfirm={save}>
       <p>{t(changing ? 'desk.accountChangeText' : 'desk.accountText')}</p>
       {input(user, setUser, t('desk.username'), { autoFocus: !first })}
+      {!changing && <p className="fieldHint">{t('desk.reachNote')}</p>}
       {input(passkey, setPasskey, t('desk.passkey'), { type: 'password', ref: field })}
       {input(repeated, setRepeated, t('desk.passkeyAgain'), { type: 'password' })}
       <p className={error || (started && problem) ? 'fieldError' : 'fieldHint'} role="status">{error || t(problem && started ? problem : 'desk.passkeyLength')}</p>

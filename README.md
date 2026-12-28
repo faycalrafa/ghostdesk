@@ -22,8 +22,9 @@
   - **Open Session (Physical):** attach to your active desktop and auto-wake DPMS if dark.
   - **Open Session (Screen-Off Virtual):** run a KWin virtual output inside your current open session while keeping the physical monitor dark (`kscreen-doctor --dpms off`).
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
-- **Calls, people and nodes** — one entry for each person, calls with camera and screen (ask to see or control), QR codes to add a friend or your own phone, and a node mode in which a computer keeps sealed messages for people who are away and passes connections on. Calls and screen control have not yet been run between two real devices.
-- **Over the Internet, without a server of ours** — off by default: `Reach me over the internet`, then `ghostdesk nearby find <username> <code>`. It uses the BitTorrent DHT, STUN and public Nostr relays. Whoever knows your username and device code can learn your internet address; relays and the DHT do not hide who talks to whom. Not yet run between two real devices.
+- **Calls, people and nodes** — one entry for each person, calls with camera and screen (ask to see or control), QR codes to add a friend or your own phone, and a node mode in which a computer keeps sealed messages for people who are away and passes connections on. `Call` and `Control` are on people and own devices; an own unlocked phone needs no yes.
+- **New in 3.2.0** — one code that finds you, profile pictures, `Paste to clipboard` on another device of yours, a control link that lets a browser see and control your phone after your yes, a desktop app that updates itself, and the browser link of computers on by default for private and Tailscale addresses. Tried with automated tests, not yet between real devices.
+- **Over the Internet, without a server of ours** — on by default since 3.2.0, on computers and phones, once a username and passkey are set; turn it off in `Settings -> Over the internet` or with `ghostdesk internet off`. Find somebody with their code (`ghostdesk nearby add <code>`) or with `ghostdesk nearby find <username> <code>`. It uses the BitTorrent DHT, STUN and public Nostr relays. Whoever knows your username and device code can learn your internet address; relays and the DHT do not hide who talks to whom. Not yet run between two real devices.
 - **Finding devices and firewall** — devices are found on every network, also behind a second router. Allow TCP and UDP `7445` and UDP `5353` from your local network.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
 - **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin and choose **Send to Lightsout** (in GNOME Files and Nemo the devices are under **Scripts**). A firewall must allow TCP 7445 and UDP 5353.
@@ -66,7 +67,8 @@ A firewall must allow TCP 7445 and UDP 5353; casting also needs a temporary TCP 
 ```sh
 ghostdesk up [--direct] [--headless] [--preset 720p60|720p30|native] [--no-serve]
 ghostdesk status
-ghostdesk code [--raw]               # Print session code (SSH-friendly)
+ghostdesk code [--raw]               # Print session code and the code that finds you
+ghostdesk nearby add <code>          # Find the person whose code this is
 ghostdesk link                       # Browser link + session code (great over SSH)
 ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status

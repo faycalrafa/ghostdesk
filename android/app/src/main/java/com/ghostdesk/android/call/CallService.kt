@@ -1,6 +1,7 @@
 package com.ghostdesk.android.call
 
 import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyVerdict
@@ -65,7 +66,7 @@ internal class CallService(
     }
 
     fun judge(ask: NearbyServiceAsk): NearbyVerdict =
-        judgeCall(people, ask, synchronized(lock) { call.phase != CallPhase.IDLE })
+        judgeCall(people, ask, synchronized(lock) { call.phase != CallPhase.IDLE }, lines.locked())
 
     /* ---- the owner ---- */
 
@@ -74,8 +75,10 @@ internal class CallService(
         val known = people.contact(contact).takeUnless { screen }
         if (known?.blocked == true) return "You blocked this device."
         val listed = lines.devices()
-        // A look is at one own device.
-        val ids = known?.devices ?: listed.filter { it.id == contact && it.paired == screen }.map { it.id }
+        // A look is at one device: an own one, or a phone that is not removed (the other side judges who may).
+        val seen = if (screen) listed.find { it.id == contact && !it.removed } else null
+        if (seen != null && !seen.paired && seen.type != "phone") return "Ask this computer with Control."
+        val ids = known?.devices ?: if (screen) listOfNotNull(seen?.id) else listed.filter { it.id == contact && !it.paired }.map { it.id }
         if (known == null && ids.isEmpty()) return if (screen) "This device is not in reach." else "This chat is no longer here."
         val name = known?.name?.ifEmpty { null } ?: listed.find { it.id == ids.firstOrNull() }?.name.orEmpty()
         val devices = ids.mapNotNull { id -> listed.find { it.id == id } }
@@ -275,7 +278,8 @@ internal class CallService(
             reset()
             call = CallState(
                 CallPhase.RINGING_IN, ask.args.str("call").orEmpty(), contact, name, channel.device, incoming = true,
-                since = wall(), seq = call.seq, screenMode = ask.args.str("mode") == "screen"
+                since = wall(), seq = call.seq, screenMode = ask.args.str("mode") == "screen",
+                own = ask.relation == NearbyRelation.OWN
             )
             wire = channel
             reach = ask.overReach

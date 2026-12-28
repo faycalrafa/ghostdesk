@@ -137,6 +137,18 @@
   "View Screen": {
     "site": "view-screen"
   },
+  "One Code": {
+    "site": "one-code"
+  },
+  "Profile Picture": {
+    "site": "face"
+  },
+  "Clipboard to a Device": {
+    "site": "clip-device"
+  },
+  "Control Link for a Browser": {
+    "site": "control-link"
+  },
   "Desktop App": {
     "site": "desktop-app"
   }

@@ -5,6 +5,7 @@ import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyFriend
 import com.ghostdesk.android.nearby.NearbyFriendAsk
 import com.ghostdesk.android.nearby.NearbyPaired
+import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyRouteKind
 import com.ghostdesk.android.nearby.nearbyCodeLine
 import com.ghostdesk.android.nearby.nearbyPlain
@@ -49,6 +50,8 @@ data class HubPerson(
     val remote: Boolean = false,
     /** Through whom it is reached; empty when directly. */
     val through: String = "",
+    /** The way to the best of their devices in reach, as [hubBadge] says it; empty when none is. */
+    val way: String = "",
     /** A friend with an older app, which shows no person card. */
     val old: Boolean = false
 ) : HubEntry
@@ -146,14 +149,15 @@ internal fun hubGroups(
     }
     fun title(user: String, name: String) = nearbyPlain(user.ifEmpty { name })
     fun through(of: List<HubItem>) = of.firstNotNullOfOrNull { item ->
-        hubBadge(item.device)?.takeIf { it.startsWith("Through ") }?.removePrefix("Through ")
+        hubRoute(item.device)?.takeIf { it.kind == NearbyRouteKind.REACH && it.via.isNotEmpty() }?.let { nearbyPlain(it.through) }
     }.orEmpty()
+    fun way(of: List<HubItem>) = of.mapNotNull { hubRoute(it.device) }.minByOrNull(::wayRank)?.let(::wayName).orEmpty()
 
     val people = befriended.map { friend ->
         val theirs = items.filter { friendOf[it.first] === friend }.map { it.second }
         HubPerson(
             friend.key, title(friend.user, friend.name), "", theirs.any { it.device != null }, Ask.NONE, theirs,
-            friend = true, remote = friend.remote, through = through(theirs), old = friend.card == null
+            friend = true, remote = friend.remote, through = through(theirs), way = way(theirs), old = friend.card == null
         )
     }.filter { it.items.isNotEmpty() }.sortedWith(compareBy<HubPerson> { !it.online }.thenBy { folded(it.name) })
     val requests = askers.map { request ->
@@ -215,16 +219,40 @@ internal fun nearbyOf(machine: SavedMachine, devices: List<NearbyDevice>): Nearb
 /** As usernames are compared: ASCII letters without their case. */
 private fun folded(user: String): String = buildString { user.forEach { append(if (it in 'A'..'Z') it + 32 else it) } }
 
-/** The way to [device] when it is not the local network or Tailscale, for its card; null otherwise. */
-internal fun hubBadge(device: NearbyDevice?): String? {
-    val route = device?.routes?.minByOrNull { it.kind.ordinal } ?: return null
-    return when (route.kind) {
-        NearbyRouteKind.BLUETOOTH -> "Bluetooth"
-        NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
-        NearbyRouteKind.REACH -> route.through.takeIf { route.via.isNotEmpty() }?.let { "Through ${nearbyPlain(it)}" }
-        else -> null
+/** The route a card of [device] speaks of. */
+private fun hubRoute(device: NearbyDevice?): NearbyRoute? =
+    device?.routes?.minWithOrNull(compareBy<NearbyRoute> { it.kind.ordinal }.thenBy { it.outer })
+
+private fun wayName(route: NearbyRoute): String = when (route.kind) {
+    NearbyRouteKind.LAN -> if (route.outer) "Behind the router" else "Local network"
+    NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
+    NearbyRouteKind.TAILNET -> "Tailscale"
+    NearbyRouteKind.REACH -> when {
+        route.via.isNotEmpty() -> "Through ${nearbyPlain(route.through)}"
+        route.wan -> "Internet"
+        else -> "Behind the router"
     }
+    NearbyRouteKind.BLUETOOTH -> "Bluetooth"
 }
+
+/** The order of a person's ways: network, direct, Tailscale, Internet, router, through another, Bluetooth. */
+private fun wayRank(route: NearbyRoute): Int = when (route.kind) {
+    NearbyRouteKind.LAN -> if (route.outer) 4 else 0
+    NearbyRouteKind.DIRECT -> 1
+    NearbyRouteKind.TAILNET -> 2
+    NearbyRouteKind.REACH -> if (route.via.isNotEmpty()) 5 else if (route.wan) 3 else 4
+    NearbyRouteKind.BLUETOOTH -> 6
+}
+
+/** The way to [device], for its card; null when it is not in reach. */
+internal fun hubBadge(device: NearbyDevice?): String? = hubRoute(device)?.let(::wayName)
+
+/** The ways by which this phone can be reached now; [ips] may hold the Tailscale address [tailnet]. */
+internal fun ownWays(ips: List<String>, tailnet: String?, internet: Boolean): String = listOfNotNull(
+    "Local network".takeIf { ips.any { it != tailnet } },
+    "Tailscale".takeIf { tailnet != null },
+    "Internet".takeIf { internet }
+).joinToString(" · ")
 
 /** The device's address on Tailscale, as [SavedMachine.tailnetUrl] keeps it; empty when none is known. */
 internal fun hubTailnetUrl(device: NearbyDevice): String {

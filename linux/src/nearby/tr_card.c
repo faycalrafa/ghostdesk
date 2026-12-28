@@ -120,6 +120,10 @@ static bool verify(const char *public_hex, const char *sig_hex, const char *text
     return ok;
 }
 
+bool tr_card_verify(const char *public_hex, const char *sig_hex, const void *data, size_t len) {
+    return public_hex && sig_hex && data && verify(public_hex, sig_hex, data, len);
+}
+
 /* The bytes the card's signature covers; 0 when they do not fit. */
 static size_t card_text(const tr_card_t *c, char out[SIGNED_CAP]) {
     int n = snprintf(out, SIGNED_CAP, "lightsout-card-v1\n%s\n%s\n%lld\n", c->key, c->name, (long long)c->at);

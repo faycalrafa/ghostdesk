@@ -28,9 +28,13 @@ test('a name loses what hides or reorders text', () => {
   assert.equal(shownName(undefined), '');
 });
 
-test('a route is named only off the local network', () => {
-  assert.equal(routeKey({ route: 'bluetooth' }), 'hub.route.bluetooth');
-  assert.equal(routeKey({ route: 'direct' }), 'hub.route.direct');
+test('each way to a device has its name, and an unknown word none', () => {
+  for (const route of ['lan', 'tailnet', 'internet', 'router', 'direct', 'bluetooth']) {
+    assert.equal(routeKey({ route }), `hub.route.${route}`);
+  }
+  assert.equal(routeKey({ route: 'node' }), '');
+  assert.equal(routeKey({ route: 'pigeon' }), '');
+  assert.equal(routeKey({ route: 'toString' }), '');
   assert.equal(routeKey({ route: '' }), '');
   assert.equal(routeKey(undefined), '');
 });

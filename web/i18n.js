@@ -1,4 +1,4 @@
-export const I18N_VERSION = '2f7cb9f344e9';
+export const I18N_VERSION = 'fe20efa169f7';
 /* cap-exception: core module exceeding 500 lines (English dictionary) */
 
 export const SUPPORTED_LOCALES = [
@@ -349,6 +349,10 @@ const EN_DICT = {
   "hub.chat.unread": "{count} unread",
   "hub.route.bluetooth": "Bluetooth",
   "hub.route.direct": "Direct Wi-Fi",
+  "hub.route.lan": "Local network",
+  "hub.route.tailnet": "Tailscale",
+  "hub.route.internet": "Internet",
+  "hub.route.router": "Behind the router",
   "hub.bt.switch": "Use Bluetooth when there is no network",
   "hub.bt.off": "Bluetooth is off.",
   "hub.bt.turnOn": "Turn on Bluetooth",

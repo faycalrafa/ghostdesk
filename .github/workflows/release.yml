@@ -109,6 +109,14 @@ jobs:
           sudo apt-get install -y cmake ninja-build pkg-config gcc \
             libwayland-dev wayland-protocols libpipewire-0.3-dev \
             libsystemd-dev libei-dev libssl-dev libx264-164 dpkg-dev fakeroot
+      - name: Build the desktop app and its package
+        run: |
+          VER="${{ needs.check-release.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          (cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)
+          bun desktop/node_modules/electron/install.js
+          bash linux/packaging/deb/build-desktop-deb.sh --version "${VER}" --arch "${ARCH}" --out-dir dist
+          python3 .blocks/desktop-deb.py --deb "dist/ghostdesk-desktop_${VER}_${ARCH}.deb"
       - name: Build Full & Headless .deb packages
         run: |
           VER="${{ needs.check-release.outputs.version }}"
@@ -140,19 +148,19 @@ jobs:
           cp -f linux/packaging/ghostdesk-tray.svg "${OTA_STAGE}/icons/ghostdesk-tray.svg"
           cp -f web/icon.svg "${OTA_STAGE}/icons/ghostdesk.svg"
           cp -f web/icon-512.png "${OTA_STAGE}/icons/ghostdesk-512.png"
-          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons
+          # The desktop app's code, so that an update of the host brings it (built by the step before).
+          mkdir -p "${OTA_STAGE}/desktop"
+          cp -a desktop/dist "${OTA_STAGE}/desktop/dist"
+          python3 -I - "${VER}" > "${OTA_STAGE}/desktop/package.json" <<'PY'
+          import json, sys
+          electron = json.load(open("desktop/node_modules/electron/package.json", encoding="utf-8"))["version"]
+          print(json.dumps({"version": sys.argv[1], "electronMajor": int(electron.split(".")[0]), "type": "module"}))
+          PY
+          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons desktop
           rm -rf "${OTA_STAGE}"
           if [[ "${ARCH}" == "amd64" ]]; then
             install -m755 install.sh dist/install.sh
           fi
-      - name: Build the desktop app and its package
-        run: |
-          VER="${{ needs.check-release.outputs.version }}"
-          ARCH="${{ matrix.arch }}"
-          (cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)
-          bun desktop/node_modules/electron/install.js
-          bash linux/packaging/deb/build-desktop-deb.sh --version "${VER}" --arch "${ARCH}" --out-dir dist
-          python3 .blocks/desktop-deb.py --deb "dist/ghostdesk-desktop_${VER}_${ARCH}.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}

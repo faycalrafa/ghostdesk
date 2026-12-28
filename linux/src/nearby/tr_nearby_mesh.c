@@ -289,6 +289,32 @@ void tr_nearby_mesh_hint(tr_nearby_t *n, uint32_t addr, uint16_t port) {
     }
 }
 
+void tr_nearby_mesh_invite(tr_nearby_t *n, uint32_t addr, uint16_t port) {
+    const bool tailnet = tr_nearby_in_tailnet_range(addr);
+    if (port == 0 || (!tailnet && !is_shareable_lan(addr))) return;
+    tr_nearby_net_t nets[TR_NEARBY_NETS_MAX];
+    size_t net_count = tr_nearby_own_nets(nets, TR_NEARBY_NETS_MAX);
+    pthread_mutex_lock(&n->mu);
+    const bool take = !is_own_ip_locked(n, addr, nets, net_count) &&
+                      !listed_at_locked(n, tailnet ? TR_NEARBY_TAILNET : TR_NEARBY_LAN, addr, port);
+    if (take) {
+        (void)add_hint_locked(n, addr, port, tailnet, tr_nearby_tailnet_ms(n));
+        for (size_t i = 0; i < n->mesh_hint_count; ++i) {
+            tr_nearby_mesh_hint_t *h = &n->mesh_hints[i];
+            if (h->addr == addr && h->port == port) h->asked_ms = MESH_NEVER;
+        }
+    }
+    pthread_mutex_unlock(&n->mu);
+    if (!take) return;
+    if (tailnet) {
+        (void)eventfd_write(n->tailnet_wake_fd, 1);
+    } else {
+        uint64_t one = 1;
+        ssize_t ignored = write(n->wake_fd, &one, sizeof(one));
+        (void)ignored;
+    }
+}
+
 static bool probe_lan_once(tr_nearby_t *n, uint32_t addr, uint16_t port) {
     char ip[16];
     struct in_addr in = {.s_addr = addr};

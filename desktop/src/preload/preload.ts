@@ -24,6 +24,7 @@ const bridge: Bridge = {
   pathOf: (file) => webUtils.getPathForFile(file),
   copy: (text) => ask(CHANNEL.copy, text),
   media: (contact, message) => ask(CHANNEL.media, contact, message),
+  face: (person) => ask(CHANNEL.face, person),
   sendPhoto: (contact, bytes, info) => ask(CHANNEL.sendPhoto, contact, bytes, info),
   picture: (channel) => ask(CHANNEL.picture, channel),
   copyPicture: (bytes) => ask(CHANNEL.copyPicture, bytes),

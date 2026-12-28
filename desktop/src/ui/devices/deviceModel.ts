@@ -77,7 +77,7 @@ export function tailscalePeers(peers: TailscalePeer[], devices: Known[], nearby:
 }
 
 /** A friend as one row: the devices of theirs that the host shows. */
-export interface FriendRow { person: Person; title: string; devices: Known[]; online: boolean; through: string; unread: number }
+export interface FriendRow { person: Person; title: string; devices: Known[]; online: boolean; way: string; unread: number }
 /** Somebody nearby who is no friend; one row for the devices of one person. */
 export interface StrangerRow { key: string; title: string; code: string; devices: Known[]; asked: boolean }
 /** A request from here that waits; `device`: one of theirs that is listed now. */
@@ -102,9 +102,8 @@ export function peopleGroups({ hub, nearby }: Pick<AppState, 'hub' | 'nearby'>):
   const requests = hub?.asked ?? [];
   const friends = (hub?.friends ?? []).map((person): FriendRow => {
     const theirs = devicesOf(person, devices);
-    const through = theirs.find((d) => d.online && d.through)?.through ?? '';
     const unread = unreadOf(person, hub?.services.chat?.threads ?? []);
-    return { person, title: personTitle(person), devices: theirs, online: person.online, through, unread };
+    return { person, title: personTitle(person), devices: theirs, online: person.online, way: friendWay(theirs), unread };
   }).sort((a, b) => Number(b.online) - Number(a.online) || a.title.localeCompare(b.title));
   const asked = (hub?.asks ?? []).map((request): AskedRow => {
     const theirs = devices.filter((d) => d.ask === 'sent' && (d.person === request.key || d.id === request.key));
@@ -133,13 +132,42 @@ export const deviceIcon = (device: { type: string; form?: string } | undefined):
 export const kindKey = (device: { type: string; form?: string }) =>
   (device.form === 'tv' ? 'hub.tv' : device.type === 'phone' ? 'hub.phone' : 'hub.computer');
 
+/** The way to a device that is there, in words; '' when there is none to name. */
+function wayOf(device: Known): string {
+  if (!device.online) return '';
+  if (device.through) return t('desk.through', { name: shownName(device.through) });
+  const route = routeKey(device);
+  return route && t(route);
+}
+
+/** The order in which one of a friend’s devices speaks for all of them (R10). */
+const WAYS = ['lan', 'direct', 'tailnet', 'internet', 'router', 'node', 'bluetooth'];
+
+export function friendWay(devices: Known[]): string {
+  const rank = (device: Known) => WAYS.indexOf(device.through ? 'node' : device.route ?? '');
+  const best = devices.filter((device) => device.online && rank(device) >= 0).sort((a, b) => rank(a) - rank(b))[0];
+  return best ? wayOf(best) : '';
+}
+
+export type OwnWay = 'lan' | 'tailnet' | 'internet' | 'bluetooth';
+
+/** The ways by which this computer can be reached now. */
+export function ownWays({ system, status, hub }: Pick<AppState, 'system' | 'status' | 'hub'>): OwnWay[] {
+  const ways: [OwnWay, unknown][] = [
+    ['lan', system?.addresses.length],
+    ['tailnet', status?.url],
+    ['internet', hub?.services.net?.state === 'ready'],
+    ['bluetooth', hub?.ble?.on && hub.ble.state === 'ready'],
+  ];
+  return ways.filter(([, there]) => there).map(([way]) => way);
+}
+
 /** "Online · Bluetooth", or what is not right about the device. */
 export function stateLine(device: Known): string {
   if (device.removed) return t('desk.removed');
   if (device.mismatch) return t('desk.mismatch');
   if (device.lookalike) return t('desk.lookalike');
-  const route = routeKey(device);
-  return [t(device.online ? 'hub.online' : 'hub.offline'), route && t(route)].filter(Boolean).join(' · ');
+  return [t(device.online ? 'hub.online' : 'hub.offline'), wayOf(device)].filter(Boolean).join(' · ');
 }
 
 export type Action = 'live' | 'screen' | 'control' | 'remote' | 'chat' | 'send' | 'folders' | 'av' | 'cast';
@@ -156,10 +184,10 @@ export function deviceTiles(device: Known, services: HubState['services'] | unde
   const near = device.online && !device.removed;
   const trusted = device.relation !== 'stranger';
   const tile = (action: Action, shown: unknown, enabled = near): ActionTile[] => (shown
-    ? [{ action, icon: TILES[action][0], label: t(action === 'live' && device.type === 'phone' ? 'desk.seeControl' : TILES[action][1]), enabled }] : []);
+    ? [{ action, icon: TILES[action][0], label: t(action === 'live' && device.type === 'phone' ? 'desk.control' : TILES[action][1]), enabled }] : []);
   return [
     ...tile('screen', trusted && services?.screen),
-    ...tile('live', device.relation === 'own' && services?.call),
+    ...tile('live', (device.relation === 'own' || (device.relation === 'friend' && device.type === 'phone')) && services?.call),
     ...tile('control', device.type !== 'phone'),
     ...tile('remote', trusted && services?.remote),
     ...tile('chat', device.relation !== 'own' && services?.chat, trusted || near),

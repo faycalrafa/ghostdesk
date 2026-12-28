@@ -39,13 +39,13 @@ import com.ghostdesk.android.ui.shell.Avatar
 
 /** Somebody is calling. */
 @Composable
-internal fun RingScreen(name: String, onAnswer: () -> Unit, onDecline: () -> Unit) =
+internal fun RingScreen(name: String, onAnswer: () -> Unit, onDecline: () -> Unit, person: String = "") =
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.safeDrawingPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically)
         ) {
-            Avatar(name, null, 96.dp)
+            Avatar(name, null, 96.dp, person = person)
             Text(
                 "$name is calling", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
@@ -91,7 +91,7 @@ class CallRingActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { if (answering) answer() }
                 LaunchedEffect(state.phase) { if (state.phase == CallPhase.IDLE) finish() }
                 when (state.phase) {
-                    CallPhase.RINGING_IN -> RingScreen(nearbyPlain(state.name), ::answer, calls::hangUp)
+                    CallPhase.RINGING_IN -> RingScreen(nearbyPlain(state.name), ::answer, calls::hangUp, state.contact)
                     CallPhase.IDLE -> Unit
                     else -> CallScreen(::finish)
                 }

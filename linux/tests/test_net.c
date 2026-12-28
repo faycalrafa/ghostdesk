@@ -1,10 +1,12 @@
-/* Over the Internet (R6): the switch is off unless asked for, and off means that no packet and no
+/* Over the Internet (R6): the switch is on unless stored off or damaged, and off means that no packet and no
  * connection leaves. A UDP socket and a TCP listener on loopback stand for the DHT, the STUN
  * server and a relay. Also the relay addresses and the actions' refusals. */
 
 #include "test_nearby_util.h"
 
+#include "nearby/tr_invite.h"
 #include "net/gd_net.h"
+#include "tr_settings.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -53,6 +55,50 @@ static int action(gd_net_t *net, const char *name, const char *body, char err[32
     return status;
 }
 
+static int answer_of(gd_net_t *net, const char *name, const char *text, char err[320], tr_jv_t **answer) {
+    tr_jb_t jb, out;
+    tr_jb_init(&jb, 512);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "text", text);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *body = tr_jb_take(&jb, &len);
+    tr_jv_t *v = tr_json_parse(body, len);
+    tr_jb_init(&out, 4096);
+    err[0] = '\0';
+    const int status = gd_net_action(net, name, v, &out, err, 320);
+    char *json = status == 200 ? tr_jb_take(&out, &len) : NULL;
+    *answer = json ? tr_json_parse(json, len) : NULL;
+    free(json);
+    tr_jb_free(&out);
+    tr_json_free(v);
+    free(body);
+    return status;
+}
+
+/* The code of R13 with the switch off: ours, and what is refused. Nothing leaves this computer. */
+static void codes(gd_net_t *net, tr_nearby_t *n) {
+    char err[320], text[TR_INVITE_TEXT_MAX + 1];
+    tr_jv_t *a = NULL;
+    assert(answer_of(net, "code", "", err, &a) == 200);
+    snprintf(text, sizeof(text), "%s", tr_jv_str(tr_jv_get(a, "text"), ""));
+    assert(tr_jv_len(tr_jv_get(a, "rows")) > 20);
+    tr_json_free(a);
+    tr_invite_t v;
+    assert(tr_invite_parse(text, &v) && !strcmp(v.id, tr_nearby_id(n)) && !strcmp(v.user, "alice"));
+    assert(answer_of(net, "open", text, err, &a) == 409 && !strcmp(err, "This is your own code."));
+    assert(answer_of(net, "open", "hello", err, &a) == 400 && !strcmp(err, "This is not a Lightsout code."));
+    static const char damaged[] = "This code is not complete. Copy it again.";
+    text[strlen(text) - 3] = '\0';
+    assert(answer_of(net, "open", text, err, &a) == 400 && !strcmp(err, damaged));
+    assert(answer_of(net, "open", "lightsout://add?v=1&k=f&id=12", err, &a) == 400 && !strcmp(err, damaged));
+    assert(answer_of(net, "open", "lightsout://add?v=1&k=d&id=12", err, &a) == 409 &&
+           !strcmp(err, "This code puts a phone into an account. Scan it with the phone."));
+    tr_invite_t other = {.id = "0123456789abcdef0123456789abcdef", .user = "bob"};
+    assert(tr_invite_text(&other, text));
+    assert(answer_of(net, "open", text, err, &a) == 404 && !strcmp(err, "bob cannot be reached now."));
+}
+
 static void state_is(gd_net_t *net, bool on, const char *state) {
     tr_jb_t jb;
     tr_jb_init(&jb, 512);
@@ -69,6 +115,28 @@ static void state_is(gd_net_t *net, bool on, const char *state) {
 }
 
 static void changed(void *user) { (void)user; }
+
+static void write_switch(const char *text) {
+    char path[300];
+    snprintf(path, sizeof(path), "%s/ghostdesk/internet.json", g_root);
+    if (!text) {
+        (void)unlink(path);
+        return;
+    }
+    assert(tr_settings_write_atomic_0600(path, text, strlen(text)));
+}
+
+/* What the switch is after a start with this internet.json; NULL: no file. No account: nothing leaves. */
+static void starts(const tr_nearby_config_t *cfg, const char *text, bool on) {
+    write_switch(text);
+    tr_nearby_t *n = tr_nearby_start(cfg);
+    assert(n);
+    gd_net_t *net = gd_net_new(n, cfg->trust, changed, NULL);
+    assert(net);
+    state_is(net, on, NULL);
+    tr_nearby_stop(n);
+    gd_net_free(net);
+}
 
 int main(void) {
     snprintf(g_root, sizeof(g_root), "/tmp/tr-net-XXXXXX");
@@ -93,6 +161,16 @@ int main(void) {
     snprintf(key, sizeof(key), "%s/key", g_root);
     const tr_nearby_config_t cfg = {.identity_path = key, .display_name = "Test", .transfer = g_transfer,
                                     .trust = trust};
+    starts(&cfg, NULL, true);
+    starts(&cfg, "{\"relays\":[]}", true);
+    starts(&cfg, "{\"on\":false}", false);
+    starts(&cfg, "{\"on\":true}", true);
+    starts(&cfg, "{\"on\":", false);
+    starts(&cfg, "{\"on\":1}", false);
+    starts(&cfg, "", false);
+    assert(packets(200) == 0);
+    write_switch("{\"on\":false}");
+
     tr_nearby_t *n = tr_nearby_start(&cfg);
     assert(n);
     tr_nearby_account_t account;
@@ -101,7 +179,7 @@ int main(void) {
     gd_net_t *net = gd_net_new(n, trust, changed, NULL);
     assert(net);
 
-    /* Off by default: nothing leaves, nothing can be asked. */
+    /* Off: nothing leaves, nothing can be asked. */
     state_is(net, false, "off");
     assert(packets(1500) == 0 && !readable(g_tcp, 0));
     assert(!gd_net_on(net) && !gd_net_want(net, "0123456789abcdef0123456789abcdef"));
@@ -118,6 +196,9 @@ int main(void) {
     assert(action(net, "set", "{}", err) == 400 && action(net, "set", "{\"on\":1}", err) == 400);
     assert(action(net, "nothing", "{}", err) == 404);
     assert(packets(200) == 0);
+
+    codes(net, n);
+    assert(packets(200) == 0 && !readable(g_tcp, 0));
 
     /* On: the servers and the relay are spoken to. */
     snprintf(relay, sizeof(relay), "{\"on\":true,\"relays\":[\"wss://127.0.0.1:%u\"]}", g_tcp_port);

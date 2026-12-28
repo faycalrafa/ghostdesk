@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.MainActivity
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.face.faceShown
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 
@@ -68,6 +69,7 @@ class CallForegroundService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle(if (looked) "$name sees this screen" else "In a call with $name")
             .setContentIntent(open)
+            .setLargeIcon(faceShown.value?.bitmap(state.contact))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

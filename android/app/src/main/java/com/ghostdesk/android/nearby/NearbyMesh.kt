@@ -433,6 +433,11 @@ internal class NearbyMeshCoordinator(
         return merged
     }
 
+    /** An address that a pasted code names (R13): asked at once; each search takes only its own kind. */
+    fun invite(ip: String, port: Int) {
+        tailnet.addHints(listOf(ip to port))
+        lanMesh.addHints(listOf(ip to port), now = true)
+    }
     fun extraHosts(): List<String> = store.hosts(knownIds())
     fun ownIps(): List<String> = ownAdvertisedIps(context)
     fun peerHints(excludeId: String): List<NearbyPeerHint> = collectPeerHints(currentDevices(), excludeId)

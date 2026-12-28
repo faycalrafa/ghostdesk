@@ -27,7 +27,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ghostdesk.android.call.CALL_RING_MS
 import com.ghostdesk.android.call.CallPhase
+import com.ghostdesk.android.call.CallState
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.remote.RemoteAccessibilityService
@@ -36,6 +38,7 @@ import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.ui.nearby.DialogCover
 import com.ghostdesk.android.ui.nearby.rememberSettled
+import kotlinx.coroutines.delay
 
 /** Android's own question for the screen; [result] gets null when it was refused. */
 @Composable
@@ -53,16 +56,13 @@ internal fun ShareAsk() {
     val calls = NearbyHub.calls
     val state by calls.state.collectAsState()
     val view by calls.view.collectAsState()
+    if (state.friendLook) return FriendLook(state)
     val what = state.ask
     if (what.isEmpty()) return
     val name = nearbyPlain(state.name)
     val control = what == "control"
     var explain by rememberSaveable(state.id, what) { mutableStateOf(false) }
-    var hands by rememberSaveable { mutableStateOf(RemoteAccessibilityService.hands() != null) }
-    LifecycleResumeEffect(Unit) {
-        hands = RemoteAccessibilityService.hands() != null
-        onPauseOrDispose {}
-    }
+    val hands = rememberHands()
     val projection = rememberProjection { data ->
         if (data == null) calls.say(what, false) else calls.share(data) { calls.say(what, true) }
     }
@@ -90,7 +90,41 @@ internal fun ShareAsk() {
 }
 
 @Composable
-private fun Question(title: String, yes: String, key: String, refuse: () -> Unit, allow: () -> Unit) {
+private fun rememberHands(): Boolean {
+    var hands by rememberSaveable { mutableStateOf(RemoteAccessibilityService.hands() != null) }
+    LifecycleResumeEffect(Unit) {
+        hands = RemoteAccessibilityService.hands() != null
+        onPauseOrDispose {}
+    }
+    return hands
+}
+
+/** A friend's look (R11): its owner's yes, the accessibility service, then Android's question. */
+@Composable
+private fun FriendLook(state: CallState) {
+    val calls = NearbyHub.calls
+    val name = nearbyPlain(state.name)
+    var agreed by rememberSaveable(state.id) { mutableStateOf(false) }
+    var asked by rememberSaveable(state.id) { mutableStateOf(false) }
+    val hands = rememberHands()
+    val refuse = { if (calls.state.value.friendLook) calls.hangUp() }
+    val projection = rememberProjection { data -> if (data != null) calls.share(data) else refuse() }
+    LaunchedEffect(state.id) {
+        delay(state.since + CALL_RING_MS - System.currentTimeMillis())
+        refuse()
+    }
+    LaunchedEffect(agreed, hands) {
+        if (agreed && hands && !asked) {
+            asked = true
+            projection()
+        }
+    }
+    if (!agreed) Question("$name wants to see and control this phone.", "Allow control", state.id, refuse) { agreed = true }
+    else if (!hands) Explain(name, {}, refuse)
+}
+
+@Composable
+internal fun Question(title: String, yes: String, key: String, refuse: () -> Unit, allow: () -> Unit) {
     val ready by rememberSettled(key)
     val cover = DialogCover()
     AlertDialog(
@@ -131,18 +165,41 @@ private fun openAccessibility(context: Context) {
 
 /** What the notification of a question about this screen opens. */
 class CallShareActivity : ComponentActivity() {
+    companion object {
+        /** Video in place of the pictures that an own device already gets. */
+        const val SMOOTH = "smooth"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settings = NearbyHub.settings(this).settings.value
+        val smooth = intent.getBooleanExtra(SMOOTH, false)
         setContent {
             GhostDeskTheme(themeMode = settings.themeMode) {
                 val calls = NearbyHub.calls
                 val state by calls.state.collectAsState()
                 val view by calls.view.collectAsState()
                 var started by rememberSaveable { mutableStateOf(false) }
-                // A look: the notification was the question, Android's is the answer.
-                val look = state.screenMode && state.phase == CallPhase.RINGING_IN
-                val projection = rememberProjection { data -> if (data == null) calls.hangUp() else calls.share(data) }
+                if (smooth) {
+                    val video = rememberProjection { data ->
+                        if (data != null) calls.share(data)
+                        finish()
+                    }
+                    LaunchedEffect(Unit) {
+                        if (!state.live) finish()
+                        else if (!started) {
+                            started = true
+                            video()
+                        }
+                    }
+                    return@GhostDeskTheme
+                }
+                // An own device's look: the notification was the question, Android's is the answer.
+                val look = state.screenMode && state.own && state.phase == CallPhase.RINGING_IN
+                val projection = rememberProjection { data ->
+                    // Refused after pictures took the look: it goes on with them.
+                    if (data != null) calls.share(data) else if (calls.state.value.phase == CallPhase.RINGING_IN) calls.hangUp()
+                }
                 LaunchedEffect(look) {
                     if (look && !started) {
                         started = true

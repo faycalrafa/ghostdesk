@@ -1,16 +1,20 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { AppState } from '../../shared/api.ts';
+import { quietly } from '../act.ts';
 import { AskScreen } from '../call/AskScreen.tsx';
 import { CallBar } from '../call/CallBar.tsx';
 import { CallPage } from '../call/CallPage.tsx';
 import { Ringing } from '../call/Ringing.tsx';
+import { faceOf } from '../parts/Face.ts';
 import { useCall } from '../call/useCall.ts';
 import { SoundPage } from '../av/SoundPage.tsx';
 import { CastBar } from '../cast/CastBar.tsx';
 import { CastPage } from '../cast/CastPage.tsx';
 import { ChatList, chatEntries } from '../chat/ChatList.tsx';
 import { ThreadPage } from '../chat/Thread.tsx';
+import { AddPerson } from '../devices/AddPerson.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
 import { PersonPage } from '../devices/PersonPage.tsx';
@@ -29,6 +33,7 @@ import { WalkieList } from '../walkie/Lobby.tsx';
 import { WalkiePage } from '../walkie/Walkie.tsx';
 import { Layout } from './Layout.tsx';
 import { LinkBar } from './LinkBar.tsx';
+import { VersionBar } from './VersionBar.tsx';
 
 interface ShellProps { app: AppState; devices: Known[]; rail: ReactNode }
 interface Part { list: ReactNode; page: ReactNode }
@@ -115,15 +120,24 @@ export function Shell({ app, devices, rail }: ShellProps) {
   const view = useCall(app);
   const call = view.call && view.call.state !== 'ringing_in' ? view.call : null;
   const shown = call && place.call;
+  // A code that the app was started with: shown whatever part of the window is open.
+  const [link, setLink] = useState('');
+  useEffect(() => {
+    if (!app.system?.link) return;
+    setLink(app.system.link);
+    quietly('linkTaken');
+  }, [app.system?.link]);
   return (
     <>
       <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
+        <VersionBar app={app} />
         <LinkBar hub={app.hub} />
         {call && !shown && <CallBar call={call} />}
         {shown ? <CallPage app={app} view={view} /> : page}
       </Layout>
-      {view.call?.state === 'ringing_in' && view.call.mode === 'call' && <Ringing key={view.call.id} name={view.name} />}
+      {view.call?.state === 'ringing_in' && view.call.mode === 'call' && <Ringing key={view.call.id} name={view.name} person={view.call.contact} face={faceOf(app.hub, view.call.contact)} />}
       {view.call?.ask && view.call.mode === 'call' && <AskScreen name={view.name} what={view.call.ask} onAnswer={view.answer} />}
+      {link && <AddPerson key={link} app={app} initial={link} onClose={() => setLink('')} />}
       {view.closing && (
         <Dialog title={t('desk.callEndWith', { name: view.name })} confirm={t('desk.callEnd')} danger onClose={view.keep} onConfirm={view.endAndClose} />
       )}

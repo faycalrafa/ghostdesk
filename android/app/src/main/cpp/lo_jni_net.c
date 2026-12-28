@@ -14,7 +14,11 @@ static _Thread_local handle_t *g_handle;
 
 static handle_t *enter(JNIEnv *env, jlong h, jobject cb) {
   g_env = env;
-  g_cb = cb;
+  /* A global reference: a callback may call in again, and that call's local one would be gone after it. */
+  if (!g_cb || !(*env)->IsSameObject(env, g_cb, cb)) {
+    if (g_cb) (*env)->DeleteGlobalRef(env, g_cb);
+    g_cb = (*env)->NewGlobalRef(env, cb);
+  }
   g_handle = (handle_t *)(intptr_t)h;
   return g_handle;
 }

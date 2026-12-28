@@ -26,6 +26,9 @@ const THUMB = /^\/9j\/[A-Za-z0-9+/]*={0,2}$/;
 const THUMB_MAX = 16_384; // of base64: 12 KiB of JPEG
 const MIME = /^[a-z0-9.+/-]{3,100}$/;
 const EMOJI_BYTES = 32;
+/** A picture of a person in base64: a JPEG of at most 48 KB. */
+const FACE = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+const FACE_BASE64 = 65_536;
 
 function id(value: unknown): string {
   need(typeof value === 'string' && ID.test(value));
@@ -246,6 +249,12 @@ const BUILDERS: Builders = {
     });
   },
 
+  faceSet: (data) => {
+    need(typeof data === 'string' && data.length <= FACE_BASE64 && FACE.test(data));
+    return hub('face/set', { data });
+  },
+  faceClear: () => hub('face/clear'),
+
   linkCancel: () => hub('link/cancel'),
   bluetooth: (on) => hub('link/bluetooth', { on: flag(on) }),
   bluetoothPower: () => hub('link/bluetooth-on'),
@@ -289,6 +298,8 @@ const BUILDERS: Builders = {
     });
   },
   netFind: (user, code) => post('/api/hub/net/find', { user: text(user, 64), code: text(code, 40) }, 20_000),
+  netCode: () => post('/api/hub/net/code', {}, 20_000),
+  netOpen: (code) => post('/api/hub/net/open', { text: text(code, 1024) }, 20_000),
 
   directOn: (on) => post('/api/direct', { enabled: flag(on) }),
   directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),
@@ -302,6 +313,27 @@ const BUILDERS: Builders = {
   updateInstall: () => post('/api/update/install', {}, 30_000),
   updateAuto: (on) => post('/api/update/settings', { autoUpdate: flag(on) }),
 };
+
+/** The calls whose whole answer the page reads. */
+const ANSWERED: readonly string[] = ['qrShow', 'netFind', 'netCode', 'netOpen', 'nodeLog'];
+
+/** What of an answer goes to the page: the new session code and the like come with the status. */
+export function shownAnswer(name: string, result: unknown): unknown {
+  if (ANSWERED.includes(name)) return result;
+  const { channel, transfer, pairing, ok } = result as Record<string, unknown>;
+  return { channel, transfer, pairing, ok };
+}
+
+/** The first argument of a start of the app that is a Lightsout code. */
+export const codeLink = (argv: readonly string[]): string =>
+  argv.find((arg) => arg.startsWith('lightsout://') && arg.length <= 1024) ?? '';
+
+/** The clipboard, when it holds a Lightsout code. */
+export function codeFrom(clip: string): string {
+  const code = clip.trim();
+  if (!code.includes('lightsout://') || code.length > 1024) throw new Error('There is no Lightsout code in the clipboard.');
+  return code;
+}
 
 export function isHostCall(name: unknown): name is keyof HostCalls {
   return typeof name === 'string' && Object.hasOwn(BUILDERS, name);
@@ -328,5 +360,7 @@ export const statusState = (): HostCall => ({ path: '/api/status', method: 'GET'
 export const peersState = (): HostCall => ({ path: '/api/peers', method: 'GET', timeoutMs: 10_000 });
 export const mediaOf = (contact: unknown, message: unknown): HostCall =>
   ({ path: `/api/hub/chat/media/${id(contact)}/${id(message)}`, method: 'GET', timeoutMs: 20_000 });
+export const faceOf = (person: unknown): HostCall =>
+  ({ path: `/api/hub/face/${person === 'self' ? person : id(person)}`, method: 'GET' });
 export const pictureOf = (channel: unknown): HostCall =>
   ({ path: `/api/hub/screen/picture/${id(channel)}`, method: 'GET', timeoutMs: 20_000 });

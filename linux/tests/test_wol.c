@@ -421,14 +421,22 @@ static void test_settings_persistence(void) {
     tr_settings_load_direct(&unset_cfg);
     CHECK(!unset_cfg.has_enabled);
     CHECK(!unset_cfg.enabled);
-    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg, false) == true);
-    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg, true) == false);
+    CHECK(!unset_cfg.anywhere);
+    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg));
+
+    CHECK(tr_settings_is_private_address("127.0.0.1") && tr_settings_is_private_address("10.1.2.3"));
+    CHECK(tr_settings_is_private_address("172.31.0.1") && tr_settings_is_private_address("169.254.9.9"));
+    CHECK(tr_settings_is_private_address("192.168.1.5") && tr_settings_is_private_address("100.100.1.1"));
+    CHECK(tr_settings_is_private_address("::1") && tr_settings_is_private_address("fe80::1") &&
+          tr_settings_is_private_address("fd7a:115c:a1e0::1"));
+    CHECK(!tr_settings_is_private_address("203.0.113.5") && !tr_settings_is_private_address("172.32.0.1"));
+    CHECK(!tr_settings_is_private_address("100.128.0.1") && !tr_settings_is_private_address("2001:db8::1") &&
+          !tr_settings_is_private_address(""));
 
     CHECK(tr_settings_save_share_tab_is_direct(true));
     tr_settings_load_direct(&unset_cfg);
     CHECK(!unset_cfg.has_enabled);
-    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg, false) == true);
-    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg, true) == false);
+    CHECK(tr_settings_resolve_direct_enabled(&unset_cfg));
 
     tr_direct_settings_t ds;
     memset(&ds, 0, sizeof(ds));
@@ -439,8 +447,14 @@ static void test_settings_persistence(void) {
     tr_settings_load_direct(&disabled_cfg);
     CHECK(disabled_cfg.has_enabled);
     CHECK(!disabled_cfg.enabled);
-    CHECK(tr_settings_resolve_direct_enabled(&disabled_cfg, false) == false);
-    CHECK(tr_settings_resolve_direct_enabled(&disabled_cfg, true) == false);
+    CHECK(!tr_settings_resolve_direct_enabled(&disabled_cfg));
+    CHECK(!disabled_cfg.anywhere); /* written as it was: not chosen */
+
+    /* A choice made before 3.2 stored no "anywhere": it keeps what worked. */
+    const char *before = "{\"directNetwork\":{\"enabled\":true,\"port\":7444,\"token\":\"abc\"}}";
+    CHECK(tr_settings_write_atomic_0600(settings_tmp, before, strlen(before)));
+    tr_settings_load_direct(&disabled_cfg);
+    CHECK(disabled_cfg.anywhere);
 
     memset(&ds, 0, sizeof(ds));
     ds.enabled = true;

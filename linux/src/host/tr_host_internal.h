@@ -116,6 +116,7 @@ struct tr_host {
     tr_mdns_t *direct_mdns;
     uint16_t direct_port;
     bool direct_want_enabled;
+    bool direct_anywhere;    /* false: the link answers private and Tailscale addresses only */
     bool direct_access_only; /* direct_http is open for permissions only, not for the access token */
     tr_host_grants_t grants;
     char direct_error[192];

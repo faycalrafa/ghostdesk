@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { act } from '../act.ts';
 import { t } from '../i18n.ts';
 import { Button } from '../parts/Button.tsx';
-import { Tile } from '../parts/Row.tsx';
+import { Avatar } from '../parts/Avatar.tsx';
 
 const SETTLE_MS = 500; // a request that has just appeared takes no click
 
@@ -35,7 +35,7 @@ function useRingTone() {
   }, []);
 }
 
-export function Ringing({ name }: { name: string }) {
+export function Ringing({ name, person, face }: { name: string; person?: string; face?: string }) {
   const [ready, setReady] = useState(false);
   useRingTone();
   useEffect(() => {
@@ -44,7 +44,7 @@ export function Ringing({ name }: { name: string }) {
   }, []);
   return (
     <section className="request" role="alertdialog" aria-labelledby="ringingTitle">
-      <Tile icon="call" />
+      <Avatar name={name} person={person} face={face} />
       <div className="requestWords">
         <h2 id="ringingTitle" dir="auto">{t('desk.calling', { name })}</h2>
       </div>

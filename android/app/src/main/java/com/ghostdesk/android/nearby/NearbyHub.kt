@@ -108,6 +108,7 @@ object NearbyHub {
     lateinit var av: AvService
         private set
     lateinit var cast: CastService private set // casting; only after [settings]
+    internal lateinit var extras: NearbyExtras; private set // only after [settings]
 
     /** Pictures of screens, both directions. Only after [settings]. */
     lateinit var screen: ScreenService
@@ -178,7 +179,7 @@ object NearbyHub {
             friendService = NearbyFriendService(friendStore, services, { trust.find(it) != null }, trust::removed, { owner.card() }, ::current, { identity.id }, { qr.codes.take(QrKind.FRIEND, it) })
             services.register(friendService)
             qr = NearbyQrDesk(trust, friendStore, { friendService }, { identity }, ::ownName, { listener.port },
-                { mesh.ownIps() }, ::current, { ownTailnetAddress(this.context) }, ::applyAccount)
+                { mesh.ownIps() }, ::current, { ownTailnetAddress(this.context) }, ::applyAccount) { mesh to net }
             owner = ChatOwner(File(this.context.noBackupFilesDir, "nearby"), { identity.id },
                 { trust.user.value ?: ownName() }, trust, friendStore)
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
@@ -202,6 +203,7 @@ object NearbyHub {
                 { AvForegroundService.start(this.context) })
             services.register(av)
             cast = createCastService(this.context, services, trust::find, friendStore::find, { needs.app }, ::current) { change() }
+            extras = NearbyExtras(this.context, services, { trust.find(it) != null }) { needs.app }
             screen = createScreenService(this.context, services, { trust.find(it) != null }, friendStore::find, ::current, notifications::showLooked)
             val stream = { socket: Socket, id: String -> guard.enterReach(id, socket::closeQuietly)?.let { listener.track(socket, it) } ?: socket.close() }
             val reach = createReach(worker, { services }, { identity }, ::ownName, { repository.settings.value.who == NearbyWho.EVERYONE },
@@ -234,8 +236,7 @@ object NearbyHub {
     /* ---- life cycle ---- */
 
     internal val onScreen: Boolean get() = needs.app // an activity of the app is on screen
-    /** From an activity's `onStart`. */
-    fun appStarted(context: Context) { settings(context); change { it.copy(activities = it.activities + 1) } }
+    fun appStarted(context: Context) { settings(context); change { it.copy(activities = it.activities + 1) } } // an activity's `onStart`
     /** From the same activity's `onStop`. It counts a little later, so turning the screen ends nothing. */
     fun appStopped() {
         if (::voice.isInitialized) { voice.screen(false); walkie.screen(false) } // stops screen-held PTT while keeping notification reply alive
@@ -245,8 +246,7 @@ object NearbyHub {
     internal fun serviceStarted(context: Context) { settings(context); change { it.copy(service = true) } }
     internal fun serviceStopped() = change { it.copy(service = false) }
 
-    /** Android did not allow the service. Without this the switch would claim something untrue. */
-    internal fun serviceRefused(context: Context, e: Exception) {
+    internal fun serviceRefused(context: Context, e: Exception) { // without this the switch would claim something untrue
         AppLog.w(TAG, "Android refused the background service: $e")
         if (needs.app) settings(context).run { if (settings.value.receiveInBackground) update { it.copy(receiveInBackground = false) } }
     }

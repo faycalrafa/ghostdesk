@@ -1,6 +1,7 @@
 package com.ghostdesk.android.reach
 
 import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.nearby.InviteEp
 import com.ghostdesk.android.nearby.nearbyName
 import com.ghostdesk.android.nearby.nearbyUser
 import java.nio.ByteBuffer
@@ -13,7 +14,7 @@ import kotlin.random.Random
 /* Whom to look for over the Internet (friends, own devices, a search by hand), the DHT lookups, and knocks and
  * their answers, as linux/src/net/gd_net_people.c. Only on the net thread. */
 
-private const val FIND_MS = 18_000L
+internal const val NET_FIND_MS = 18_000L
 private const val NOBODY_FOUND = "Nobody was found under this name and code. They must have \"Reach me over the internet\" on."
 private const val SOURCES_MS = 2_000L
 private const val TICK_MS = 500L
@@ -97,7 +98,9 @@ internal fun netCode(text: String): String? = text.filterNot { it == '-' || it =
 
 /** A search by hand, on a thread of its own. */
 internal fun netFind(
-    hub: NetHub, host: NetHost, people: NetPeople, user: String, code: String, done: (NetFound?, String) -> Unit
+    hub: NetHub, host: NetHost, people: NetPeople, user: String, code: String,
+    /** What a code of R13 says of the device: taken until a lookup brings its own record; it proves nothing. */
+    first: NetRecord?, ms: Long, done: (NetFound?, String) -> Unit
 ) {
     val name = nearbyUser(user)
     val digits = netCode(code)
@@ -106,8 +109,8 @@ internal fun netFind(
     if (!host.enabled()) return done(null, "Turn on \"Reach me over the internet\" first.")
     thread(name = "net-find", isDaemon = true) {
         val result = CompletableFuture<NetFound?>()
-        hub.post { if (hub.active) people.search(name, digits, hub.clock()) { result.complete(it) } else result.complete(null) }
-        val found = runCatching { result.get(FIND_MS, TimeUnit.MILLISECONDS) }.getOrElse {
+        hub.post { if (hub.active) people.search(name, digits, hub.clock(), first) { result.complete(it) } else result.complete(null) }
+        val found = runCatching { result.get(ms, TimeUnit.MILLISECONDS) }.getOrElse {
             hub.post { people.searchEnded(name, digits) }
             runCatching { result.get(2, TimeUnit.SECONDS) }.getOrNull()
         }
@@ -131,6 +134,8 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         /** A search by hand waits for this. */
         var found: ((NetFound?) -> Unit)? = null
         var missing = false
+        /** [record] is what a pasted code says, not yet what the device itself does. */
+        var given = false
     }
 
     private val targets = ArrayList<Target>()
@@ -184,12 +189,24 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         return found.isNotEmpty()
     }
 
-    fun search(user: String, code: String, now: Long, found: (NetFound?) -> Unit) {
+    /** The first public address in the record of this device. */
+    fun publicAddress(id: String): ByteArray? = byId(id)?.record?.endpoints?.firstOrNull { !InviteEp.of(it).near }
+
+    fun search(user: String, code: String, now: Long, first: NetRecord? = null, found: (NetFound?) -> Unit) {
         targets.removeAll { it.kind == NetKind.FIND && it.code == code && it.user.equals(user, ignoreCase = true) }
         val keys = netKeys(user, code) ?: return found(null)
         targets.add(Target(NetKind.FIND, "", user, code, keys).also {
             it.wantedMs = now + SEARCH_MS
             it.found = found
+            if (first != null) {
+                it.id = first.id
+                it.record = first
+                it.given = true
+                for (node in first.nodes) byId(node)?.let { known ->
+                    known.node = true
+                    known.wantedMs = it.wantedMs
+                }
+            }
         })
         lookMs = 0
     }
@@ -197,7 +214,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
     /** The search by hand is over, without the listing: found by its record, or not at all. */
     fun searchEnded(user: String, code: String) {
         val t = targets.find { it.kind == NetKind.FIND && it.code == code && it.user == user } ?: return
-        t.found?.invoke(t.record?.let { NetFound(t.id, t.name.ifEmpty { t.user }, t.user) })
+        t.found?.invoke(t.record?.takeUnless { t.given }?.let { NetFound(t.id, t.name.ifEmpty { t.user }, t.user) })
         t.found = null
     }
 
@@ -207,6 +224,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         val record = value?.let { hub.open(it, t.keys.seal, null, false) }
             ?.takeIf { if (t.id.isNotEmpty()) it.id == t.id else it.id.startsWith(t.code) }
         if (record == null) {
+            if (t.given) return // the search goes on with what the code says
             if (t.kind == NetKind.FIND) {
                 t.missing = true
                 t.found?.invoke(null)
@@ -215,6 +233,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
             return
         }
         t.record = record
+        t.given = false
         t.id = record.id
         for (node in record.nodes) {
             if (node == record.id) t.node = true else byId(node)?.node = true

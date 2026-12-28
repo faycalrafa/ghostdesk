@@ -43,8 +43,8 @@ static bool their_card(const tr_jv_t *args, const char *device, tr_card_t *out) 
            tr_card_names(out, device);
 }
 
-/* {"op":op,"v":2,"person":card,"state":state}; without a card as an older version. */
-static char *message(tr_nearby_t *n, const char *op, const char *state) {
+/* {"op":op,"v":2,"person":card,"state":state,"token":token}; without a card as an older version. */
+static char *message(tr_nearby_t *n, const char *op, const char *state, const char *token) {
     tr_card_t mine;
     const bool card = my_card(n, &mine);
     tr_jb_t jb;
@@ -57,6 +57,7 @@ static char *message(tr_nearby_t *n, const char *op, const char *state) {
         tr_card_json(&jb, &mine);
     }
     if (state) tr_jb_kv_str(&jb, "state", state);
+    if (token) tr_jb_kv_str(&jb, "token", token);
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);
 }
@@ -94,7 +95,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         if (!theirs || !own || !(known(n, of, ask->id, theirs) || known(n, TR_NEARBY_FRIENDS, ask->id, theirs))) {
             return TR_NEARBY_TURN_AWAY;
         }
-        *answer = message(n, NULL, NULL);
+        *answer = message(n, NULL, NULL, NULL);
         return TR_NEARBY_LET_IN;
     } else if (no_room(n, ask->id, theirs)) *reason = "full";
     else if (v2 && !theirs) *reason = "invalid";
@@ -106,7 +107,7 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
                              (tr_jv_get(ask->args, "token") && /* the one of a shown QR code */
                               tr_nearby_qr_take(&n->qr, TR_NEARBY_QR_FRIEND, tr_jv_str(tr_jv_get(ask->args, "token"), ""),
                                                 tr_nearby_now_ms()));
-        *answer = message(n, NULL, friends ? "friends" : "waiting");
+        *answer = message(n, NULL, friends ? "friends" : "waiting", NULL);
         return TR_NEARBY_LET_IN;
     }
     return TR_NEARBY_TURN_AWAY;
@@ -214,7 +215,7 @@ static bool listed(void *user, const char *id) {
 /* `tag`: what is told, so that a refusal ends the telling. */
 static void say(tr_nearby_t *n, const char *device, const char *op, void *tag) {
     char id[17], err[320];
-    char *args = message(n, op, NULL);
+    char *args = message(n, op, NULL, NULL);
     if (args) (void)tr_nearby_channel_open(n, device, "friend", args, tag, id, err, sizeof(err));
     free(args);
 }
@@ -301,13 +302,14 @@ bool tr_nearby_friend_end(tr_nearby_t *n, const char *key) {
     return finish(n, TR_NEARBY_FRIENDS, key, "end", false);
 }
 
-bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17], char *err, size_t err_cap) {
+static bool ask_with(tr_nearby_t *n, const char *device_id, const char *token, char out_id[17], char *err,
+                     size_t err_cap) {
     const char *why = NULL;
     if (!n->friends) why = "Friends are not available.";
     else if (tr_nearby_trusts(n, device_id)) why = "That is already one of your devices.";
     else if (removed(n, device_id)) why = "You removed that device. Allow it again first.";
     else if (no_room(n, device_id, NULL)) why = "You already have 64 friends. Remove one and try again.";
-    char *args = why ? NULL : message(n, "ask", NULL);
+    char *args = why ? NULL : message(n, "ask", NULL, token);
     if (!why && !args) why = "Not enough memory.";
     if (!why) {
         const bool ok = tr_nearby_channel_open(n, device_id, "friend", args, NULL, out_id, err, err_cap);
@@ -317,4 +319,13 @@ bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17]
     out_id[0] = '\0';
     if (err_cap) snprintf(err, err_cap, "%s", why);
     return false;
+}
+
+bool tr_nearby_friend_ask(tr_nearby_t *n, const char *device_id, char out_id[17], char *err, size_t err_cap) {
+    return ask_with(n, device_id, NULL, out_id, err, err_cap);
+}
+
+bool tr_nearby_friend_ask_code(tr_nearby_t *n, const char *device_id, const char *token, char out_id[17], char *err,
+                               size_t err_cap) {
+    return ask_with(n, device_id, token, out_id, err, err_cap);
 }

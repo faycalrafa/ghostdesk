@@ -164,6 +164,7 @@ fun DeviceCard(
                 StatusLine(item, status, waiting)
             }
             if (radio) RadioMark()
+            PasteButton(item, actions)
             CardMenu(item.name) { options = true }
         }
     }

@@ -39,6 +39,15 @@ Faults seen in the 3.0.0 hand test, none blocking:
 
 - [x] `test_nearby_notify`, `test_bt_services` and `test_update_check` failed on a busy computer; fixed in the tests only.
 
+## Released — 3.2.0: the desktop does what the phone does
+
+Automated tests only. Still to try on real devices:
+
+- [ ] Two real devices: meeting over the Internet, a code, a friend's phone, clipboard, pictures, calls on mobile data.
+- [ ] Pixel 5: control of the own phone without a touch, `PROJECT_MEDIA`, pictures per second.
+- [ ] A control link with real relays, a phone, Firefox and Chrome.
+- [ ] The desktop app following a real update.
+
 ## Later — Streaming speed
 
 Measure from screen to screen first, then forward error correction and shorter buffers.
@@ -47,7 +56,7 @@ Measure from screen to screen first, then forward error correction and shorter b
 
 ## TODO 1 — "Discover First, Then P2P" Mobile Companion Linking
 
-**Status:** Closed by 3.1.0 (not yet released), in another way than designed below: no broker and no TURN, but the DHT, STUN and Nostr relays of contracts R6 ([`reach.md`](reach.md)). Not yet run between two real devices. The text below is the old design.
+**Status:** Closed by 3.1.0, in another way than designed below: no broker and no TURN, but the DHT, STUN and Nostr relays of contracts R6 ([`reach.md`](reach.md)). Not yet run between two real devices. The text below is the old design.
 
 **Goal:** Let chat, and a Lightsout phone and computer, reach each other over the open Internet without requiring Tailscale or cloud relays for video traffic. Today people on different networks without Tailscale do not meet.
 

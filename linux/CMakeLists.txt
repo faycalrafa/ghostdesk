@@ -170,6 +170,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_nearby_scan.c
   src/nearby/tr_nearby_tailnet.c
   src/nearby/tr_nearby_mesh.c
+  src/nearby/tr_invite.c
   src/nearby/tr_nearby_receive.c
   src/nearby/tr_nearby_receive_files.c
   src/nearby/tr_nearby_qr.c
@@ -237,6 +238,10 @@ set(TR_LINUX_SOURCES
   src/services/gd_call_page.c
   src/services/gd_call_bridge.c
   src/services/gd_call_serve.c
+  src/services/gd_clip.c
+  src/services/gd_clip_page.c
+  src/services/gd_face.c
+  src/services/gd_face_store.c
   src/services/gd_node.c
   src/services/gd_node_store.c
   src/services/gd_node_log.c
@@ -304,6 +309,7 @@ set(TR_LINUX_SOURCES
   src/net/gd_net_send.c
   src/net/gd_net_link.c
   src/net/gd_net_people.c
+  src/net/gd_net_invite.c
   src/net/gd_net_ws.c
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
@@ -365,7 +371,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "3.1.2")
+  set(GHOSTDESK_VERSION "3.2.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -1183,6 +1189,15 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_person PRIVATE OpenSSL::Crypto pthread)
   add_test(NAME test_person COMMAND test_person)
 
+  add_executable(test_invite tests/test_invite.c src/nearby/tr_invite.c src/tr_json.c)
+  target_include_directories(test_invite PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_invite PRIVATE _GNU_SOURCE
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+  target_compile_options(test_invite PRIVATE -Wall -Wextra -Werror -UNDEBUG
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_invite COMMAND test_invite)
+
   # The access, automatic pairing and channel tests run what test_nearby runs.
   get_target_property(NEARBY_SOURCES test_nearby SOURCES)
   list(FILTER NEARBY_SOURCES EXCLUDE REGEX "test_nearby(_hostile)?\\.c$")
@@ -1263,10 +1278,12 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
   add_executable(test_net tests/test_net.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
-    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c ${NEARBY_SOURCES})
+    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+    src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
   target_include_directories(test_net PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${TR_SHARED_DIR}"
   )
   target_compile_definitions(test_net PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
   target_compile_options(test_net PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
@@ -1665,6 +1682,57 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_screen PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
   target_link_options(test_screen PRIVATE -Wl,--wrap=tr_nearby_service_accept) # trust that ends right then
   add_test(NAME test_screen COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_screen>)
+
+  # Profile pictures between peers on loopback, and the checks of a picture.
+  add_executable(test_face
+    tests/test_face.c
+    src/services/gd_services.c
+    src/services/gd_friends.c
+    src/services/gd_face.c
+    src/services/gd_face_store.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_face PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_face PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS
+    FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures")
+  target_compile_options(test_face PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_face PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_face COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_face>)
+
+  # The clipboard of an own device; the clipboard of this computer is faked.
+  add_executable(test_clip
+    tests/test_clip.c
+    src/services/gd_services.c
+    src/services/gd_friends.c
+    src/services/gd_clip.c
+    src/services/gd_clip_page.c
+    src/nearby/tr_nearby_notify.c
+    src/nearby/tr_nearby_notify_pair.c
+    src/nearby/tr_nearby_notify_access.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+    ${NEARBY_SOURCES})
+  target_include_directories(test_clip PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  )
+  target_compile_definitions(test_clip PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_clip PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  target_link_libraries(test_clip PRIVATE tailhttp OpenSSL::SSL OpenSSL::Crypto pthread)
+  add_test(NAME test_clip COMMAND ${GD_TSAN_LAUNCHER} $<TARGET_FILE:test_clip>)
 
   add_executable(test_share_fs
     tests/test_share_fs.c

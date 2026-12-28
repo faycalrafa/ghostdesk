@@ -70,7 +70,9 @@ internal data class Conversation(
     /** The recording for this chat. */
     val recording: VoiceState? = null, val canPlay: Boolean = true, val saves: Int = 0,
     /** What a device in reach can be asked for: `control`, `screen`, `folders`. */
-    val asks: List<String> = emptyList()
+    val asks: List<String> = emptyList(),
+    /** Whose picture it shows. */
+    val person: String = ""
 )
 
 internal class ConversationActions(
@@ -120,7 +122,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             PageBar(
-                title, actions.back, lead = { Avatar(title, state.online, 36.dp) }, state = if (state.online) "Online" else "Offline"
+                title, actions.back, lead = { Avatar(title, state.online, 36.dp, person = state.person) }, state = if (state.online) "Online" else "Offline"
             ) {
                 if (state.talk != null && answerable) IconButton(
                     actions.call, Modifier.tvFocus().semantics { if (!state.online) stateDescription = "$title cannot be reached now." },

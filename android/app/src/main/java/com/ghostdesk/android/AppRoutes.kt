@@ -20,6 +20,7 @@ import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.chat.PhotoScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
+import com.ghostdesk.android.ui.link.LinkPage
 import com.ghostdesk.android.ui.qr.QrScanScreen
 import com.ghostdesk.android.ui.qr.QrShowScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
@@ -28,7 +29,7 @@ import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO, QR_SCAN, QR_SHOW, CALL }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO, QR_SCAN, QR_SHOW, CALL, LINK }
 
 /** The parts of the app in its bar, in their order. */
 enum class MainTab(val title: String) { CHATS("Chats"), DEVICES("Devices"), FOLDERS("Folders"), SETTINGS("Settings") }
@@ -123,5 +124,6 @@ internal fun FeatureRoute(
         }
         FeatureRoutes.QR_SHOW -> QrShowScreen(onBack, onSetUp)
         FeatureRoutes.CALL -> CallScreen(onBack)
+        FeatureRoutes.LINK -> LinkPage(onBack)
     }
 }

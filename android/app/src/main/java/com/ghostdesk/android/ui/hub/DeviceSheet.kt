@@ -70,7 +70,7 @@ internal class SheetAction(val title: String, val icon: ImageVector, val danger:
 internal fun deviceTiles(actions: HubActions, computer: Boolean): List<SheetAction> = listOfNotNull(
     actions.onScreen?.let { SheetAction("View screen", Icons.Outlined.Screenshot, run = it) },
     if (computer) SheetAction("Control", Icons.Outlined.DesktopWindows, run = actions.onOpen) else null,
-    actions.onLive?.let { SheetAction(if (computer) "See live" else "See and control", Icons.AutoMirrored.Outlined.ScreenShare, run = it) },
+    actions.onLive?.let { SheetAction(if (computer) "See live" else "Control", Icons.AutoMirrored.Outlined.ScreenShare, run = it) },
     actions.onRemote?.let { SheetAction("Remote", Icons.Outlined.SettingsRemote, run = it) },
     actions.onChat?.let { SheetAction("Chat", Icons.AutoMirrored.Outlined.Chat, run = it) },
     actions.onSendFiles?.let { SheetAction("Send files", Icons.Outlined.UploadFile, run = it) },

@@ -12,7 +12,9 @@ import { accountProblem } from '../src/ui/settings/AccountDialog.tsx';
 import { nodeLine } from '../src/ui/settings/Node.tsx';
 import { lineWords } from '../src/ui/settings/NodeLog.tsx';
 import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
-import { buildCall } from '../src/main/calls.ts';
+import { buildCall, codeFrom, codeLink, faceOf, shownAnswer } from '../src/main/calls.ts';
+import { FACES_KEPT, faceUrl } from '../src/ui/parts/Face.ts';
+import { cut, moved, withoutMetadata } from '../src/ui/settings/FaceDialog.tsx';
 import { QrCode } from '../src/ui/parts/QrCode.tsx';
 import { codeReady, groupedCode } from '../src/ui/devices/FindPerson.tsx';
 import { relayLines } from '../src/ui/settings/Internet.tsx';
@@ -167,4 +169,59 @@ test('a device code is grouped, dashes or not, and the calls of the search are c
   expect(buildCall('netFind', ['karim', '3F9A-0B1C-22EE-4D5F']).path).toBe('/api/hub/net/find');
   expect(buildCall('netSet', [{ relays: [] }]).body).toEqual({ relays: [] });
   expect(() => buildCall('netSet', [{}])).toThrow();
+});
+
+test('the code that finds a person: its calls, its link, the clipboard and what the page gets back', () => {
+  expect(buildCall('netCode', [])).toEqual({ path: '/api/hub/net/code', method: 'POST', body: {}, timeoutMs: 20_000 });
+  expect(buildCall('netOpen', ['lightsout://me/AQ'])).toEqual({ path: '/api/hub/net/open', method: 'POST', body: { text: 'lightsout://me/AQ' }, timeoutMs: 20_000 });
+  for (const bad of ['', 'x'.repeat(1025), 5]) expect(() => buildCall('netOpen', [bad])).toThrow();
+  expect(codeLink(['ghostdesk-desktop', '--x', 'lightsout://me/AQ'])).toBe('lightsout://me/AQ');
+  expect(codeLink(['ghostdesk-desktop', 'https://example.org'])).toBe('');
+  expect(codeFrom(' lightsout://me/AQ\n')).toBe('lightsout://me/AQ');
+  expect(() => codeFrom('a shopping list')).toThrow('There is no Lightsout code in the clipboard.');
+  expect(shownAnswer('netOpen', { found: { id: 'a' } })).toEqual({ found: { id: 'a' } });
+  expect(shownAnswer('qrShow', { text: 't', rows: ['1'] })).toEqual({ text: 't', rows: ['1'] });
+  expect(shownAnswer('nearbySend', { transfer: 't', other: 1 })).toEqual({ channel: undefined, transfer: 't', pairing: undefined, ok: undefined });
+});
+
+test('a picture of a person: its calls are checked, and it goes out without metadata', () => {
+  const person = 'a'.repeat(32);
+  expect(faceOf(person)).toEqual({ path: `/api/hub/face/${person}`, method: 'GET' });
+  expect(faceOf('self').path).toBe('/api/hub/face/self');
+  expect(() => faceOf('../state')).toThrow();
+  expect(buildCall('faceSet', ['/9j/AAAA'])).toEqual({ path: '/api/hub/face/set', method: 'POST', body: { data: '/9j/AAAA' } });
+  expect(buildCall('faceClear', []).path).toBe('/api/hub/face/clear');
+  for (const bad of ['', 'iVBORw0K', `/9j/${'A'.repeat(65_536)}`, 5]) expect(() => buildCall('faceSet', [bad])).toThrow();
+  const segment = (marker: number) => [0xff, marker, 0, 4, 1, 2];
+  const jpeg = new Uint8Array([0xff, 0xd8, ...segment(0xe0), ...segment(0xe1), ...segment(0xe2), ...segment(0xfe), ...segment(0xdb), 0xff, 0xda, 7, 0xff, 0xd9]);
+  expect([...withoutMetadata(jpeg)]).toEqual([0xff, 0xd8, ...segment(0xe0), ...segment(0xdb), 0xff, 0xda, 7, 0xff, 0xd9]);
+});
+
+test('the square never leaves the chosen picture', () => {
+  const size = { w: 800, h: 600 };
+  const view = { x: 400, y: 300, zoom: 1 };
+  expect(cut(size, view)).toEqual({ x: 100, y: 0, side: 600 });
+  expect(cut(size, moved(size, view, 10_000, 10_000))).toEqual({ x: 0, y: 0, side: 600 });
+  expect(cut(size, moved(size, view, -10_000, 0))).toEqual({ x: 200, y: 0, side: 600 });
+  expect(cut(size, moved(size, view, 0, 0, 9))).toEqual({ x: 325, y: 225, side: 150 });
+});
+
+test('200 changes of a picture and more leave at most 200 object URLs', async () => {
+  const live = new Set<string>();
+  const { createObjectURL, revokeObjectURL } = URL;
+  const before = (globalThis as { window?: unknown }).window;
+  let made = 0;
+  URL.createObjectURL = () => { const url = `blob:${made++}`; live.add(url); return url; };
+  URL.revokeObjectURL = (url) => { live.delete(url); };
+  Object.assign(globalThis, { window: { ghostdesk: { face: async () => new Uint8Array([0xff, 0xd8, 0xff]) } } });
+  try {
+    for (let n = 0; n < 250; n++) await faceUrl('self', n.toString(16).padStart(64, '0'));
+    expect(made).toBe(250);
+    expect(live.size).toBe(FACES_KEPT);
+    expect(await faceUrl('self', (249).toString(16).padStart(64, '0'))).toBe('blob:249');
+    expect(made).toBe(250);
+  } finally {
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    Object.assign(globalThis, { window: before });
+  }
 });

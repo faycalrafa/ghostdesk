@@ -48,6 +48,7 @@ data class PersonActions(
     val onRefuse: () -> Unit = {},
     val onTakeBack: () -> Unit = {},
     val onChat: () -> Unit = {},
+    val onCall: () -> Unit = {},
     val onControl: (Boolean) -> Unit = {},
     val onEnd: () -> Unit = {}
 )
@@ -57,7 +58,7 @@ internal fun personStatus(person: HubPerson, waiting: Boolean): String = when {
     person.asked == Ask.GOT -> "Wants to be friends"
     person.asked == Ask.SENT -> "Asked · waits for an answer"
     waiting -> "Connecting…"
-    person.friend && person.through.isNotEmpty() -> "Through ${person.through}"
+    person.friend && person.online && person.way.isNotEmpty() -> "Online · ${person.way}"
     !person.friend && person.code.isNotEmpty() -> ""
     person.online -> "Online"
     else -> "Offline"
@@ -93,7 +94,7 @@ internal fun PersonCard(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Avatar(person.name, null, 44.dp)
+            Avatar(person.name, null, 44.dp, person = person.key)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(

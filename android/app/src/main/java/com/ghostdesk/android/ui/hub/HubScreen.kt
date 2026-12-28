@@ -17,12 +17,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +100,9 @@ fun HubScreen(
     personActionsFor: (HubPerson) -> PersonActions = { PersonActions() },
     onScanQr: () -> Unit = {},
     onShowQr: () -> Unit = {},
-    onAddByUsername: () -> Unit = {}
+    onAddByUsername: () -> Unit = {},
+    onPasteCode: () -> Unit = {},
+    onShareLink: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -147,13 +151,19 @@ fun HubScreen(
                 actions = {
                     ActionMenu(
                         Icons.Outlined.Add, "Add", listOf(
-                            Triple("Scan a QR code", Icons.Outlined.QrCodeScanner, onScanQr),
-                            Triple("Show my QR code", Icons.Outlined.QrCode2, onShowQr),
+                            Triple("Scan or load a QR code", Icons.Outlined.QrCodeScanner, onScanQr),
+                            Triple("Paste a code", Icons.Outlined.ContentPaste, onPasteCode),
+                            Triple("My code", Icons.Outlined.QrCode2, onShowQr),
                             Triple("Add by username", Icons.Outlined.PersonSearch, onAddByUsername),
                             Triple("Add by link", Icons.Outlined.Link, onAddByLink)
                         )
                     )
-                    ActionMenu(Icons.Outlined.MoreVert, "More", listOf(Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth)))
+                    ActionMenu(
+                        Icons.Outlined.MoreVert, "More", listOf(
+                            Triple("Bluetooth remote", Icons.Outlined.Bluetooth, onOpenBluetooth),
+                            Triple("Share a control link", Icons.Outlined.Share, onShareLink)
+                        )
+                    )
                 }
             )
         }

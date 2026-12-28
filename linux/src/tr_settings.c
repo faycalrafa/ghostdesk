@@ -61,7 +61,6 @@ bool tr_settings_config_dir(char *out, size_t cap) {
 bool tr_settings_path(char *out, size_t cap) {
     if (!out || cap == 0) return false;
     const char *override = getenv("GHOSTDESK_SETTINGS_PATH");
-    if (!override || !override[0]) override = getenv("GHOSTDESK_SETTINGS_PATH");
     if (override && override[0]) {
         int n = snprintf(out, cap, "%s", override);
         return n > 0 && (size_t)n < cap;
@@ -268,6 +267,7 @@ static void parse_direct_from_doc(const tr_jv_t *root, tr_direct_settings_t *out
         out->enabled = en->u.b;
         out->has_enabled = true;
     }
+    out->anywhere = tr_jv_bool(tr_jv_get(dn, "anywhere"), out->has_enabled);
     uint16_t p = TR_DIRECT_DEFAULT_PORT;
     if (tr_settings_parse_direct_port_jv(tr_jv_get(dn, "port"), 0, &p)) {
         out->port = p;
@@ -307,6 +307,7 @@ static bool write_settings_state_locked(const char *path,
         tr_jb_kv_bool(&jb, "enabled", dn->enabled);
         tr_jb_kv_uint(&jb, "port", dn->port ? dn->port : TR_DIRECT_DEFAULT_PORT);
         tr_jb_kv_str(&jb, "token", dn->token);
+        tr_jb_kv_bool(&jb, "anywhere", dn->anywhere);
         tr_jb_obj_end(&jb);
     }
     tr_jb_kv_str(&jb, "shareTab", share_tab_direct ? "direct" : "tailscale");
@@ -329,11 +330,8 @@ void tr_settings_load_direct(tr_direct_settings_t *out) {
     tr_json_free(root);
 }
 
-bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg, bool tailscale_installed) {
-    if (cfg && cfg->has_enabled) {
-        return cfg->enabled;
-    }
-    return !tailscale_installed;
+bool tr_settings_resolve_direct_enabled(const tr_direct_settings_t *cfg) {
+    return cfg && cfg->has_enabled ? cfg->enabled : true;
 }
 
 bool tr_settings_save_direct(const tr_direct_settings_t *cfg) {

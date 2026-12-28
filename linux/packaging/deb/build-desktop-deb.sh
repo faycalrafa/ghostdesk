@@ -98,6 +98,7 @@ install -Dm644 "${SOURCE_DIR}/web/icon-512.png" "${STAGE}/usr/share/icons/hicolo
 install -m644 "${RUNTIME}/LICENSE" "${DOC}/LICENSE.electron"
 gzip -9nc "${RUNTIME}/LICENSES.chromium.html" > "${DOC}/LICENSES.chromium.html.gz"
 install -m644 "${APP}/node_modules/react/LICENSE" "${DOC}/LICENSE.react"
+install -m644 "${APP}/node_modules/jsqr/LICENSE" "${DOC}/LICENSE.jsqr"
 cat > "${DOC}/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: ghostdesk
@@ -120,9 +121,10 @@ License: Expat and others
  the other parts are in LICENSES.chromium.html.gz, both in this folder.
 
 Files: usr/lib/${PKG}/resources/app/*
-Copyright: 2026 Faycal Rafa; Meta Platforms, Inc. and affiliates (React)
-License: AGPL-3.0-only and Expat
- React is included under the licence in LICENSE.react in this folder.
+Copyright: 2026 Faycal Rafa; Meta Platforms, Inc. and affiliates (React); Cosmo Wolfe (jsQR)
+License: AGPL-3.0-only and Expat and Apache-2.0
+ React is included under the licence in LICENSE.react in this folder,
+ jsQR (which reads QR pictures) under the one in LICENSE.jsqr.
 EOF
 chmod 644 "${DOC}/copyright"
 
