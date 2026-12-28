@@ -54,6 +54,7 @@ import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
 import com.ghostdesk.android.ui.qr.QrLinkQuestion
+import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
 import com.ghostdesk.android.ui.share.ShareTarget
@@ -318,7 +319,8 @@ fun AppNav(
                             MainTab.CHATS -> CompositionLocalProvider(LocalAsk provides ::ask) {
                                 ChatListScreen(
                                     null, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
-                                    onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+                                    onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) },
+                                    onNotify = { stack.add(AppRoute.Settings(SettingsPage.NOTIFY)) }
                                 )
                             }
                             MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }

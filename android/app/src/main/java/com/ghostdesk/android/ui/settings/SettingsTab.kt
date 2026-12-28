@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.QrCode2
@@ -39,6 +40,7 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.tvPadding
+import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.shell.PageBar
 import com.ghostdesk.android.ui.shell.PageRow
@@ -47,6 +49,7 @@ import com.ghostdesk.android.ui.shell.RowLine
 enum class SettingsPage(val title: String, internal val icon: ImageVector) {
     ACCOUNT("Account and devices", Icons.Outlined.AccountCircle),
     PRIVACY("Privacy", Icons.Outlined.Lock),
+    NOTIFY("Notifications", Icons.Outlined.Notifications),
     REMOTE("Remote control", Icons.Outlined.TouchApp),
     CONNECTION("Connection", Icons.Outlined.Wifi),
     INTERNET("Over the internet", Icons.Outlined.Public),
@@ -56,7 +59,7 @@ enum class SettingsPage(val title: String, internal val icon: ImageVector) {
 }
 
 /** What the line of a group says: how it is set now. */
-internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: String?, devices: Int, remoteOn: Boolean, version: String): String =
+internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: String?, devices: Int, remoteOn: Boolean, version: String, missing: Set<NotifyNeed>): String =
     when (page) {
         SettingsPage.ACCOUNT -> "${account?.let(::nearbyPlain) ?: "Not set"} · ${if (devices == 1) "1 device" else "$devices devices"}"
         SettingsPage.PRIVACY -> when (settings.who) {
@@ -64,6 +67,7 @@ internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: St
             NearbyWho.PAIRED -> "Paired devices only"
             NearbyWho.NOBODY -> "Nobody"
         }
+        SettingsPage.NOTIFY -> notifyLine(missing)
         SettingsPage.REMOTE -> if (remoteOn) "On" else "Off · this phone cannot be controlled"
         SettingsPage.CONNECTION -> if (settings.bluetoothWithoutNetwork) "Bluetooth on" else "Bluetooth off"
         SettingsPage.INTERNET -> if (settings.internet) "On" else "Off"
@@ -82,18 +86,21 @@ internal fun SettingsTab(
     val context = LocalContext.current
     val version = remember { ApkUpdater.currentAppVersion(context) }
     val remoteOn by rememberRemoteOn()
+    val missing by rememberNotifyMissing()
+    val tv = LocalTv.current
     SettingsFrame("Settings", onBack, gap = 10.dp) {
         if (onShowQr != null) PageRow(Icons.Outlined.QrCode2, "Show my QR code", onShowQr) {
             RowLine("A phone scans it to add a friend or a device")
         }
         for (page in SettingsPage.entries) {
-            val warns = page == SettingsPage.REMOTE && !remoteOn
+            if (tv && page == SettingsPage.NOTIFY) continue
+            val warns = page == SettingsPage.REMOTE && !remoteOn || page == SettingsPage.NOTIFY && missing.isNotEmpty()
             PageRow(
                 page.icon, page.title, { onOpen(page) },
                 tint = if (warns) LocalAppTokens.current.warning else MaterialTheme.colorScheme.onSurface
             ) {
                 RowLine(
-                    settingsLine(page, settings, account, devices, remoteOn, version),
+                    settingsLine(page, settings, account, devices, remoteOn, version, missing),
                     if (warns) LocalAppTokens.current.warning else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -129,6 +136,7 @@ internal fun SettingsPageScreen(page: SettingsPage, viewModel: HubViewModel, onB
                 onRemove = viewModel::removeAccount, onUnpair = NearbyHub::unpair
             )
             SettingsPage.PRIVACY -> PrivacyPage(settings, viewModel::updateSettings)
+            SettingsPage.NOTIFY -> NotifyPage()
             SettingsPage.REMOTE -> RemotePage()
             SettingsPage.CONNECTION -> ConnectionPage(settings, viewModel::updateSettings)
             SettingsPage.INTERNET -> InternetPage(settings, account, ownCode, viewModel::updateSettings)

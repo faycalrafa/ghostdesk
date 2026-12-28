@@ -56,6 +56,7 @@ import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
 import com.ghostdesk.android.ui.shell.Avatar
+import com.ghostdesk.android.ui.settings.NotifyCard
 import com.ghostdesk.android.ui.shell.PageBar
 
 private const val WIDE_DP = 840
@@ -94,7 +95,9 @@ internal fun newPeople(
 
 /** Without [onBack] it is a part of the app and not a page above one. */
 @Composable
-fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit, onPhoto: (String) -> Unit) {
+fun ChatListScreen(
+    onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit, onPhoto: (String) -> Unit, onNotify: () -> Unit = {}
+) {
     val threads by NearbyHub.chat.threads.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
     val paired by NearbyHub.pairedDevices.collectAsState()
@@ -119,14 +122,14 @@ fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: 
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < WIDE_DP.dp) {
-            ChatListView(state, onBack, onOpen, onChannels)
+            ChatListView(state, onBack, onOpen, onChannels) { NotifyCard(onNotify) }
             return@BoxWithConstraints
         }
         // Wide enough for the chosen chat beside the list.
         var chosen by rememberSaveable { mutableStateOf("") }
         BackHandler(enabled = chosen.isNotEmpty()) { chosen = "" }
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatListView(state, onBack, { chosen = it }, onChannels) }
+            Box(Modifier.width(320.dp).fillMaxHeight()) { ChatListView(state, onBack, { chosen = it }, onChannels) { NotifyCard(onNotify) } }
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 if (chosen.isEmpty()) GhostState(GhostMood.CALM, "Chats", "Choose a conversation.", Modifier.padding(24.dp))
                 else key(chosen) { ChatScreen(chosen, { chosen = "" }, onPhoto) }
@@ -136,7 +139,9 @@ fun ChatListScreen(onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: 
 }
 
 @Composable
-internal fun ChatListView(state: ChatListState, onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit) {
+internal fun ChatListView(
+    state: ChatListState, onBack: (() -> Unit)?, onOpen: (String) -> Unit, onChannels: () -> Unit, notice: @Composable () -> Unit = {}
+) {
     Scaffold(
         modifier = Modifier.tvPadding(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -148,12 +153,14 @@ internal fun ChatListView(state: ChatListState, onBack: (() -> Unit)?, onOpen: (
     ) { padding ->
         if (state.open.isEmpty() && state.others.isEmpty() && state.channel == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.TopCenter)) { notice() }
                 GhostState(
                     GhostMood.CALM, "No chats yet", "Devices need the same Wi-Fi or Tailscale network, or Bluetooth.",
                     Modifier.padding(24.dp)
                 )
             }
         } else LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            item(key = "notice") { notice() }
             state.channel?.let { name -> item(key = "channel") { StateRow(name, "You are in this channel", onChannels) } }
             items(state.open, key = { it.id }) { ChatRow(it) { onOpen(it.id) } }
             if (state.others.isNotEmpty()) item(key = "new") {

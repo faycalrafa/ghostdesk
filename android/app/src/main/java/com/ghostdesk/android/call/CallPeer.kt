@@ -26,6 +26,7 @@ internal const val MIC_LINE = 0
 internal const val CAM_LINE = 1
 internal const val SCREEN_LINE = 2
 private const val STEP_S = 10L
+private const val LOOPBACK = 1 shl 4 // rtc::ADAPTER_TYPE_LOOPBACK
 
 /** H.264 constrained baseline first, then VP8, then what only repairs; nothing else. */
 internal fun <T> preferredCodecs(codecs: List<T>, mime: (T) -> String, profile: (T) -> String): List<T> {
@@ -53,6 +54,12 @@ internal class CallEngine(context: Context) {
             .setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
             .createAudioDeviceModule()
         factory = PeerConnectionFactory.builder()
+            // Its monitor ties every socket to one network, which Android refuses beside a VPN such as Tailscale: then no
+            // address is left to call. Untied sockets take the same ways as every other connection of the app.
+            .setOptions(PeerConnectionFactory.Options().apply {
+                disableNetworkMonitor = true
+                networkIgnoreMask = LOOPBACK // what no options would mean
+            })
             .setAudioDeviceModule(audio)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, false))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))

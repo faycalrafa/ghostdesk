@@ -69,6 +69,10 @@ data class AppSettings(
     val lookBehindRouter: Boolean = true,
     /** Reached over the Internet (R6); off sends nothing there. */
     val internet: Boolean = false,
+    /** Android's question for notifications was answered once. */
+    val notifyAsked: Boolean = false,
+    /** The card about notifications above the chats was closed. */
+    val notifyLater: Boolean = false,
     /** Empty: the usual relays. */
     val internetRelays: List<String> = emptyList()
 )
