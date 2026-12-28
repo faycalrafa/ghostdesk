@@ -135,3 +135,11 @@ Checks after the fixes: Android `testDebugUnitTest lintDebug` pass; desktop type
 ## Verdict
 
 pass, with the device tests partly done (emulator only, no OnePlus 8T) — recorded in `check.md`.
+
+## Release result
+
+- `v3.1.0` published 2026-12-28; Release, CI and Pages green. The first Release and CI runs failed in three nearby
+  tests: the runners let a private network be made and refuse to set it up. The tests now fall back.
+- Development computer: host updated by `ghostdesk update`, service restarted, `ghostdesk status` shows 3.1.0. The
+  `ghostdesk` and `ghostdesk-desktop` packages stay at 3.0.1: the password prompt was not answered.
+- `tailscale serve failed` in the host log is older than this release.
