@@ -16,8 +16,8 @@ android {
         applicationId = "com.ghostdesk.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "3.1.1"
+        versionCode = 25
+        versionName = "3.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
