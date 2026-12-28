@@ -77,7 +77,21 @@ static bool turned_away(int host, int at) {
     return closed;
 }
 
+/* Whether B still has a connection from 127.0.0.`host`. It gives the place back only after
+ * the other side has seen it close, and on a busy machine long after: connections that
+ * follow at once would be turned away, or take the place of one that has not spoken yet. */
+static bool holds(int host) {
+    bool found = false;
+    pthread_mutex_lock(&B->mu);
+    for (int i = 0; i < TR_NEARBY_CONN_SLOTS; ++i) {
+        found = found || (B->conns[i].used && B->conns[i].addr == loopback(host, 0).sin_addr.s_addr);
+    }
+    pthread_mutex_unlock(&B->mu);
+    return found;
+}
+
 static void open_from(raw_t *r, int host) {
+    WAIT(!holds(host));
     raw_identity(r, "raw");
     r->t.fd = connect_at(host, OWN);
     OK(tr_nearby_tls_handshake(&r->t, r->ctx, false, soon()));
@@ -240,16 +254,10 @@ typedef struct {
     raw_t raw;
 } sender_t;
 
-/* Earlier connections may still be leaving: B turns more than three away. */
 static void reconnect(sender_t *s) {
-    int64_t deadline = soon();
-    for (;;) {
-        s->raw.t = (tr_nearby_tls_t){.fd = connect_at(s->host, OWN), .stop_fd = {-1, -1}};
-        if (tr_nearby_tls_handshake(&s->raw.t, s->raw.ctx, false, deadline) == TR_NEARBY_IO_OK) return;
-        tr_nearby_tls_close(&s->raw.t, false);
-        assert(tr_nearby_now_ms() < deadline);
-        usleep(1000);
-    }
+    WAIT(!holds(s->host));
+    s->raw.t = (tr_nearby_tls_t){.fd = connect_at(s->host, OWN), .stop_fd = {-1, -1}};
+    OK(tr_nearby_tls_handshake(&s->raw.t, s->raw.ctx, false, soon()));
 }
 
 static void *random_main(void *arg) {
@@ -299,6 +307,7 @@ static void test_random_frames(void) {
 }
 
 int main(void) {
+    own_network();
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-nearby-XXXXXX");
     assert(mkdtemp(g_root));

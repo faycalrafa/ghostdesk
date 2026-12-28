@@ -99,7 +99,7 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
     if (tr_nearby_trusts(n, init.peer_id) && !keep_place(n, c)) return;
     char *json = NULL;
     size_t len = 0;
-    tr_nearby_io_t io = tr_nearby_frame_read(t, &json, &len, tr_nearby_now_ms() + TR_NEARBY_OFFER_MS);
+    tr_nearby_io_t io = tr_nearby_frame_read(t, &json, &len, tr_nearby_now_ms() + n->offer_ms);
     if (io != TR_NEARBY_IO_OK && io != TR_NEARBY_IO_BAD) return;
     if (!keep_place(n, c)) {
         free(json);

@@ -121,6 +121,24 @@ static tr_nearby_friend_t entry_of(const tr_nearby_service_ask_t *ask, tr_card_t
     return d;
 }
 
+/* The tag of a channel: what is told, or the request that waits for our owner. */
+static char g_told[] = "tell";
+typedef struct {
+    tr_nearby_friend_t who;
+    tr_card_t card;
+} pending_t;
+
+/* The request is shown when the asker has closed, which it does once it stored its own side.
+ * A "yes" that reached it before that would be turned away and never sent again. */
+static bool hold(tr_nearby_channel_t *c, const tr_nearby_friend_t *who) {
+    pending_t *p = malloc(sizeof(*p));
+    if (!p) return false;
+    p->who = *who;
+    if (who->card) p->card = *who->card, p->who.card = &p->card;
+    tr_nearby_channel_set_tag(c, p);
+    return true;
+}
+
 /* Nothing is said over the channel: it was all in the request and its answer. */
 static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_ask_t *ask, const tr_jv_t *answer) {
     tr_nearby_t *n = user;
@@ -131,8 +149,11 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
     tr_nearby_friend_t d = entry_of(ask, have ? &card : NULL);
     const bool waiting = !strcmp(tr_jv_str(tr_jv_get(answer, "state"), ""), "waiting");
     bool saved = true, dropped = false;
-    if (!strcmp(op, "ask") && waiting) {
-        saved = tr_nearby_friends_request_add(n->friends, incoming ? TR_NEARBY_ASKED : TR_NEARBY_ASKS, &d);
+    if (!strcmp(op, "ask") && waiting && incoming) {
+        if (hold(c, &d)) return;
+        saved = false;
+    } else if (!strcmp(op, "ask") && waiting) {
+        saved = tr_nearby_friends_request_add(n->friends, TR_NEARBY_ASKS, &d);
     } else if (!strcmp(op, "ask") || (incoming && (!strcmp(op, "yes") || !strcmp(op, "card")))) {
         saved = tr_nearby_friends_add(n->friends, &d);
     } else if (!incoming) {
@@ -162,9 +183,16 @@ static void on_packet(void *user, tr_nearby_channel_t *c, uint8_t kind, const ui
 /* A device that will not take what we have to tell is not told again. */
 static void on_close(void *user, tr_nearby_channel_t *c, const char *reason) {
     tr_nearby_t *n = user;
-    const char *told = tr_nearby_channel_tag(c);
-    if (told && (!strcmp(reason, "invalid") || !strcmp(reason, "unavailable"))) {
-        tr_nearby_friends_told(n->friends, tr_nearby_channel_device(c));
+    void *tag = tr_nearby_channel_tag(c);
+    if (tag == g_told) {
+        if (!strcmp(reason, "invalid") || !strcmp(reason, "unavailable")) {
+            tr_nearby_friends_told(n->friends, tr_nearby_channel_device(c));
+        }
+    } else if (tag) {
+        pending_t *p = tag;
+        if (!removed(n, p->who.id)) (void)tr_nearby_friends_request_add(n->friends, TR_NEARBY_ASKED, &p->who);
+        free(p);
+        tr_nearby_devices_changed(n);
     }
 }
 
@@ -205,11 +233,10 @@ void tr_nearby_friends_flush(tr_nearby_t *n) {
     if (!n->friends) return;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    static char told[] = "tell";
     tr_nearby_tell_t due[TR_NEARBY_CHANNELS_PER_DEVICE];
     size_t count = tr_nearby_friends_due(n->friends, (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 + 1, due,
                                          sizeof(due) / sizeof(due[0]), listed, n);
-    for (size_t i = 0; i < count; ++i) say(n, due[i].id, due[i].op, told);
+    for (size_t i = 0; i < count; ++i) say(n, due[i].id, due[i].op, g_told);
     tr_card_t mine;
     if (!my_card(n, &mine)) return;
     tr_nearby_friend_t list[TR_NEARBY_FRIENDS_MAX];

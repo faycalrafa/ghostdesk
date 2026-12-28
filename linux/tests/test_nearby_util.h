@@ -25,6 +25,9 @@ void assert_saved(const char *source, const char *leaf);
 /* Removes what was saved and returns how many files that was; none may be partial. */
 int clean_downloads(void);
 int count_fds(void);
+/* A loopback of its own, when the system allows it: thousands of closed connections and the
+ * ports of other test runs on the machine's would disturb this one. First thing in main(). */
+void own_network(void);
 
 tr_nearby_t *start(const char *key, int answer_timeout_ms);
 void introduce(tr_nearby_t *a, tr_nearby_t *b);

@@ -378,7 +378,7 @@ tr_nearby_t *tr_nearby_start(const tr_nearby_config_t *cfg) {
     n->wanted_port = cfg->port;
     n->transfer = cfg->transfer;
     n->answer_timeout_ms = cfg->answer_timeout_ms > 0 ? cfg->answer_timeout_ms : 60000;
-    n->idle_ms = TR_NEARBY_IDLE_MS;
+    n->idle_ms = TR_NEARBY_IDLE_MS, n->offer_ms = TR_NEARBY_OFFER_MS;
     n->on_change = cfg->on_change;
     n->on_devices = cfg->on_devices;
     n->tailnet = cfg->tailnet;

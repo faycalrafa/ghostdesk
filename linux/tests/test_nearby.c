@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define MIN_MS (60 * 1000)
 
@@ -232,9 +233,16 @@ static const struct {
     {"forged_goodbyes", test_forged_goodbyes},
 };
 
+/* A raw peer in the main thread may write to a connection that the receiver has closed.
+ * In any other thread the signal is a fault of the library. */
+static void on_pipe(int sig) {
+    if (gettid() != getpid()) _exit(128 + sig);
+}
+
 /* Runs everything, or only the tests named on the command line. */
 int main(int argc, char **argv) {
-    signal(SIGPIPE, SIG_DFL); /* the library must cope by itself */
+    own_network();
+    signal(SIGPIPE, on_pipe); /* the library must cope by itself */
     snprintf(g_root, sizeof(g_root), "/tmp/tr-nearby-XXXXXX");
     assert(mkdtemp(g_root));
     snprintf(g_down, sizeof(g_down), "%s/down", g_root);

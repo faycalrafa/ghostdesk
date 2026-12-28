@@ -403,19 +403,33 @@ void tr_nearby_friends_tell(tr_nearby_friends_t *f, const char *op, const char *
     pthread_mutex_unlock(&f->mu);
 }
 
+/* Not too old, and not tried just now. */
+static bool is_due(const tr_nearby_tell_t *t, int64_t now, int64_t now_ms) {
+    return t->at + TELL_AGE >= now && (!t->tried || now_ms - t->tried >= AGAIN_MS);
+}
+
+/* `listed` asks the nearby engine, which looks up friends while it holds its own lock: it is
+ * called without ours, or the two threads would wait for each other for ever. */
 size_t tr_nearby_friends_due(tr_nearby_friends_t *f, int64_t now_ms, tr_nearby_tell_t *out, size_t cap,
                              bool (*listed)(void *user, const char *id), void *user) {
     if (!f) return 0;
     const int64_t now = (int64_t)time(NULL);
+    tr_nearby_tell_t all[TR_NEARBY_TELLS_MAX];
     size_t n = 0;
     pthread_mutex_lock(&f->mu);
-    for (size_t i = 0; i < f->data->tell_count && n < cap; ++i) {
-        tr_nearby_tell_t *t = &f->data->tells[i];
-        if (t->at + TELL_AGE < now || (t->tried && now_ms - t->tried < AGAIN_MS) || !listed(user, t->id)) continue;
-        t->tried = now_ms;
-        out[n++] = *t;
-    }
+    const size_t count = f->data->tell_count;
+    memcpy(all, f->data->tells, count * sizeof(*all));
     pthread_mutex_unlock(&f->mu);
+    for (size_t i = 0; i < count && n < cap; ++i) {
+        if (!is_due(&all[i], now, now_ms) || !listed(user, all[i].id)) continue;
+        pthread_mutex_lock(&f->mu);
+        const size_t at = tell_at(f->data, all[i].id);
+        if (at < f->data->tell_count && is_due(&f->data->tells[at], now, now_ms)) {
+            f->data->tells[at].tried = now_ms;
+            out[n++] = f->data->tells[at];
+        }
+        pthread_mutex_unlock(&f->mu);
+    }
     return n;
 }
 

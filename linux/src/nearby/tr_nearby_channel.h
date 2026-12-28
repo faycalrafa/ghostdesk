@@ -117,6 +117,8 @@ bool tr_nearby_channel_incoming(const tr_nearby_channel_t *c);
 bool tr_nearby_channel_via_bluetooth(const tr_nearby_channel_t *c);
 size_t tr_nearby_channel_queue_limit(const tr_nearby_channel_t *c);
 void *tr_nearby_channel_tag(const tr_nearby_channel_t *c);
+/* Only the service's own thread: from on_open, before on_close reads it. */
+void tr_nearby_channel_set_tag(tr_nearby_channel_t *c, void *tag);
 /* Optional hook to upgrade a Bluetooth-only peer to a fast route (LAN/Direct/Tailnet). */
 void tr_nearby_set_fast_hook(tr_nearby_t *n, bool (*fn)(void *user, const char *device_id), void *user);
 

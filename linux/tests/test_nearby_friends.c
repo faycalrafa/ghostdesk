@@ -192,6 +192,12 @@ static void test_paired(void) {
     end_friends();
 }
 
+/* As the engine's lookup, which reads the store: it must not be locked meanwhile. */
+static bool listed_in_store(void *user, const char *id) {
+    (void)tr_nearby_friends_find(user, id, NULL);
+    return true;
+}
+
 static void test_store(void) {
     const char *dir = in_root("s");
     assert(mkdir(dir, 0700) == 0);
@@ -210,6 +216,10 @@ static void test_store(void) {
     f = tr_nearby_friends_open(dir);
     assert(tr_nearby_friends_find(f, d.id, &got) && got.remote && got.since == 7 && !strcmp(got.name, "Renamed"));
     assert(tr_nearby_friends_count(f) == TR_NEARBY_FRIENDS_MAX);
+    tr_nearby_tell_t due[2];
+    tr_nearby_friends_tell(f, "yes", d.id, "");
+    assert(tr_nearby_friends_due(f, 1, due, 2, listed_in_store, f) == 1 && !strcmp(due[0].id, d.id));
+    assert(tr_nearby_friends_due(f, 2, due, 2, listed_in_store, f) == 0); /* just tried */
     tr_nearby_friends_close(f);
 
     FILE *file = fopen(in_root("s/nearby-friends.json"), "w");

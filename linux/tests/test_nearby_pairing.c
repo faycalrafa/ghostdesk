@@ -2,12 +2,15 @@
 #include "test_nearby_pairing.h"
 
 #include <arpa/inet.h>
+#include <poll.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <openssl/rand.h>
 
@@ -349,22 +352,32 @@ static void test_asking_around(void) {
 }
 
 /* To B, each time from another address and port. The ports are not among those that the system
- * hands out: thousands of closed connections there would disturb other tests. */
+ * hands out: thousands of closed connections there would disturb other tests. The system still
+ * remembers those of an earlier run, and B may have that run's port again: so each run starts
+ * elsewhere, and a connection that does not come at once is given up, as connect() would wait
+ * half a minute. */
 static int connect_quietly(void) {
     static atomic_uint count;
-    struct sockaddr_in from = {.sin_family = AF_INET}, to = from;
-    to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    to.sin_port = htons(tr_nearby_port(B));
-    int one = 1, fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    assert(fd >= 0 && setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) == 0);
-    do {
-        unsigned c = count++;
-        assert(c < 200 * 10000);
-        from.sin_addr.s_addr = htonl(INADDR_LOOPBACK + 30 + c % 200);
-        from.sin_port = htons((uint16_t)(20000 + c / 200));
-    } while (bind(fd, (const struct sockaddr *)&from, sizeof(from)) != 0);
-    assert(connect(fd, (const struct sockaddr *)&to, sizeof(to)) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0);
-    return fd;
+    for (;;) {
+        struct sockaddr_in from = {.sin_family = AF_INET}, to = from;
+        to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        to.sin_port = htons(tr_nearby_port(B));
+        int one = 1, fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        assert(fd >= 0 && setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) == 0);
+        do {
+            unsigned c = (count++ + (unsigned)getpid() * 10007u) % (200 * 10000);
+            from.sin_addr.s_addr = htonl(INADDR_LOOPBACK + 30 + c % 200);
+            from.sin_port = htons((uint16_t)(20000 + c / 200));
+        } while (bind(fd, (const struct sockaddr *)&from, sizeof(from)) != 0);
+        struct pollfd p = {.fd = fd, .events = POLLOUT};
+        int failed = 0;
+        socklen_t len = sizeof(failed);
+        if ((connect(fd, (const struct sockaddr *)&to, sizeof(to)) == 0 || errno == EINPROGRESS) &&
+            poll(&p, 1, 500) == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &failed, &len) == 0 && !failed) {
+            return fd;
+        }
+        close(fd);
+    }
 }
 
 /* Requests, or what follows a good one, with some bytes replaced */
@@ -385,7 +398,7 @@ static void *random_main(void *arg) {
         ask.a[0] = 0; /* below the prime */
         char *json = tr_nearby_pair_build(&ask);
         if (i % 2) {
-            OK(tr_nearby_frame_write(&r.t, json, 5000));
+            (void)tr_nearby_frame_write(&r.t, json, 5000); /* B may have given the place away */
             tr_nearby_step_t s = {.kind = (tr_nearby_step_kind_t)(rand_r(&seed) % 3)};
             json = tr_nearby_step_build(&s);
         }
@@ -431,6 +444,7 @@ int main(int argc, char **argv) {
                  {"asking_around", test_asking_around}, {"late_choice", test_late_choice}, {"silent_crowd", test_silent_crowd},
                  {"wrong_passkeys", test_wrong_passkeys}, {"longer_pauses", test_longer_pauses},
                  {"easy_passkeys", test_easy_passkeys}, {"texts", test_pairing_text}, {"random_frames", test_random_frames}};
+    own_network();
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-nearby-XXXXXX");
     assert(mkdtemp(g_root));

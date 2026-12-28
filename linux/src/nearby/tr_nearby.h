@@ -194,8 +194,8 @@ void tr_nearby_test_goodbye(tr_nearby_t *n, const char *id, const char *ip);
 void tr_nearby_test_check(tr_nearby_t *n);
 /* Treats every device as unseen for a minute and checks them all. */
 void tr_nearby_test_expire(tr_nearby_t *n);
-/* Milliseconds in which a sender must bring 1 KiB. */
-void tr_nearby_test_idle(tr_nearby_t *n, int ms);
+/* Milliseconds in which a sender must bring 1 KiB, and its first message. */
+void tr_nearby_test_idle(tr_nearby_t *n, int ms), tr_nearby_test_offer_wait(tr_nearby_t *n, int ms);
 /* The port asked on Tailscale. Only while no instance runs. */
 void tr_nearby_test_ask_port(uint16_t port);
 /* Moves the clock of the Tailscale search and of the pauses in pairing forward. */
@@ -308,7 +308,7 @@ struct tr_nearby {
     tr_transfer_t *transfer;
     char name[64];
     int answer_timeout_ms;
-    int idle_ms;
+    int idle_ms, offer_ms; /* offer_ms: for the first message of a connection */
     void (*on_change)(void *, const tr_nearby_transfer_t *);
     void (*on_devices)(void *);
     bool (*tailnet)(void *, tr_nearby_tailnet_t *, const atomic_bool *);

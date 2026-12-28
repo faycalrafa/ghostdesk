@@ -419,6 +419,8 @@ void tr_nearby_test_check(tr_nearby_t *n) {
 
 void tr_nearby_test_idle(tr_nearby_t *n, int ms) { n->idle_ms = ms; }
 
+void tr_nearby_test_offer_wait(tr_nearby_t *n, int ms) { n->offer_ms = ms; }
+
 void tr_nearby_test_expire(tr_nearby_t *n) {
     pthread_mutex_lock(&n->mu);
     for (size_t i = 0; i < n->device_count; ++i) n->devices[i].routes[TR_NEARBY_LAN].seen_ms -= DEVICE_TTL_MS;

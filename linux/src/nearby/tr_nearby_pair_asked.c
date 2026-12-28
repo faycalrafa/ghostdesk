@@ -66,8 +66,12 @@ static tr_pairing_end_t asked_proof(tr_nearby_t *n, tr_nearby_pair_t *p, tr_near
     if (why) end = tr_pairing_ended(why, true);
     t->stop_fd[1] = -1; /* too late to cancel */
     if (!end.reason[0]) end = admit(n, p, verifier);
-    /* Paired from here on: should this get lost, the other device simply asks again. */
-    if (!end.reason[0]) (void)tr_pairing_say(t, &paired);
+    /* Paired from here on: should this get lost, the other device simply asks again. Ours says
+     * so before the other one hears it, or it would still show the attempt before. */
+    if (!end.reason[0]) {
+        tr_pairing_set_state(n, p, TR_NEARBY_PAIR_PAIRED, "");
+        (void)tr_pairing_say(t, &paired);
+    }
     OPENSSL_cleanse(&paired, sizeof(paired));
     return end;
 }

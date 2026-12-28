@@ -759,3 +759,30 @@ Deviations:
 - Step 4 (hand test on phones) is left to a separate run; `verify.md` has an empty "Device tests" section.
 - `test_nearby`, `test_nearby_tailnet` and `test_nearby_pairing` fail now and then under load; not fixed
   (the first two also on `main`).
+
+## Fix — intermittent tests
+
+Product faults (shared C, so the Android build has them too; no file under `android/` changed):
+- Deadlock: `tr_nearby_friends_due` held the friends lock while asking whether a device is listed (engine lock), and
+  the device list takes them the other way round. Accepting a friend request could freeze the whole host
+  (`net-e2e`: no answer to the hub). The lookup now runs without the friends lock.
+- Lost "yes": the asked side showed a friend request before the asker had stored it; a fast accept was turned away
+  and never sent again. The request is now kept until the asker closes the channel.
+- The asked side of a pairing told the other one "paired" before it showed that itself (`got 3/passkey, want 2/`).
+
+Test faults:
+- `test_nearby`: a raw peer of the main thread wrote to a closed connection (SIGPIPE). The library's threads still
+  abort on it; the host ignores the signal.
+- `test_nearby_tailnet`, `test_nearby_pairing`: B gives a connection's place back after the peer saw it close, so
+  connections that follow at once were turned away; client ports of an earlier run made `connect()` wait 30 s;
+  `pair_with` collided with the automatic pairing; records of the flood test were made within the 10 s that a
+  sender has for its first message (new hook `tr_nearby_test_offer_wait`); a clock moved during a Tailscale read
+  was lost; wall-clock bounds too tight.
+- All three: runs side by side shared one loopback (ports, thousands of closed connections), so they now take one
+  of their own (`own_network`, unprivileged namespaces; the machine's where not allowed).
+
+Result: each of the three tests 100 runs, 6 at a time, no failure; `ctest` without `test_mdns` 80/80; `net-e2e` 5/5.
+
+Files: `linux/src/nearby/tr_nearby{.c,.h,_channel.c,_channel.h,_devices.c,_friends.c,_friend_service.c,_pair_asked.c,
+_receive.c,_tailnet.c}`, `linux/tests/test_nearby{.c,_friends.c,_hostile.c,_pairing.c,_pairing_util.c,_relay.c,
+_tailnet.c,_util.c,_util.h}`.

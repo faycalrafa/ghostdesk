@@ -81,10 +81,22 @@ tr_nearby_pairing_t now(tr_nearby_t *n) {
     return p;
 }
 
+/* Whether `n` still has a connection over which something was said. It gives the place back
+ * after the other side has seen it close; only three from one address are let in. */
+static bool serving(tr_nearby_t *n) {
+    bool found = false;
+    pthread_mutex_lock(&n->mu);
+    for (int i = 0; i < TR_NEARBY_CONN_SLOTS; ++i) found = found || (n->conns[i].used && n->conns[i].settled);
+    pthread_mutex_unlock(&n->mu);
+    return found;
+}
+
 void pair_with(tr_nearby_t *n, const char *id) {
-    /* The last one may still be closing, on the side that did not report it here. */
-    WAIT(({ pthread_mutex_lock(&n->mu); bool free_now = !n->pair; pthread_mutex_unlock(&n->mu); free_now; }));
-    if (!tr_nearby_pair_account(n, id, g_pid, g_err, sizeof(g_err))) fprintf(stderr, "%s\n", g_err);
+    WAIT(!serving(n == A ? B : A));
+    /* The last one may still be closing, or one that began by itself may run: two devices
+     * of one account do that as soon as they are not paired. */
+    WAIT(tr_nearby_pair_account(n, id, g_pid, g_err, sizeof(g_err)) || !strstr(g_err, "Another pairing"));
+    if (g_err[0]) fprintf(stderr, "%s\n", g_err);
     assert(g_pid[0] && !g_err[0]);
 }
 

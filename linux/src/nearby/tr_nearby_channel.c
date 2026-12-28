@@ -73,6 +73,7 @@ bool tr_nearby_channel_incoming(const tr_nearby_channel_t *c) { return c->incomi
 bool tr_nearby_channel_via_bluetooth(const tr_nearby_channel_t *c) { return atomic_load(&c->via_bluetooth); }
 size_t tr_nearby_channel_queue_limit(const tr_nearby_channel_t *c) { return tr_nearby_bt_queue_limit(atomic_load(&c->via_bluetooth)); }
 void *tr_nearby_channel_tag(const tr_nearby_channel_t *c) { return c->tag; }
+void tr_nearby_channel_set_tag(tr_nearby_channel_t *c, void *tag) { c->tag = tag; }
 const char *tr_nearby_channel_service(const tr_nearby_channel_t *c) { return c->service_name; }
 int tr_nearby_channel_wake_fd(const tr_nearby_channel_t *c) { return c->wake_fd; }
 

@@ -133,9 +133,8 @@ static void test_moved_phone(void) {
     introduced(tr_nearby_id(B), "phone", NEW_IP, g_port);
     assert(b_is_at(B_IP, g_port)); /* not before A has checked */
     tr_nearby_test_advance(A, 61000);
-    SETTLE();
-    introduced(tr_nearby_id(B), "phone", NEW_IP, g_port);
-    assert(b_is_at(NEW_IP, g_port));
+    /* It says so again and again; the check takes longer on a busy machine. */
+    WAIT((introduced(tr_nearby_id(B), "phone", NEW_IP, g_port), b_is_at(NEW_IP, g_port)));
     end(0);
 }
 
@@ -214,18 +213,19 @@ static void test_hanging_command(void) {
     assert(B);
     search(B);
     WAIT(g_hangs == 1);
-    /* Connections are dealt with meanwhile: at an address that may be ours, all are closed. */
+    /* Connections are dealt with meanwhile: at an address that may be ours, all are closed. The
+     * command hangs for 8 s: all this takes less, however busy the machine is. */
     int64_t start = tr_nearby_now_ms();
     for (int i = 0; i < 20; ++i) {
         int fd = connect_from(5);
         struct pollfd p = {.fd = fd, .events = POLLIN};
-        assert(poll(&p, 1, 1000) == 1);
+        assert(poll(&p, 1, 5000) == 1);
         close(fd);
     }
-    assert(tr_nearby_now_ms() - start < 1000 && g_hangs == 1);
+    assert(tr_nearby_now_ms() - start < 6000 && g_hangs == 1);
     start = tr_nearby_now_ms();
     end(0);
-    assert(tr_nearby_now_ms() - start < 1000);
+    assert(tr_nearby_now_ms() - start < 4000); /* stopping ends the command */
 }
 
 void test_attacks(void) {

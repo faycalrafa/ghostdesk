@@ -327,9 +327,13 @@ void *tr_nearby_tailnet_main(void *arg) {
     search_t s = {.read_ms = NEVER};
     for (;;) {
         if (read_due(n, &s)) {
+            pthread_mutex_lock(&n->mu);
+            int64_t ahead = n->clock_ahead_ms;
+            pthread_mutex_unlock(&n->mu);
             read_tailnet(n, &s);
             pthread_mutex_lock(&n->mu);
-            s.read_ms = tr_nearby_tailnet_ms(n);
+            /* A test may move the clock while the network is read; that time counts. */
+            s.read_ms = tr_nearby_tailnet_ms(n) - (n->clock_ahead_ms - ahead);
             pthread_mutex_unlock(&n->mu);
         }
         int64_t sleep = ask_due(n, &s);

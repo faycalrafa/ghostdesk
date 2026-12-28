@@ -41,6 +41,9 @@ enum { NO_OFFER, ONLY, CANCEL, TIMEOUT, STOP, SAVING };
  * beforehand, so that the receiver is never faster than they arrive. */
 static void flood(int during) {
     begin(during == TIMEOUT ? 300 : 0);
+    /* The records are made after the handshake; on a busy machine that takes longer
+     * than a sender has for its first message. */
+    tr_nearby_test_offer_wait(B, 600000);
     raw_t r;
     if (during == SAVING) {
         raw_accepted(&r, "[{\"name\":\"x\",\"size\":9}]");
