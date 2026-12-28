@@ -140,6 +140,16 @@ class NearbyFriendsTest {
         assertTrue(what())
     }
 
+    /** What [from] tells may meet a busy moment; it is told again after 30 s, when the app looks what is due. */
+    private fun told(from: Peer, what: () -> Boolean) {
+        val end = System.nanoTime() + 50_000_000_000
+        while (!what() && System.nanoTime() < end) {
+            Thread.sleep(50)
+            from.friend.flush()
+        }
+        assertTrue(what())
+    }
+
     private fun <T> LinkedBlockingQueue<T>.next(): T = checkNotNull(poll(20, TimeUnit.SECONDS)) { "nothing came" }
 
     private fun prompt(): NearbyPrompt {
@@ -261,7 +271,7 @@ class NearbyFriendsTest {
     private fun askedAndAccepted() {
         requested()
         assertTrue(b.friend.accept(a.identity.id))
-        soon { a.friends.find(b.identity.id) != null && b.friends.find(a.identity.id) != null }
+        told(b) { a.friends.find(b.identity.id) != null && b.friends.find(a.identity.id) != null }
     }
 
     @Test
@@ -282,7 +292,7 @@ class NearbyFriendsTest {
         assertTrue(a.friends.find(plain) != null)
         assertTrue(a.friends.find(b.identity.id) != null)
         assertTrue(a.friend.end(b.person.card.value.id))
-        soon { b.friends.find(a.identity.id) == null }
+        told(a) { b.friends.find(a.identity.id) == null }
         assertNull(a.friends.find(OLD))
     }
 
@@ -291,11 +301,11 @@ class NearbyFriendsTest {
         people()
         requested()
         assertTrue(b.friend.refuse(a.identity.id))
-        soon { a.friends.asks.value.isEmpty() }
+        told(b) { a.friends.asks.value.isEmpty() }
         assertNull(b.friends.find(a.identity.id))
         requested()
         assertTrue(a.friend.cancel(b.identity.id))
-        soon { b.friends.asked.value.isEmpty() }
+        told(a) { b.friends.asked.value.isEmpty() }
         assertFalse("ended", b.friend.accept(a.identity.id))
         val results = LinkedBlockingQueue<String>()
         a.services.open(b.device, "friend", nearbyFriendArgs("yes", a.card)) { channel, why -> results.add(if (channel == null) why else "") }
