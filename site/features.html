@@ -65,7 +65,7 @@
 
   <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
     <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
-    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes the next release. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet when you switch that on. There is no server of ours.</p>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes version 3.1.0. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet when you switch that on. There is no server of ours.</p>
 
     <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
     <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
@@ -78,7 +78,7 @@
     <section id="calls" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Calls</h2>
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Call</span> in a chat. It rings on every device of the other person in reach for 45 seconds. Each side can mute and add its camera or screen, and can ask to see or control the other screen; the other one decides each time. On your own devices the same starts from the device page without ringing. It replaces Talk live.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before each screen share. Both sides need this version. Without a direct way or a node the call does not connect over the Internet. Not yet run between two real devices.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before each screen share. Both sides need this version. Without a direct way or a node the call does not connect over the Internet. Tried between a computer and an Android emulator, not yet on a physical phone.</p>
     </section>
 
     <section id="qr" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -96,7 +96,7 @@
     <section id="internet" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Over the Internet</h2>
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Switch on <span class="text-ink">Reach me over the internet</span>, then somebody who knows your username and device code can add you with <span class="text-ink">Add by username</span>. Devices connect directly, else through a node, else messages and call setup go through public Nostr relays. There is no server of ours and no account with anybody.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Off by default. Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents; DHT nodes see an address and a random-looking number. Neither hides who talks to whom. Direct connections work for most pairs of routers, not all. Not yet run between two real devices.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Off by default. Whoever knows the username and device code can learn the device's internet address. Nostr relays see addresses and times, not contents; DHT nodes see an address and a random-looking number. Neither hides who talks to whom. Direct connections work for most pairs of routers, not all. Tried between a computer and an Android emulator, not yet on a physical phone.</p>
     </section>
 
     <section id="desktop-app" class="mt-4 bg-surface rounded-2xl p-5 hairline">
