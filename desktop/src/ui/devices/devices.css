@@ -36,6 +36,8 @@
 
 .personLine { display: flex; align-items: center; gap: var(--space-2); }
 .personLine > .row { flex: 1; min-width: 0; }
+/* The way is said in full, also beside two buttons. */
+.personLine .rowText { white-space: normal; }
 .personLine > .iconButton { flex: none; }
 .personLine > .iconButton:last-child { margin-right: var(--space-2); }
 .card > .personLine > .row { padding: 10px 16px; border-radius: 0; }
