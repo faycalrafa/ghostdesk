@@ -41,13 +41,19 @@ Not run: the Windows checks (paused), pictures of the site in a browser.
 - The settings key of the outer search is `nearbyOuter`; `reach.md` R2 said `outer`.
 - `linux/CONTEXT.md` had one paragraph twice; `android/CONTEXT.md` still named the removed live talk.
 
-## Faults seen and not fixed (timing, under load)
+## Timing faults, fixed afterwards
 
-- `test_nearby` (SIGPIPE) and `test_nearby_tailnet` (assertion at line 264): both fail the same way on a build of
-  `main`, so they are older than this run.
-- `test_nearby_pairing`: once, `B: got 3/passkey, want 2/`. The test reads the state of the attempt before; neither
-  it nor the pairing code changed in this run. Not reproduced in 25 repeats.
-- `net-e2e`: the one failed run above; cause not proven, load is the likely one.
+The intermittent failures listed by earlier runs were traced (`changes.md`, "Fix — intermittent tests"): a lock-order
+deadlock and a lost acceptance in friend requests, a pairing state told to the peer before it was shown, and faults in
+the tests themselves. Open, seen once and not reproduced: an acceptance waits until the asker is listed again if it
+is not listed at the moment of accepting.
+
+## Final run, after all fixes
+
+Linux full, headless and hooks build; `ctest` without `test_mdns` 80/80; `reach-e2e` 3 of 3; `net-e2e` (plain and
+`--android`), `nearby-e2e` (plain, `--chat`, `--android`) pass; web tests 164/164 and web smoke; desktop types, 112
+tests and build; Android `testDebugUnitTest lintDebug minifyReleaseWithR8`; `check_ui.py`: no finding.
+
 - The build folders had kept the version 3.0.1 in their CMake cache; they were configured again with 3.1.0.
 
 ## Device tests
@@ -107,11 +113,11 @@ Checks after the fixes: Android `testDebugUnitTest lintDebug` pass; desktop type
 - [x] `linux/CONTEXT.md`, `android/CONTEXT.md` updated (the others were updated by their slices)
 - [x] `icm/docs/features.md`, now split into `icm/docs/features/`, `reach.md`, `history.md`, `roadmap-todos.md`,
   `site-coverage.json`, `README.md`, `site/`
-- [ ] Run archived to `icm/_archive/runs/` and indexed
+- [x] Run archived to `icm/_archive/runs/` and indexed
 
 ## Post-run repo status and audit
 
-- **Repo status:** docs, site and two source lines changed, `icm/docs/features/` new; nothing committed.
+- **Repo status:** committed on branch `reach-and-calls`.
 - **Performance:** the debug APK grew by about 35 MB (WebRTC library).
 - **Code architecture:** `check_caps.py` 0 violations.
 - **Security:** no separate review was made in this slice.
@@ -121,8 +127,11 @@ Checks after the fixes: Android `testDebugUnitTest lintDebug` pass; desktop type
 - The feature catalog passed 500 lines, so its details moved to `icm/docs/features/`
   (`icm/_rules/12-feature-catalog.md`); the summary table stayed.
 - The `Talk Live` entry was removed, not marked deprecated; `history.md` keeps the record.
+- The release is published with calls, screen control and Internet reach tried only with an emulator; the site and
+  feature pages say so.
+- A stranger's first message is shown without a prompt; writing back accepts, `Block` blocks.
 - The site's "Zero relay servers" became "No server of ours", as Internet reach can use public relays.
 
 ## Verdict
 
-pass, with the timing faults above and the device tests partly done (emulator only, no OnePlus 8T) — recorded in `check.md`.
+pass, with the device tests partly done (emulator only, no OnePlus 8T) — recorded in `check.md`.
