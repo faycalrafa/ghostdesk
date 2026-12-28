@@ -31,7 +31,7 @@ All on the development computer, 2026-12-28. Logs were kept in the session's scr
 | `check_icm.py --require-clean-specs` | 1 violation: this run is not archived yet (done after verification) |
 | Live health check (`curl .../api/status`) | HTTP 403 from the installed 3.0.1 service, which was not touched |
 
-Not run: the Android screen tests on an emulator, the Windows checks (paused), pictures of the site in a browser.
+Not run: the Windows checks (paused), pictures of the site in a browser.
 
 ## Faults found and fixed (`icm/_rules/02-auto-plan.md` §5)
 
@@ -51,6 +51,56 @@ Not run: the Android screen tests on an emulator, the Windows checks (paused), p
 - The build folders had kept the version 3.0.1 in their CMake cache; they were configured again with 3.1.0.
 
 ## Device tests
+
+2026-12-28, by the testing agent. Devices: an Android 14 emulator (x86_64, behind its own NAT, so on the inner side of
+a router) with the signed release APK; this computer with up to three separate 3.1.0 test hosts (own HOME, test
+usernames, installed 3.0.1 untouched); the desktop app of the tree against the first, with Chromium's fake camera and
+microphone. Pictures: `dist/shots/device/` (not in git).
+
+**The OnePlus 8T could not be tested.** It first did not answer at 192.168.1.19; later it was seen on 192.168.0.173,
+but adb answered "offline" or "failed to connect" on each port tried. The Pixel 5 was not touched. Both phones, and the
+installed host, showed up as nearby devices in the test hosts; nothing was sent to them.
+
+| Area | Result |
+|---|---|
+| Phone and computer list each other across a router | pass with the emulator behind NAT (the phone listed devices of the outer network). Right after a restart of the app or a host, a test host on a random port stayed `Offline` until `Scan nearby`; a second test host cannot use port 7445, so the 5 s and 15 s times were not measured |
+| Friend request from the phone, desktop `Accept`/`Refuse` and the lasting notification | pass (`Accept`; `Refuse` not tried) |
+| One entry for each person with the username | pass in the friends lists |
+| Chat both ways, delivered ticks | pass |
+| `lightsout://add` friend link (QR text) by `am start` | pass: asks on the phone, friends without a further question |
+| `Add my own device` link from another app | refused with "scan the code with Lightsout", as designed |
+| Scanning a QR code with a camera | not tried: no camera that can see the screen |
+| Own account by username and passkey: pairing by itself | pass |
+| Call computer to phone and phone to computer | **failed: the release app crashed on answering**; fixed, then pass |
+| Sound and camera in a call | pass: packets both ways, pictures both ways (fake devices; the emulator has no audible sound, so sound was not heard) |
+| Ask to see and to control the phone's screen in a call | pass: the app's question, Android's own question, picture on the computer, `Home` and a tap opened an app. One first try ended as refused while the machine was at load 30 to 70; not reproduced |
+| Own phone from the device page (`See and control`) | pass: notification, Android's question, picture, control |
+| Channel: seen by the phone, joined; locked channel asks the owner, `Let in` | pass |
+| Node: message to an absent friend, writer stopped, receiver started | pass after a fix: kept, delivered once, then `Delivered` on the phone |
+| `Reach me over the internet` (real DHT and relays, test names) | **failed on the phone: nothing was ever found**; fixed, then `Add by username` found a hidden-from-search test host, the request arrived and was accepted. Computer to computer passed at once |
+| Internet with one side on mobile data; no direct way, through Nostr only | not tried: both sides share one internet connection |
+| Hotspot, Bluetooth, older version (3.0.x) as peer, sharing the computer's screen, Android TV | not tried |
+| Android screen tests on the emulator | 7 of 8 pass in the first run; `sharingNeedsAnUncoveredTap` failed once on the slow first boot and passed twice alone |
+
+### Faults found by these tests and fixed
+
+- Release APK: every call killed the app (`JNI DETECTED ERROR`, loading WebRTC). R8 removed `org.jni_zero`; keep rule
+  added (`android/app/proguard-rules.pro`). Debug builds and unit tests cannot see this.
+- Android Internet reach: port 7445 is held by the beacon, the failed bind closes the socket, and the fallback then
+  failed, so no STUN or DHT packet was ever sent (`reach/NetSocket.kt`).
+- A friend who never had a channel open counted as an old version: "Update the app", the message stayed out of the node
+  and the thread had the device's name (`gd_chat.c`, `gd_chat_actions.c`, `ChatWho.kt`, `ChatService.kt`). Three
+  asserts of `test_chat` and `test_chat_media` follow the new place of such a history.
+- Desktop: after the first message the open chat said "This device is no longer here" (`shell/Shell.tsx`).
+- Desktop and Android: no `Call` button for a friend before the first message (`chat/Thread.tsx`, `ChatScreen.kt`).
+  Not seen again on screen after the change.
+- Desktop: the own camera covered `Recent apps` while controlling a phone (`call/call.css`). Not seen again with the
+  camera on after the change.
+
+Checks after the fixes: Android `testDebugUnitTest lintDebug` pass; desktop types and 112 tests pass; `ctest` 80 of
+81 (`test_nearby_pairing` aborted in `pair_with`, in files that were being changed at the same time);
+`nearby-e2e --chat` and `--android` pass (`--android` failed once under load); `check_caps`, `links`, `check_icm`,
+`check_ui` clean.
 
 ## Context Sync
 
@@ -75,4 +125,4 @@ Not run: the Android screen tests on an emulator, the Windows checks (paused), p
 
 ## Verdict
 
-pass, with the timing faults above and the device tests still to do — recorded in `check.md`.
+pass, with the timing faults above and the device tests partly done (emulator only, no OnePlus 8T) — recorded in `check.md`.

@@ -148,6 +148,7 @@ internal class ChatOwner(
     override fun paired(): List<String> = trust.devices.value.map { it.id }
     override fun friend(id: String): Boolean = !trust.removed(id) && friendStore.find(id) != null
     override fun friends(): List<String> = friendStore.list.value.map { it.id }
+    override fun cardOf(device: String): PersonCard? = friendStore.find(device)?.card?.takeIf { !trust.removed(device) }
 }
 
 /** What the walkie-talkie asks for a live talk (K7). */

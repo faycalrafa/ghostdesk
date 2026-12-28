@@ -217,8 +217,11 @@ static void test_version_1(void) {
     fresh(&g_a, "va");
     g_b = (side_t){.name = "vb", .old = true};
     start_side(&g_b);
-    befriend(&g_a, &g_b);
-    befriend(&g_b, &g_a);
+    /* A friendship with version 1 holds no card, on either side. */
+    side_t was_a = g_a, was_b = g_b;
+    was_a.person = was_b.person = NULL;
+    befriend(&g_a, &was_b);
+    befriend(&g_b, &was_a);
     introduce(g_a.n, g_b.n);
     assert(act(&g_a, "open", g_b.id, NULL) == 200 && act(&g_b, "open", g_a.id, NULL) == 200);
     assert(act(&g_a, "send", g_b.id, "to the old one") == 200);
@@ -276,11 +279,11 @@ static void test_two_devices(void) {
     /* The same message from both: stored once, acknowledged twice. */
     assert(act(&g_a, "send", b, "from both") == 200 && act(&g_c, "send", b, "from both") == 200);
     char path[600], line[1024];
-    snprintf(path, sizeof(path), "%s/ghostdesk/chat/%s.jsonl", g_a.config, b);
+    snprintf(path, sizeof(path), "%s/ghostdesk/chat/%s.jsonl", g_a.config, g_b.who);
     FILE *f = fopen(path, "r");
     assert(f && fgets(line, sizeof(line), f) && fclose(f) == 0);
     stop_side(&g_c);
-    snprintf(path, sizeof(path), "%s/ghostdesk/chat/%s.jsonl", g_c.config, b);
+    snprintf(path, sizeof(path), "%s/ghostdesk/chat/%s.jsonl", g_c.config, g_b.who);
     assert((f = fopen(path, "w")) && fputs(line, f) >= 0 && fclose(f) == 0);
     start_side(&g_c);
     introduce(g_a.n, g_b.n);

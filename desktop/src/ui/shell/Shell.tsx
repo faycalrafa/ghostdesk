@@ -70,7 +70,9 @@ function ChatsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   if (place.channels) return ChannelsPart({ app, devices });
   const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
   const all = [...open, ...others];
-  const entry = all.find((item) => item.id === place.chat) ?? (wide && !place.chat ? open[0] : undefined);
+  // The first message turns a device's chat into its person's: what was opened by the device stays open.
+  const chosen = all.find((item) => item.id === place.chat) ?? open.find((item) => item.thread?.ids?.includes(place.chat ?? ''));
+  const entry = chosen ?? (wide && !place.chat ? open[0] : undefined);
   return {
     list: <ChatList app={app} devices={devices} chosen={entry?.id ?? ''} />,
     page: entry ? <ThreadPage key={entry.id} app={app} entry={entry} /> : nothing(t(place.chat ? 'hub.gone' : 'desk.chooseChat')),

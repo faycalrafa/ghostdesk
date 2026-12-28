@@ -15,3 +15,5 @@
 .sharedScreen.controlled:has(.phoneKeys) { --phone-keys: 60px; }
 .phoneKeys { display: flex; flex: none; justify-content: center; align-items: center; gap: var(--space-3); height: 60px; background: var(--bg-surface); }
 .phoneKeys .button { height: 44px; }
+/* The own camera stays above the phone's keys. */
+.callStage:has(.phoneKeys) .callSelf { bottom: 76px; }

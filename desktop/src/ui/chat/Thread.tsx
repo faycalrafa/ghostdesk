@@ -174,7 +174,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>
         </div>
         <div className="headEnd">
-          {thread && full && !blocked && <IconButton icon="call" label={t('desk.call', { name })} disabled={!online} onClick={() => void act('callStart', id)} />}
+          {(thread || device?.relation === 'friend') && full && !blocked && <IconButton icon="call" label={t('desk.call', { name })} disabled={!online} onClick={() => void act('callStart', id)} />}
           <Menu label={t('hub.chat.more')} items={items} />
         </div>
       </PageHead>

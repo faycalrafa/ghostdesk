@@ -231,7 +231,7 @@ static void test_name(void) {
     fill_file(path, 1000, 6);
     assert(send_file(path) == 200);
     stop_side(&g_a);
-    snprintf(log, sizeof(log), "%s/ghostdesk/chat/%s.jsonl", g_a.config, g_b.id);
+    snprintf(log, sizeof(log), "%s/ghostdesk/chat/%s.jsonl", g_a.config, g_b.who); /* a friend's card names the person */
     FILE *f = fopen(log, "r");
     assert(f && fgets(line, sizeof(line), f) && fclose(f) == 0);
     char *name = strstr(line, "plain.bin");

@@ -233,6 +233,7 @@ int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *o
     }
     char id[GD_CHAT_ID_LEN + 1] = "";
     pthread_mutex_lock(&c->mu);
+    if (!none) gd_chat_adopt(c, given);
     if (!none && !gd_chat_resolve(c, given, id)) id[0] = '\0';
     int status = act(c, what, given, id, body, err, cap);
     pthread_mutex_unlock(&c->mu);

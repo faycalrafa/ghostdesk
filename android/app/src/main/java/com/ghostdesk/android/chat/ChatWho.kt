@@ -4,6 +4,7 @@ import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.PERSON_NO_NAME
 import com.ghostdesk.android.nearby.PERSON_WAS_MAX
 import com.ghostdesk.android.nearby.PersonCard
+import com.ghostdesk.android.nearby.personName
 import com.ghostdesk.android.nearby.personId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +29,24 @@ interface ChatPeople {
     fun paired(): Collection<String>
     fun friend(id: String): Boolean
     fun friends(): Collection<String>
+
+    /** The card that a friendship holds for this device. */
+    fun cardOf(device: String): PersonCard? = null
+}
+
+/**
+ * A friend can be written to before any channel was open: the card of the friendship says who they are and that they
+ * speak version 2, so that a node keeps the message too.
+ */
+internal fun ChatService.adopt(id: String) {
+    val card = people.cardOf(id)?.takeIf { it.names(id) } ?: return
+    if (book.find(follow(id))?.card != null) return
+    val (person, known) = meet(id, card) ?: return
+    val k = book.find(person)?.takeIf { known } ?: return
+    cardName(card).takeIf { it.isNotEmpty() }?.let { k.name = personName(it) }
+    book.changed(k)
+    book.save()
+    publish()
 }
 
 /** One of the owner's own devices, this one too. */

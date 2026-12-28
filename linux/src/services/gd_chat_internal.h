@@ -128,6 +128,8 @@ bool gd_chat_resolve(gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1])
 void gd_chat_follow(const gd_chat_t *c, const char *id, char out[GD_CHAT_ID_LEN + 1]);
 /* One history into another; what is in memory of both is read again. */
 void gd_chat_join(gd_chat_t *c, const char *from, const char *to);
+/* With the lock held: the contact of a friend's device gets the card of the friendship. */
+void gd_chat_adopt(gd_chat_t *c, const char *device);
 void gd_chat_forget_thread(gd_chat_t *c, const char *contact); /* in memory only */
 /* The contact, made and numbered when there is none; NULL when there is no room. */
 gd_contact_t *gd_chat_contact(gd_chat_t *c, const char *id);

@@ -64,13 +64,22 @@ internal fun netOwnAddresses(): List<ByteArray> = runCatching {
 
 /** The one UDP socket, on the default network; a thread reads it and gives each packet to [got]. */
 internal class NetSocket(bind: (DatagramSocket) -> Unit, got: (ByteArray, ByteArray) -> Unit) {
-    private val socket = DatagramSocket(null as java.net.SocketAddress?).apply {
-        runCatching { bind(this) }.onFailure { AppLog.w("Internet", "The socket stays on no network: ${it.javaClass.simpleName}") }
+    private val socket = try {
+        open(bind, PORT)
+    } catch (_: IOException) {
+        open(bind, 0) // a new socket: Android closes one whose bind failed
+    }
+
+    private fun open(bind: (DatagramSocket) -> Unit, port: Int): DatagramSocket {
+        val made = DatagramSocket(null as java.net.SocketAddress?)
+        runCatching { bind(made) }.onFailure { AppLog.w("Internet", "The socket stays on no network: ${it.javaClass.simpleName}") }
         try {
-            bind(InetSocketAddress(PORT))
-        } catch (_: IOException) {
-            bind(InetSocketAddress(0))
+            made.bind(InetSocketAddress(port))
+        } catch (e: IOException) {
+            made.close()
+            throw e
         }
+        return made
     }
 
     val port: Int get() = socket.localPort

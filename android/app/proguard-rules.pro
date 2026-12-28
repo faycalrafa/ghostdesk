@@ -22,6 +22,9 @@
 
 # The WebRTC library is called from its own native code.
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+# Named by jni_zero's own code, not shipped in the library and not used here.
+-dontwarn org.jni_zero.JniZeroJni
 
 # liblo.so calls these by name.
 -keep interface com.ghostdesk.android.reach.NetCallbacks { *; }

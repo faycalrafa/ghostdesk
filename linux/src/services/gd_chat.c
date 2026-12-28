@@ -166,6 +166,22 @@ static bool meet(gd_chat_t *c, const char *device, const tr_card_t *card, link_t
     return true;
 }
 
+/* A friend who never had a channel: the friendship's card names them and says version 2. */
+void gd_chat_adopt(gd_chat_t *c, const char *device) {
+    tr_card_t card;
+    char now[GD_CHAT_ID_LEN + 1];
+    link_t l;
+    bool kept = tr_nearby_friends_card(tr_nearby_friends_of(c->n), TR_NEARBY_FRIENDS, device, &card);
+    if (!kept || !tr_card_names(&card, device)) return;
+    gd_chat_follow(c, device, now);
+    const gd_contact_t *had = gd_contacts_find(c->contacts, now);
+    if ((had && had->card) || !meet(c, device, &card, &l) || !l.v2) return;
+    gd_contact_t *k = gd_contacts_find(c->contacts, l.contact);
+    if (!k) return;
+    if (strcmp(card.name, TR_CARD_NO_NAME) != 0) tr_card_clean_name(card.name, k->name);
+    (void)(gd_contacts_changed(c->contacts, k), gd_chat_save(c));
+}
+
 /* Is a friend device known to be on this person's card? It has to have shown that card itself. */
 bool gd_chat_friends_person(const gd_chat_t *c, const tr_card_t *card) {
     for (size_t i = 0; i < card->count; ++i) {

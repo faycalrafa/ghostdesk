@@ -260,7 +260,8 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
     )
     ConversationView(
         Conversation(
-            title, online, thread?.blocked == true, thread == null || thread.v2, thread?.talk,
+            title, online, thread?.blocked == true, thread == null || thread.v2,
+            thread?.talk ?: ChatTalk.ASK.takeIf { friends.any { it.id == id } }, // a friend can be called before the first message
             thread?.messages.orEmpty().filter { it.kind != ChatKind.REACT && !it.gone }, thread?.reactions.orEmpty(),
             draft, quote, problem, fetches, voice, recording, canRecord, saves, asks.keys.toList()
         ),

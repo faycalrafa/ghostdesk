@@ -300,7 +300,7 @@ class ChatService(
     private fun target(id: String, plain: Boolean): Pair<ChatContact?, String?> {
         if (!ready()) return null to NOT_SAVED
         if (!chatIdOk(id)) return null to "That device is not known."
-        val target = resolve(id) ?: return null to "That is one of your own devices."
+        val target = resolve(id.also(::adopt)) ?: return null to "That is one of your own devices."
         val k = reach(id, target) ?: return null to "That device is not known."
         if (k.blocked) return null to "You blocked this device."
         return if (!plain && k.id in old) null to "Update the app on ${k.name}'s device." else k to null
@@ -398,7 +398,7 @@ class ChatService(
 
     @Synchronized
     fun read(id: String) {
-        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
+        val contact = if (ready() && chatIdOk(id)) resolve(id.also(::adopt)) else null
         unnotify(contact ?: id)
         if (contact == null || book.find(contact) == null) return
         val log = log(contact)
