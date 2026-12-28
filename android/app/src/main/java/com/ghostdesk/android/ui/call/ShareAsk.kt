@@ -67,6 +67,7 @@ internal fun ShareAsk() {
         if (data == null) calls.say(what, false) else calls.share(data) { calls.say(what, true) }
     }
     fun allow() {
+        calls.agreeing(what)
         if (control && !hands) explain = true
         else if (view.screen) calls.say(what, true)
         else projection()
@@ -82,7 +83,7 @@ internal fun ShareAsk() {
     val look = state.screenMode && state.incoming
     LaunchedEffect(look, hands) { if (look && control && hands && view.screen) calls.say(what, true) }
     if (look && !explain && !(control && !hands)) return
-    if (explain || look) Explain(name) { calls.say(what, false) } else Question(
+    if (explain || look) Explain(name, { calls.agreeing(what) }) { calls.say(what, false) } else Question(
         if (control) "$name wants to see and control your screen." else "$name wants to see your screen.",
         if (control) "Allow control" else "Share screen", state.id + what, { calls.say(what, false) }, ::allow
     )
@@ -107,7 +108,7 @@ private fun Question(title: String, yes: String, key: String, refuse: () -> Unit
 }
 
 @Composable
-private fun Explain(name: String, close: () -> Unit) {
+private fun Explain(name: String, opening: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = close,
@@ -120,7 +121,7 @@ private fun Explain(name: String, close: () -> Unit) {
             if (Build.VERSION.SDK_INT >= 33) Text("If it is greyed out: App info → ⋮ → Allow restricted settings.")
         },
         dismissButton = { TextButton(close, Modifier.tvFocus()) { Text("Cancel") } },
-        confirmButton = { TextButton({ openAccessibility(context) }, Modifier.tvFocus()) { Text("Open settings") } }
+        confirmButton = { TextButton({ opening(); openAccessibility(context) }, Modifier.tvFocus()) { Text("Open settings") } }
     )
 }
 

@@ -152,7 +152,11 @@ Release APK 3.1.0 installed over 3.0.1 (data kept), against a separate 3.1.0 tes
   ways; calls both ways, camera both ways; phone's screen seen in a call, also after turning; asking for control leads
   to Accessibility; locked channel with `Ask to join` and `Let in`, talking; removing the friend. No crash.
 - The installed host and the Pixel found the OnePlus 8T behind the outer router (192.168.1.x).
-- Not tried: control itself (the accessibility service is off), QR by camera, mobile data, node and Internet reach.
+- Pass, with Accessibility on: control in a call by tap, swipe, `Back`, `Home` and `Recent apps`; nothing after `Stop`;
+  inside Lightsout itself a friend can only press `Home`, as designed.
+- Fault, fixed: the 30 s of a question about the screen ran on while Android's own question or the accessibility page
+  was open, and the yes was then lost (`CallService.agreeing`). Probably also the one refusal seen on the emulator.
+- Not tried: QR by camera, mobile data, node and Internet reach.
 - Fault, fixed: a friend without a card whose device had been removed on another own device was deleted by the clean-up
   there, and the deletion was passed on to every own device (`tr_nearby_friends_prune`, `NearbyFriends.prune`).
 - Fault, fixed: a cleared chat showed `?` for the name on Android; the desktop app lost the page.

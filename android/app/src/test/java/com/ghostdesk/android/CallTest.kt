@@ -1,5 +1,6 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.call.CALL_AGREE_MS
 import com.ghostdesk.android.call.CALL_ASK_MS
 import com.ghostdesk.android.call.CALL_RING_MS
 import com.ghostdesk.android.call.captureSize
@@ -287,6 +288,17 @@ class CallTest {
         pump()
         assertEquals("", b.state.ask)
         assertEquals(2, a.state.refused)
+
+        a.service.ask("control") // agreed to, while Android still asks: the question waits
+        pump()
+        b.service.agreeing("control")
+        now += CALL_ASK_MS
+        b.service.tick()
+        assertEquals("control", b.state.ask)
+        now += CALL_AGREE_MS
+        b.service.tick()
+        pump()
+        assertEquals("", b.state.ask)
 
         allow(a, b)
         a.service.hangUp()

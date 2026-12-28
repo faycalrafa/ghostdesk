@@ -26,6 +26,7 @@ private const val SDP_MAX = 60_000
 private const val ICE_MAX = 1000
 private const val MID_MAX = 16
 internal const val CALL_ASK_MS = 30_000L // a question not answered by then counts as no
+internal const val CALL_AGREE_MS = 180_000L // its owner said yes, and is at Android's question or the accessibility page
 private val WHATS = setOf("screen", "control")
 
 /** Any thread. */
@@ -214,6 +215,11 @@ internal class CallService(
         call = call.copy(ask = "", given = if (what == "control") yes else call.given)
         publish()
         true
+    }
+
+    /** The owner agrees; Android's part of the answer may take longer than the question lasts. */
+    fun agreeing(what: String) = synchronized(lock) {
+        if (call.phase == CallPhase.OPEN && call.ask == what) askedUntil = clock() + CALL_AGREE_MS
     }
 
     fun stopWhat(what: String): Boolean = synchronized(lock) {

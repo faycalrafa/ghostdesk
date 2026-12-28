@@ -169,6 +169,7 @@ class CallHub internal constructor(
 
     fun ask(what: String): Boolean = service.ask(what)
     fun say(what: String, yes: Boolean): Boolean = service.say(what, yes)
+    fun agreeing(what: String) = service.agreeing(what)
     fun stopControl(): Boolean = service.stopWhat("control")
 
     /** Any thread: see [CallService.controls]. */
