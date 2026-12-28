@@ -204,7 +204,10 @@ internal class NearbyLanMesh(
         }
     }
 
-    /** With [now], for an address just heard or found, it is asked at once unless it was in the last 10 s. */
+    /**
+     * With [now], for an address just heard or found, it is asked at once unless it was in the last 10 s. What others only
+     * tell of says nothing about a device that is listed: only its own answers keep it, or two would keep a gone one for ever.
+     */
     fun addHints(hints: List<Pair<String, Int>>, now: Boolean = false) = worker.execute {
         guarded {
             if (looking == null) return@guarded
@@ -217,8 +220,10 @@ internal class NearbyLanMesh(
                 val key = "$ip:$port"
                 val existing = targets[key]
                 if (existing != null) {
-                    existing.seenMs = time
-                    existing.misses = 0
+                    if (now || existing.device == null) {
+                        existing.seenMs = time
+                        existing.misses = 0
+                    }
                     if (now && time - existing.askedMs >= MESH_HINT_ASK_MS) existing.askedMs = MESH_NEVER
                 } else {
                     if (targets.size >= MESH_HINTS_MAX) {

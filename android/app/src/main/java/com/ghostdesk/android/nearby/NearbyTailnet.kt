@@ -247,8 +247,10 @@ internal class NearbyTailnet(
                 val k = key(ip, port)
                 val existing = targets[k]
                 if (existing != null) {
-                    existing.seenMs = now
-                    existing.misses = 0
+                    if (existing.device == null) { // a listed one is kept by its own answers alone
+                        existing.seenMs = now
+                        existing.misses = 0
+                    }
                 } else {
                     val hinted = targets.entries.filter { it.value.hinted }
                     if (hinted.size >= MESH_HINTS_MAX) {

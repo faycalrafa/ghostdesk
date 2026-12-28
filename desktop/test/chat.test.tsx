@@ -26,7 +26,7 @@ test('conversations come newest first, then who one can write to, and one’s ow
   expect(others).toEqual([]);
   const fresh = chatEntries([], devices);
   expect(fresh.open).toEqual([]);
-  expect(fresh.others.map((entry) => entry.name)).toEqual(['karim', 'Nokia G42', 'Samira’s laptop']);
+  expect(fresh.others.map((entry) => entry.name)).toEqual(['karim', 'Samira’s laptop']);
 });
 
 test('a person’s device in reach is not listed beside the person', () => {

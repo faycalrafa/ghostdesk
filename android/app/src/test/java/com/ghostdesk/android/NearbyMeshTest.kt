@@ -2,15 +2,23 @@ package com.ghostdesk.android
 
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHello
+import com.ghostdesk.android.nearby.NearbyLanMesh
 import com.ghostdesk.android.nearby.NearbyPeerHint
 import com.ghostdesk.android.nearby.NearbyPeerIpStore
 import com.ghostdesk.android.nearby.NearbyRoute
 import com.ghostdesk.android.nearby.NearbyRouteKind
+import com.ghostdesk.android.nearby.NearbySubnet
 import com.ghostdesk.android.nearby.collectPeerHints
 import com.ghostdesk.android.nearby.isShareableIpv4
 import com.ghostdesk.android.nearby.splitMeshHints
+import java.io.IOException
 import java.net.InetAddress
 import java.nio.file.Files
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +61,41 @@ class NearbyMeshTest {
         assertEquals("Old", parsed.name)
         assertTrue(parsed.ips.isEmpty())
         assertTrue(parsed.peers.isEmpty())
+    }
+
+    @Test
+    fun aDeviceThatLeftIsNotKeptByWhatOthersTell() {
+        val worker = Executors.newSingleThreadScheduledExecutor()
+        val now = AtomicLong(0)
+        val alive = AtomicBoolean(true)
+        val asked = AtomicInteger()
+        val shown = AtomicReference(emptyList<NearbyDevice>())
+        val address = InetAddress.getByName("192.168.1.8")
+        val mesh = NearbyLanMesh(worker, { listOf(NearbySubnet(address, 24)) }, { _, port, _ ->
+            asked.incrementAndGet()
+            if (!alive.get()) throw IOException("gone")
+            NearbyDevice("b".repeat(32), "phone", "phone", address, port)
+        }, now::get) { shown.set(it) }
+        fun soon(what: String, test: () -> Boolean) {
+            val end = System.nanoTime() + 5_000_000_000
+            while (!test()) assertTrue(what, System.nanoTime() < end).also { Thread.sleep(10) }
+        }
+        try {
+            mesh.browse(true, "a".repeat(32))
+            mesh.addHints(listOf("192.168.1.8" to 7000), now = true)
+            soon("listed") { shown.get().size == 1 }
+            alive.set(false)
+            for (round in 2..3) {
+                now.addAndGet(60_000)
+                mesh.addHints(listOf("192.168.1.8" to 7000)) // another device still tells of it
+                worker.submit { mesh.tick() }.get()
+                soon("asked again") { asked.get() >= round }
+                worker.submit {}.get()
+            }
+            soon("gone") { shown.get().isEmpty() }
+        } finally {
+            worker.shutdownNow()
+        }
     }
 
     @Test

@@ -26,10 +26,11 @@ export function chatEntries(threads: Thread[] | undefined, devices: Known[]): { 
     const device = theirs.find((entry) => entry.online) ?? theirs[0];
     return [{ id: thread.id, name: known.get(thread.id)?.name ?? thread.name, device, thread }];
   });
-  // A person once, however many devices are near; an online one leads.
+  // A person once, however many devices are near; an online one leads. A stranger's device without a username is on
+  // the Devices page only: a chat is with a person.
   const people = new Set<string>();
   const others = devices
-    .filter((device) => !taken.has(device.id) && device.relation !== 'own' && (device.relation !== 'stranger' || device.online))
+    .filter((device) => !taken.has(device.id) && device.relation !== 'own' && (device.relation !== 'stranger' || device.online && device.user !== ''))
     .sort((a, b) => Number(b.online) - Number(a.online))
     .filter((device) => {
       const person = device.person || device.id;

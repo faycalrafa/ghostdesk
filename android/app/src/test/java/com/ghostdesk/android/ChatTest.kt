@@ -80,6 +80,8 @@ class ChatTest {
         val near = listOf(NearbyDevice(laptop, "Laptop", "desktop", emptyList(), user = "karim"))
         assertEquals(listOf(laptop to "karim"), newPeople(emptyList(), near, emptySet(), friends).map { it.id to it.name })
         assertEquals(listOf("karim"), newPeople(emptyList(), emptyList(), emptySet(), friends).map { it.name })
+        val nameless = near.map { it.copy(user = "") }
+        assertEquals("a device is nobody", emptyList<String>(), newPeople(emptyList(), nameless, emptySet(), emptyList()).map { it.name })
     }
 
     @Test

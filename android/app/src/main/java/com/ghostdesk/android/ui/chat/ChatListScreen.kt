@@ -84,7 +84,8 @@ internal fun newPeople(
     val taken = threads.flatMap { it.ids + it.devices }.toSet() + own
     fun title(id: String, user: String, name: String) = chatTitle(null, id, user.ifEmpty { name })
     val people = friends.associateBy { it.id }
-    val near = devices.filter { !it.removed && it.id !in taken }
+    // A chat is with a person: a stranger's device without a username is on the Devices page only.
+    val near = devices.filter { !it.removed && it.id !in taken && (it.user.isNotEmpty() || it.id in people) }
         .distinctBy { people[it.id]?.key ?: it.id } // a friend once, however many devices are near
         .map { ChatEntry(it.id, title(it.id, it.user, it.name), true) }
     val met = near.mapNotNull { people[it.id]?.key }.toSet()
