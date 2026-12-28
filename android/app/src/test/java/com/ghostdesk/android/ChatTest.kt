@@ -73,6 +73,16 @@ class ChatTest {
     }
 
     @Test
+    fun somebody_not_written_to_yet_is_one_entry_with_the_username() {
+        val (phone, laptop) = listOf("a".repeat(32), "b".repeat(32))
+        val person = "9".repeat(32)
+        val friends = listOf(phone, laptop).map { NearbyFriend(it, "device", "karim", "phone", 1, false, person) }
+        val near = listOf(NearbyDevice(laptop, "Laptop", "desktop", emptyList(), user = "karim"))
+        assertEquals(listOf(laptop to "karim"), newPeople(emptyList(), near, emptySet(), friends).map { it.id to it.name })
+        assertEquals(listOf("karim"), newPeople(emptyList(), emptyList(), emptySet(), friends).map { it.name })
+    }
+
+    @Test
     fun an_ask_says_who_asked_for_what_and_is_offered_only_where_it_can_be_done() {
         val ask = ChatMessage("%032x".format(1), true, "screen", 1, ChatState.WAITING, ChatKind.ASK)
         assertEquals("You asked to see Samira's screen", chatPreview(ask, "Samira"))
@@ -171,7 +181,10 @@ class ChatTest {
         assertTrue(a.said(b).first().gone && a.said(b).first().text.isEmpty())
         assertNull(a.chat.setTalk(b.id, ChatTalk.ON))
         assertEquals(ChatTalk.ON, a.thread(b).talk)
+        a.chat.show(b.id)
         assertNull(a.chat.clear(b.id))
+        assertEquals("a cleared one keeps its name on screen", b.person.card.value.id, a.chat.threads.value.single().id)
+        a.chat.leave(b.id)
         assertTrue(a.said(b).isEmpty())
 
         // Offline, then delivered when the device appears, also after a restart.

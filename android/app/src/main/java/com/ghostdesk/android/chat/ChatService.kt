@@ -141,7 +141,7 @@ class ChatService(
         if (opened == null) return
         now.value = book.all
             .filter { it.to.isEmpty() && (it.card != null || !own(it.id)) }
-            .filter { it.blocked || log(it.id).messages.isNotEmpty() }
+            .filter { it.blocked || log(it.id).messages.isNotEmpty() || viewed(it.id) } // on screen: it keeps its name
             .map(::thread)
         onChange()
         onPublish()
@@ -393,7 +393,8 @@ class ChatService(
 
     @Synchronized
     fun leave(id: String) {
-        if (open == id) open = ""
+        if (open == id) open = "" else return
+        if (now.value.any { it.messages.isEmpty() && !it.blocked }) publish() // listed only while on screen
     }
 
     @Synchronized
@@ -418,10 +419,9 @@ class ChatService(
     /** Removes what is there, and keeps the older messages of other own devices away too. */
     @Synchronized
     fun clear(id: String): String? {
-        val contact = if (ready() && chatIdOk(id)) resolve(id) else null
-        val k = contact?.let(book::find) ?: return null
-        unnotify(contact)
-        val log = log(contact)
+        val k = (if (ready() && chatIdOk(id)) resolve(id) else null)?.let(book::find) ?: return null
+        unnotify(k.id)
+        val log = log(k.id)
         val last = log.messages.lastOrNull()?.sort ?: return null
         k.cleared = maxOf(k.cleared, last)
         book.changed(k)

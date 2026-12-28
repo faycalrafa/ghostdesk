@@ -175,11 +175,11 @@ class NearbyFriends(
     }
 
     /**
-     * Ends the friendship of every person that has a paired device. A removed device only leaves the match; without a
-     * card it was all there is of the entry.
+     * Ends the friendship of every person that has a paired device. A removed device only leaves the match: ending the
+     * friendship here would end it on the own device that made it later.
      */
-    fun prune(removed: (String) -> Boolean = { false }, paired: (String) -> Boolean) {
-        list.value.filter { e -> paired(e.id) || e.card == null && removed(e.id) || e.card?.devices?.any(paired) == true }
+    fun prune(paired: (String) -> Boolean) {
+        list.value.filter { e -> paired(e.id) || e.card?.devices?.any(paired) == true }
             .forEach { remove(it.id) }
     }
 

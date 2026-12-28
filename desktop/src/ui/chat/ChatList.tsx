@@ -26,9 +26,16 @@ export function chatEntries(threads: Thread[] | undefined, devices: Known[]): { 
     const device = theirs.find((entry) => entry.online) ?? theirs[0];
     return [{ id: thread.id, name: known.get(thread.id)?.name ?? thread.name, device, thread }];
   });
+  // A person once, however many devices are near; an online one leads.
+  const people = new Set<string>();
   const others = devices
     .filter((device) => !taken.has(device.id) && device.relation !== 'own' && (device.relation !== 'stranger' || device.online))
-    .map((device) => ({ id: device.id, name: device.name, device, thread: undefined }));
+    .sort((a, b) => Number(b.online) - Number(a.online))
+    .filter((device) => {
+      const person = device.person || device.id;
+      return !people.has(person) && people.add(person);
+    })
+    .map((device) => ({ id: device.id, name: device.user || device.name, device, thread: undefined }));
   return { open, others };
 }
 

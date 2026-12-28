@@ -16,15 +16,15 @@ bool tr_nearby_is_friend(tr_nearby_t *n, const char *id) {
     return !removed(n, id) && tr_nearby_friends_find(n->friends, id, NULL);
 }
 
-/* A person with a paired device is no friend but the owner. A removed device only leaves the
- * match; without a card it was all there is of the entry. */
+/* A person with a paired device is no friend but the owner. A removed device only leaves the match, see
+ * tr_nearby_is_friend: ending the friendship here would end it on the own device that made it later. */
 void tr_nearby_friends_prune(tr_nearby_t *n) {
     tr_nearby_friends_set_own(n->friends, n->identity.id);
     tr_nearby_friend_t list[TR_NEARBY_FRIENDS_MAX];
     size_t count = tr_nearby_friends_list(n->friends, list);
     for (size_t i = 0; i < count; ++i) {
         const tr_card_t *card = list[i].card;
-        bool over = tr_nearby_trusts(n, list[i].id) || (!card && removed(n, list[i].id));
+        bool over = tr_nearby_trusts(n, list[i].id);
         for (size_t k = 0; !over && card && k < card->count; ++k) over = tr_nearby_trusts(n, card->devices[k]);
         if (over) (void)tr_nearby_friends_remove(n->friends, list[i].id);
     }

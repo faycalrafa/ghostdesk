@@ -81,9 +81,14 @@ internal fun newPeople(
     threads: List<ChatThread>, devices: List<NearbyDevice>, own: Set<String>, friends: List<NearbyFriend>
 ): List<ChatEntry> {
     val taken = threads.flatMap { it.ids + it.devices }.toSet() + own
-    val near = devices.filter { !it.removed && it.id !in taken }.map { ChatEntry(it.id, chatTitle(null, it.id, it.name), true) }
-    val away = friends.filter { friend -> friend.id !in taken && near.none { it.id == friend.id } }
-        .map { ChatEntry(it.id, chatTitle(null, it.id, it.name), false) }
+    fun title(id: String, user: String, name: String) = chatTitle(null, id, user.ifEmpty { name })
+    val people = friends.associateBy { it.id }
+    val near = devices.filter { !it.removed && it.id !in taken }
+        .distinctBy { people[it.id]?.key ?: it.id } // a friend once, however many devices are near
+        .map { ChatEntry(it.id, title(it.id, it.user, it.name), true) }
+    val met = near.mapNotNull { people[it.id]?.key }.toSet()
+    val away = friends.filter { it.id !in taken && it.key !in met && near.none { entry -> entry.id == it.id } }
+        .distinctBy { it.key }.map { ChatEntry(it.id, title(it.id, it.user, it.name), false) }
     return near + away
 }
 

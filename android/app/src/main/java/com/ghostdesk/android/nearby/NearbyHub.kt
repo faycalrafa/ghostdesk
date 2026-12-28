@@ -310,7 +310,7 @@ object NearbyHub {
     fun setBluetoothHidConnected(connected: Boolean) = worker.execute { if (::ble.isInitialized) ble.setHidConnected(connected) }
 
     /** Pairing or removing a device ends its friendship. */
-    private fun pruneFriends() = friendStore.prune(trust::removed) { trust.find(it) != null }
+    private fun pruneFriends() = friendStore.prune { trust.find(it) != null }
 
     private fun isFriend(id: String) = !trust.removed(id) && friendStore.find(id) != null
     /** After friends or requests changed here or on another own device. Only on the worker. */

@@ -286,6 +286,12 @@ static void test_wait_and_accept(void) {
     tr_nearby_devices_changed(A);
     assert(!tr_nearby_is_friend(A, OLD_DEVICE) && tr_nearby_is_friend(A, tr_nearby_id(B)));
 
+    /* Also without a card: the friendship stays for the own devices that share the list. */
+    const tr_nearby_friend_t plain = {.id = "0123456789abcdef0123456789abcdef", .name = "phone", .type = "phone", .since = 1};
+    assert(tr_nearby_trust_block(g_ta, plain.id) && tr_nearby_friends_add(A->friends, &plain));
+    tr_nearby_devices_changed(A);
+    assert(on_disk("a", plain.id) && !tr_nearby_is_friend(A, plain.id));
+
     assert(tr_nearby_friend_end(A, tr_nearby_id(B)));
     WAIT(!on_disk("b", tr_nearby_id(A)) && !on_disk("a", tr_nearby_id(B)));
     end_people();

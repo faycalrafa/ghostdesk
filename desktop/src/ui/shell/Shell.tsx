@@ -71,7 +71,9 @@ function ChatsPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const { open, others } = chatEntries(app.hub?.services.chat?.threads, devices);
   const all = [...open, ...others];
   // The first message turns a device's chat into its person's: what was opened by the device stays open.
-  const chosen = all.find((item) => item.id === place.chat) ?? open.find((item) => item.thread?.ids?.includes(place.chat ?? ''));
+  // A cleared history leaves only the person's devices: the chat stays open on one of them.
+  const chosen = all.find((item) => item.id === place.chat) ?? open.find((item) => item.thread?.ids?.includes(place.chat ?? ''))
+    ?? (place.chat ? others.find((item) => item.device?.person === place.chat) : undefined);
   const entry = chosen ?? (wide && !place.chat ? open[0] : undefined);
   return {
     list: <ChatList app={app} devices={devices} chosen={entry?.id ?? ''} />,

@@ -143,3 +143,17 @@ pass, with the device tests partly done (emulator only, no OnePlus 8T) — recor
 - Development computer: host updated by `ghostdesk update`, service restarted, `ghostdesk status` shows 3.1.0. The
   `ghostdesk` and `ghostdesk-desktop` packages stay at 3.0.1: the password prompt was not answered.
 - `tailscale serve failed` in the host log is older than this release.
+
+## Pixel 5 test after the release (2026-12-28)
+
+Release APK 3.1.0 installed over 3.0.1 (data kept), against a separate 3.1.0 test host and desktop app (fake camera).
+
+- Pass: main screens; friend request at once, accepted from the owner's computer and taken over by the phone; chat both
+  ways; calls both ways, camera both ways; phone's screen seen in a call, also after turning; asking for control leads
+  to Accessibility; locked channel with `Ask to join` and `Let in`, talking; removing the friend. No crash.
+- The installed host and the Pixel found the OnePlus 8T behind the outer router (192.168.1.x).
+- Not tried: control itself (the accessibility service is off), QR by camera, mobile data, node and Internet reach.
+- Fault, fixed: a friend without a card whose device had been removed on another own device was deleted by the clean-up
+  there, and the deletion was passed on to every own device (`tr_nearby_friends_prune`, `NearbyFriends.prune`).
+- Fault, fixed: a cleared chat showed `?` for the name on Android; the desktop app lost the page.
+- Fault, fixed: people not written to yet had the device's name, once for each device.

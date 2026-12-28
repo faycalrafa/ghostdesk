@@ -26,7 +26,7 @@ test('conversations come newest first, then who one can write to, and one’s ow
   expect(others).toEqual([]);
   const fresh = chatEntries([], devices);
   expect(fresh.open).toEqual([]);
-  expect(fresh.others.map((entry) => entry.name)).toEqual(['Karim’s Galaxy', 'Nokia G42', 'Samira’s laptop']);
+  expect(fresh.others.map((entry) => entry.name)).toEqual(['karim', 'Nokia G42', 'Samira’s laptop']);
 });
 
 test('a person’s device in reach is not listed beside the person', () => {
@@ -42,6 +42,12 @@ test('an offline device on a contact’s card is not offered as somebody new, an
   expect(chatEntries([], [away]).others).toHaveLength(1);
   expect(chatEntries([person], [away]).others).toEqual([]);
   expect(contactOf([person], away.id)).toBe(person.id);
+});
+
+test('somebody not written to yet is one entry with the username, however many devices are near', () => {
+  const near = { ...devices[0]!, id: 'e'.repeat(32), name: 'Pixel 5', user: 'karim', person: '9'.repeat(32), relation: 'friend' as const, online: false };
+  const others = chatEntries([], [near, { ...near, id: 'f'.repeat(32), name: 'Laptop', online: true }]).others;
+  expect(others.map((entry) => [entry.name, entry.device?.name])).toEqual([['karim', 'Laptop']]);
 });
 
 test('an ask reads as a sentence that says who asked for what', () => {

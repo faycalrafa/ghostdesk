@@ -275,7 +275,11 @@ class NearbyFriendsTest {
         assertTrue(a.friends.asks.value.isEmpty() && b.friends.asked.value.isEmpty())
         assertEquals("every device of the card", b.person.card.value.id, a.friends.find(OLD)?.key)
         assertTrue(a.trust.block(OLD))
-        a.friends.prune(a.trust::removed) { a.trust.find(it) != null }
+        a.friends.prune { a.trust.find(it) != null }
+        val plain = "3".repeat(32) // also without a card: it stays for the own devices that share the list
+        assertTrue(a.trust.block(plain) && a.friends.add(friend(plain)))
+        a.friends.prune { a.trust.find(it) != null }
+        assertTrue(a.friends.find(plain) != null)
         assertTrue(a.friends.find(b.identity.id) != null)
         assertTrue(a.friend.end(b.person.card.value.id))
         soon { b.friends.find(a.identity.id) == null }
