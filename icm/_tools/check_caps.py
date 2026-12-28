@@ -30,7 +30,7 @@ except Exception:
     pass
 
 SKIP_DIRS = {"node_modules", "dist", "build", "build-full", "build-headless", "build-hooks", "coverage",
-             "vendor", "__pycache__", "_archive", "_templates"}
+             "vendor", "__pycache__", "_archive", "_templates", "target"}
 LOCKFILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
              "bun.lockb", "go.sum", "Cargo.lock", "poetry.lock", "Pipfile.lock",
              "composer.lock", "Gemfile.lock", "uv.lock"}

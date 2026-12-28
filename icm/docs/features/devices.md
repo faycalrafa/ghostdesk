@@ -175,3 +175,13 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 - **Entry points:** `Settings -> Remote control -> Share a control link` on the phone.
 - **Owning files:** `android/.../link/`, `android/.../ui/link/`, `site/r/`.
 - **Status:** `beta`
+
+### Self-Hosted Relay Server
+
+- **Area / Module:** `relay/`
+- **Purpose:** Optional self-hostable `FROM scratch` Rust micro-server (`fayalrafa/lightsout-relay`) providing WebSocket signaling, TTL-based node registry/discovery, blind STUN/TURN UDP relaying (short-lived HMAC-SHA1 REST credentials) for CGNAT/4G fallback, and a fail-closed dark `/admin` dashboard in `MODE=all`.
+- **Modes:** `MODE=all` (default: signaling + STUN/TURN + optional `/admin`), `MODE=relay` (blind UDP relay + outbound `ws://`/`wss://` heartbeat to `SIGNAL_URL`, no dashboard), `MODE=signal` (control plane only, no dashboard).
+- **Security:** Blind packet forwarding, fail-closed TURN (`403` without `TURN_SECRET`), fail-closed `/admin` (`404` without `ADMIN_TOKEN` or `ADMIN_USER`+`ADMIN_PASS`), constant-time SHA-256 checks, non-root `USER 10001:10001`, loopback/link-local peer blocking.
+- **Entry points:** `docker pull fayalrafa/lightsout-relay:latest`, `relay/README.md`, TCP `8080`, UDP `3478`.
+- **Owning files:** `relay/src/`, `relay/Dockerfile`, `relay/tests/integration.rs`.
+- **Status:** `active`

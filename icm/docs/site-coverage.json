@@ -149,6 +149,9 @@
   "Control Link for a Browser": {
     "site": "control-link"
   },
+  "Self-Hosted Relay Server": {
+    "site": "relay-server"
+  },
   "Desktop App": {
     "site": "desktop-app"
   }

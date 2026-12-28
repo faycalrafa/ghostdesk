@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>lightsout-relay — Admin</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-canvas: #111113; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --bg-chrome: #171719; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --bg-surface: #1B1B1E; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --bg-active: #262629; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --border: rgba(255, 255, 255, 0.08); /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --divider: rgba(255, 255, 255, 0.06); /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --ink: #E4E4E7; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --muted: #8E8E93; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --dim: #6E6E73; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --chip-bg: rgba(255, 255, 255, 0.07); /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --chip-fg: #8FB2F2; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --ok: #4ADE80; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --warn: #E2AA60; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --err: #F87171; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --cta-bg: #F4F4F5; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --cta-fg: #111113; /* ui-exception: standalone embedded relay admin tokens matching web/tokens.css */
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      font: 14px/1.45 var(--sans);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ok); display: inline-block; }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
+    .chip {
+      font: 12px/1 var(--mono);
+      color: var(--chip-fg);
+      background: var(--chip-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+    }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, input, select {
+      font: 12px/1.2 var(--sans);
+      color: var(--ink);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+    }
+    button { cursor: pointer; }
+    button:hover { background: var(--bg-active); }
+    button.primary { background: var(--cta-bg); color: var(--cta-fg); font-weight: 600; border-color: transparent; }
+    button.active { background: var(--bg-active); border-color: var(--chip-fg); color: var(--chip-fg); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--chip-fg); outline-offset: 1px; }
+    main { max-width: 1120px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font: 600 20px/1.3 var(--mono); margin-top: 4px; color: var(--ink); }
+    .stat-sub { font: 11px/1.3 var(--mono); color: var(--dim); margin-top: 2px; }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 8px 10px; border-bottom: 1px solid var(--divider); font-family: var(--mono); font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    .empty { color: var(--dim); font-size: 12px; padding: 12px 0; text-align: center; }
+    .log-list {
+      max-height: 360px;
+      overflow-y: auto;
+      font: 12px/1.5 var(--mono);
+      border-top: 1px solid var(--divider);
+      padding-top: 6px;
+    }
+    .log-row {
+      display: grid;
+      grid-template-columns: 82px 54px 96px 1fr;
+      gap: 8px;
+      padding: 3px 4px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .log-row .ts { color: var(--dim); }
+    .log-row .lvl-INFO { color: var(--ok); font-weight: 600; }
+    .log-row .lvl-WARN { color: var(--warn); font-weight: 600; }
+    .log-row .lvl-ERROR { color: var(--err); font-weight: 600; }
+    .log-row .tgt { color: var(--chip-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-row .msg { color: var(--ink); word-break: break-word; }
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--warn);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--warn);
+    }
+    .banner.show { display: flex; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span id="statusDot" class="dot"></span>
+      <span>lightsout-relay</span>
+      <span id="metaChip" class="chip">MODE=all</span>
+    </div>
+    <div class="controls">
+      <span id="lastUpdate" class="stat-sub">Waiting...</span>
+      <button id="toggleBtn" type="button">Pause</button>
+      <button id="refreshBtn" type="button" class="primary">Refresh</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="authBanner" class="banner">
+      <span>Authentication required for API polling (enter ADMIN_TOKEN or reload with Basic Auth).</span>
+      <div class="controls">
+        <input id="tokenInput" type="password" placeholder="ADMIN_TOKEN" autocomplete="off">
+        <button id="saveTokenBtn" type="button">Use Token</button>
+      </div>
+    </div>
+
+    <section class="grid" id="statsGrid">
+      <div class="card"><div class="stat-label">Uptime</div><div class="stat-val" id="sUptime">-</div><div class="stat-sub" id="sTurnAuth">TURN auth: -</div></div>
+      <div class="card"><div class="stat-label">Memory (RSS)</div><div class="stat-val" id="sRss">-</div><div class="stat-sub" id="sVsize">VSize: -</div></div>
+      <div class="card"><div class="stat-label">Active TURN Allocs</div><div class="stat-val" id="sAllocActive">-</div><div class="stat-sub" id="sAllocTotal">Total: -</div></div>
+      <div class="card"><div class="stat-label">STUN Requests</div><div class="stat-val" id="sStun">-</div><div class="stat-sub" id="sStunRps">Rate: -/s</div></div>
+      <div class="card"><div class="stat-label">TURN Traffic</div><div class="stat-val" id="sPkts">-</div><div class="stat-sub" id="sBytes">In: - / Out: -</div></div>
+      <div class="card"><div class="stat-label">Auth Fail / Errors</div><div class="stat-val" id="sAuthFail">-</div><div class="stat-sub" id="sWs">WS active: -</div></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Nodes &amp; Network</h2>
+        <span id="nodeCount" class="chip">0 active</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Node ID</th>
+              <th>Endpoint</th>
+              <th>Region</th>
+              <th>TTL</th>
+              <th>Allocs</th>
+              <th>Capabilities</th>
+              <th>Latency Hint</th>
+            </tr>
+          </thead>
+          <tbody id="nodesBody"></tbody>
+        </table>
+      </div>
+      <div id="nodesEmpty" class="empty">No active relay nodes registered.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2>Live Logs</h2>
+        <div class="controls">
+          <button type="button" data-lvl="" class="lvl-btn active">ALL</button>
+          <button type="button" data-lvl="INFO" class="lvl-btn">INFO</button>
+          <button type="button" data-lvl="WARN" class="lvl-btn">WARN</button>
+          <button type="button" data-lvl="ERROR" class="lvl-btn">ERROR</button>
+          <input id="logFilter" type="text" placeholder="Filter text...">
+        </div>
+      </div>
+      <div id="logList" class="log-list"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let paused = false;
+      let levelFilter = "";
+      let textFilter = "";
+      let token = sessionStorage.getItem("lo_admin_token") || "";
+      let cachedLogs = [];
+
+      const byId = (id) => document.getElementById(id);
+
+      function authHeaders() {
+        const h = {};
+        if (token) h["Authorization"] = "Bearer " + token;
+        return h;
+      }
+
+      function fmtBytes(n) {
+        if (!n) return "0 B";
+        if (n < 1024) return n + " B";
+        if (n < 1048576) return (n / 1024).toFixed(1) + " KiB";
+        if (n < 1073741824) return (n / 1048576).toFixed(1) + " MiB";
+        return (n / 1073741824).toFixed(2) + " GiB";
+      }
+
+      function fmtUptime(s) {
+        const d = Math.floor(s / 86400);
+        const h = Math.floor((s % 86400) / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const sec = s % 60;
+        if (d > 0) return d + "d " + h + "h";
+        if (h > 0) return h + "h " + m + "m";
+        if (m > 0) return m + "m " + sec + "s";
+        return sec + "s";
+      }
+
+      function renderNodes(nodes) {
+        const body = byId("nodesBody");
+        const empty = byId("nodesEmpty");
+        byId("nodeCount").textContent = nodes.length + " active";
+        body.replaceChildren();
+        empty.style.display = nodes.length ? "none" : "block";
+        for (const n of nodes) {
+          const tr = document.createElement("tr");
+          const vals = [
+            n.node_id,
+            n.endpoint,
+            n.region,
+            n.remaining_ttl_secs + "s / " + n.ttl_secs + "s",
+            String(n.active_allocations),
+            (n.capabilities || []).join(", ") || "-",
+            n.latency_hint_ms != null ? n.latency_hint_ms + " ms" : "-"
+          ];
+          for (const v of vals) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            tr.appendChild(td);
+          }
+          body.appendChild(tr);
+        }
+      }
+
+      function renderLogs() {
+        const list = byId("logList");
+        list.replaceChildren();
+        const needle = textFilter.trim().toLowerCase();
+        const rows = cachedLogs.filter((e) => {
+          if (levelFilter && e.level !== levelFilter) return false;
+          if (!needle) return true;
+          return (e.msg || "").toLowerCase().includes(needle) ||
+                 (e.target || "").toLowerCase().includes(needle);
+        });
+        if (!rows.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "No matching log entries.";
+          list.appendChild(empty);
+          return;
+        }
+        for (const e of rows) {
+          const row = document.createElement("div");
+          row.className = "log-row";
+          const ts = document.createElement("span");
+          ts.className = "ts";
+          ts.textContent = new Date(e.ts_ms).toISOString().slice(11, 19);
+          const lvl = document.createElement("span");
+          lvl.className = "lvl-" + e.level;
+          lvl.textContent = e.level;
+          const tgt = document.createElement("span");
+          tgt.className = "tgt";
+          tgt.textContent = e.target;
+          const msg = document.createElement("span");
+          msg.className = "msg";
+          msg.textContent = e.msg;
+          row.append(ts, lvl, tgt, msg);
+          list.appendChild(row);
+        }
+      }
+
+      async function fetchJson(path) {
+        const res = await fetch(path, { headers: authHeaders(), cache: "no-store" });
+        if (res.status === 401) {
+          byId("authBanner").classList.add("show");
+          byId("statusDot").className = "dot warn";
+          throw new Error("unauthorized");
+        }
+        if (!res.ok) throw new Error("http " + res.status);
+        return res.json();
+      }
+
+      async function refresh() {
+        try {
+          const lvlQuery = levelFilter ? "&level=" + encodeURIComponent(levelFilter) : "";
+          const [stats, nodes, logs] = await Promise.all([
+            fetchJson("/admin/api/stats"),
+            fetchJson("/admin/api/nodes"),
+            fetchJson("/admin/api/logs?limit=250" + lvlQuery)
+          ]);
+          byId("authBanner").classList.remove("show");
+          byId("statusDot").className = "dot";
+          byId("metaChip").textContent = "MODE=" + stats.mode + " · v" + stats.version + " · " + stats.region;
+          const m = stats.metrics;
+          byId("sUptime").textContent = fmtUptime(m.uptime_secs);
+          byId("sTurnAuth").textContent = "TURN auth: " + (stats.turn_auth_enabled ? "HMAC on" : "fail-closed");
+          byId("sRss").textContent = (m.process.rss_kib / 1024).toFixed(1) + " MiB";
+          byId("sVsize").textContent = "VSize: " + (m.process.vsize_kib / 1024).toFixed(1) + " MiB · CPU " + (m.process.cpu_user_ticks + m.process.cpu_sys_ticks) + "t";
+          byId("sAllocActive").textContent = String(m.turn_allocations_active);
+          byId("sAllocTotal").textContent = "Total: " + m.turn_allocations_total;
+          byId("sStun").textContent = String(m.stun_requests);
+          byId("sStunRps").textContent = "Rate: " + m.stun_rps + "/s";
+          byId("sPkts").textContent = m.turn_packets_relayed + " pkts";
+          byId("sBytes").textContent = "In: " + fmtBytes(m.turn_bytes_in) + " / Out: " + fmtBytes(m.turn_bytes_out);
+          byId("sAuthFail").textContent = m.auth_failures + " / " + m.errors;
+          byId("sWs").textContent = "WS active: " + m.ws_connections_active + " (" + m.ws_messages_total + " msg)";
+          renderNodes(nodes.nodes || []);
+          cachedLogs = logs.entries || [];
+          renderLogs();
+          byId("lastUpdate").textContent = "Updated " + new Date().toISOString().slice(11, 19) + "Z";
+        } catch (err) {
+          if (err.message !== "unauthorized") {
+            byId("statusDot").className = "dot err";
+            byId("lastUpdate").textContent = "Error: " + err.message;
+          }
+        }
+      }
+
+      byId("toggleBtn").addEventListener("click", () => {
+        paused = !paused;
+        byId("toggleBtn").textContent = paused ? "Resume" : "Pause";
+      });
+      byId("refreshBtn").addEventListener("click", refresh);
+      byId("saveTokenBtn").addEventListener("click", () => {
+        token = byId("tokenInput").value.trim();
+        sessionStorage.setItem("lo_admin_token", token);
+        refresh();
+      });
+      byId("logFilter").addEventListener("input", (e) => {
+        textFilter = e.target.value;
+        renderLogs();
+      });
+      for (const btn of document.querySelectorAll(".lvl-btn")) {
+        btn.addEventListener("click", () => {
+          levelFilter = btn.dataset.lvl;
+          for (const b of document.querySelectorAll(".lvl-btn")) {
+            b.classList.toggle("active", b === btn);
+          }
+          refresh();
+        });
+      }
+
+      refresh();
+      setInterval(() => { if (!paused) refresh(); }, 3000);
+    })();
+  </script>
+</body>
+</html>

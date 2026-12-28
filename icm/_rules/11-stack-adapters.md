@@ -36,9 +36,9 @@ The product is Lightsout. These stay as they were, so that installed copies upda
 
 | Item | Value |
 |---|---|
-| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `desktop/`, `scripts/`, `site/`, `tests/` |
-| Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+; desktop app: TypeScript 7.1.2, React 19.3.1, Electron 45.8.2, Bun 1.5.0 |
-| Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web), `Bun.build` (`desktop/build.ts`) |
+| Source roots | `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`, `android/`, `desktop/`, `relay/`, `scripts/`, `site/`, `tests/` |
+| Languages / runtimes | C11 (GCC 13+ / Clang), C++20 (Windows MSVC 2022), Kotlin 2.3.20 / Compose (Android, JDK 17), ES Modules JS (Node 20+), CSS, HTML, Bash, Python 3.12+; desktop app: TypeScript 7.1.2, React 19.3.1, Electron 45.8.2, Bun 1.5.0; relay: Rust 1.86 (static musl, `FROM scratch`) |
+| Build systems | CMake 3.20+ + Ninja (Linux), CMake 3.24+ + MSVC (Windows), Gradle 9.1.0 + AGP 9.0.1 (Android), zero-bundler vanilla ESM (Web), `Bun.build` (`desktop/build.ts`), Cargo + Docker (`relay/Dockerfile`) |
 | Native library `lo_reach` | `shared/CMakeLists.txt` (Linux static library; Android `liblo.so`); NDK `28.2.13676358` and SDK CMake `3.31.6` (`sdkmanager "ndk;28.2.13676358" "cmake;3.31.6"`); Monocypher 4.0.3, KCP 2.1.1, libsecp256k1 0.8.0 in `shared/third_party/` |
 | Linux layers | `tailrtc`/`shared` → `util`/`settings`/`json` → `capture`/`encoder`/`input`/`session`/`wol`/`mdns` → `nearby` → `net` → `host`/`tailhttp` → `services` / `main.c` |
 | Web layers | CSS load order `tokens.css` → `style.css` → `theme.css` → `surfaces.css` → `ghost.css` → `dock.css` → `controls.css` → `gamepad.css`; JS `api.js`/`i18n.js`/`quality.js`/`gamepad-model.js`/`gamepad-wire.js`/`ghost.js` → `codec.js`/`input*.js`/`transfer*.js` → `session-controls.js`/`panel-stream.js`/`gamepad-{view,edit,mapping}.js` → `control-center.js`/`gamepad.js`/`dock-menu.js` → `panels.js`/`overlay.js` → `session.js`/`app.js` (`web/hub/` retired; `web/i18n/hub/*.json` stays for Desktop) |
@@ -64,6 +64,7 @@ The product is Lightsout. These stay as they were, so that installed copies upda
 | Lint & shrink (Android, as CI) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8` |
 | Build & test (Android) | `cd android && JAVA_HOME=/home/faycal/Android/jdk ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
 | Test & build (desktop app) | `(cd desktop && bun install --frozen-lockfile && bun run types && bun test && bun run build)`; Electron's runtime once: `bun desktop/node_modules/electron/install.js` |
+| Test & build (relay micro-server) | `docker build --target test -f relay/Dockerfile relay && docker build -t fayalrafa/lightsout-relay:latest -f relay/Dockerfile relay` |
 | Link / doc check | `python3 -I icm/_tools/links.py` |
 | Size caps | `python3 -I icm/_tools/check_caps.py` |
 | ICM integrity check | `python3 -I icm/_tools/check_icm.py --require-clean-specs` |
@@ -76,7 +77,7 @@ The product is Lightsout. These stay as they were, so that installed copies upda
 |---|---|
 | File extensions covered by size cap | `.c`, `.h`, `.cpp`, `.hpp`, `.js`, `.mjs`, `.css`, `.html`, `.py`, `.sh`, `.yml`, `.yaml`, `.json`, `.toml` |
 | Max source lines | `500` (ported upstream files >500 lines carry explicit `cap-exception:` headers) |
-| Extra folders `check_caps.py` skips | `build-full`, `build-headless`, `build-hooks`, `assets` (plus default skips) |
+| Extra folders `check_caps.py` skips | `build-full`, `build-headless`, `build-hooks`, `assets`, `target` (plus default skips) |
 | Generated files (never hand-edit) | Wayland protocol headers/sources in `build*/`, `dist/*.deb`, minified web copies in staging |
 | Design aesthetic | Linear / Obsidian Dark: canvas `#111113`, chrome `#171719`, surface `#1B1B1E`/`#1E1E21`, active `#262629`, borders `rgba(255,255,255,0.08)`/`0.06`, text `#E4E4E7`/`#8E8E93`, CTA `#F4F4F5` on `#111113`, monospace chips `#8FB2F2` on `rgba(255,255,255,0.07)`, status `#4ADE80`/`#5CB874` & `#F87171`/`#E06C75`; no neon gradients or glowing shadows |
 

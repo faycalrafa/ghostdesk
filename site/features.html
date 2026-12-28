@@ -227,6 +227,12 @@
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Open a shared folder on the television and choose Play: the device that shares the file casts it to you.</p>
       <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Both devices need this version. Not over Bluetooth, and not while that device casts something else.</p>
     </section>
+
+    <section id="relay-server" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Lightsout Relay (self-hosted micro-server)</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Optional static Rust micro-server (<code class="font-mono text-xs text-ink">FROM scratch</code>, non-root) for CGNAT/4G fallback and multi-node relay discovery. Run one image in <code class="font-mono text-xs text-ink">MODE=all</code> (signaling, STUN/TURN and fail-closed <code class="font-mono text-xs text-ink">/admin</code> dashboard), <code class="font-mono text-xs text-ink">MODE=relay</code> (blind UDP forwarder connecting to <code class="font-mono text-xs text-ink">SIGNAL_URL</code>), or <code class="font-mono text-xs text-ink">MODE=signal</code> (control plane only).</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Ports:</span> TCP <code class="font-mono text-ink">8080</code> (behind Caddy for <code class="font-mono text-ink">wss://</code>) and UDP <code class="font-mono text-ink">3478</code> on the bare IP. <span class="text-ink">Image:</span> <code class="font-mono text-ink">docker pull fayalrafa/lightsout-relay:latest</code> · <a href="https://hub.docker.com/r/fayalrafa/lightsout-relay" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">Docker Hub</a> · <a href="https://github.com/faycalrafa/ghostdesk/tree/main/relay" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">Source &amp; README</a></p>
+    </section>
   </main>
 
   <footer class="border-t border-white/[0.06] bg-chrome/60">
