@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 char g_root[64], g_down[128], g_err[320];
@@ -85,16 +86,31 @@ static bool put(const char *path, const char *text) {
     return ok;
 }
 
-void own_network(void) {
+static bool enter_network(void) {
     char uid[32], gid[32];
     snprintf(uid, sizeof(uid), "%u %u 1", (unsigned)getuid(), (unsigned)getuid());
     snprintf(gid, sizeof(gid), "%u %u 1", (unsigned)getgid(), (unsigned)getgid());
-    if (unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0) return; /* not allowed here: the machine's */
-    assert(put("/proc/self/setgroups", "deny") && put("/proc/self/uid_map", uid) && put("/proc/self/gid_map", gid));
+    if (unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0) return false;
+    if (!put("/proc/self/setgroups", "deny") || !put("/proc/self/uid_map", uid) || !put("/proc/self/gid_map", gid))
+        return false;
     struct ifreq lo = {.ifr_name = "lo", .ifr_flags = IFF_UP | IFF_RUNNING};
     int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-    assert(fd >= 0 && ioctl(fd, SIOCSIFFLAGS, &lo) == 0);
-    close(fd);
+    bool up = fd >= 0 && ioctl(fd, SIOCSIFFLAGS, &lo) == 0;
+    if (fd >= 0) close(fd);
+    return up;
+}
+
+/* Some systems (Ubuntu's AppArmor) let a namespace be made and then refuse to set it up, which cannot
+ * be undone: a child tries first, and where it fails the machine's network is used. */
+void own_network(void) {
+    int status = 0;
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) _exit(enter_network() ? 0 : 1);
+    assert(waitpid(child, &status, 0) == child);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) return;
+    bool entered = enter_network();
+    assert(entered);
 }
 
 int count_fds(void) {
