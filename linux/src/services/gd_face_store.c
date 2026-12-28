@@ -196,8 +196,9 @@ void gd_face_store_remove(gd_face_store_t *s, const char *person) {
     const size_t i = index_of(s, person);
     if (i >= s->count) return;
     char path[PATH_MAX];
-    if (path_of(s, s->list[i].head.person, "json", path)) (void)unlink(path);
+    /* The picture first: cut off in between, no picture stays behind, and a head without one is ignored. */
     if (path_of(s, s->list[i].head.person, "jpg", path)) (void)unlink(path);
+    if (path_of(s, s->list[i].head.person, "json", path)) (void)unlink(path);
     s->list[i] = s->list[--s->count];
 }
 
