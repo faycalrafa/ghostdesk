@@ -162,7 +162,11 @@ static void send_put(node_link_t *l, const gd_node_job_t *j, const uint8_t *data
 static bool put_stored(gd_node_t *n, node_link_t *l, const gd_node_job_t *j) {
     size_t len = 0;
     uint8_t *data = gd_node_store_get(n->store, j->job, &len);
-    if (data) send_put(l, j, data);
+    if (data) {
+        send_put(l, j, data);
+        gd_node_traffic_job(n, "deliver", j->from[0] ? j->from : j->giver, l->device,
+                            tr_nearby_channel_via_bluetooth(l->ch) ? "bluetooth" : "lan", "", 0, j->size, "active");
+    }
     free(data);
     return data != NULL;
 }
@@ -254,11 +258,6 @@ void gd_node_pump_locked(gd_node_t *n, node_link_t *l) {
     }
     if (l->tx[0] && tr_nearby_now_ms() - l->tx_ms < TX_MS) return;
     l->tx[0] = '\0';
-    while (l->want_count) {
-        const gd_node_job_t *j = gd_node_store_find(n->store, l->want[0]);
-        memmove(l->want, l->want + 1, --l->want_count * sizeof(l->want[0]));
-        if (n->on && j && put_stored(n, l, j)) return;
-    }
     gd_node_job_t *j = n->on ? gd_node_for_device(n, l->device) : NULL;
     if (j) {
         j->tried_ms = tr_nearby_now_ms();

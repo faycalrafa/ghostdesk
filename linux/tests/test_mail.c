@@ -6,9 +6,12 @@
 
 #include "test_chat_sides.h"
 
+#include "net/gd_dir_check.h"
+#include "net/gd_dir_jobs.h"
 #include "services/gd_chat_internal.h"
 #include "services/gd_mail.h"
 #include "services/gd_node.h"
+#include "services/gd_node_check.h"
 
 #include <openssl/evp.h>
 #include <stdlib.h>
@@ -159,6 +162,34 @@ static void test_keys(void) {
 
 /* ---- through a node ---- */
 
+static void write_passing_check(const char *name) {
+    char base[280], gdir[300], ndir[320];
+    snprintf(base, sizeof(base), "%s", in_root(name));
+    snprintf(gdir, sizeof(gdir), "%s/ghostdesk", base);
+    snprintf(ndir, sizeof(ndir), "%s/node", gdir);
+    (void)mkdir(base, 0700);
+    (void)mkdir(gdir, 0700);
+    (void)mkdir(ndir, 0700);
+    gd_check_result_t r = {
+        .at_ms = (int64_t)time(NULL) * 1000,
+        .ip = "203.0.113.10",
+        .wan = true,
+        .tier = GD_TIER_FULL,
+        .mbit = 50.0,
+        .count = GD_CHECK_ITEMS,
+        .items = {
+            {.id = "disk", .ok = true, .value = "120 MB/s"},
+            {.id = "memory", .ok = true, .value = "4096 MiB"},
+            {.id = "metered", .ok = true, .value = "no"},
+            {.id = "master", .ok = true, .value = "10/10, 20 ms"},
+            {.id = "uplink", .ok = true, .value = "50.0 Mbit/s"},
+            {.id = "program", .ok = true, .value = "ready, 4 CPUs"},
+            {.id = "ports", .ok = true, .value = "3/3 open"},
+        },
+    };
+    assert(gd_node_check_save(ndir, &r));
+}
+
 static void node_on(side_t *s) {
     char err[128] = "";
     tr_jv_t *body = tr_json_parse("{\"on\":true}", 11);
@@ -192,6 +223,7 @@ static int64_t node_jobs(side_t *s) {
 static void test_through_a_node(void) {
     fresh(&g_a, "ma");
     fresh(&g_b, "mb");
+    write_passing_check("mn");
     fresh(&g_c, "mn");
     node_on(&g_c);
     befriend(&g_a, &g_b);
@@ -259,6 +291,89 @@ static void test_who_is_heard(void) {
     stop_side(&g_b);
 }
 
+typedef struct {
+    gd_dir_kept_fn kept;
+    void *user;
+} fake_net_t;
+
+static atomic_bool g_fake_net_on;
+static atomic_int g_master_give_hits;
+static atomic_int g_nostr_mail_hits;
+static char g_master_job[65];
+static char g_nostr_job[65];
+
+gd_net_t *gd_net_new(tr_nearby_t *n, tr_nearby_trust_t *trust, void (*changed)(void *), void *user) {
+    (void)n; (void)trust; (void)changed; (void)user;
+    return calloc(1, sizeof(fake_net_t));
+}
+void gd_net_free(gd_net_t *net) { free(net); }
+void gd_net_state(void *self, tr_jb_t *jb) { (void)self; (void)jb; }
+int gd_net_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
+    (void)self; (void)action; (void)body; (void)out; (void)err; (void)cap;
+    return 404;
+}
+bool gd_net_on(gd_net_t *net) { return net && atomic_load(&g_fake_net_on); }
+bool gd_net_want(gd_net_t *net, const char *id) { (void)net; (void)id; return true; }
+void gd_net_hooks(gd_net_t *net, gd_net_mail_fn mail, gd_net_done_fn done, void *user) {
+    (void)net; (void)mail; (void)done; (void)user;
+}
+gd_dir_t *gd_net_dir(gd_net_t *net) { return (gd_dir_t *)net; }
+bool gd_net_outside(gd_net_t *net, uint8_t ip[4], uint16_t *port) { (void)net; (void)ip; (void)port; return false; }
+bool gd_dir_masters_known(const gd_dir_t *d) { (void)d; return false; }
+bool gd_dir_listen(gd_dir_t *d, gd_dir_msg_fn fn, void *user) { (void)d; (void)fn; (void)user; return false; }
+bool gd_dir_send(gd_dir_t *d, const char *json, size_t len) { (void)d; (void)json; (void)len; return false; }
+int gd_dir_check_master(gd_dir_t *d, int *a, int *m) { (void)d; (void)a; (void)m; return -1; }
+int gd_dir_check_selftest(gd_dir_t *d, const char *e0, const char *e1, const char *e2, bool r[3]) {
+    (void)d; (void)e0; (void)e1; (void)e2; (void)r; return -1;
+}
+int gd_dir_check_speed(gd_dir_t *d, double *m) { (void)d; (void)m; return -1; }
+gd_dir_status_t gd_dir_status(gd_dir_t *d) { return d && atomic_load(&g_fake_net_on) ? GD_DIR_READY : GD_DIR_OFF; }
+void gd_dir_jobs_hooks(gd_dir_t *d, gd_net_mail_fn mail, gd_dir_kept_fn kept, gd_net_done_fn done, void *user) {
+    (void)mail; (void)done;
+    fake_net_t *f = (fake_net_t *)d;
+    if (f) { f->kept = kept; f->user = user; }
+}
+bool gd_dir_give(gd_dir_t *d, const char *job, const char (*to)[TR_NEARBY_ID_LEN + 1], size_t count,
+                 int64_t till_s, const uint8_t *data, size_t len) {
+    (void)to; (void)count; (void)till_s; (void)data; (void)len;
+    fake_net_t *f = (fake_net_t *)d;
+    snprintf(g_master_job, sizeof(g_master_job), "%s", job);
+    atomic_fetch_add(&g_master_give_hits, 1);
+    if (f && f->kept) f->kept(f->user, job);
+    return true;
+}
+bool gd_net_mail(gd_net_t *net, const char *job, const char (*devices)[TR_NEARBY_ID_LEN + 1], size_t count,
+                 const uint8_t *data, size_t len) {
+    (void)net; (void)devices; (void)count; (void)data; (void)len;
+    snprintf(g_nostr_job, sizeof(g_nostr_job), "%s", job);
+    atomic_fetch_add(&g_nostr_mail_hits, 1);
+    return true;
+}
+
+/* A message kept by a master is still offered to gd_net_mail (for phones), and only once. */
+static void test_master_kept_still_nostr(void) {
+    atomic_store(&g_master_give_hits, 0);
+    atomic_store(&g_nostr_mail_hits, 0);
+    g_master_job[0] = g_nostr_job[0] = '\0';
+    atomic_store(&g_fake_net_on, false);
+    fresh(&g_a, "ka");
+    fresh(&g_b, "kb");
+    befriend(&g_a, &g_b);
+    befriend(&g_b, &g_a);
+    introduce(g_a.n, g_b.n);
+    assert(act(&g_a, "send", g_b.id, "hello") == 200 && act(&g_a, "open", g_b.id, NULL) == 200);
+    WAIT(count(&g_a, "delivered") == 1);
+    stop_side(&g_b);
+    atomic_store(&g_fake_net_on, true);
+    assert(act(&g_a, "send", g_b.who, "via master") == 200);
+    SLOW(atomic_load(&g_master_give_hits) == 1 && atomic_load(&g_nostr_mail_hits) == 1);
+    assert(strcmp(g_master_job, g_nostr_job) == 0);
+    usleep(2500 * 1000);
+    assert(atomic_load(&g_master_give_hits) == 1 && atomic_load(&g_nostr_mail_hits) == 1);
+    atomic_store(&g_fake_net_on, false);
+    stop_side(&g_a);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-mail-XXXXXX");
@@ -277,6 +392,7 @@ int main(void) {
     test_keys();
     test_through_a_node();
     test_who_is_heard();
+    test_master_kept_still_nostr();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

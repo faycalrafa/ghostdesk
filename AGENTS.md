@@ -25,7 +25,7 @@ Lightweight native P2P remote desktop host (Linux primary, Windows secondary) bu
 | `windows/` | Native Win32/Direct2D host and Linear/Obsidian Dark panel |
 | `web/` | Zero-framework ESM browser viewer (Linear/Obsidian Dark) |
 | `android/` | Kotlin/Compose companion app (`com.ghostdesk.android`) |
-| `desktop/`, `relay/` | Electron/React app (`ghostdesk-desktop`); static Rust STUN/TURN & WS relay (`lightsout-relay`) |
+| `desktop/`, `relay/` | Electron/React app (`ghostdesk-desktop`); static Rust STUN/TURN, WS master & cache relay (`lightsout-relay`) |
 | `scripts/` | Minifier, local `.deb` build wrapper, and release helpers |
 | `site/`, `tests/` | GitHub Pages site (Tailwind + Font Awesome); JS, web smoke, Linux and Windows tests |
 

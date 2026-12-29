@@ -2,6 +2,7 @@
 
 #define TR_NEARBY_INTERNAL
 #include "gd_node.h"
+#include "gd_node_check.h"
 
 #include "nearby/tr_nearby.h"
 #include "nearby/tr_reach.h"
@@ -49,9 +50,6 @@ typedef struct {
     /* our `put` that waits for its answer */
     char tx[GD_NODE_JOB_LEN + 1];
     int64_t tx_ms;
-    /* what it asked for with `get` */
-    char (*want)[GD_NODE_JOB_LEN + 1];
-    size_t want_count, want_cap;
 } node_link_t;
 
 typedef struct {
@@ -71,7 +69,7 @@ struct gd_node {
     gd_services_t *services;
     tr_nearby_t *n;
     pthread_mutex_t mu; /* guards what follows; the engine's lock is never held on the way in */
-    bool on, dirty;
+    bool on, relay, dirty;
     int limit; /* MiB: 50, 200 or 1000 */
     char dir[768];
     gd_node_store_t *store;
@@ -84,7 +82,56 @@ struct gd_node {
     gd_node_receive_fn receive;
     gd_node_event_fn kept, done;
     void *user;
+    /* Check state and optional managed edge child */
+    bool check_running, check_done, check_auto_pending;
+    size_t check_count;
+    gd_check_item_t check_items[GD_CHECK_ITEMS];
+    gd_check_result_t check;
+    int64_t check_manual_ms, start_ms, wan_applied_check_at;
+    char wan_ip_seen[64];
+    int64_t wan_ip_change_ms;
+    bool wan_listening, wan_registered, wan_reg_dirty;
+    bool listed_relay, listed_cache;
+    int listed_score; /* -1: null */
+    uint8_t wan_scores[10];
+    size_t wan_scores_n, wan_scores_idx;
+    int64_t wan_hb_ms, wan_evicted_relay_ms, wan_evicted_cache_ms;
+    struct gd_edge *edge;
+    uint16_t edge_port;
+    char edge_ip[64], edge_secret[65];
+    bool edge_ready, edge_died;
+    int edge_allocs;
+    int64_t edge_retry_ms, edge_delay_ms, edge_deaths[3];
+    size_t edge_death_idx;
+    /* Pending challenge and stored challenge block */
+    bool chal_active, chal_seen, chal_has_sha;
+    char chal_id[17], chal_txn[25], chal_sha[65], chal_block_id[17];
+    int64_t chal_deadline_ms;
+    uint8_t *chal_block;
+    size_t chal_block_len;
+    /* Pending store from a master */
+    gd_node_job_t *wan_rx;
+    uint8_t *wan_rx_data;
+    size_t wan_rx_got;
+    int wan_rx_next_n;
+    bool wan_rx_bad;
+    char wan_rx_reject[16];
+    int64_t wan_rx_ms;
+    struct gd_traffic_state *traffic;
 };
+
+/* gd_node_traffic.c */
+typedef struct {
+    uint64_t id;
+    char kind[12], peer[33], other[33], via[16], link[64], status[16];
+    uint64_t in_bytes, out_bytes;
+    int64_t since_ms, until_ms;
+} gd_traffic_t;
+void gd_node_traffic_job(gd_node_t *n, const char *kind, const char *peer, const char *other, const char *via,
+                         const char *link, uint64_t in_bytes, uint64_t out_bytes, const char *status);
+void gd_node_traffic_stats(gd_node_t *n, const tr_jv_t *msg);
+void gd_node_traffic_json(gd_node_t *n, tr_jb_t *out);
+void gd_node_traffic_free(gd_node_t *n);
 
 /* gd_node_log.c */
 void gd_node_log_open(gd_node_log_t *l, const char *dir);
@@ -96,7 +143,15 @@ void gd_node_log(gd_node_log_t *l, const char *ev, const char *job, const char *
 /* gd_node.c */
 int64_t gd_node_wall_ms(void);
 void gd_node_gone(void *user, const gd_node_job_t *job, const char *why); /* with `mu` held */
-bool gd_node_set(gd_node_t *n, bool on, int limit);                       /* with `mu` held */
+bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit);           /* with `mu` held */
+
+/* gd_node_wan.c */
+void gd_node_wan_attach(gd_node_t *n);
+void gd_node_wan_tick(gd_node_t *n);
+void gd_node_wan_stop(gd_node_t *n);
+void gd_node_wan_done(gd_node_t *n, const char *job, const char *by);
+void gd_node_wan_apply_check(gd_node_t *n); /* with `mu` held */
+void gd_node_wan_on_msg(void *user, const char *type, const tr_jv_t *msg, const char *raw, size_t len);
 
 /* gd_node_take.c, all with `mu` held; gd_node_take_end() lets it go for the hook */
 typedef struct {
@@ -125,5 +180,8 @@ void gd_node_assign_gives(gd_node_t *n);
 void *gd_node_tick(void *arg);
 
 /* gd_node_page.c */
+bool gd_node_chore_allowed(const gd_check_result_t *r, bool relay);
+const char *gd_node_chore_fail_id(const gd_check_result_t *r, bool relay);
+const char *gd_node_reason_text(const char *id);
 void gd_node_state(void *self, tr_jb_t *jb);
 int gd_node_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);

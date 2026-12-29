@@ -68,12 +68,40 @@ static const char k_help[] =
     "  --port <N>                    Port of the local host (default: 7442)\n"
     "To look for somebody: ghostdesk nearby find <username> <code>\n";
 
+static void print_dir_nodes(const tr_jv_t *arr, const char *title, const char *name_key) {
+    size_t n = tr_jv_len(arr);
+    if (!n) {
+        printf("%s: none\n", title);
+        return;
+    }
+    printf("%s, closest first:\n", title);
+    for (size_t i = 0; i < n; ++i) {
+        const tr_jv_t *item = tr_jv_at(arr, i);
+        const char *name = gd_nearby_field(item, name_key);
+        if (!name[0]) name = gd_nearby_field(item, "id");
+        const char *reg = gd_nearby_field(item, "region");
+        const tr_jv_t *rtt = tr_jv_get(item, "rtt");
+        if (tr_jv_is_int(rtt) && tr_jv_i64(rtt, -1) >= 0) {
+            printf("  %s  %s  %lld ms\n", name, reg, (long long)tr_jv_i64(rtt, 0));
+        } else {
+            printf("  %s  %s  no answer\n", name, reg);
+        }
+    }
+}
+
 static void print_status(const tr_jv_t *net) {
     printf("Reach me over the internet: %s\n", tr_jv_bool(tr_jv_get(net, "on"), false) ? "on" : "off");
     if (!tr_jv_bool(tr_jv_get(net, "on"), false)) return;
     printf("State: %s\nRelays connected: %lld\nDHT: %s\n", gd_nearby_field(net, "state"),
            (long long)tr_jv_i64(tr_jv_get(net, "relays"), 0), tr_jv_bool(tr_jv_get(net, "dht"), false) ? "yes" : "no");
     if (gd_nearby_field(net, "nat")[0]) printf("Router: %s\n", gd_nearby_field(net, "nat"));
+    const tr_jv_t *dir = tr_jv_get(net, "directory");
+    if (!tr_jv_is_obj(dir)) return;
+    const tr_jv_t *src = tr_jv_get(dir, "source");
+    if (tr_jv_is_obj(src)) printf("Master: %s (%s)\n", gd_nearby_field(src, "id"), gd_nearby_field(src, "region"));
+    else puts("Master: none online");
+    print_dir_nodes(tr_jv_get(dir, "relays"), "Relays", "endpoint");
+    print_dir_nodes(tr_jv_get(dir, "caches"), "Message nodes", "id");
 }
 
 int gd_cmd_internet(int argc, char **argv) {

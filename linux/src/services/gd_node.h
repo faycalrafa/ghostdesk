@@ -15,7 +15,8 @@
 #define GD_NODE_JOB_LEN 64 /* lower-case hex */
 #define GD_NODE_TO_MAX 64
 #define GD_NODE_DATA_MAX 1200000u /* a sealed job */
-#define GD_NODE_KEEP_S (7 * 24 * 3600)
+#define GD_NODE_KEEP_S (48 * 3600)
+#define GD_NODE_GIVER_MAX (5u * 1024 * 1024)
 
 /* ---- the store (not safe from several threads: the service holds its lock) ---- */
 

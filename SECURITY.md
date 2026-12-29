@@ -48,7 +48,7 @@ Security fixes are released for the latest version of Lightsout.
 
 - **Do not attach `.dmp` process/memory dumps or public cloud-drive dump links to public GitHub issues**, as memory dumps may contain private paths, clipboard contents, or session data.
 - For public bug reports, share only redacted `ghostdesk status` output, `Copy for AI` diagnostics, or plain-text stack traces.
-- If a raw crash dump is requested for investigation, send it privately to **`hello@lewiso.com`** (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
+- If a raw crash dump is requested for investigation, send it privately through [GitHub Private Vulnerability Reporting](https://github.com/faycalrafa/ghostdesk/security/advisories/new) (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
 
 ## Reporting a Vulnerability
 

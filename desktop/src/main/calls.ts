@@ -280,13 +280,19 @@ const BUILDERS: Builders = {
 
   nodeSet: (change) => {
     need(typeof change === 'object' && change !== null);
-    const { on, limit } = change;
-    need(on !== undefined || limit !== undefined);
+    const { on, relay, limit } = change;
+    need(on !== undefined || relay !== undefined || limit !== undefined);
     need(limit === undefined || [50, 200, 1000].includes(limit));
-    return hub('node/set', { ...(on === undefined ? {} : { on: flag(on) }), ...(limit === undefined ? {} : { limit }) });
+    return hub('node/set', {
+      ...(on === undefined ? {} : { on: flag(on) }),
+      ...(relay === undefined ? {} : { relay: flag(relay) }),
+      ...(limit === undefined ? {} : { limit }),
+    });
   },
+  nodeCheck: () => hub('node/check'),
   nodeClear: () => hub('node/clear'),
   nodeLog: (before) => hub('node/log', before === undefined ? {} : { before: whole(before, 0, Number.MAX_SAFE_INTEGER) }),
+  nodeTraffic: () => hub('node/traffic'),
 
   netSet: (change) => {
     need(typeof change === 'object' && change !== null);
@@ -315,7 +321,7 @@ const BUILDERS: Builders = {
 };
 
 /** The calls whose whole answer the page reads. */
-const ANSWERED: readonly string[] = ['qrShow', 'netFind', 'netCode', 'netOpen', 'nodeLog'];
+const ANSWERED: readonly string[] = ['qrShow', 'netFind', 'netCode', 'netOpen', 'nodeLog', 'nodeTraffic'];
 
 /** What of an answer goes to the page: the new session code and the like come with the status. */
 export function shownAnswer(name: string, result: unknown): unknown {

@@ -144,6 +144,8 @@ async fn admin_stats(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "region": state.config.node_region,
         "turn_auth_enabled": state.config.turn_secret.is_some(),
         "active_nodes": state.registry.count_active(),
+        "cache": state.cache_stats(),
+        "index_jobs": state.jobs.index_len(),
         "metrics": snap,
     }))
 }

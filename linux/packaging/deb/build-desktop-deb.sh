@@ -106,6 +106,7 @@ Source: https://github.com/faycalrafa/ghostdesk
 
 Files: *
 Copyright: 2026 Faycal Rafa
+           2025-2026 Lewis Orton (TailRemote, https://github.com/LewisOrton/tailremote)
 License: AGPL-3.0-only
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU Affero General Public License version 3
@@ -121,7 +122,7 @@ License: Expat and others
  the other parts are in LICENSES.chromium.html.gz, both in this folder.
 
 Files: usr/lib/${PKG}/resources/app/*
-Copyright: 2026 Faycal Rafa; Meta Platforms, Inc. and affiliates (React); Cosmo Wolfe (jsQR)
+Copyright: 2026 Faycal Rafa; Meta Platforms, Inc. and affiliates (React); Cosmo Wolfe (jsQR); Lewis Orton (TailRemote)
 License: AGPL-3.0-only and Expat and Apache-2.0
  React is included under the licence in LICENSE.react in this folder,
  jsQR (which reads QR pictures) under the one in LICENSE.jsqr.

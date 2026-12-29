@@ -3,6 +3,7 @@
 
 #define TR_NEARBY_INTERNAL
 #define GD_NET_INTERNAL
+#include "gd_dir.h"
 #include "gd_net.h"
 
 #include "nearby/tr_reach.h"
@@ -194,6 +195,7 @@ static void addresses(struct gd_net *net) {
     net->publish_ms = tr_nearby_now_ms() + PUBLISH_AFTER_MS;
     for (size_t i = 0; i < NET_TARGETS; ++i) net->target[i].lookup_ms = net->target[i].knock_ms = 0;
     for (size_t i = 0; i < net->ws_count; ++i) gd_net_ws_again(net->ws[i]);
+    gd_dir_network_changed(net->dir);
 }
 
 static void take_servers(struct gd_net *net) {

@@ -21,10 +21,24 @@ export interface Person {
 }
 /** A request to be friends that waits: from them (`asked`) or from here (`asks`). */
 export interface PersonRequest { key: string; user: string; name: string; code: string; at: number; face?: string }
+/** One relay or caching node from the master server's directory. */
+export interface DirNode {
+  id: string; endpoint: string; region: string; caps: string[]; rtt: number | null; load: number; score: number;
+}
+/** The master server and the ranked relays and message nodes. */
+export interface DirState {
+  state: 'off' | 'looking' | 'ready' | 'none';
+  source: { id: string; url: string; region: string } | null;
+  masters: { id: string; region: string; tier: number; up: boolean }[];
+  relays: DirNode[];
+  caches: DirNode[];
+  at: number;
+}
 /** Reached over the Internet. `nat` "": not known. */
 export interface NetState {
   on: boolean; state: 'off' | 'starting' | 'ready' | 'offline'; relays: number; dht: boolean;
   nat: '' | 'open' | 'steady' | 'changing'; relayList: string[];
+  directory?: DirState;
 }
 export interface Prompt {
   id: string; service: string; device: string; code: string; name: string; user: string; type: string;
@@ -144,11 +158,38 @@ export interface Shot {
 /** One event of the node; `device` is a device code. */
 export interface NodeLine { at: number; ev: string; job?: string; device?: string; why?: string; size?: number }
 export type NodeLimit = 50 | 200 | 1000;
+/** One item of the self-test of this computer as a relay or message node. */
+export interface CheckItem { id: string; ok: boolean; value: string }
+/** The last self-test of this computer, or the one that runs now. */
+export interface NodeCheckState {
+  state: 'none' | 'running' | 'done';
+  at: number;
+  tier: 'full' | 'cache' | 'none';
+  wan: boolean;
+  items: CheckItem[];
+}
+/** One item carried live or recently ended by this computer as a node or relay. */
+export interface TrafficRow {
+  id: string | number;
+  kind: 'relay' | 'keep' | 'deliver' | 'pass' | (string & {});
+  peer: { name: string; code: string };
+  other: { name: string; code: string } | null;
+  content: 'message' | 'stream' | (string & {});
+  via: 'relay' | 'lan' | 'tailnet' | 'bluetooth' | 'internet' | 'master' | (string & {});
+  link: string;
+  in: number;
+  out: number;
+  status: 'active' | 'waiting' | 'delivered' | 'refused' | 'expired' | 'ended' | (string & {});
+  since: number;
+}
 /** `limit` in MiB, `used` in bytes; `log`: the last 100, oldest first. */
 export interface NodeState {
   on: boolean; limit: NodeLimit; used: number; jobs: number; mine: number; done: number;
   nodes: { id: string; name: string; online: boolean }[];
   log: NodeLine[];
+  chores?: { cache: { on: boolean; allowed: boolean }; relay: { on: boolean; allowed: boolean } };
+  check?: NodeCheckState;
+  listed?: { relay: boolean; cache: boolean; score: number | null };
 }
 /** A send to the clipboard of an own device; finished ones stay for 10 s. */
 export interface ClipSend { id: string; device: string; state: 'sending' | 'done' | 'failed'; why: string }

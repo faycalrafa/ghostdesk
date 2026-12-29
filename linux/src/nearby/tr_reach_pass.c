@@ -203,6 +203,28 @@ bool tr_reach_passed(tr_nearby_t *n, char from[TR_NEARBY_ID_LEN + 1]) {
     return passed;
 }
 
+size_t tr_reach_passing(tr_nearby_t *n, tr_reach_pass_t *out, size_t cap) {
+    struct tr_reach *r = n ? n->reach : NULL;
+    if (!r || !out || !cap) return 0;
+    size_t count = 0;
+    pthread_mutex_lock(&r->mu);
+    for (size_t i = 0; i < REACH_LINKS_MAX && count < cap; ++i) {
+        const reach_link_t *l = r->links[i];
+        if (!l || l->dead || l->dup) continue;
+        for (int s = 0; s < REACH_STREAMS_MAX && count < cap; ++s) {
+            const reach_stream_t *st = &l->st[s];
+            if (st->state != REACH_OPEN || !st->other || (st->s & 1) == (l->next_s & 1)) continue;
+            const reach_stream_t *p = &st->other->st[st->other_at];
+            tr_reach_pass_t *row = &out[count++];
+            memcpy(row->from, l->device, sizeof(row->from));
+            memcpy(row->to, st->other->device, sizeof(row->to));
+            row->bytes = st->bytes + p->bytes;
+        }
+    }
+    pthread_mutex_unlock(&r->mu);
+    return count;
+}
+
 /* ---- datagrams ---- */
 
 void tr_reach_dgram_listen(tr_nearby_t *n, tr_reach_dgram_fn fn, void *user) {

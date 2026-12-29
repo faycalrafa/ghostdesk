@@ -110,7 +110,7 @@
     <section class="pt-14 pb-10 sm:pt-22 sm:pb-14 text-center">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs text-muted chip mb-6">
         <span class="w-1.5 h-1.5 rounded-full bg-ok shrink-0"></span>
-        <span>Open source · AGPL-3.0 · No server of ours</span>
+        <span>Open source · AGPL-3.0 · End-to-end encrypted</span>
       </div>
       <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-ink max-w-3xl mx-auto leading-tight">
         Native P2P remote desktop built for speed and privacy
@@ -156,6 +156,22 @@
           <i class="fa-solid fa-tag"></i>
           <span id="releaseBtnLabel">v3.2.1 Release Notes</span>
         </a>
+      </div>
+    </section>
+
+    <section id="next" data-after="3.2.1" class="py-6">
+      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">Coming in the next release</h2>
+          </div>
+          <span class="text-xs font-mono text-muted">Next release</span>
+        </div>
+        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li>The About page names TailRemote by Lewis Orton, on which Lightsout is based.</li>
+          <li data-feature="relay-network">Relays that find themselves. Your computer finds the closest relays and message nodes, and can become one after a check.</li>
+        </ul>
       </div>
     </section>
 
@@ -333,12 +349,12 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <article data-feature="p2p" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Direct P2P Encryption</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, no server of ours, no telemetry.</p></article>
+        <article data-feature="p2p" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-shield-halved text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Direct P2P Encryption</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">DTLS/SRTP/SCTP over WebRTC directly between devices on Tailscale or LAN. No central account, no server that can read you, no telemetry.</p></article>
         <article data-feature="screen-off" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-display text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Screen-Off Privacy &amp; Unlock</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Work on virtual displays with your physical monitor off, and unlock KDE/Linux sessions remotely with rate-limited PAM auth.</p></article>
         <article data-feature="mobile-dock" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-mobile-screen text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Compact Mobile Dock</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Non-scrollable touch dock keeping Pin, FPS/ms, and Mouse at hand with a <code class="font-mono text-xs text-ink">⋯</code> dropdown menu and Top Layer panels.</p></article>
         <article data-feature="clipboard" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-clipboard-check text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Event-Driven Clipboard</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Native <code class="font-mono text-xs text-ink">ext_data_control_v1</code> sync (zero polling) with password-manager exclusion and direct image pasting.</p></article>
         <article data-feature="share-ota" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-solid fa-file-arrow-up text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Background Share &amp; OTA</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Send files from Android with notification progress and cancel, inspect in-app logs, and apply SHA-256 verified OTA updates.</p></article>
-        <article data-feature="relay-server" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-brands fa-docker text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Lightsout Relay (Self-Hosted)</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Tiny static Rust <code class="font-mono text-xs text-ink">FROM scratch</code> STUN/TURN &amp; WebSocket signaling server for CGNAT/4G fallback, with a fail-closed admin dashboard. <a href="https://hub.docker.com/r/fayalrafa/lightsout-relay" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">Docker Hub</a> · <a href="features.html#relay-server" class="text-accent hover:underline">Details</a></p></article>
+        <article data-feature="relay-server" class="bg-surface rounded-2xl p-5 hairline"><i class="fa-brands fa-docker text-accent text-base mb-3"></i><h3 class="font-medium text-ink">Lightsout Relay (Self-Hosted)</h3><p class="text-sm text-muted mt-1.5 leading-relaxed">Tiny static Rust <code class="font-mono text-xs text-ink">FROM scratch</code> STUN/TURN, WebSocket signaling &amp; message caching server for CGNAT/4G fallback, with a fail-closed admin dashboard. <a href="https://hub.docker.com/r/fayalrafa/lightsout-relay" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">Docker Hub</a> · <a href="features.html#relay-server" class="text-accent hover:underline">Details</a></p></article>
       </div>
     </section>
   </main>
@@ -349,7 +365,7 @@
         <span class="text-ink font-medium">Lightsout</span>
         <span> · Built by </span>
         <a href="https://github.com/faycalrafa" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">faycalrafa</a>
-        <span> (Faycal Rafa) · Licensed under AGPL-3.0-only</span>
+        <span> (Faycal Rafa) · Licensed under AGPL-3.0-only · Based on <a href="https://github.com/LewisOrton/tailremote" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">TailRemote</a> by Lewis Orton · <a href="https://github.com/faycalrafa/ghostdesk/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">Credits</a></span>
       </div>
       <div class="flex items-center gap-4">
         <a href="https://github.com/faycalrafa/ghostdesk" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">Source</a>

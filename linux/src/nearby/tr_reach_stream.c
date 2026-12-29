@@ -215,6 +215,7 @@ static bool turn_passed(reach_link_t *l, reach_stream_t *st, uint8_t *frame, boo
     }
     memcpy(frame + 4, p->head->data + p->head->off, len);
     st->unconfirmed += len;
+    st->bytes += len;
     (void)send_data(l, st->s, frame, len);
     took(st->other, p, len);
     return true;
@@ -292,9 +293,10 @@ void tr_reach_data(struct tr_reach *r, tr_nearby_channel_t *c, uint8_t kind, con
             user = r->dgram_user;
             memcpy(from, st->peer, sizeof(from));
         } else {
-            const reach_stream_t *p = &st->other->st[st->other_at];
+            reach_stream_t *p = &st->other->st[st->other_at];
             memcpy(copy, data, len);
             for (int i = 0; i < 4; ++i) copy[i] = (uint8_t)(p->s >> (24 - 8 * i));
+            p->bytes += len - 4;
             (void)tr_nearby_channel_send(st->other->ch, REACH_DGRAM, copy, len, true);
         }
     } else {

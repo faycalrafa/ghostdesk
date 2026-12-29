@@ -32,6 +32,12 @@ void tr_reach_registry(tr_nearby_t *n, const tr_reach_peer_t *list, size_t count
 void tr_reach_nodes(tr_nearby_t *n, const char (*ids)[TR_NEARBY_ID_LEN + 1], size_t count);
 /* True once after a stream was passed on; `from`: who asked. */
 bool tr_reach_passed(tr_nearby_t *n, char from[TR_NEARBY_ID_LEN + 1]);
+/* Active passed-on streams; returns how many. */
+typedef struct {
+    char from[TR_NEARBY_ID_LEN + 1], to[TR_NEARBY_ID_LEN + 1];
+    uint64_t bytes;
+} tr_reach_pass_t;
+size_t tr_reach_passing(tr_nearby_t *n, tr_reach_pass_t *out, size_t cap);
 /* One end of a socket whose bytes reach the device `to`: over its own channel when `through` is
  * empty, else passed on by `through`. -1 with errno ENOENT (gone), EDQUOT (limit) or ECONNREFUSED. */
 int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
@@ -95,6 +101,7 @@ typedef struct {
     char peer[TR_NEARBY_ID_LEN + 1]; /* who is at the other end of one that ends here */
     reach_chunk_t *head, *tail;
     size_t held, unconfirmed, taken;
+    uint64_t bytes; /* carried on a passed-on stream */
     int error; /* of a DEAD one */
 } reach_stream_t;
 

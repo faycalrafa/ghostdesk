@@ -178,7 +178,7 @@ async fn admin_auth_token_and_basic_enforcement() {
 
 #[test]
 fn registry_ttl_expiry_and_closest_matching() {
-    let reg = NodeRegistry::new(30);
+    let reg = NodeRegistry::new(30).with_allow_private(true);
     reg.upsert(
         NodeRegistration {
             node_id: "paris".into(),
@@ -189,9 +189,12 @@ fn registry_ttl_expiry_and_closest_matching() {
             capabilities: vec!["stun".into(), "turn".into()],
             active_allocations: 1,
             latency_hint_ms: Some(12),
+            turn_secret: None,
         },
+        1,
         None,
-    );
+    )
+    .unwrap();
     reg.upsert(
         NodeRegistration {
             node_id: "tokyo".into(),
@@ -202,9 +205,12 @@ fn registry_ttl_expiry_and_closest_matching() {
             capabilities: vec!["stun".into(), "turn".into()],
             active_allocations: 0,
             latency_hint_ms: Some(180),
+            turn_secret: None,
         },
+        2,
         None,
-    );
+    )
+    .unwrap();
     reg.upsert(
         NodeRegistration {
             node_id: "london".into(),
@@ -215,9 +221,17 @@ fn registry_ttl_expiry_and_closest_matching() {
             capabilities: vec!["stun".into(), "turn".into()],
             active_allocations: 0,
             latency_hint_ms: Some(18),
+            turn_secret: None,
         },
+        3,
         None,
-    );
+    )
+    .unwrap();
+
+    // Mark nodes listed as Slice 5 defaults registrations to pending until challenged.
+    for id in ["paris", "tokyo", "london"] {
+        reg.set_listed(id, "relay", true, 100);
+    }
 
     // Near Brussels -> London/Paris first, Tokyo last.
     let res = reg.match_candidates(Some(50.85), Some(4.35), None, Some(3));
@@ -392,7 +406,7 @@ async fn stun_binding_and_turn_blind_relay_udp() {
 #[tokio::test]
 async fn websocket_register_discover_and_signal() {
     let state = make_state(Config::test_default(Mode::Signal));
-    let app = build_http_router(state);
+    let app = build_http_router(Arc::clone(&state));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
@@ -422,6 +436,7 @@ async fn websocket_register_discover_and_signal() {
     let ack: serde_json::Value =
         serde_json::from_str(&ws_a.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
     assert_eq!(ack["type"], "registered");
+    state.registry.set_listed("edge-eu-1", "relay", true, 100);
 
     // Discover from ws_b
     ws_b.send(Message::Text(

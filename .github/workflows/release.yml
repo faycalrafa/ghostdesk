@@ -117,6 +117,9 @@ jobs:
           bun desktop/node_modules/electron/install.js
           bash linux/packaging/deb/build-desktop-deb.sh --version "${VER}" --arch "${ARCH}" --out-dir dist
           python3 .blocks/desktop-deb.py --deb "dist/ghostdesk-desktop_${VER}_${ARCH}.deb"
+      - name: Build the relay program
+        run: |
+          bash scripts/build-relay-bin.sh --out dist/relay
       - name: Build Full & Headless .deb packages
         run: |
           VER="${{ needs.check-release.outputs.version }}"
@@ -132,14 +135,17 @@ jobs:
           cmake --build linux/build-headless
 
           bash linux/packaging/deb/build-deb.sh --binary linux/build-full/ghostdesk \
-            --version "${VER}" --variant full --arch "${ARCH}" --out-dir dist
+            --version "${VER}" --variant full --arch "${ARCH}" \
+            --relay-bin dist/relay/lightsout-relay --out-dir dist
           bash linux/packaging/deb/build-deb.sh --binary linux/build-headless/ghostdesk-cli \
-            --version "${VER}" --variant headless --arch "${ARCH}" --out-dir dist
+            --version "${VER}" --variant headless --arch "${ARCH}" \
+            --relay-bin dist/relay/lightsout-relay --out-dir dist
           tar -C linux/build-headless -czf "dist/ghostdesk-cli_${VER}_${ARCH}.tar.gz" ghostdesk-cli
 
           OTA_STAGE="$(mktemp -d)"
           install -Dm755 linux/build-full/ghostdesk "${OTA_STAGE}/ghostdesk"
           strip --strip-all "${OTA_STAGE}/ghostdesk" || true
+          install -Dm755 dist/relay/lightsout-relay "${OTA_STAGE}/lightsout-relay"
           printf '%s\n' "${VER}" > "${OTA_STAGE}/VERSION"
           mkdir -p "${OTA_STAGE}/web" "${OTA_STAGE}/icons"
           cp -a web/. "${OTA_STAGE}/web/"
@@ -156,11 +162,12 @@ jobs:
           electron = json.load(open("desktop/node_modules/electron/package.json", encoding="utf-8"))["version"]
           print(json.dumps({"version": sys.argv[1], "electronMajor": int(electron.split(".")[0]), "type": "module"}))
           PY
-          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk VERSION web icons desktop
+          tar -C "${OTA_STAGE}" -czf "dist/ghostdesk-ota_${VER}_${ARCH}.tar.gz" ghostdesk lightsout-relay VERSION web icons desktop
           rm -rf "${OTA_STAGE}"
           if [[ "${ARCH}" == "amd64" ]]; then
             install -m755 install.sh dist/install.sh
           fi
+          rm -rf dist/relay
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}

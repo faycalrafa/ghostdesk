@@ -28,11 +28,12 @@ void gd_node_gone(void *user, const gd_node_job_t *job, const char *why) {
     n->dirty = true;
 }
 
-bool gd_node_set(gd_node_t *n, bool on, int limit) {
+bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit) {
     tr_jb_t jb;
-    tr_jb_init(&jb, 64);
+    tr_jb_init(&jb, 80);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_bool(&jb, "on", on);
+    tr_jb_kv_bool(&jb, "relay", relay);
     tr_jb_kv_int(&jb, "limit", limit);
     tr_jb_obj_end(&jb);
     size_t len = 0;
@@ -46,7 +47,9 @@ bool gd_node_set(gd_node_t *n, bool on, int limit) {
         for (size_t i = 0; i < NODE_PEERS; ++i) n->peers[i].greeted = false, n->peers[i].next_ms = 0;
         tr_reach_set_node(n->n, on);
     }
+    if (on != n->on || relay != n->relay) n->wan_reg_dirty = true;
     n->on = on;
+    n->relay = relay;
     n->limit = limit;
     n->dirty = true;
     return true;
@@ -61,6 +64,7 @@ static void load_settings(gd_node_t *n) {
     tr_jv_t *v = len ? tr_json_parse(text, len) : NULL;
     int limit = (int)tr_jv_i64(tr_jv_get(v, "limit"), 200);
     n->on = tr_jv_bool(tr_jv_get(v, "on"), false);
+    n->relay = tr_jv_bool(tr_jv_get(v, "relay"), false);
     n->limit = limit == 50 || limit == 1000 ? limit : 200;
     tr_json_free(v);
 }
@@ -189,6 +193,7 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
     pthread_mutex_unlock(&n->mu);
     if (kept[0] && on_kept) on_kept(hook_user, kept, device);
     for (size_t i = 0; on_done && i < count; ++i) on_done(hook_user, ended[i].job, ended[i].by);
+    for (size_t i = 0; i < count; ++i) gd_node_wan_done(n, ended[i].job, ended[i].by);
     if (dirty) gd_services_changed(n->services);
     free(ended);
     tr_json_free(m);
@@ -211,7 +216,6 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     }
     if (l) {
         gd_node_drop_rx(l);
-        free(l->want);
         tr_nearby_channel_unref(l->ch);
         *l = (node_link_t){0};
     }
@@ -220,9 +224,9 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
 
 static void stop(void *self) {
     gd_node_t *n = self;
+    gd_node_wan_stop(n);
     for (size_t i = 0; i < NODE_LINKS; ++i) { /* none is left once the engine stopped */
         gd_node_drop_rx(&n->links[i]);
-        free(n->links[i].want);
         if (n->links[i].ch) tr_nearby_channel_unref(n->links[i].ch);
     }
     for (size_t i = 0; i < NODE_GIVES; ++i) free(n->gives[i].data);
@@ -251,6 +255,11 @@ gd_node_t *gd_node_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     gd_node_log_close(&n->log); /* what expired just now is in the file */
     gd_node_log_open(&n->log, n->dir);
     load_settings(n);
+    n->listed_score = -1;
+    n->start_ms = tr_nearby_now_ms();
+    n->check_done = gd_node_check_load(n->dir, &n->check);
+    n->wan_applied_check_at = n->check_done ? n->check.at_ms : 0;
+    n->check_auto_pending = n->on && !n->check_done;
     const gd_service_ops_t ops = {.name = SERVICE, .state = gd_node_state, .action = gd_node_action, .stop = stop};
     if (!n->store || !n->reg || !gd_services_add(s, &ops, n)) {
         stop(n);
@@ -268,6 +277,7 @@ void gd_node_serve(gd_node_t *n) {
         return;
     }
     tr_reach_set_node(n->n, n->on);
+    gd_node_wan_attach(n);
     if (!tr_nearby_spawn(n->n, gd_node_tick, n)) fprintf(stderr, "Node: no thread\n");
 }
 
@@ -301,13 +311,13 @@ bool gd_node_give(gd_node_t *n, const char *job, const char (*to)[TR_NEARBY_ID_L
     snprintf(head.job, sizeof(head.job), "%s", job);
     snprintf(head.giver, sizeof(head.giver), "%s", tr_nearby_id(n->n));
     for (size_t i = 0; i < count; ++i) snprintf(head.to[i], sizeof(head.to[i]), "%s", to[i]);
-    bool ok = false;
+    bool stored = false, queued = false;
     pthread_mutex_lock(&n->mu);
     if (n->on) {
-        ok = gd_node_store_put(n->store, &head, data, (uint64_t)n->limit << 20, gd_node_gone, n) == GD_NODE_KEPT;
-        if (ok) gd_node_log(&n->log, "kept", job, NULL, NULL, (int64_t)len), n->dirty = true;
+        stored = gd_node_store_put(n->store, &head, data, (uint64_t)n->limit << 20, gd_node_gone, n) == GD_NODE_KEPT;
+        if (stored) gd_node_log(&n->log, "kept", job, NULL, NULL, (int64_t)len), n->dirty = true;
     }
-    for (size_t i = 0; !ok && i < NODE_GIVES; ++i) {
+    for (size_t i = 0; !queued && i < NODE_GIVES; ++i) {
         node_give_t *g = &n->gives[i];
         if (g->data && strcmp(g->head.job, job) != 0) continue;
         uint8_t *copy = malloc(len);
@@ -315,8 +325,13 @@ bool gd_node_give(gd_node_t *n, const char *job, const char (*to)[TR_NEARBY_ID_L
         memcpy(copy, data, len);
         free(g->data);
         *g = (node_give_t){.head = head, .data = copy};
-        ok = true;
+        if (stored) {
+            snprintf(g->asked[0], sizeof(g->asked[0]), "%s", head.giver);
+            g->sent[0] = true;
+        }
+        queued = true;
     }
+    bool ok = stored || queued;
     if (ok) gd_node_pump_all_locked(n);
     pthread_mutex_unlock(&n->mu);
     return ok;

@@ -1,7 +1,7 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, CallWhat, Level, NodeLimit, NodeLine, Talk, Who } from './state.ts';
+import type { AppState, AvMode, CallWhat, Level, NodeLimit, NodeLine, Talk, TrafficRow, Who } from './state.ts';
 
 export type * from './state.ts';
 
@@ -129,11 +129,15 @@ export interface HostCalls {
   qrShow: (kind: QrKind) => { text: string; until: number; rows: string[] };
   qrHide: (kind: QrKind) => Done;
 
-  nodeSet: (change: { on?: boolean; limit?: NodeLimit }) => Done;
+  nodeSet: (change: { on?: boolean; relay?: boolean; limit?: NodeLimit }) => Done;
+  /** Runs the self-test of this computer for relaying and keeping messages. */
+  nodeCheck: () => Done;
   /** Deletes the jobs of strangers. */
   nodeClear: () => Done;
   /** Up to 100 lines, those before `before` (Unix milliseconds). */
   nodeLog: (before?: number) => { log: NodeLine[] };
+  /** Live and recently ended traffic carried by this computer. */
+  nodeTraffic: () => { rows: TrafficRow[]; rate: { in: number; out: number } };
 
   netSet: (change: { on?: boolean; relays?: string[] }) => Done;
   /** Looks for somebody by username and device code; takes up to 20 s. */
@@ -168,7 +172,7 @@ export interface SystemCalls {
   startAtLogin: (on: boolean) => void;
   /** Address number `index` in a message of the open conversation, as the main process received it. */
   openLink: (message: string, index: number) => void;
-  openPage: (page: 'repository' | 'release' | 'licence') => void;
+  openPage: (page: 'repository' | 'release' | 'licence' | 'credits') => void;
   openPeer: (id: string) => void;
   copyPeerUrl: (id: string) => void;
   revealDownloads: () => void;

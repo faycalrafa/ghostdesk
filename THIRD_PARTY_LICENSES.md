@@ -1,10 +1,16 @@
 # Third-Party Licenses
 
-GhostDesk is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
+Lightsout (package name `ghostdesk`, https://github.com/faycalrafa/ghostdesk) is licensed under the **GNU Affero General Public License v3.0 only (AGPL-3.0-only)**, see [LICENSE](LICENSE).
 
-GhostDesk is licensed under **AGPL-3.0-only** (https://github.com/faycalrafa/ghostdesk).
+## Based on TailRemote
 
-GhostDesk links against the following third-party open-source library:
+Lightsout is a modified version of **[TailRemote](https://github.com/LewisOrton/tailremote)** by **[Lewis Orton](https://lewiso.com/about)**, licensed under AGPL-3.0. Copyright (C) 2025-2026 Lewis Orton for the original parts, Copyright (C) 2026 Faycal Rafa for the changes.
+
+- **Taken from TailRemote** (ported on 2026-12-23 for GhostDesk v1.0.0): the WebRTC engine `tailrtc/`, the HTTP server and `TailOpus` in `shared/`, the foundations of the Linux host (`linux/`) and Windows host (`windows/`), and the browser viewer (`web/`).
+- **Changed since then**: the macOS code was removed, and Lightsout added its own sessions, nearby sharing, chat, calls, Internet reach, Android app, desktop app and relay. The dated list of changes is in [`icm/docs/history.md`](icm/docs/history.md) and the git history.
+- Lightsout is a separate project. TailRemote and its author do not maintain, support or endorse it.
+
+## Included or linked components
 
 | Component | Platform | License | Source |
 |---|---|---|---|
@@ -12,6 +18,29 @@ GhostDesk links against the following third-party open-source library:
 | **OpenSSL 3** | Linux | Apache-2.0 | https://www.openssl.org |
 | **jsQR 1.4.0** (reads QR pictures) | Desktop app | Apache-2.0 | https://github.com/cozmo/jsQR |
 | **@noble/secp256k1 1.7.1** (signs the control link's messages, `site/r/vendor/`) | Control page | MIT | https://github.com/paulmillr/noble-secp256k1 |
+| **Opus / libopus** (tables and algorithms in `shared/TailOpus.c`) | Linux, Windows | BSD-3-Clause | https://opus-codec.org |
+| **Monocypher 4.0.3** (`shared/third_party/monocypher/`) | Linux, Android | BSD-2-Clause OR CC0-1.0 | https://github.com/LoupVaillant/Monocypher |
+| **KCP 2.1.1** (`shared/third_party/kcp/`) | Linux, Android | MIT | https://github.com/skywind3000/kcp |
+| **libsecp256k1 0.8.0** (`shared/third_party/secp256k1/`) | Linux, Android | MIT | https://github.com/bitcoin-core/secp256k1 |
+| **hls.js 1.6.19** (`web/cast/`, notice in [`THIRD_PARTY.md`](web/cast/THIRD_PARTY.md)) | Cast player | Apache-2.0 | https://github.com/video-dev/hls.js |
+| **React 19** | Desktop app | MIT | https://github.com/facebook/react |
+| **Electron** | Desktop app | MIT | https://github.com/electron/electron |
+| **ZXing core 3.6.0** (QR codes) | Android | Apache-2.0 | https://github.com/zxing/zxing |
+| **WebRTC** (`webrtc-sdk/android` build) | Android | BSD-3-Clause, MIT (build) | https://github.com/webrtc-sdk/android |
+| **AndroidX, Jetpack Compose, Media3, CameraX, kotlinx.serialization** | Android | Apache-2.0 | https://github.com/androidx/androidx, https://github.com/Kotlin/kotlinx.serialization |
+| **Tokio, axum, tokio-tungstenite, rustls, RustCrypto, serde** and the other crates in `relay/Cargo.toml` | Relay | MIT, Apache-2.0 or ISC (each crate names its own) | https://crates.io |
+| **Wayland protocol files** (`linux/protocols/`; notices are inside the files, `wlr-layer-shell-unstable-v1.xml` is Copyright (C) 2017 Drew DeVault) | Linux | MIT or HPND-style | https://gitlab.freedesktop.org/wlroots/wlr-protocols, https://gitlab.freedesktop.org/wayland/wayland-protocols |
+
+Exact versions and checksums of the vendored C libraries are in [`shared/third_party/README.md`](shared/third_party/README.md), with each licence text next to its source.
+
+### Loaded by the website, not bundled
+
+- **Tailwind CSS** (MIT, https://github.com/tailwindlabs/tailwindcss) and **Font Awesome Free** (icons CC BY 4.0, fonts SIL OFL 1.1, code MIT, https://github.com/FortAwesome/Font-Awesome).
+
+### Followed as a reference
+
+- **Tailscale** (BSD-3-Clause, https://github.com/tailscale/tailscale): the host-name rules in `linux/src/tr_tailscale.c` and `windows/host/Tailnet.h` match its `util/dnsname`.
+- **QR-Code-generator** by Project Nayuki (MIT, https://github.com/nayuki/QR-Code-generator): the QR code tests compare with its output.
 
 ### Optional Runtime Downloads (Not Bundled)
 

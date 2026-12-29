@@ -9,6 +9,8 @@ import { Sheet } from '../parts/Dialog.tsx';
 import { Card, Row } from '../parts/Row.tsx';
 import { shownName } from '../web.ts';
 
+const WHY_ITEMS = ['disk', 'memory', 'metered', 'master', 'uplink', 'program', 'ports'];
+
 /** What one line says. The device is named where it is known, else its code stands. */
 export function lineWords({ ev, device, why }: NodeLine, hub: HubState | null): string {
   const known = hub?.devices.find((one) => one.code === device);
@@ -18,6 +20,7 @@ export function lineWords({ ev, device, why }: NodeLine, hub: HubState | null): 
     case 'delivered': return device ? t('desk.nodeEv.deliveredTo', who) : t('desk.nodeEv.delivered');
     case 'expired': return t(why === 'full' ? 'desk.nodeEv.expiredFull' : why === 'cleared' ? 'desk.nodeEv.expiredCleared' : 'desk.nodeEv.expired');
     case 'refused': return t('desk.nodeEv.refused', { why: why === 'full' || why === 'limit' ? t(`desk.nodeEv.${why}`) : why ?? '' });
+    case 'unfit': return t('desk.nodeEv.unfit', { why: why && WHY_ITEMS.includes(why) ? t(`desk.nodeWhy.${why}`) : why ?? '' });
     case 'on': case 'off': case 'done': case 'node': case 'lost': case 'passing': return t(`desk.nodeEv.${ev}`, who);
     default: return ev;
   }

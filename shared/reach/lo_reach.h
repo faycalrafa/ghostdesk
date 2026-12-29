@@ -216,6 +216,25 @@ typedef struct {
 /* An EVENT is given only when its id, signature and size are right; its content is decoded. */
 lo_nostr_type_t lo_nostr_read(const char *msg, size_t len, lo_nostr_msg_t *out, uint8_t *content, size_t cap);
 
+/* ---- distance to relays and caching nodes (R16); no sockets ---- */
+#define LO_RANK_MAX 8
+#define LO_RANK_TRIES 3
+#define LO_RANK_WAIT_MS 1500
+typedef struct {
+  char id[33];
+  lo_addr_t addr;   /* port 0: asked through the master, by number */
+  uint32_t load;
+  int64_t sent[LO_RANK_TRIES]; /* 0: not yet */
+  int32_t rtt[LO_RANK_TRIES];  /* -1: none */
+  uint8_t tid[LO_RANK_TRIES][12];
+  int32_t median;              /* -1: no answer */
+} lo_rank_t;
+size_t lo_rank_request(lo_rank_t *r, int which, const uint8_t rnd[12], int64_t now_ms, uint8_t out[20]);
+bool lo_rank_answer(lo_rank_t *list, size_t count, const uint8_t *data, size_t len, const lo_addr_t *from, int64_t now_ms);
+bool lo_rank_number(lo_rank_t *r, int which, int64_t now_ms);
+bool lo_rank_over(const lo_rank_t *list, size_t count, int64_t now_ms);
+void lo_rank_sort(lo_rank_t *list, size_t count);
+
 /* ---- inside the library ---- */
 #ifdef LO_REACH_INTERNAL
 #include <string.h>

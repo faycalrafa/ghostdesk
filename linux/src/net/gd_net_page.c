@@ -2,6 +2,7 @@
  * life. */
 #define TR_NEARBY_INTERNAL
 #define GD_NET_INTERNAL
+#include "gd_dir.h"
 #include "gd_net.h"
 
 #include "tr_settings.h"
@@ -139,6 +140,7 @@ void gd_net_state(void *self, tr_jb_t *jb) {
     for (size_t i = 0; i < count; ++i) tr_jb_str(jb, gd_net_relay(net, i));
     tr_jb_arr_end(jb);
     pthread_mutex_unlock(&net->mu);
+    gd_dir_state(net->dir, jb);
 }
 
 static int fail(int status, const char *why, char *err, size_t cap) {
@@ -161,6 +163,7 @@ static int set(struct gd_net *net, const tr_jv_t *body, char *err, size_t cap) {
     }
     pthread_mutex_unlock(&net->mu);
     gd_net_wake(net);
+    gd_dir_wake(net->dir);
     return status;
 }
 
@@ -249,12 +252,15 @@ gd_net_t *gd_net_new(tr_nearby_t *n, tr_nearby_trust_t *trust, void (*changed)(v
     pthread_cond_init(&net->cond, &attr);
     pthread_condattr_destroy(&attr);
     load(net);
+    net->dir = gd_dir_new(net, n, changed, user);
     if (!tr_nearby_spawn(n, gd_net_main, net)) fprintf(stderr, "Internet: no thread\n");
     return net;
 }
 
 void gd_net_free(gd_net_t *net) {
     if (!net) return;
+    gd_dir_free(net->dir);
+    net->dir = NULL;
     gd_net_deactivate(net);
     for (size_t i = 0; i < NET_QUEUE; ++i) free(net->inbox[i].data);
     lo_wipe(&net->own, sizeof(net->own));
@@ -281,5 +287,20 @@ bool gd_net_on(gd_net_t *net) {
     bool on = user[0] != '\0';
     pthread_mutex_unlock(&net->mu);
     return on;
+}
+
+gd_dir_t *gd_net_dir(gd_net_t *net) { return net ? net->dir : NULL; }
+
+bool gd_net_outside(gd_net_t *net, uint8_t ip[4], uint16_t *port) {
+    if (!net) return false;
+    pthread_mutex_lock(&net->mu);
+    lo_addr_t a = {0};
+    bool ok = net->active && net->lo && lo_net_outside(net->lo, &a);
+    pthread_mutex_unlock(&net->mu);
+    if (ok) {
+        if (ip) memcpy(ip, a.ip, 4);
+        if (port) *port = a.port;
+    }
+    return ok;
 }
 

@@ -8,10 +8,11 @@ VERSION=""
 ARCH=""
 VARIANT="full"
 OUT_DIR="."
+RELAY_BIN=""
 
 usage() {
     cat <<'EOF'
-Usage: build-deb.sh --binary <path> --version <ver> [--variant <full|headless>] [--arch <amd64|arm64>] [--out-dir <dir>] [--source-dir <dir>]
+Usage: build-deb.sh --binary <path> --version <ver> [--variant <full|headless>] [--arch <amd64|arm64>] [--relay-bin <path>] [--out-dir <dir>] [--source-dir <dir>]
 EOF
 }
 
@@ -21,6 +22,7 @@ while [[ $# -gt 0 ]]; do
         --version) VERSION="${2:-}"; shift 2 ;;
         --variant) VARIANT="${2:-}"; shift 2 ;;
         --arch) ARCH="${2:-}"; shift 2 ;;
+        --relay-bin) RELAY_BIN="${2:-}"; shift 2 ;;
         --out-dir) OUT_DIR="${2:-}"; shift 2 ;;
         --source-dir) SOURCE_DIR="${2:-}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -30,6 +32,10 @@ done
 
 if [[ -z "$BINARY" || ! -f "$BINARY" ]]; then
     echo "Error: --binary must point to an existing file." >&2
+    exit 1
+fi
+if [[ -n "$RELAY_BIN" && ! -f "$RELAY_BIN" ]]; then
+    echo "Error: --relay-bin must point to an existing file." >&2
     exit 1
 fi
 if [[ "$VARIANT" != "full" && "$VARIANT" != "headless" ]]; then
@@ -107,6 +113,10 @@ if command -v strip >/dev/null 2>&1; then
         "${STAGE_DIR}/usr/bin/${BIN_NAME}"
 fi
 
+if [[ -n "$RELAY_BIN" ]]; then
+    install -Dm755 "$RELAY_BIN" "${STAGE_DIR}/usr/lib/${PKG_NAME}/lightsout-relay"
+fi
+
 install -Dm644 "${SOURCE_DIR}/linux/packaging/${SVC_NAME}" \
     "${STAGE_DIR}/usr/lib/systemd/user/${SVC_NAME}"
 if [[ "$VARIANT" == "full" ]]; then
@@ -149,6 +159,7 @@ Source: https://github.com/faycalrafa/ghostdesk
 
 Files: *
 Copyright: 2026 Faycal Rafa
+           2025-2026 Lewis Orton (TailRemote, https://github.com/LewisOrton/tailremote)
 License: AGPL-3.0-only
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU Affero General Public License version 3
@@ -156,6 +167,14 @@ License: AGPL-3.0-only
  .
  See https://www.gnu.org/licenses/agpl-3.0.en.html for the full license text.
 EOF
+if [[ -n "$RELAY_BIN" ]]; then
+    cat >> "${STAGE_DIR}/usr/share/doc/${PKG_NAME}/copyright" <<EOF
+
+Files: usr/lib/${PKG_NAME}/lightsout-relay
+Copyright: 2026 Faycal Rafa and the authors of the Rust crates in relay/Cargo.toml
+License: AGPL-3.0-only and MIT and Apache-2.0 and ISC
+EOF
+fi
 chmod 0644 "${STAGE_DIR}/usr/share/doc/${PKG_NAME}/copyright"
 
 INSTALLED_SIZE="$(du -sk "${STAGE_DIR}" | awk '{print $1}')"

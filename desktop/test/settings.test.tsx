@@ -11,6 +11,8 @@ import { reportText } from '../src/ui/settings/About.tsx';
 import { accountProblem } from '../src/ui/settings/AccountDialog.tsx';
 import { nodeLine } from '../src/ui/settings/Node.tsx';
 import { lineWords } from '../src/ui/settings/NodeLog.tsx';
+import { Traffic, trafficWords } from '../src/ui/settings/Traffic.tsx';
+import type { TrafficRow } from '../src/shared/api.ts';
 import { directUrl, portOk } from '../src/ui/settings/DirectLink.tsx';
 import { buildCall, codeFrom, codeLink, faceOf, shownAnswer } from '../src/main/calls.ts';
 import { FACES_KEPT, faceUrl } from '../src/ui/parts/Face.ts';
@@ -83,6 +85,13 @@ test('every page of the settings can be drawn', () => {
   }
 });
 
+test('the About page names TailRemote and Lewis Orton', () => {
+  const about = PAGES.find((one) => one.id === 'about')!;
+  const html = renderToStaticMarkup(<SettingsPage app={app} page={about} />);
+  expect(html).toContain('TailRemote');
+  expect(html).toContain('Lewis Orton');
+});
+
 test('the session code is hidden until it is asked for', () => {
   const link = renderToStaticMarkup(<SettingsPage app={app} page={PAGES[2]!} />);
   expect(link).not.toContain('A3K9M7');
@@ -129,34 +138,150 @@ test('the node page follows the switch, and its log speaks in words', () => {
   expect(html).toContain('Office server');
   expect(html).toContain('<progress');
   expect(nodeLine(app)).toBe('On · 3 messages waiting');
-  const off = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, log: [] } } } };
+  const off = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, chores: undefined, check: undefined, listed: undefined, log: [] } } } };
   const quiet = renderToStaticMarkup(<SettingsPage app={off} page={page} />);
   expect(nodeLine(off)).toBe('Off');
   expect(quiet).toContain('Nothing happened yet.');
+  expect(quiet).toContain('Use this computer as a node');
   expect(quiet).not.toContain('<progress');
   expect(lineWords({ at: 1, ev: 'delivered', device: '3FHD-8PLM' }, app.hub)).toBe('Delivered to Karim’s Galaxy');
   expect(lineWords({ at: 1, ev: 'refused', why: 'limit' }, app.hub)).toBe('Refused: over the limit');
   expect(lineWords({ at: 1, ev: 'passing', device: 'AAAA-BBBB' }, app.hub)).toBe('Passing a connection on for AAAA-BBBB');
+  expect(lineWords({ at: 1, ev: 'unfit', why: 'ports' }, app.hub)).toBe('Turned off: The router lets nothing in.');
+});
+
+test('the node page shows chores, check results, failed reason, and running progress', () => {
+  const page = PAGES.find((one) => one.id === 'node')!;
+  const html = renderToStaticMarkup(<SettingsPage app={app} page={page} />);
+  expect(html).toContain('Keep messages for others');
+  expect(html).toContain('Relay connections for others');
+  expect(html).toContain('Messages only');
+  expect(html).toContain('The router lets nothing in.');
+  expect(html).toContain('Forward UDP ports 3478 and 49160 to 49223');
+  expect(html).toMatch(/disabled=""[^>]*>|<input[^>]*disabled=""[^>]*role="switch"|role="switch"[^>]*disabled=""/);
+  const relayOnly = {
+    ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, chores: { cache: { on: false, allowed: true }, relay: { on: true, allowed: true } } } } },
+  };
+  expect(nodeLine(relayOnly)).toBe('Relay');
+  const running = {
+    ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, check: { state: 'running' as const, at: 0, tier: 'none' as const, wan: true, items: [{ id: 'disk', ok: true, value: '90 MB/s' }, { id: 'memory', ok: true, value: '2 GB' }] } } } },
+  };
+  const runningHtml = renderToStaticMarkup(<SettingsPage app={running} page={page} />);
+  expect(runningHtml).toContain('Checking…');
+  expect(runningHtml).toContain('value="2"');
+  expect(runningHtml).toContain('max="7"');
+  const none = {
+    ...app, hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, on: false, chores: { cache: { on: false, allowed: false }, relay: { on: false, allowed: false } }, check: { state: 'none' as const, at: 0, tier: 'none' as const, wan: false, items: [] } } } },
+  };
+  const noneHtml = renderToStaticMarkup(<SettingsPage app={none} page={page} />);
+  expect(noneHtml).toContain('Not checked yet');
+  expect(noneHtml).toContain('Check this computer first.');
 });
 
 test('the calls of the node are checked', () => {
   expect(buildCall('nodeSet', [{ on: true }])).toEqual({ path: '/api/hub/node/set', method: 'POST', body: { on: true } });
+  expect(buildCall('nodeSet', [{ relay: true }])).toEqual({ path: '/api/hub/node/set', method: 'POST', body: { relay: true } });
   expect(buildCall('nodeSet', [{ limit: 1000 }]).body).toEqual({ limit: 1000 });
+  expect(buildCall('nodeCheck', [])).toEqual({ path: '/api/hub/node/check', method: 'POST', body: {} });
   expect(buildCall('nodeClear', []).path).toBe('/api/hub/node/clear');
   expect(buildCall('nodeLog', [5]).body).toEqual({ before: 5 });
-  for (const bad of [{}, { limit: 100 }, { on: 'yes' }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
+  for (const bad of [{}, { limit: 100 }, { on: 'yes' }, { relay: 'yes' }, { relay: 1 }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
+  expect(shownAnswer('nodeCheck', { ok: true, extra: 1 })).toEqual({ channel: undefined, transfer: undefined, pairing: undefined, ok: true });
+  expect(buildCall('nodeTraffic', [])).toEqual({ path: '/api/hub/node/traffic', method: 'POST', body: {} });
+  const traffic = { rows: [], rate: { in: 12, out: 34 } };
+  expect(shownAnswer('nodeTraffic', traffic)).toEqual(traffic);
 });
 
-test('the Internet page follows the switch and needs an account', () => {
+test('traffic words cover each kind, way and status, and keep unknown words', () => {
+  expect(trafficWords({ kind: 'relay', content: 'stream', via: 'relay', link: '203.0.113.7:3478', status: 'active' }))
+    .toEqual({ icon: 'call', content: 'Encrypted connection', via: 'Relay', status: 'Active' });
+  expect(trafficWords({ kind: 'keep', content: 'message', via: 'lan', link: '', status: 'waiting' }))
+    .toEqual({ icon: 'chat', content: 'Sealed message', via: 'Local network', status: 'Waiting' });
+  expect(trafficWords({ kind: 'deliver', content: 'message', via: 'master', link: 'master-eu-1', status: 'delivered' }))
+    .toEqual({ icon: 'chat', content: 'Sealed message', via: 'Through master-eu-1', status: 'Delivered' });
+  expect(trafficWords({ kind: 'pass', content: 'stream', via: 'tailnet', link: '', status: 'ended' }))
+    .toEqual({ icon: 'node', content: 'Encrypted connection', via: 'Tailscale', status: 'Ended' });
+  expect(trafficWords({ kind: 'pass', content: 'stream', via: 'bluetooth', link: '', status: 'refused' }).via).toBe('Bluetooth');
+  expect(trafficWords({ kind: 'pass', content: 'stream', via: 'internet', link: '', status: 'expired' }).via).toBe('Internet');
+  expect(trafficWords({ kind: 'pass', content: 'stream', via: 'bluetooth', link: '', status: 'refused' }).status).toBe('Refused');
+  expect(trafficWords({ kind: 'pass', content: 'stream', via: 'internet', link: '', status: 'expired' }).status).toBe('Expired');
+  expect(trafficWords({ kind: 'mystery', content: 'packet', via: 'satellite', link: '', status: 'queued' }))
+    .toEqual({ icon: 'node', content: 'packet', via: 'satellite', status: 'queued' });
+});
+
+test('the traffic card handles empty, 9 rows, ended dim, and hides when chores are off', () => {
+  const emptyHtml = renderToStaticMarkup(<Traffic />);
+  expect(emptyHtml).toContain('Traffic now');
+  expect(emptyHtml).toContain('Nothing is being carried.');
+  expect(emptyHtml).toContain('0 active');
+  expect(emptyHtml).not.toContain('Show all');
+
+  const rows: TrafficRow[] = Array.from({ length: 9 }, (_, i) => ({
+    id: i + 1,
+    kind: i === 0 ? 'relay' : 'keep',
+    peer: { name: `Peer ${i + 1}`, code: `CODE-000${i}` },
+    other: i === 0 ? { name: '', code: 'DEST-9999' } : null,
+    content: i === 0 ? 'stream' : 'message',
+    via: i === 0 ? 'relay' : i === 1 ? 'master' : 'lan',
+    link: i === 0 ? '203.0.113.7:3478' : i === 1 ? 'master-eu-1' : '',
+    in: 1024,
+    out: 2048,
+    status: i === 8 ? 'ended' : i === 0 ? 'active' : 'waiting',
+    since: 1798271000000,
+  }));
+  const manyHtml = renderToStaticMarkup(<Traffic initial={{ rows, rate: { in: 1024, out: 2048 } }} />);
+  expect(manyHtml).toContain('1 active');
+  expect(manyHtml).toContain('Peer 1 → DEST-9999');
+  expect(manyHtml).toContain('203.0.113.7:3478');
+  expect(manyHtml).toContain('class="selectable">master-eu-1</span>');
+  expect(manyHtml).toContain('Peer 8');
+  expect(manyHtml).not.toContain('Peer 9');
+  expect(manyHtml).toContain('Show all');
+
+  const endedHtml = renderToStaticMarkup(<Traffic initial={{ rows: [rows[8]!], rate: { in: 0, out: 0 } }} />);
+  expect(endedHtml).toContain('class="row dim"');
+  expect(endedHtml).toContain('Ended');
+
+  const page = PAGES.find((one) => one.id === 'node')!;
+  const choresOff = {
+    ...app,
+    hub: {
+      ...app.hub!,
+      services: {
+        ...app.hub!.services,
+        node: {
+          ...app.hub!.services.node!,
+          on: false,
+          chores: { cache: { on: false, allowed: true }, relay: { on: false, allowed: true } },
+        },
+      },
+    },
+  };
+  expect(renderToStaticMarkup(<SettingsPage app={choresOff} page={page} />)).not.toContain('Traffic now');
+  expect(renderToStaticMarkup(<SettingsPage app={app} page={page} />)).toContain('Traffic now');
+});
+
+test('the Internet page follows the switch, shows the directory, and handles no master', () => {
   const page = PAGES.find((one) => one.id === 'internet')!;
   const net = { on: true, state: 'ready', relays: 4, dht: true, nat: 'open', relayList: ['wss://relay.example'] } as const;
-  const on = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList] } } } };
-  const html = renderToStaticMarkup(<SettingsPage app={on} page={page} />);
+  const old = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList] } } } };
+  const html = renderToStaticMarkup(<SettingsPage app={old} page={page} />);
   expect(html).toContain('Reach me over the internet');
   expect(html).toContain('Ready');
-  expect(html).toContain(on.hub.self.code);
-  expect(page.text(on)).toBe('On');
-  const without = renderToStaticMarkup(<SettingsPage app={{ ...on, nearby: { ...app.nearby!, account: null } }} page={page} />);
+  expect(html).toContain(old.hub.self.code);
+  expect(html).not.toContain('Relays and message nodes');
+  expect(page.text(old)).toBe('On');
+  const withDir = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList], directory: app.hub!.services.net!.directory! } } } };
+  const dirHtml = renderToStaticMarkup(<SettingsPage app={withDir} page={page} />);
+  expect(dirHtml).toContain('Relays and message nodes');
+  expect(dirHtml).toContain('master-eu-1 · eu-west');
+  expect(dirHtml).toContain('203.0.113.7:3478');
+  expect(dirHtml).toContain('12 ms');
+  expect(dirHtml).toContain('No answer');
+  expect(dirHtml).toContain('lo-1a2b3c');
+  const noMaster = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList], directory: { state: 'none' as const, source: null, masters: [], relays: [], caches: [], at: 1 } } } } };
+  expect(renderToStaticMarkup(<SettingsPage app={noMaster} page={page} />)).toContain('No master server is online.');
+  const without = renderToStaticMarkup(<SettingsPage app={{ ...old, nearby: { ...app.nearby!, account: null } }} page={page} />);
   expect(without).toContain('Set a username and passkey first.');
   expect(page.text(app)).toBe('Off');
 });

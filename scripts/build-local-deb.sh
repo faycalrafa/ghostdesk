@@ -22,16 +22,27 @@ cmake -S "${ROOT}/linux" -B "${ROOT}/linux/build-headless" -G Ninja \
 cmake --build "${ROOT}/linux/build-headless"
 
 echo "==> Packaging .deb files into ${OUT_DIR}"
+RELAY_ARGS=()
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    echo "==> Building lightsout-relay"
+    bash "${ROOT}/scripts/build-relay-bin.sh" --out "${OUT_DIR}/relay"
+    RELAY_ARGS=(--relay-bin "${OUT_DIR}/relay/lightsout-relay")
+else
+    echo "==> Docker is not running: the packages come without the relay program"
+fi
+
 bash "${ROOT}/linux/packaging/deb/build-deb.sh" \
     --binary "${ROOT}/linux/build-full/ghostdesk" \
     --version "${VERSION}" \
     --variant full \
+    ${RELAY_ARGS[@]+"${RELAY_ARGS[@]}"} \
     --out-dir "${OUT_DIR}"
 
 bash "${ROOT}/linux/packaging/deb/build-deb.sh" \
     --binary "${ROOT}/linux/build-headless/ghostdesk-cli" \
     --version "${VERSION}" \
     --variant headless \
+    ${RELAY_ARGS[@]+"${RELAY_ARGS[@]}"} \
     --out-dir "${OUT_DIR}"
 
 if command -v bun >/dev/null 2>&1; then

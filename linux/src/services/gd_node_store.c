@@ -64,6 +64,9 @@ static gd_node_job_t *load_job(const char *path, const char *name) {
         }
         j->till = tr_jv_i64(tr_jv_get(head, "till"), 0);
         j->at = tr_jv_i64(tr_jv_get(head, "at"), 0);
+        if (j->at / 1000 <= INT64_MAX - GD_NODE_KEEP_S && j->till > j->at / 1000 + GD_NODE_KEEP_S) {
+            j->till = j->at / 1000 + GD_NODE_KEEP_S;
+        }
         j->size = (size_t)tr_jv_i64(tr_jv_get(head, "size"), 0);
         j->rel = (int)tr_jv_i64(tr_jv_get(head, "rel"), 0);
         copy_id(j->giver, tr_jv_get(head, "giver"));
@@ -217,7 +220,7 @@ gd_node_put_t gd_node_store_put(gd_node_store_t *s, const gd_node_job_t *head, c
         return GD_NODE_BAD;
     }
     if (gd_node_store_find(s, head->job)) return GD_NODE_KEPT;
-    /* One stranger 20 jobs and 5 MiB, one friend 200 and 50 MiB, our own only the storage. */
+    /* From one writer 5 MiB; also 20 jobs from a stranger, 200 from a friend or own device. */
     size_t n = 0, strangers = 0;
     uint64_t of_giver = 0, stranger_bytes = 0;
     for (size_t i = 0; i < s->count; ++i) {
@@ -225,8 +228,8 @@ gd_node_put_t gd_node_store_put(gd_node_store_t *s, const gd_node_job_t *head, c
         if (j->rel == TR_NEARBY_STRANGER) stranger_bytes += j->size, strangers++;
         if (strcmp(j->giver, head->giver) == 0) of_giver += j->size, n++;
     }
-    if (head->rel == TR_NEARBY_STRANGER && (n >= 20 || of_giver + head->size > 5 * MIB)) return GD_NODE_LIMIT;
-    if (head->rel == TR_NEARBY_FRIEND && (n >= 200 || of_giver + head->size > 50 * MIB)) return GD_NODE_LIMIT;
+    size_t max_jobs = head->rel == TR_NEARBY_STRANGER ? 20 : 200;
+    if (n >= max_jobs || of_giver + head->size > GD_NODE_GIVER_MAX) return GD_NODE_LIMIT;
     if (s->used - stranger_bytes + head->size > limit || s->count - strangers >= JOBS_MAX) return GD_NODE_FULL;
     for (size_t i = 0; i < s->count && (s->used + head->size > limit || s->count >= JOBS_MAX);) {
         if (s->jobs[i]->rel != TR_NEARBY_STRANGER) {

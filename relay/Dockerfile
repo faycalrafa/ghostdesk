@@ -5,30 +5,38 @@ WORKDIR /app
 
 RUN apk add --no-cache musl-dev gcc ca-certificates binutils
 
-COPY Cargo.toml ./
-RUN mkdir -p src && \
+COPY Cargo.toml masters.json ./
+RUN TARGET="$(rustc -vV | awk '/^host:/ { print $2 }')" && \
+    mkdir -p src && \
     printf 'fn main() {}\n' > src/main.rs && \
     printf '' > src/lib.rs && \
     printf '<!doctype html><title>stub</title>\n' > src/admin_ui.html && \
     RUSTFLAGS="-C target-feature=+crt-static" \
-    cargo build --release --target x86_64-unknown-linux-musl && \
+    cargo build --release --target "$TARGET" && \
     rm -rf src
 
 FROM deps AS builder
 COPY src ./src
 COPY tests ./tests
-RUN touch src/lib.rs src/main.rs && \
+RUN TARGET="$(rustc -vV | awk '/^host:/ { print $2 }')" && \
+    touch src/lib.rs src/main.rs && \
     RUSTFLAGS="-C target-feature=+crt-static" \
-    cargo build --release --target x86_64-unknown-linux-musl && \
+    cargo build --release --target "$TARGET" && \
+    mkdir -p /out /data && chown 10001:10001 /data && \
+    cp "target/$TARGET/release/lightsout-relay" /out/lightsout-relay && \
     echo "=== Static link check (ldd) ===" && \
-    (ldd target/x86_64-unknown-linux-musl/release/lightsout-relay 2>&1 || true) && \
+    (ldd /out/lightsout-relay 2>&1 || true) && \
     echo "=== ELF NEEDED check (readelf) ===" && \
-    ! readelf -d target/x86_64-unknown-linux-musl/release/lightsout-relay | grep -q '(NEEDED)'
+    ! readelf -d /out/lightsout-relay | grep -q '(NEEDED)'
 
 FROM builder AS test
-RUN rustup component add clippy && \
+RUN TARGET="$(rustc -vV | awk '/^host:/ { print $2 }')" && \
+    rustup component add clippy && \
     cargo clippy --all-targets -- -D warnings && \
-    cargo test --target x86_64-unknown-linux-musl
+    cargo test --target "$TARGET"
+
+FROM scratch AS bin
+COPY --from=builder /out/lightsout-relay /lightsout-relay
 
 FROM scratch AS runtime
 LABEL org.opencontainers.image.title="lightsout-relay" \
@@ -36,10 +44,11 @@ LABEL org.opencontainers.image.title="lightsout-relay" \
       org.opencontainers.image.url="https://faycalrafa.github.io/ghostdesk/" \
       org.opencontainers.image.source="https://github.com/faycalrafa/ghostdesk" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      org.opencontainers.image.version="0.1.0"
+      org.opencontainers.image.version="0.2.0"
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/lightsout-relay /lightsout-relay
+COPY --from=builder /out/lightsout-relay /lightsout-relay
+COPY --from=builder --chown=10001:10001 /data /data
 
 USER 10001:10001
 EXPOSE 8080/tcp 3478/udp

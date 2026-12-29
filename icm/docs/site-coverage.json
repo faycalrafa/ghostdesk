@@ -152,6 +152,9 @@
   "Self-Hosted Relay Server": {
     "site": "relay-server"
   },
+  "Relay Network": {
+    "site": "relay-network"
+  },
   "Desktop App": {
     "site": "desktop-app"
   }

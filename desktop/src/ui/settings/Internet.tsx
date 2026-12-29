@@ -10,6 +10,7 @@ import { Button } from '../parts/Button.tsx';
 import { Card, Row } from '../parts/Row.tsx';
 import { SwitchRow } from '../parts/Switch.tsx';
 import { shownName } from '../web.ts';
+import { Directory } from './Directory.tsx';
 
 const STATES: Record<NetState['state'], string> = {
   off: 'desk.netNone', starting: 'desk.netConnecting', ready: 'desk.netReady', offline: 'desk.netNone',
@@ -60,6 +61,7 @@ export function Internet({ app: { hub, nearby } }: { app: AppState }) {
               />
             )}
           </Card>
+          {net.directory && <Directory dir={net.directory} />}
           <Relays list={net.relayList} />
         </>
       )}

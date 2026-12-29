@@ -8,7 +8,7 @@
 
 *Linear / Obsidian Dark aesthetic · Screen-off virtual sessions · 360p to 1080p or native at a steady 30/60fps · Win+L remote unlock · Headless CLI mode · Ubuntu / KDE neon `.deb` packages*
 
-**A [Faycal Rafa](https://github.com/faycalrafa/ghostdesk) project** · [Releases](https://github.com/faycalrafa/ghostdesk/releases) · [License (AGPL-3.0)](LICENSE)
+**A [Faycal Rafa](https://github.com/faycalrafa/ghostdesk) project** · [Releases](https://github.com/faycalrafa/ghostdesk/releases) · [License (AGPL-3.0)](LICENSE) · Based on [TailRemote](https://github.com/LewisOrton/tailremote)
 
 </div>
 
@@ -24,7 +24,7 @@
   - **New Isolated Session:** spawn a fresh headless `kwin_wayland --virtual` desktop isolated from your local screen, torn down cleanly when you finish.
 - **Calls, people and nodes** — one entry for each person, calls with camera and screen (ask to see or control), QR codes to add a friend or your own phone, and a node mode in which a computer keeps sealed messages for people who are away and passes connections on. `Call` and `Control` are on people and own devices; an own unlocked phone needs no yes.
 - **New in 3.2.0** — one code that finds you, profile pictures, `Paste to clipboard` on another device of yours, a control link that lets a browser see and control your phone after your yes, a desktop app that updates itself, and the browser link of computers on by default for private and Tailscale addresses. Tried with automated tests, not yet between real devices.
-- **Over the Internet, without a server of ours** — on by default since 3.2.0, on computers and phones, once a username and passkey are set; turn it off in `Settings -> Over the internet` or with `ghostdesk internet off`. Find somebody with their code (`ghostdesk nearby add <code>`) or with `ghostdesk nearby find <username> <code>`. It uses the BitTorrent DHT, STUN and public Nostr relays. Whoever knows your username and device code can learn your internet address; relays and the DHT do not hide who talks to whom. Not yet run between two real devices.
+- **Over the Internet** — on by default since 3.2.0, on computers and phones, once a username and passkey are set; turn it off in `Settings -> Over the internet` or with `ghostdesk internet off`. Hosts find master servers, relays and message nodes closest first (with fallback to the BitTorrent DHT, STUN and public Nostr relays), and computers that pass a self-test check (`ghostdesk node check`) can keep sealed messages or relay calls. Find somebody with their code (`ghostdesk nearby add <code>`) or with `ghostdesk nearby find <username> <code>`. Whoever knows your username and device code can learn your internet address; a master sees addresses, device IDs and who leaves a job for whom, while contents stay sealed. Not yet tested with a public master or between two real devices.
 - **Finding devices and firewall** — devices are found on every network, also behind a second router. Allow TCP and UDP `7445` and UDP `5353` from your local network.
 - **Win+L Remote Unlock** — detects KDE/GNOME lock state via D-Bus and unlocks securely through an auth-gated, rate-limited PAM-verified endpoint (`libpam.so.0` dynamic load).
 - **Nearby sharing (beta, Linux & Android)** — devices on the same Wi-Fi, wired network, hotspot or Tailscale network find each other and send files that the receiver accepts or refuses. Set the same username and passkey on your devices and they pair by themselves: files start without asking and a paired computer opens without a code (with a direct token grant fallback when `tailscale serve` is unavailable). Android and Desktop 3-dots menus include **Copy remote desktop URL** (with token attached). On Linux, right-click a file in Dolphin and choose **Send to Lightsout** (in GNOME Files and Nemo the devices are under **Scripts**). A firewall must allow TCP 7445 and UDP 5353.
@@ -74,7 +74,7 @@ ghostdesk screen on|off|status       # Physical monitor DPMS wake/blank
 ghostdesk session open|virtual|new|stop-isolated|status
 ghostdesk nearby [accept|refuse <request>]   # Nearby devices and requests
 ghostdesk nearby scan                        # Search every network now
-ghostdesk node on|off|status|log             # Keep and pass on sealed messages
+ghostdesk node on|off|relay on|off|check|traffic|status|log  # Messages, relay, self-test & live traffic
 ghostdesk internet on|off|status             # Be reachable by username and device code
 ghostdesk nearby find <username> <code>      # Look for a device over the Internet
 ghostdesk account set <username>     # Same username and passkey on your devices: they pair
@@ -115,4 +115,6 @@ See [`icm/docs/roadmap-todos.md`](icm/docs/roadmap-todos.md) for upcoming work, 
 ## License & Attribution
 
 Lightsout is free software licensed under **AGPL-3.0-only** ([`LICENSE`](LICENSE)).
-Lightsout bundles native WebRTC (`tailrtc`), HTTP (`tailhttp`), and audio (`TailOpus`) engines under AGPL-3.0-only. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+**Based on [TailRemote](https://github.com/LewisOrton/tailremote) by [Lewis Orton](https://lewiso.com/about) (AGPL-3.0).** The WebRTC (`tailrtc`), HTTP (`tailhttp`) and audio (`TailOpus`) engines, the foundations of the Linux and Windows hosts and the browser viewer come from TailRemote and were changed for Lightsout. Lightsout is a separate project, not maintained or endorsed by TailRemote's author.
+
+It also builds on [Opus](https://opus-codec.org), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), [OpenSSL](https://www.openssl.org), [Monocypher](https://github.com/LoupVaillant/Monocypher), [KCP](https://github.com/skywind3000/kcp), [libsecp256k1](https://github.com/bitcoin-core/secp256k1), [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1), [hls.js](https://github.com/video-dev/hls.js), [jsQR](https://github.com/cozmo/jsQR), [ZXing](https://github.com/zxing/zxing), [WebRTC](https://webrtc.org), [Electron](https://github.com/electron/electron), [React](https://github.com/facebook/react), [Tokio](https://github.com/tokio-rs/tokio), [axum](https://github.com/tokio-rs/axum) and [rustls](https://github.com/rustls/rustls). Thank you to their authors. Every component and licence: [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

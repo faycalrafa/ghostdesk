@@ -6,7 +6,26 @@
 #include "test_chat_sides.h"
 
 #include "nearby/tr_nearby_guard.h"
+#include "net/gd_dir_turn.h"
+#include "net/gd_net.h"
 #include "services/gd_call.h"
+
+static bool g_fake_net_on, g_fake_has_turn;
+static int g_fake_dir_tok;
+gd_net_t *gd_net_new(tr_nearby_t *n, tr_nearby_trust_t *t, void (*c)(void *), void *u) { (void)n; (void)t; (void)c; (void)u; return (gd_net_t *)&g_fake_dir_tok; }
+void gd_net_free(gd_net_t *net) { (void)net; }
+void gd_net_state(void *self, tr_jb_t *jb) { (void)self; (void)jb; }
+int gd_net_action(void *self, const char *a, const tr_jv_t *b, tr_jb_t *o, char *e, size_t c) { (void)self; (void)a; (void)b; (void)o; (void)e; (void)c; return 404; }
+bool gd_net_on(gd_net_t *net) { (void)net; return g_fake_net_on; }
+gd_dir_t *gd_net_dir(gd_net_t *net) { (void)net; return g_fake_net_on ? (gd_dir_t *)&g_fake_dir_tok : NULL; }
+bool gd_net_want(gd_net_t *net, const char *id) { (void)net; (void)id; return false; }
+void gd_dir_turn_want(gd_dir_t *d) { (void)d; }
+size_t gd_dir_turn(gd_dir_t *d, gd_turn_t out[2]) {
+    (void)d; if (!g_fake_has_turn) return 0;
+    snprintf(out[0].urls, sizeof(out[0].urls), "turn:198.51.100.7:3478?transport=udp");
+    snprintf(out[0].username, sizeof(out[0].username), "9999999999:0123456789abcdef");
+    snprintf(out[0].credential, sizeof(out[0].credential), "cred-ok"); return 1;
+}
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -432,6 +451,19 @@ static void test_bridge(void) {
     stop_side(&g_b);
 }
 
+static void test_ice_list(void) {
+    fresh(&g_a, "ia"); tr_jv_t *root = NULL;
+    g_fake_net_on = g_fake_has_turn = false;
+    assert(tr_jv_len(tr_jv_get(call_state(&g_a, &root), "ice")) == 0); tr_json_free(root);
+    g_fake_net_on = true;
+    assert(tr_jv_len(tr_jv_get(call_state(&g_a, &root), "ice")) == 2); tr_json_free(root);
+    g_fake_has_turn = true;
+    const tr_jv_t *ice = tr_jv_get(call_state(&g_a, &root), "ice");
+    assert(tr_jv_len(ice) == 3 && strcmp(tr_jv_str(tr_jv_get(tr_jv_at(ice, 2), "credential"), ""), "cred-ok") == 0);
+    assert(strcmp(tr_jv_str(tr_jv_get(tr_jv_at(ice, 2), "urls"), ""), "turn:198.51.100.7:3478?transport=udp") == 0);
+    tr_json_free(root); g_fake_net_on = g_fake_has_turn = false; stop_side(&g_a);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-call-XXXXXX");
@@ -451,6 +483,7 @@ int main(void) {
     test_screen_mode();
     test_friend_phone();
     test_bridge();
+    test_ice_list();
     tr_transfer_destroy(g_transfer);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);

@@ -79,10 +79,14 @@ static void take_job(gd_node_t *n, node_link_t *l, const gd_node_job_t *j, const
         if (put == GD_NODE_KEPT) {
             answer(l, "kept", j->job, NULL);
             if (!had) gd_node_log(&n->log, "kept", j->job, l->device, NULL, (int64_t)j->size);
+            gd_node_traffic_job(n, "keep", l->device, j->to_count ? j->to[0] : "",
+                                tr_nearby_channel_via_bluetooth(l->ch) ? "bluetooth" : "lan", "", j->size, 0, "waiting");
         } else if (put != GD_NODE_BAD) {
             const char *why = put == GD_NODE_FULL ? "full" : "limit";
             answer(l, "no", j->job, why);
             gd_node_log(&n->log, "refused", j->job, l->device, why, (int64_t)j->size);
+            gd_node_traffic_job(n, "keep", l->device, j->to_count ? j->to[0] : "",
+                                tr_nearby_channel_via_bluetooth(l->ch) ? "bluetooth" : "lan", "", j->size, 0, "refused");
         }
         n->dirty = true;
         gd_node_pump_all_locked(n);
@@ -167,6 +171,9 @@ size_t gd_node_take_done(gd_node_t *n, node_link_t *l, const tr_jv_t *list, node
         if (gd_node_store_find(n->store, d.job)) {
             bool delivered = sent && strcmp(d.by, l->device) == 0;
             gd_node_log(&n->log, delivered ? "delivered" : "done", d.job, d.by, NULL, (int64_t)j->size);
+            gd_node_traffic_job(n, "deliver", j->from[0] ? j->from : j->giver, d.by,
+                                tr_nearby_channel_via_bluetooth(l->ch) ? "bluetooth" : "lan", "", 0, j->size,
+                                delivered ? "delivered" : "ended");
             (void)gd_node_store_drop(n->store, d.job);
         }
         for (size_t k = 0; k < NODE_GIVES; ++k) {
@@ -182,7 +189,7 @@ size_t gd_node_take_done(gd_node_t *n, node_link_t *l, const tr_jv_t *list, node
     return count;
 }
 
-/* "have": what we lack is asked for, and what we know is done is told. */
+/* "have": what we know is done is told; jobs are not copied between nodes. */
 size_t gd_node_take_have(gd_node_t *n, node_link_t *l, const tr_jv_t *m, node_ended_t *ended) {
     size_t count = gd_node_take_done(n, l, tr_jv_get(m, "done"), ended);
     const tr_jv_t *jobs = tr_jv_get(m, "jobs");
@@ -197,20 +204,10 @@ size_t gd_node_take_have(gd_node_t *n, node_link_t *l, const tr_jv_t *m, node_en
             d = gd_node_store_done_has(n->store, job, (const char (*)[TR_NEARBY_ID_LEN + 1])one, 1);
         }
         if (d) gd_node_send_done_locked(l, d);
-        else answer(l, "get", job, NULL);
     }
     return count;
 }
 
 void gd_node_take_get(gd_node_t *n, node_link_t *l, const char *job) {
-    if (!n->on || !l->node || !gd_node_store_find(n->store, job) || l->want_count >= 4096) return;
-    if (l->want_count == l->want_cap) {
-        size_t cap = l->want_cap ? l->want_cap * 2 : 16;
-        void *more = realloc(l->want, cap * sizeof(l->want[0]));
-        if (!more) return;
-        l->want = more;
-        l->want_cap = cap;
-    }
-    snprintf(l->want[l->want_count++], sizeof(l->want[0]), "%s", job);
-    gd_node_pump_locked(n, l);
+    (void)n, (void)l, (void)job;
 }

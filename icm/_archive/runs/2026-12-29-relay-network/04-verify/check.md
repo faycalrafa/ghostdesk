@@ -1,0 +1,2 @@
+pass
+relay-network (Slices 1-20) verified: headless build 810/810 (no GUI toolkit links), Android testDebugUnitTest/lintDebug/minifyReleaseWithR8 + buildCMakeDebug[arm64-v8a] (lo_rank.c, versionCode 28) pass, masters-header --check pass, Slice 20 suites pass (node 176/176, ctest 91/91, web_smoke PASS, desktop 138/138 + build, relay Docker test exit 0, check_ui 0 findings), links/check_caps/check_icm clean. test_mdns and relay-e2e/net-e2e skipped on host due to blocked unprivileged user namespaces (unshare /proc/self/uid_map EPERM / exit 77).

@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 typedef struct gd_net gd_net_t;
+typedef struct gd_dir gd_dir_t;
 
 /* The largest sealed job that goes through a relay (R8). */
 #define GD_NET_MAIL_MAX (45 * 1024 - 41 - 65)
@@ -36,6 +37,9 @@ void gd_net_hooks(gd_net_t *net, gd_net_mail_fn mail, gd_net_done_fn done, void 
 
 /* The switch is on and this computer has an account. */
 bool gd_net_on(gd_net_t *net);
+gd_dir_t *gd_net_dir(gd_net_t *net);
+/* This computer's outside IPv4 and port as STUN reported them. */
+bool gd_net_outside(gd_net_t *net, uint8_t ip[4], uint16_t *port);
 /* Something waits for this device or person: knock. False when it cannot be looked for. */
 bool gd_net_want(gd_net_t *net, const char *id);
 /* Sends a sealed job to these devices through the relays. False when none can be written to now. */
@@ -85,6 +89,7 @@ void gd_net_ws_step(gd_net_ws_t *w, short revents, int64_t now_ms);
 void gd_net_ws_again(gd_net_ws_t *w);
 bool gd_net_ws_open(const gd_net_ws_t *w);
 bool gd_net_ws_send(gd_net_ws_t *w, const char *text, size_t len);
+size_t gd_net_ws_room(const gd_net_ws_t *w);
 
 /* ---- shared by gd_net.c and gd_net_people.c ---- */
 
@@ -147,6 +152,7 @@ struct gd_net {
     size_t relay_count;
     int64_t mail_seen; /* Unix seconds of the newest mail event */
 
+    gd_dir_t *dir;
     int udp;
     uint16_t port;
     lo_net_t *lo;

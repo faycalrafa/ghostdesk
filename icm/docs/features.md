@@ -60,6 +60,7 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Clipboard to a Device | `linux/`, `android/`, `desktop/` | Put this device's clipboard into another own device's with one tap. | `Paste to clipboard` on a device's row or card | `beta` |
 | Control Link for a Browser | `android/`, `site/` | Let somebody with only a browser see and control a phone, after the owner's yes. | `Remote control` settings, `Share a control link` | `beta` |
 | Self-Hosted Relay Server | `relay/` | Ultra-minimal static Rust STUN/TURN relay and WebSocket signaling micro-server (`fayalrafa/lightsout-relay`) for CGNAT/4G fallback and multi-node discovery, with a fail-closed admin dashboard in `MODE=all`. | `docker run fayalrafa/lightsout-relay`, `relay/` | `active` |
+| Relay Network | `relay/`, `linux/`, `desktop/`, `shared/` | Find relays and message nodes through master servers, closest first, and let suitable computers help. | `Settings -> Over the internet`, `Settings -> Node`, `ghostdesk internet status`, `ghostdesk node relay`, `ghostdesk node check`, `ghostdesk node traffic` | `beta` |
 | Desktop App | `desktop/`, `linux/` | Single desktop UI on Linux for devices, Tailscale peers, Copy remote desktop URL, chat, calls, node, people and QR codes, folders, walkie-talkie, remote and settings (`web/hub/` browser UI retired in 2.4.0; pure models moved to `desktop/src/shared/hub/`). | `ghostdesk panel`, tray, app menu | `beta` |
 
 ## Feature details

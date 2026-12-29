@@ -11,6 +11,7 @@ export const PAGES = {
   repository: REPOSITORY,
   release: `${REPOSITORY}/releases/latest`,
   licence: `${REPOSITORY}/blob/main/LICENSE`,
+  credits: `${REPOSITORY}/blob/main/THIRD_PARTY_LICENSES.md`,
 } as const;
 
 const VIRTUAL = /^(docker|br-|veth|virbr|vmnet|vboxnet|lxc|podman|cni)/;

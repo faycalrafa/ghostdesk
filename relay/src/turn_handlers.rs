@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::net::UdpSocket;
@@ -9,14 +10,16 @@ use crate::config::Config;
 use crate::logbuf::LogBuffer;
 use crate::metrics::Metrics;
 use crate::stun_wire::{
-    encode_channel_data, generate_nonce, verify_turn_rest_auth, AuthResult, StunBuilder,
-    StunMessage, ATTR_DATA, ATTR_LIFETIME, ATTR_NONCE, ATTR_REALM, ATTR_REQUESTED_TRANSPORT,
-    ATTR_XOR_MAPPED_ADDRESS, ATTR_XOR_PEER_ADDRESS, ATTR_XOR_RELAYED_ADDRESS, MSG_ALLOCATE_ERROR,
-    MSG_ALLOCATE_RESPONSE, MSG_CHANNEL_BIND_ERROR, MSG_CHANNEL_BIND_RESPONSE,
-    MSG_CREATE_PERMISSION_ERROR, MSG_CREATE_PERMISSION_RESPONSE, MSG_DATA_INDICATION,
-    MSG_REFRESH_ERROR, MSG_REFRESH_RESPONSE, TRANSPORT_UDP,
+    encode_channel_data, StunBuilder, StunMessage, ATTR_DATA, ATTR_LIFETIME,
+    ATTR_REQUESTED_TRANSPORT, ATTR_USERNAME, ATTR_XOR_MAPPED_ADDRESS, ATTR_XOR_PEER_ADDRESS,
+    ATTR_XOR_RELAYED_ADDRESS, MSG_ALLOCATE_ERROR, MSG_ALLOCATE_RESPONSE, MSG_CHANNEL_BIND_ERROR,
+    MSG_CHANNEL_BIND_RESPONSE, MSG_CREATE_PERMISSION_ERROR, MSG_CREATE_PERMISSION_RESPONSE,
+    MSG_DATA_INDICATION, MSG_REFRESH_ERROR, MSG_REFRESH_RESPONSE, TRANSPORT_UDP,
 };
-use crate::turn::{AllocMap, Allocation, CHANNEL_TTL, MAX_UDP_PACKET, PERMISSION_TTL};
+use crate::turn::{
+    mono_ms, next_alloc_id, AllocMap, Allocation, CHANNEL_TTL, MAX_UDP_PACKET, PERMISSION_TTL,
+};
+use crate::turn_auth::{check_auth, send_signed_err, verify_or_challenge};
 
 pub async fn handle_channel_data(
     allocs: &AllocMap,
@@ -40,6 +43,7 @@ pub async fn handle_channel_data(
     };
     if target.0.send_to(data, target.1).await.is_ok() {
         metrics.record_relay_in(data.len() as u64);
+        record_alloc_in(allocs, client_addr, target.1, data.len() as u64).await;
     } else {
         metrics.inc_error();
     }
@@ -56,13 +60,14 @@ pub async fn handle_allocate(
     client_addr: SocketAddr,
     msg: StunMessage,
 ) {
-    let Some(secret) = config.turn_secret.as_deref() else {
+    let secrets = config.turn_secrets();
+    if secrets.is_empty() {
         let resp = StunBuilder::new(MSG_ALLOCATE_ERROR, msg.txn_id)
             .attr_error(403, "TURN disabled (no TURN_SECRET configured)")
             .build(None, false);
         let _ = socket.send_to(&resp, client_addr).await;
         return;
-    };
+    }
     let Some(key) = check_auth(
         socket,
         metrics,
@@ -71,7 +76,7 @@ pub async fn handle_allocate(
         client_addr,
         &msg,
         MSG_ALLOCATE_ERROR,
-        secret,
+        &secrets,
         &config.turn_realm,
     )
     .await
@@ -120,18 +125,24 @@ pub async fn handle_allocate(
         return;
     }
 
-    let relay_socket = match UdpSocket::bind("0.0.0.0:0").await {
+    let range = config.port_range();
+    let relay_socket = match range.bind_tokio() {
         Ok(s) => Arc::new(s),
         Err(e) => {
             metrics.inc_error();
             logs.error("turn", format!("relay bind failed: {e}"));
+            let (code, reason) = if range.bounds().is_some() {
+                (508, "Insufficient Capacity")
+            } else {
+                (500, "Server Error")
+            };
             send_signed_err(
                 socket,
                 client_addr,
                 msg.txn_id,
                 MSG_ALLOCATE_ERROR,
-                500,
-                "Server Error",
+                code,
+                reason,
                 &key,
             )
             .await;
@@ -153,13 +164,21 @@ pub async fn handle_allocate(
         client_addr,
     );
 
+    let now = Instant::now();
     map.insert(
         client_addr,
         Allocation {
+            id: next_alloc_id(),
+            user: parse_turn_user_label(&msg),
             relay_socket,
             relayed_addr,
+            last_peer: Mutex::new(None),
+            bytes_in: AtomicU64::new(0),
+            bytes_out: AtomicU64::new(0),
+            last_used: AtomicU64::new(mono_ms()),
+            created: now,
             key,
-            expires_at: Instant::now() + Duration::from_secs(lifetime),
+            expires_at: now + Duration::from_secs(lifetime),
             permissions: HashMap::new(),
             channels: HashMap::new(),
             peer_to_channel: HashMap::new(),
@@ -213,6 +232,7 @@ fn spawn_peer_forwarder(
             };
             if main_socket.send_to(&out, client_addr).await.is_ok() {
                 metrics.record_relay_out(len as u64);
+                record_alloc_out(&allocs, client_addr, peer_addr, len as u64).await;
             } else {
                 metrics.inc_error();
             }
@@ -229,11 +249,12 @@ pub async fn handle_refresh(
     client_addr: SocketAddr,
     msg: StunMessage,
 ) {
-    let Some(secret) = config.turn_secret.as_deref() else {
+    let secrets = config.turn_secrets();
+    if secrets.is_empty() {
         return;
-    };
+    }
     let Some(key) =
-        verify_or_challenge(socket, metrics, nonce_key, client_addr, &msg, MSG_REFRESH_ERROR, secret, &config.turn_realm).await
+        verify_or_challenge(socket, metrics, nonce_key, client_addr, &msg, MSG_REFRESH_ERROR, &secrets, &config.turn_realm).await
     else {
         return;
     };
@@ -274,11 +295,12 @@ pub async fn handle_create_permission(
     client_addr: SocketAddr,
     msg: StunMessage,
 ) {
-    let Some(secret) = config.turn_secret.as_deref() else {
+    let secrets = config.turn_secrets();
+    if secrets.is_empty() {
         return;
-    };
+    }
     let Some(key) = verify_or_challenge(
-        socket, metrics, nonce_key, client_addr, &msg, MSG_CREATE_PERMISSION_ERROR, secret, &config.turn_realm,
+        socket, metrics, nonce_key, client_addr, &msg, MSG_CREATE_PERMISSION_ERROR, &secrets, &config.turn_realm,
     ).await else {
         return;
     };
@@ -307,11 +329,12 @@ pub async fn handle_channel_bind(
     client_addr: SocketAddr,
     msg: StunMessage,
 ) {
-    let Some(secret) = config.turn_secret.as_deref() else {
+    let secrets = config.turn_secrets();
+    if secrets.is_empty() {
         return;
-    };
+    }
     let Some(key) = verify_or_challenge(
-        socket, metrics, nonce_key, client_addr, &msg, MSG_CHANNEL_BIND_ERROR, secret, &config.turn_realm,
+        socket, metrics, nonce_key, client_addr, &msg, MSG_CHANNEL_BIND_ERROR, &secrets, &config.turn_realm,
     ).await else {
         return;
     };
@@ -358,64 +381,49 @@ pub async fn handle_send_indication(
     };
     if relay_socket.send_to(&data_attr.value, peer).await.is_ok() {
         metrics.record_relay_in(data_attr.value.len() as u64);
+        record_alloc_in(allocs, client_addr, peer, data_attr.value.len() as u64).await;
     } else {
         metrics.inc_error();
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn check_auth(
-    socket: &UdpSocket,
-    metrics: &Metrics,
-    logs: &LogBuffer,
-    nonce_key: &[u8; 32],
-    client_addr: SocketAddr,
-    msg: &StunMessage,
-    err_type: u16,
-    secret: &str,
-    realm: &str,
-) -> Option<[u8; 16]> {
-    match verify_turn_rest_auth(msg, secret, realm, nonce_key) {
-        AuthResult::Ok(key) => Some(key),
-        AuthResult::MissingAuth => {
-            send_nonce_err(socket, client_addr, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
-            None
-        }
-        AuthResult::StaleNonce => {
-            send_nonce_err(socket, client_addr, msg, err_type, 438, "Stale Nonce", realm, nonce_key).await;
-            None
-        }
-        AuthResult::Unauthorized => {
-            metrics.inc_auth_failure();
-            logs.warn("turn", format!("auth failed from {client_addr}"));
-            send_nonce_err(socket, client_addr, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
-            None
+async fn record_alloc_in(allocs: &AllocMap, client_addr: SocketAddr, peer: SocketAddr, bytes: u64) {
+    let map = allocs.read().await;
+    if let Some(a) = map.get(&client_addr) {
+        a.bytes_in.fetch_add(bytes, Ordering::Relaxed);
+        a.last_used.store(mono_ms(), Ordering::Relaxed);
+        if let Ok(mut p) = a.last_peer.lock() {
+            *p = Some(peer);
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn verify_or_challenge(
-    socket: &UdpSocket,
-    metrics: &Metrics,
-    nonce_key: &[u8; 32],
-    client_addr: SocketAddr,
-    msg: &StunMessage,
-    err_type: u16,
-    secret: &str,
-    realm: &str,
-) -> Option<[u8; 16]> {
-    match verify_turn_rest_auth(msg, secret, realm, nonce_key) {
-        AuthResult::Ok(key) => Some(key),
-        AuthResult::StaleNonce => {
-            send_nonce_err(socket, client_addr, msg, err_type, 438, "Stale Nonce", realm, nonce_key).await;
-            None
+async fn record_alloc_out(allocs: &AllocMap, client_addr: SocketAddr, peer: SocketAddr, bytes: u64) {
+    let map = allocs.read().await;
+    if let Some(a) = map.get(&client_addr) {
+        a.bytes_out.fetch_add(bytes, Ordering::Relaxed);
+        a.last_used.store(mono_ms(), Ordering::Relaxed);
+        if let Ok(mut p) = a.last_peer.lock() {
+            *p = Some(peer);
         }
-        _ => {
-            metrics.inc_auth_failure();
-            send_nonce_err(socket, client_addr, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
-            None
-        }
+    }
+}
+
+fn parse_turn_user_label(msg: &StunMessage) -> String {
+    let Some(username) = msg.attr_str(ATTR_USERNAME) else {
+        return String::new();
+    };
+    let Some((_, label)) = username.split_once(':') else {
+        return String::new();
+    };
+    if label.len() <= 16
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        label.to_string()
+    } else {
+        String::new()
     }
 }
 
@@ -432,41 +440,6 @@ async fn send_alloc_ok(
         .attr_xor_addr(ATTR_XOR_MAPPED_ADDRESS, client_addr)
         .attr_u32(ATTR_LIFETIME, lifetime as u32)
         .build(Some(key), false);
-    let _ = socket.send_to(&resp, client_addr).await;
-}
-
-async fn send_signed_err(
-    socket: &UdpSocket,
-    client_addr: SocketAddr,
-    txn_id: [u8; 12],
-    err_type: u16,
-    code: u16,
-    reason: &str,
-    key: &[u8; 16],
-) {
-    let resp = StunBuilder::new(err_type, txn_id)
-        .attr_error(code, reason)
-        .build(Some(key), false);
-    let _ = socket.send_to(&resp, client_addr).await;
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn send_nonce_err(
-    socket: &UdpSocket,
-    client_addr: SocketAddr,
-    msg: &StunMessage,
-    err_type: u16,
-    code: u16,
-    reason: &str,
-    realm: &str,
-    nonce_key: &[u8; 32],
-) {
-    let nonce = generate_nonce(nonce_key);
-    let resp = StunBuilder::new(err_type, msg.txn_id)
-        .attr_error(code, reason)
-        .attr_str(ATTR_REALM, realm)
-        .attr_str(ATTR_NONCE, &nonce)
-        .build(None, false);
     let _ = socket.send_to(&resp, client_addr).await;
 }
 

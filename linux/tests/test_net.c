@@ -16,8 +16,8 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 
-static int g_udp, g_tcp;
-static uint16_t g_udp_port, g_tcp_port;
+static int g_udp, g_tcp, g_master_tcp;
+static uint16_t g_udp_port, g_tcp_port, g_master_port;
 
 static int bound(int type, uint16_t *port) {
     int fd = socket(AF_INET, type | SOCK_CLOEXEC, 0);
@@ -145,10 +145,18 @@ int main(void) {
     assert(setenv("XDG_CONFIG_HOME", g_root, 1) == 0);
     g_udp = bound(SOCK_DGRAM, &g_udp_port);
     g_tcp = bound(SOCK_STREAM, &g_tcp_port);
-    assert(listen(g_tcp, 8) == 0);
-    char servers[96], relay[96], err[320];
+    g_master_tcp = bound(SOCK_STREAM, &g_master_port);
+    assert(listen(g_tcp, 8) == 0 && listen(g_master_tcp, 8) == 0);
+    char servers[96], relay[96], err[320], masters_path[300], masters_doc[320];
     snprintf(servers, sizeof(servers), "dht=127.0.0.1:%u;stun=127.0.0.1:%u", g_udp_port, g_udp_port);
     assert(setenv("GHOSTDESK_TEST_NET", servers, 1) == 0);
+    snprintf(masters_path, sizeof(masters_path), "%s/masters.json", g_root);
+    snprintf(masters_doc, sizeof(masters_doc),
+             "{\"version\":1,\"updated_at\":\"2026-12-29\",\"masters\":[{\"id\":\"m1\","
+             "\"signal_url\":\"wss://127.0.0.1:%u/ws\",\"api_url\":\"https://127.0.0.1:%u\",\"region\":\"eu\"}]}",
+             g_master_port, g_master_port);
+    assert(tr_settings_write_atomic_0600(masters_path, masters_doc, strlen(masters_doc)));
+    assert(setenv("GHOSTDESK_TEST_MASTERS", masters_path, 1) == 0);
 
     assert(gd_net_relay_url("wss://relay.example") && gd_net_relay_url("wss://192.0.2.1:4848/path"));
     static const char *const bad[] = {"ws://relay.example", "wss://", "wss://a b", "wss://x:0", "wss://x:70000",
@@ -179,9 +187,9 @@ int main(void) {
     gd_net_t *net = gd_net_new(n, trust, changed, NULL);
     assert(net);
 
-    /* Off: nothing leaves, nothing can be asked. */
+    /* Off: nothing leaves, nothing can be asked (including no connection to the master). */
     state_is(net, false, "off");
-    assert(packets(1500) == 0 && !readable(g_tcp, 0));
+    assert(packets(1500) == 0 && !readable(g_tcp, 0) && !readable(g_master_tcp, 0));
     assert(!gd_net_on(net) && !gd_net_want(net, "0123456789abcdef0123456789abcdef"));
     const char to[1][TR_NEARBY_ID_LEN + 1] = {"0123456789abcdef0123456789abcdef"};
     char job[65];
@@ -221,13 +229,18 @@ int main(void) {
     assert(got <= 0);
     close(conn);
     (void)packets(200);
+    while (readable(g_master_tcp, 0)) {
+        int mc = accept(g_master_tcp, NULL, NULL);
+        if (mc >= 0) close(mc);
+        else break;
+    }
     assert(packets(3000) == 0 && !readable(g_tcp, 0));
     state_is(net, false, "off");
 
-    /* On without an account: nothing either. The switch is kept in internet.json. */
+    /* On without an account: nothing either (nor to the master). The switch is kept in internet.json. */
     assert(tr_nearby_set_account(n, NULL));
     assert(action(net, "set", "{\"on\":true}", err) == 200);
-    assert(packets(2500) == 0 && !readable(g_tcp, 0) && !gd_net_on(net));
+    assert(packets(2500) == 0 && !readable(g_tcp, 0) && !readable(g_master_tcp, 0) && !gd_net_on(net));
     assert(action(net, "find", "{\"user\":\"bob\",\"code\":\"0123456789abcdef\"}", err) == 409);
     assert(strcmp(err, "Set a username and passkey first.") == 0);
     char path[300];
@@ -245,6 +258,7 @@ int main(void) {
     tr_transfer_destroy(g_transfer);
     close(g_udp);
     close(g_tcp);
+    close(g_master_tcp);
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     assert(system(cmd) == 0);

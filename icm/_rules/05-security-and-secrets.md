@@ -97,6 +97,8 @@ and public addresses of up to two nodes. It holds no secret and lets nobody in.
 
 Never log an address, name or code from this path. Publishing and answering stop while `who` is `nobody`.
 
+A computer that relays shows its owner, live and only while the page is open, the addresses and device codes of what it carries (`node/traffic`); they are never stored or logged. A master sees the address and device id of everybody who is connected to it, and which device leaves a job for which.
+
 The control link of a browser (R15) works also while the switch is off: making the link is the consent.
 It holds 32 random bytes after `#`, which never reach a web server; the phone keeps them in memory only.
 Who has it can ask, and nothing is shown or done before the owner's yes and Android's question, every

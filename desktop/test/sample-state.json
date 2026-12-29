@@ -200,9 +200,42 @@
    "screen": {
     "shots": []
    },
+   "net": {
+    "on": false, "state": "off", "relays": 0, "dht": false, "nat": "", "relayList": [],
+    "directory": {
+     "state": "ready",
+     "source": { "id": "master-eu-1", "url": "wss://master-eu-1.example.invalid/ws", "region": "eu-west" },
+     "masters": [
+      { "id": "master-eu-1", "region": "eu-west", "tier": 1, "up": true },
+      { "id": "master-us-1", "region": "us-east", "tier": 1, "up": true }
+     ],
+     "relays": [
+      { "id": "r1", "endpoint": "203.0.113.7:3478", "region": "eu-west", "caps": ["stun", "turn", "cache_node"], "rtt": 12, "load": 2, "score": 98 },
+      { "id": "r2", "endpoint": "203.0.113.8:3478", "region": "us-east", "caps": ["stun", "turn"], "rtt": null, "load": 0, "score": 90 }
+     ],
+     "caches": [
+      { "id": "lo-1a2b3c", "endpoint": "", "region": "eu-west", "caps": ["cache_node"], "rtt": 18, "load": 1, "score": 95 }
+     ],
+     "at": 1798271380000
+    }
+   },
    "node": {
     "on": true, "limit": 200, "used": 48000000, "jobs": 3, "mine": 1, "done": 12,
     "nodes": [{"id": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5", "name": "Office server", "online": true}],
+    "chores": { "cache": { "on": true, "allowed": true }, "relay": { "on": false, "allowed": false } },
+    "check": {
+     "state": "done", "at": 1798270000000, "tier": "cache", "wan": true,
+     "items": [
+      { "id": "disk", "ok": true, "value": "120 MB/s" },
+      { "id": "memory", "ok": true, "value": "4.2 GB free" },
+      { "id": "metered", "ok": true, "value": "Yes" },
+      { "id": "master", "ok": true, "value": "24 ms" },
+      { "id": "uplink", "ok": true, "value": "18 Mbit/s" },
+      { "id": "program", "ok": true, "value": "Ready" },
+      { "id": "ports", "ok": false, "value": "Blocked" }
+     ]
+    },
+    "listed": { "relay": false, "cache": true, "score": 98 },
     "log": [
      {"at": 1798270000000, "ev": "on"},
      {"at": 1798270060000, "ev": "node", "device": "Z2XK-9QWE"},

@@ -173,6 +173,8 @@
       <div class="card"><div class="stat-label">STUN Requests</div><div class="stat-val" id="sStun">-</div><div class="stat-sub" id="sStunRps">Rate: -/s</div></div>
       <div class="card"><div class="stat-label">TURN Traffic</div><div class="stat-val" id="sPkts">-</div><div class="stat-sub" id="sBytes">In: - / Out: -</div></div>
       <div class="card"><div class="stat-label">Auth Fail / Errors</div><div class="stat-val" id="sAuthFail">-</div><div class="stat-sub" id="sWs">WS active: -</div></div>
+      <div class="card"><div class="stat-label">Cached jobs</div><div class="stat-val" id="sCacheJobs">-</div><div class="stat-sub" id="sIndexJobs">Index: -</div></div>
+      <div class="card"><div class="stat-label">Cache used</div><div class="stat-val" id="sCacheUsed">-</div><div class="stat-sub" id="sCacheLimit">Limit: -</div></div>
     </section>
 
     <section class="card">
@@ -190,6 +192,7 @@
               <th>TTL</th>
               <th>Allocs</th>
               <th>Capabilities</th>
+              <th>Reliability</th>
               <th>Latency Hint</th>
             </tr>
           </thead>
@@ -264,6 +267,7 @@
             n.remaining_ttl_secs + "s / " + n.ttl_secs + "s",
             String(n.active_allocations),
             (n.capabilities || []).join(", ") || "-",
+            n.listed ? (n.reliability != null ? n.reliability + "%" : "-") : "pending",
             n.latency_hint_ms != null ? n.latency_hint_ms + " ms" : "-"
           ];
           for (const v of vals) {
@@ -347,6 +351,11 @@
           byId("sBytes").textContent = "In: " + fmtBytes(m.turn_bytes_in) + " / Out: " + fmtBytes(m.turn_bytes_out);
           byId("sAuthFail").textContent = m.auth_failures + " / " + m.errors;
           byId("sWs").textContent = "WS active: " + m.ws_connections_active + " (" + m.ws_messages_total + " msg)";
+          const c = stats.cache || { enabled: false, jobs: 0, bytes: 0, limit: 0 };
+          byId("sCacheJobs").textContent = c.enabled ? String(c.jobs) : "off";
+          byId("sIndexJobs").textContent = "Index: " + (stats.index_jobs != null ? stats.index_jobs : 0);
+          byId("sCacheUsed").textContent = c.enabled ? fmtBytes(c.bytes) : "off";
+          byId("sCacheLimit").textContent = c.enabled ? "Limit: " + fmtBytes(c.limit) : "CACHE_DIR unset";
           renderNodes(nodes.nodes || []);
           cachedLogs = logs.entries || [];
           renderLogs();

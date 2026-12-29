@@ -4,11 +4,14 @@ use std::net::IpAddr;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
+use crate::ports::PortRange;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     All,
     Relay,
     Signal,
+    Edge,
 }
 
 impl Mode {
@@ -17,6 +20,7 @@ impl Mode {
             Self::All => "all",
             Self::Relay => "relay",
             Self::Signal => "signal",
+            Self::Edge => "edge",
         }
     }
 
@@ -25,8 +29,9 @@ impl Mode {
             "" | "all" => Ok(Self::All),
             "relay" => Ok(Self::Relay),
             "signal" => Ok(Self::Signal),
+            "edge" => Ok(Self::Edge),
             other => Err(format!(
-                "invalid MODE '{other}' (expected 'all', 'relay', or 'signal')"
+                "invalid MODE '{other}' (expected 'all', 'relay', 'signal', or 'edge')"
             )),
         }
     }
@@ -36,7 +41,7 @@ impl Mode {
     }
 
     pub fn runs_relay(self) -> bool {
-        matches!(self, Self::All | Self::Relay)
+        matches!(self, Self::All | Self::Relay | Self::Edge)
     }
 }
 
@@ -46,18 +51,28 @@ pub struct Config {
     pub port: u16,
     pub stun_port: u16,
     pub turn_secret: Option<String>,
+    pub session_secret: String,
     pub turn_realm: String,
     pub turn_max_allocations: usize,
     pub turn_alloc_ttl_secs: u64,
+    pub relay_port_min: Option<u16>,
+    pub relay_port_max: Option<u16>,
     pub signal_url: Option<String>,
     pub signal_auth_token: Option<String>,
     pub node_id: String,
+    pub master_id: String,
+    pub open_nodes: bool,
+    pub trust_proxy: bool,
+    pub allow_private_nodes: bool,
     pub node_public_ip: Option<IpAddr>,
     pub node_region: String,
     pub node_lat: Option<f64>,
     pub node_lon: Option<f64>,
     pub node_ttl_secs: u64,
     pub heartbeat_interval_secs: u64,
+    pub challenge_secs: u64,
+    pub cache_dir: Option<String>,
+    pub cache_limit_mb: u64,
     pub admin_token: Option<String>,
     pub admin_user: Option<String>,
     pub admin_pass: Option<String>,
@@ -70,12 +85,18 @@ impl Config {
         let port = parse_env_u16("PORT", 8080)?;
         let stun_port = parse_env_u16("STUN_PORT", 3478)?;
         let turn_secret = non_empty_env("TURN_SECRET");
+        let session_secret = generate_hex_secret();
         let turn_realm = non_empty_env("TURN_REALM").unwrap_or_else(|| "lightsout".to_string());
         let turn_max_allocations = parse_env_usize("TURN_MAX_ALLOCATIONS", 256)?.clamp(1, 65536);
         let turn_alloc_ttl_secs = parse_env_u64("TURN_ALLOC_TTL_SECS", 600)?.clamp(60, 3600);
+        let (relay_port_min, relay_port_max) = parse_relay_port_range()?;
         let signal_url = non_empty_env("SIGNAL_URL");
         let signal_auth_token = non_empty_env("SIGNAL_AUTH_TOKEN");
         let node_id = non_empty_env("NODE_ID").unwrap_or_else(generate_node_id);
+        let master_id = non_empty_env("MASTER_ID").unwrap_or_else(|| node_id.clone());
+        let open_nodes = env_is_one("OPEN_NODES");
+        let trust_proxy = env_is_one("TRUST_PROXY");
+        let allow_private_nodes = env_is_one("ALLOW_PRIVATE_NODES");
         let node_public_ip = match non_empty_env("NODE_PUBLIC_IP") {
             Some(s) => Some(
                 s.parse::<IpAddr>()
@@ -88,6 +109,9 @@ impl Config {
         let node_lon = parse_env_f64_opt("NODE_LON")?;
         let node_ttl_secs = parse_env_u64("NODE_TTL_SECS", 45)?.clamp(15, 300);
         let heartbeat_interval_secs = parse_env_u64("HEARTBEAT_INTERVAL_SECS", 15)?.clamp(5, 120);
+        let challenge_secs = parse_env_u64("CHALLENGE_SECS", 60)?.clamp(10, 600);
+        let cache_dir = non_empty_env("CACHE_DIR");
+        let cache_limit_mb = parse_env_u64("CACHE_LIMIT_MB", 200)?.clamp(50, 10_000);
         let admin_token = non_empty_env("ADMIN_TOKEN");
         let admin_user = non_empty_env("ADMIN_USER");
         let admin_pass = non_empty_env("ADMIN_PASS");
@@ -101,18 +125,28 @@ impl Config {
             port,
             stun_port,
             turn_secret,
+            session_secret,
             turn_realm,
             turn_max_allocations,
             turn_alloc_ttl_secs,
+            relay_port_min,
+            relay_port_max,
             signal_url,
             signal_auth_token,
             node_id,
+            master_id,
+            open_nodes,
+            trust_proxy,
+            allow_private_nodes,
             node_public_ip,
             node_region,
             node_lat,
             node_lon,
             node_ttl_secs,
             heartbeat_interval_secs,
+            challenge_secs,
+            cache_dir,
+            cache_limit_mb,
             admin_token,
             admin_user,
             admin_pass,
@@ -131,24 +165,53 @@ impl Config {
         self.mode == Mode::All && self.has_admin_auth()
     }
 
+    pub fn port_range(&self) -> PortRange {
+        PortRange::from_opts(self.relay_port_min, self.relay_port_max)
+    }
+
+    /// Secrets accepted for TURN REST authentication.
+    /// `MODE=relay` and `MODE=edge` always include the ephemeral `session_secret`.
+    pub fn turn_secrets(&self) -> Vec<&str> {
+        let mut out = Vec::with_capacity(2);
+        if let Some(s) = self.turn_secret.as_deref() {
+            if !s.is_empty() {
+                out.push(s);
+            }
+        }
+        if matches!(self.mode, Mode::Relay | Mode::Edge) && !self.session_secret.is_empty() {
+            out.push(self.session_secret.as_str());
+        }
+        out
+    }
+
     pub fn test_default(mode: Mode) -> Self {
         Self {
             mode,
             port: 0,
             stun_port: 0,
             turn_secret: Some("test-turn-secret".to_string()),
+            session_secret: generate_hex_secret(),
             turn_realm: "lightsout".to_string(),
             turn_max_allocations: 32,
             turn_alloc_ttl_secs: 600,
+            relay_port_min: None,
+            relay_port_max: None,
             signal_url: None,
             signal_auth_token: None,
             node_id: "test-node-1".to_string(),
+            master_id: "test-node-1".to_string(),
+            open_nodes: false,
+            trust_proxy: false,
+            allow_private_nodes: true,
             node_public_ip: Some("127.0.0.1".parse().expect("valid ip")),
             node_region: "eu-west".to_string(),
             node_lat: Some(48.8566),
             node_lon: Some(2.3522),
             node_ttl_secs: 45,
             heartbeat_interval_secs: 15,
+            challenge_secs: 60,
+            cache_dir: None,
+            cache_limit_mb: 200,
             admin_token: None,
             admin_user: None,
             admin_pass: None,
@@ -173,6 +236,45 @@ pub fn generate_node_id() -> String {
         out.push_str(&format!("{b:02x}"));
     }
     out
+}
+
+pub fn generate_hex_secret() -> String {
+    let mut bytes = [0u8; 32];
+    let _ = getrandom::getrandom(&mut bytes);
+    let mut out = String::with_capacity(64);
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn parse_relay_port_range() -> Result<(Option<u16>, Option<u16>), String> {
+    let min_raw = non_empty_env("RELAY_PORT_MIN");
+    let max_raw = non_empty_env("RELAY_PORT_MAX");
+    match (min_raw, max_raw) {
+        (None, None) => Ok((None, None)),
+        (Some(_), None) | (None, Some(_)) => {
+            Err("RELAY_PORT_MIN and RELAY_PORT_MAX must both be set".to_string())
+        }
+        (Some(a), Some(b)) => {
+            let min = a
+                .parse::<u16>()
+                .map_err(|e| format!("invalid RELAY_PORT_MIN '{a}': {e}"))?;
+            let max = b
+                .parse::<u16>()
+                .map_err(|e| format!("invalid RELAY_PORT_MAX '{b}': {e}"))?;
+            if min < 1024 || min > max {
+                return Err(
+                    "RELAY_PORT_MIN and RELAY_PORT_MAX must satisfy 1024 <= min <= max".to_string(),
+                );
+            }
+            Ok((Some(min), Some(max)))
+        }
+    }
+}
+
+fn env_is_one(name: &str) -> bool {
+    non_empty_env(name).is_some_and(|v| v == "1")
 }
 
 fn non_empty_env(name: &str) -> Option<String> {

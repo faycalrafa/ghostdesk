@@ -36,6 +36,7 @@ export function About({ app }: { app: AppState }) {
       <Card>
         <Row icon="link" title={t('desk.source')} text="github.com/faycalrafa/ghostdesk" end={open} onClick={() => void act('openPage', 'repository')} />
         <Row icon="file" title={t('desk.licence')} text="AGPL-3.0-only" end={open} onClick={() => void act('openPage', 'licence')} />
+        <Row icon="info" title={t('desk.basedOn')} text="TailRemote · Lewis Orton · AGPL-3.0" end={open} onClick={() => void act('openPage', 'credits')} />
         <Row icon="info" title={t('desk.report')} text={t('desk.reportText')} end={<Button icon="copy" onClick={() => void copy(reportText(app))}>{t('desk.copy')}</Button>} />
       </Card>
     </>

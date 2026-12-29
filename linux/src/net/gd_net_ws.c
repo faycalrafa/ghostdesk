@@ -227,6 +227,10 @@ bool gd_net_ws_send(gd_net_ws_t *w, const char *text, size_t len) {
     return w->state == WS_OPEN && put_frame(w, 1, (const uint8_t *)text, len);
 }
 
+size_t gd_net_ws_room(const gd_net_ws_t *w) {
+    return w && w->state == WS_OPEN && w->out_len < OUT_CAP ? OUT_CAP - w->out_len : 0;
+}
+
 static bool start_upgrade(gd_net_ws_t *w) {
     uint8_t raw[16], sha[20];
     char key[32], joined[96], request[1024];

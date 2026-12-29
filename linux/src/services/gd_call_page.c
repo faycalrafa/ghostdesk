@@ -2,6 +2,7 @@
 
 #include "gd_remote_wire.h"
 #include "nearby/tr_person.h"
+#include "net/gd_dir_turn.h"
 #include "net/gd_net.h"
 
 #include <openssl/rand.h>
@@ -15,6 +16,9 @@
 #pragma weak gd_remote_area
 #pragma weak gd_net_on
 #pragma weak gd_net_want
+#pragma weak gd_net_dir
+#pragma weak gd_dir_turn_want
+#pragma weak gd_dir_turn
 
 #define LOOK_MS 15000
 
@@ -23,18 +27,23 @@ static gd_net_t *net_of(gd_call_t *c) {
     return net && gd_net_on(net) ? net : NULL;
 }
 
+static void want_turn(gd_call_t *c) {
+    gd_net_t *net = net_of(c);
+    if (net && gd_net_dir && gd_dir_turn_want && gd_net_dir(net)) gd_dir_turn_want(gd_net_dir(net));
+}
+
 void gd_call_ring(gd_call_t *c) {
-    if (!tr_nearby_notify_prompts || !c->notify) return;
-    tr_nearby_prompt_t p = {.service = "call", .relation = TR_NEARBY_FRIEND};
     pthread_mutex_lock(&c->mu);
     bool ringing = c->state == CALL_RINGING_IN && !c->screen;
+    tr_nearby_prompt_t p = {.service = "call", .relation = TR_NEARBY_FRIEND};
     if (ringing) {
         memcpy(p.id, c->id, sizeof(p.id));
         memcpy(p.peer_id, c->device, sizeof(p.peer_id));
         memcpy(p.name, c->name, sizeof(p.name));
     }
     pthread_mutex_unlock(&c->mu);
-    tr_nearby_notify_prompts(c->notify, &p, ringing ? 1 : 0);
+    if (ringing) want_turn(c);
+    if (tr_nearby_notify_prompts && c->notify) tr_nearby_notify_prompts(c->notify, &p, ringing ? 1 : 0);
 }
 
 static void media_json(tr_jb_t *jb, const char *key, const call_media_t *m) {
@@ -67,7 +76,10 @@ static void signal_json(tr_jb_t *jb, const call_signal_t *s) {
 void gd_call_state(void *self, tr_jb_t *jb) {
     static const char *const states[] = {"idle", "ringing_out", "ringing_in", "open"};
     gd_call_t *c = self;
-    bool internet = net_of(c) != NULL;
+    gd_net_t *net = net_of(c);
+    bool internet = net != NULL;
+    gd_turn_t turns[2];
+    size_t tn = internet && gd_net_dir && gd_dir_turn ? gd_dir_turn(gd_net_dir(net), turns) : 0;
     pthread_mutex_lock(&c->mu);
     tr_jb_kv_str(jb, "state", states[c->state]);
     tr_jb_kv_bool(jb, "looking", c->looking);
@@ -90,8 +102,11 @@ void gd_call_state(void *self, tr_jb_t *jb) {
     tr_jb_kv_arr_begin(jb, "ice"); /* the servers for the page; none without the Internet */
     static const char *const servers[] = {"stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"};
     for (size_t i = 0; internet && i < 2; ++i) {
-        tr_jb_obj_begin(jb);
-        tr_jb_kv_str(jb, "urls", servers[i]);
+        tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "urls", servers[i]); tr_jb_obj_end(jb);
+    }
+    for (size_t i = 0; i < tn; ++i) {
+        tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "urls", turns[i].urls);
+        tr_jb_kv_str(jb, "username", turns[i].username); tr_jb_kv_str(jb, "credential", turns[i].credential);
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
@@ -249,7 +264,10 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
     }
     pthread_mutex_unlock(&c->mu);
     free(args);
-    if (status == 200) gd_services_changed(c->services);
+    if (status == 200) {
+        want_turn(c);
+        gd_services_changed(c->services);
+    }
     return status;
 }
 
@@ -324,7 +342,10 @@ static int question_action(gd_call_t *c, const char *action, const tr_jv_t *body
         }
     }
     pthread_mutex_unlock(&c->mu);
-    if (status == 200) gd_services_changed(c->services);
+    if (status == 200) {
+        want_turn(c);
+        gd_services_changed(c->services);
+    }
     return status;
 }
 

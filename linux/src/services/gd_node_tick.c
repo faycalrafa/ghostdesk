@@ -146,6 +146,7 @@ static void tick(gd_node_t *n) {
         pthread_mutex_unlock(&n->mu);
     }
     follow_reach(n);
+    gd_node_wan_tick(n);
     pthread_mutex_lock(&n->mu);
     bool dirty = n->dirty;
     n->dirty = false;

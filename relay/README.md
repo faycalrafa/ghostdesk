@@ -34,6 +34,31 @@ docker run -d --name lightsout-relay \
 - Candidate discovery API: `GET /api/nodes/discover?lat=48.85&lon=2.35&region=eu-west&limit=5`
 - Admin dashboard (fail closed if neither `ADMIN_TOKEN` nor `ADMIN_USER`+`ADMIN_PASS` is set): `http://<host>:8080/admin`
 
+### Public master (`MODE=all` with open nodes & caching)
+
+```bash
+docker run -d --name lightsout-master \
+  --restart unless-stopped \
+  -e MODE=all \
+  -e MASTER_ID="eu-west-1" \
+  -e OPEN_NODES=1 \
+  -e TRUST_PROXY=1 \
+  -e CACHE_DIR=/data \
+  -e CACHE_LIMIT_MB=200 \
+  -e TURN_SECRET="replace-with-long-random-secret" \
+  -e NODE_PUBLIC_IP="203.0.113.10" \
+  -e NODE_REGION="eu-west" \
+  -e ADMIN_TOKEN="replace-with-strong-admin-token" \
+  -v lightsout-cache:/data \
+  -p 8080:8080 \
+  -p 3478:3478/udp \
+  fayalrafa/lightsout-relay:0.2.0
+```
+
+Operators see cached job count, cache storage usage, active job index entries, node capabilities, and per-node challenge reliability inside `/admin` (`/admin/api/stats` and `/admin/api/nodes`). Job files stored under `CACHE_DIR` are opaque encrypted blobs kept up to 48 hours and deleted on delivery receipts (`drop`).
+
+To list a public master in [`masters.json`](masters.json), open a pull request adding an entry with `id`, `signal_url` (`wss://...`), `api_url` (`https://...`), `region`, and optional `lat`/`lon` (at most 32 entries, validated by R16).
+
 ### `MODE=relay` — Blind STUN/TURN edge node registering to `SIGNAL_URL`
 
 Does **not** expose `/admin` or an HTTP listener. Connects outbound via `ws://` or `wss://` (uses embedded `/etc/ssl/certs/ca-certificates.crt` with `rustls` + `ring`).
@@ -68,15 +93,23 @@ docker run -d --name lightsout-signal \
 
 | Variable | Default | Description |
 |---|---|---|
-| `MODE` | `all` | `all` (signal + relay + optional `/admin`), `relay`, or `signal` |
+| `MODE` | `all` | `all` (signal + relay + optional `/admin`), `relay`, `signal`, or `edge` (stdin/stdout STUN/TURN helper) |
 | `PORT` | `8080` | TCP port for HTTP/WebSocket control plane (`MODE=all\|signal`) |
-| `STUN_PORT` | `3478` | UDP port for STUN/TURN data plane (`MODE=all\|relay`) |
+| `STUN_PORT` | `3478` | UDP port for STUN/TURN data plane (`MODE=all\|relay\|edge`) |
 | `TURN_SECRET` | unset | Shared secret for short-lived HMAC-SHA1 TURN REST credentials (`<expiry_unix>[:label]`). If unset, TURN allocations fail closed (`403`) while STUN stays enabled |
 | `TURN_REALM` | `lightsout` | TURN authentication realm |
 | `TURN_MAX_ALLOCATIONS` | `256` | Maximum concurrent TURN allocations (`1..65536`) |
 | `TURN_ALLOC_TTL_SECS` | `600` | Maximum TURN allocation lifetime in seconds (`60..3600`) |
-| `SIGNAL_URL` | unset | Required in `MODE=relay` (`ws://` or `wss://` endpoint) |
-| `SIGNAL_AUTH_TOKEN` | unset | Optional shared secret required for node `register`/`heartbeat`/`unregister` |
+| `RELAY_PORT_MIN` / `RELAY_PORT_MAX` | unset | Optional UDP allocation port range (both or neither, `1024 <= min <= max`) |
+| `SIGNAL_URL` | unset | Required in `MODE=relay` (`ws://` or `wss://` endpoint; `turn` capability and `turn_secret` are advertised only over `wss://`) |
+| `SIGNAL_AUTH_TOKEN` | unset | Optional shared secret required for operator node `register`/`heartbeat`/`unregister` |
+| `MASTER_ID` | `NODE_ID` | Master identifier signed in R16 device proof handshakes |
+| `OPEN_NODES` | unset | Set to `1` to allow proved devices to register as relay/cache nodes when `SIGNAL_AUTH_TOKEN` is set |
+| `TRUST_PROXY` | unset | Set to `1` to read the client IP from the last entry of `X-Forwarded-For` |
+| `ALLOW_PRIVATE_NODES` | unset | Test-only: set to `1` to accept private or RFC 5737 (`203.0.113.0/24`) node endpoints in isolated test networks |
+| `CHALLENGE_SECS` | `60` | Base interval in seconds between R17 node challenges (`10..600`, jittered ±20 %) |
+| `CACHE_DIR` | unset | Directory for on-disk sealed-job cache (`jobs/<job>`, `0600`). Unset disables caching; unwritable exits with code `2` |
+| `CACHE_LIMIT_MB` | `200` | Total disk cap for `CACHE_DIR` in MiB (`50..10000`) |
 | `NODE_ID` | random `lo-<hex>` | Identifier announced in node registry |
 | `NODE_PUBLIC_IP` | unset | Public IPv4/IPv6 advertised in `XOR-RELAYED-ADDRESS` and registry |
 | `NODE_REGION` | `default` | Region label used for discovery fallback matching |
@@ -120,8 +153,8 @@ docker login
 # Run clippy, tests, and static linking check inside Docker
 docker build --target test -f relay/Dockerfile relay
 
-# Build local linux/amd64 image and inspect size
-docker build -t fayalrafa/lightsout-relay:0.1.0 -t fayalrafa/lightsout-relay:latest -f relay/Dockerfile relay
+# Build local image and inspect size
+docker build -t fayalrafa/lightsout-relay:0.2.0 -t fayalrafa/lightsout-relay:latest -f relay/Dockerfile relay
 docker images fayalrafa/lightsout-relay
 
 # Smoke test MODE=all locally
@@ -132,11 +165,11 @@ curl -i http://127.0.0.1:8080/admin                                      # 401
 curl -i -H "Authorization: Bearer devsecret" http://127.0.0.1:8080/admin # 200
 
 # Push public tags
-docker push fayalrafa/lightsout-relay:0.1.0
+docker push fayalrafa/lightsout-relay:0.2.0
 docker push fayalrafa/lightsout-relay:latest
 
 # Optional multi-arch build & push (requires QEMU / arm64 builder)
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t fayalrafa/lightsout-relay:0.1.0 -t fayalrafa/lightsout-relay:latest \
+  -t fayalrafa/lightsout-relay:0.2.0 -t fayalrafa/lightsout-relay:latest \
   -f relay/Dockerfile --push relay
 ```
