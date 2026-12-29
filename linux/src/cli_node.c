@@ -99,8 +99,9 @@ static int run_check(uint16_t port) {
             const char *res = strcmp(tier, "full") == 0 ? "relay and messages" :
                               strcmp(tier, "cache") == 0 ? "messages only" : "not suitable";
             printf("Result: %s\n", res);
+            bool done = strcmp(st, "done") == 0;
             tr_json_free(root);
-            return strcmp(st, "done") == 0 ? 0 : 1;
+            return done ? 0 : 1;
         }
         tr_json_free(root);
         usleep(250 * 1000);
