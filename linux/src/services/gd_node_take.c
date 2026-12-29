@@ -164,8 +164,10 @@ size_t gd_node_take_done(gd_node_t *n, node_link_t *l, const tr_jv_t *list, node
         for (size_t k = 0; j && k < j->to_count; ++k) counts = counts || strcmp(j->to[k], d.by) == 0;
         if (j && !counts) continue; /* not one of its receivers */
         if (counts && j->from[0] && strcmp(j->from, l->device) != 0) memcpy(d.gdev, j->from, sizeof(d.gdev));
-        news = gd_node_store_done_add(n->store, &d) || news;
-        if (!counts) continue;
+        bool added = gd_node_store_done_add(n->store, &d);
+        news = added || news;
+        /* Emit newly learned done entries even when unknown locally so a restarted sender marks delivered. */
+        if (!counts && (j || !added)) continue;
         memcpy(ended[count].job, d.job, sizeof(d.job));
         memcpy(ended[count++].by, d.by, sizeof(d.by));
         if (gd_node_store_find(n->store, d.job)) {

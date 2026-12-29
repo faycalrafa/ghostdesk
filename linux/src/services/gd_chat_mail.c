@@ -260,8 +260,15 @@ static void on_kept(void *user, const char *job, const char *device) {
 }
 
 static void on_done(void *user, const char *job, const char *device) {
-    (void)device;
-    gd_chat_mail_changed(((mail_t *)user)->chat, job, true);
+    gd_chat_t *c = ((mail_t *)user)->chat;
+    thread_t *t = NULL;
+    size_t i = 0;
+    pthread_mutex_lock(&c->mu);
+    const gd_contact_t *k =
+        gd_chat_mail_message_of(c, job, &t, &i) ? gd_contacts_find(c->contacts, t->log.device) : NULL;
+    bool theirs = k && k->card && tr_card_names(k->card, device);
+    pthread_mutex_unlock(&c->mu);
+    if (theirs) gd_chat_mail_changed(c, job, true);
 }
 
 static void on_master_kept(void *user, const char *job) {
