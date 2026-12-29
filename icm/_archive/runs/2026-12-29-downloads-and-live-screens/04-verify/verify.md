@@ -62,3 +62,10 @@ Run slug: `downloads-and-live-screens` · Plan: `icm/specs/02-plan/output/master
 ## Verdict
 
 pass — all automated checks passed, including `reach-e2e.py` 7/7 after the `.blocks/reach-e2e.py:80` ordering fix. Run archived to `icm/_archive/runs/2026-12-29-downloads-and-live-screens/`.
+
+## Second check before the push (2026-12-29)
+
+- Rerun from fresh builds: Linux `93/93`, `test_mdns` alone in an isolated network, desktop `145`, web `176`, Android unit tests and lint, `fetch-e2e`, `net-e2e`, `reach-e2e`: pass. `reach-e2e` `two-routers` timed out once while three suites ran at the same time, and passed 5 of 5 after that.
+- **Fixed — control of a shared window (R21):** a question for control that came before the window was shared could still be answered with yes, and on Android control already given went on after a change to a window. `gd_call_page.c:question_action` and `CallService.say`/`media` now refuse and end it; `test_call.c:test_friend_computer` and `LiveTest.aWindowNeverGivesControl` failed before.
+- Known limit: Android reports only the size of what is captured, so one app that fills the whole display counts as `screen` (`ScreenShare.matchesDisplay`). The owner's yes to control is still needed.
+- Not done: the manual checks above, and the release (`id="next"` stays on the site, so the push does not publish).

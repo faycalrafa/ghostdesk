@@ -285,6 +285,34 @@ class LiveTest {
     }
 
     @Test
+    fun aWindowNeverGivesControl() {
+        val a = side(1)
+        val b = side(2)
+        assertNull(a.live.start(b.id, screen = true, want = "view"))
+        pump()
+        assertTrue(b.live.take())
+        pump()
+        // Asked before the window came: a yes is sent as a no.
+        assertTrue(a.live.ask("control"))
+        pump()
+        b.live.media(shared(what = "window"))
+        assertTrue(b.live.say("control", true))
+        pump()
+        assertFalse(b.live.controls(a.id))
+        assertEquals(1, a.live.state.value.refused)
+        // Given for the whole screen: a window ends it.
+        b.live.media(shared(what = "screen"))
+        assertTrue(a.live.ask("control"))
+        pump()
+        assertTrue(b.live.say("control", true))
+        assertTrue(b.live.controls(a.id))
+        b.live.media(shared(what = "window"))
+        pump()
+        assertFalse(b.live.controls(a.id))
+        assertFalse(a.live.state.value.got)
+    }
+
+    @Test
     fun aLookIsAtAnOwnDeviceAndLeavesNoLine() {
         val a = side(1)
         val b = side(2)

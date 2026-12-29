@@ -201,7 +201,7 @@ internal class CallService(
         if (call.phase == CallPhase.IDLE) return
         call = call.copy(media = media, what = media.what)
         if (call.phase == CallPhase.OPEN) sendMedia()
-        if (!media.screen && call.given) { // the end of sharing ends control
+        if ((!media.screen || media.what == "window") && call.given) { // the end of sharing ends control, and so does a window
             call = call.copy(given = false)
             sendWhat("stop", "control")
         }
@@ -217,12 +217,13 @@ internal class CallService(
         true
     }
 
-    /** Answers the question of the other side; a yes to control needs the screen to be shared. */
+    /** Answers the question of the other side; a yes to control needs the screen to be shared, and is a no for a window (R21). */
     fun say(what: String, yes: Boolean): Boolean = synchronized(lock) {
         if (call.phase != CallPhase.OPEN || call.ask != what) return false
         if (yes && what == "control" && !call.media.screen) return false
-        sendWhat("say", what, yes)
-        call = call.copy(ask = "", given = if (what == "control") yes else call.given)
+        val allowed = yes && !(what == "control" && call.what == "window")
+        sendWhat("say", what, allowed)
+        call = call.copy(ask = "", given = if (what == "control") allowed else call.given)
         publish()
         true
     }

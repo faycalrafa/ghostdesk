@@ -338,6 +338,8 @@ static int question_action(gd_call_t *c, const char *action, const tr_jv_t *body
         status = fail(409, "That question is no longer open.", err, cap);
     } else if (say && yes && control && !c->mine.screen) {
         status = fail(409, "The screen is not shared.", err, cap);
+    } else if (say && yes && control && c->window) { /* asked before the window came (R21) */
+        status = fail(409, "Only a window is shared.", err, cap);
     } else {
         gd_call_send_what_locked(c->ch, action, what, say ? yes : -1);
         if (say) {

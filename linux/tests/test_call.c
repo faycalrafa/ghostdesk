@@ -357,6 +357,12 @@ static void test_friend_computer(void) {
     gd_call_test_advance(46000); WAIT(lended(&g_a, "timeout") && lis(&g_b, "idle"));
     assert(live_start(&g_a, g_b.id, "view") == 200); WAIT(lis(&g_b, "ringing_in"));
     assert(live_act(&g_b, "take", "{}") == 200); WAIT(lis(&g_a, "open"));
+    /* Asked before the window came: a yes gives nothing. */
+    assert(live_act(&g_a, "ask", "{\"what\":\"control\"}") == 200); WAIT(svc_has(&g_b, "live", "ask", "control"));
+    assert(live_act(&g_b, "media", WIN_SHARED) == 200);
+    assert(live_act(&g_b, "say", "{\"what\":\"control\",\"yes\":true}") == 409 && !may(&g_b, &g_a));
+    assert(live_act(&g_b, "say", "{\"what\":\"control\",\"yes\":false}") == 200); WAIT(svc_count(&g_a, "live", "refused") == 1);
+    assert(live_act(&g_b, "media", SHARED) == 200);
     allow_on("live", &g_a, &g_b);
     assert(live_act(&g_a, "end", "{}") == 200); WAIT(lended(&g_b, "ended"));
     stop_side(&g_a); stop_side(&g_b); stop_side(&g_c);
