@@ -238,7 +238,7 @@ def dir_state(host):
     return net_e2e.net_state(host).get("directory") or {}
 
 
-def wait_dir(host, source_id=None, min_relays=0, seconds=60):
+def wait_dir(host, source_id=None, min_relays=0, seconds=100):  # past the next question, a minute after the first
     def look():
         d = dir_state(host)
         return d.get("state") == "ready" and (not source_id or (d.get("source") or {}).get("id") == source_id) and len(d.get("relays", [])) >= min_relays
