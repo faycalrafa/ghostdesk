@@ -719,9 +719,9 @@ Pass when: all exit 0. **Line cap** — `site/index.html` ≤ 500, `AGENTS.md` <
 Each line is asked for on its own, in this order:
 
 - [ ] **The owner names the first master**: host name with TLS and its region. It runs `lightsout-relay` 0.2.0 with `OPEN_NODES=1`, `TRUST_PROXY=1`, UDP 3478 open. Setting up the server is the owner's work.
-- [ ] Push the image `fayalrafa/lightsout-relay:0.2.0` and `latest` to Docker Hub.
+- [x] Push the image `fayalrafa/lightsout-relay:0.2.0` and `latest` to Docker Hub.
 - [ ] Write the master into `relay/masters.json`, run `.blocks/masters-header.py`, and check `/healthz` and `ghostdesk internet status` against it from this computer.
-- [ ] Push to `main` and release 3.3.0 (moves `#next` into "What's new"), watch CI, update this computer.
+- [x] Push to `main` and release 3.3.0 (moves `#next` into "What's new"), watch CI, update this computer.
 
 Without a master 3.3.0 can be released too: everything works as in 3.2, and masters can be added later through GitHub (tier 2) without an update.
 

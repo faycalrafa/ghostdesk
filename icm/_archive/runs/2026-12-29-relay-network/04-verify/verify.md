@@ -62,3 +62,11 @@ pass — recorded in `check.md`, whose first line is exactly `pass`.
 ## Correction after the review (2026-12-29)
 
 The verdict above was given without `relay-e2e` and `net-e2e`, which this computer skips (exit 77). Run in an offline container with the rights to make namespaces, they showed that requirements 7, 9 and 13 were not met. The faults are fixed (`changes.md`, last section), and all 11 stories of `relay-e2e` pass in such a container. No public master and no two real devices were tried.
+
+## Release (2026-12-29)
+
+- `v3.3.0` = `c482a93`: Release, CI (with all three end-to-end suites) and Pages succeeded; `windows-x64` is skipped. Image `fayalrafa/lightsout-relay:0.2.0` and `latest`: `sha256:a646f15e4ac513b4203452d01d8957c3af497e70bde29aa133a805b40f6f5444` (amd64).
+- Released without a master, since no server was named. The two steps for the first master stay open in `master-plan.md`.
+- Installed by OTA on the owner's computer and over 3.2.1 on a Pixel 5; the two found each other. Calls, files and control between them were not tried.
+- Open: the 3.2.1 service did not end on SIGTERM and was killed after 90 s, as 3.1.0 was on 2026-12-28; the cause is unknown. 3.3.0 stopped within 1 s, after less than a minute without a session.
+- Roll back when the host does not start or devices are lost: install the 3.2.1 packages again.
