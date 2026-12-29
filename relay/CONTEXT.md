@@ -22,7 +22,7 @@ One job: ultra-minimal static Rust STUN/TURN relay and WebSocket signaling micro
 - Entry ownership: each registered node entry belongs to its WebSocket `conn_id`; other connections cannot overwrite (`node_id in use`), refresh (`heartbeat`), or remove (`unregister`) it. `turn_secret` is never returned in any API or WS message.
 - Listing & eviction: nodes register `pending` (unlisted) until passing a live R17 challenge (cache: first valid recall). Three consecutive failures or `< 60 %` over `>= 5` results evicts the class with exponential backoff (10 min to 24 h, decaying after 24 h) keyed by both node id and IP.
 - Device proof: R16 `hello`→`nonce`→`prove`→`welcome` uses single-use 30 s nonces and P-256 ECDSA over `master_id`; 32-hex node ids require proof matching the id.
-- Fail closed: TURN `ALLOCATE` returns `403` when `TURN_SECRET` is unset; `/admin*` returns `404` when admin credentials are unset or `MODE!=all`.
+- Fail closed: TURN `ALLOCATE` returns `403` when `TURN_SECRET` is unset, except on a public master (`OPEN_NODES=1`, `NODE_PUBLIC_IP`), which hands out credentials for its own relay (`self_node.rs`); `/admin*` returns `404` when admin credentials are unset or `MODE!=all`.
 - Constant-time auth via SHA-256 + `subtle::ConstantTimeEq` (`ct_eq_secret`); never log credentials or tokens.
 - Pure-Rust / musl-clean static linking (`rustls` with `ring`, zero OpenSSL, zero `aws-lc-rs`, zero dynamic libs).
 - Non-root `USER 10001:10001` inside `FROM scratch` with `/etc/ssl/certs/ca-certificates.crt` for outbound `wss://` and `/data` owned by `10001:10001`. Dockerfile detects target from `rustc -vV` and includes a `bin` stage holding only `/lightsout-relay`.

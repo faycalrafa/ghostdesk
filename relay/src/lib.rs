@@ -4,6 +4,7 @@ pub mod cache_node;
 pub mod challenge;
 pub mod checks;
 pub mod config;
+pub mod distance;
 pub mod edge;
 pub mod identity;
 pub mod job_route;
@@ -16,6 +17,7 @@ pub mod probe;
 pub mod registry;
 pub mod relay_client;
 pub mod scores;
+pub mod self_node;
 pub mod session;
 pub mod signal;
 pub mod signal_msg;
@@ -34,6 +36,7 @@ use crate::cache::CacheStats;
 use crate::cache_node::CacheNode;
 use crate::challenge::ChallengeHub;
 use crate::config::Config;
+use crate::distance::ProbeHub;
 use crate::job_route::JobHub;
 use crate::logbuf::LogBuffer;
 use crate::masters::MasterWatch;
@@ -48,6 +51,7 @@ pub struct AppState {
     pub registry: Arc<NodeRegistry>,
     pub challenges: Arc<ChallengeHub>,
     pub jobs: Arc<JobHub>,
+    pub distance: ProbeHub,
     pub masters: Arc<MasterWatch>,
     pub cache: std::sync::RwLock<Option<Arc<CacheNode>>>,
     pub peers: PeerMap,
@@ -68,6 +72,7 @@ impl AppState {
             registry,
             challenges,
             jobs,
+            distance: ProbeHub::default(),
             masters,
             cache: std::sync::RwLock::new(None),
             peers: RwLock::new(std::collections::HashMap::new()),

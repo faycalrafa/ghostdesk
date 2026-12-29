@@ -15,7 +15,6 @@
 #define WAN_RX_TIMEOUT_MS 60000
 #define WAN_CHAL_WAIT_MS 2500
 #define WAN_CHAL_BLOCK_MAX 4096u
-#define WAN_FETCH_CHUNK 32768u
 #define WAN_HOLDING_BATCH 200u
 #define WAN_RECHECK_WEEK_MS (7LL * 24 * 3600 * 1000)
 #define WAN_RECHECK_IP_MS (10LL * 60 * 1000)
@@ -36,13 +35,6 @@ static bool sha256_hex(const uint8_t *data, size_t len, char out[65]) {
     if (EVP_Digest(data, len, digest, &dlen, EVP_sha256(), NULL) != 1 || dlen != 32) return false;
     for (size_t i = 0; i < 32; ++i) snprintf(out + i * 2, 3, "%02x", digest[i]);
     return true;
-}
-static char *b64_encode(const uint8_t *data, size_t len) {
-    char *out = malloc(4 * ((len + 2) / 3) + 1);
-    if (!out) return NULL;
-    int got = EVP_EncodeBlock((unsigned char *)out, data, (int)len);
-    if (got < 0) { free(out); return NULL; }
-    out[got] = '\0'; return out;
 }
 static uint8_t *b64_decode(const char *in, size_t max_len, size_t *out_len) {
     size_t n = in ? strlen(in) : 0;
@@ -117,7 +109,7 @@ static void handle_store_part(gd_node_t *n, const tr_jv_t *msg) {
     int64_t idx = tr_jv_i64(tr_jv_get(msg, "n"), -1);
     pthread_mutex_lock(&n->mu);
     if (n->wan_rx && strcmp(n->wan_rx->job, job) == 0 && !n->wan_rx_reject[0] && !n->wan_rx_bad) {
-        size_t len = 0; uint8_t *dec = b64_decode(data, WAN_FETCH_CHUNK, &len);
+        size_t len = 0; uint8_t *dec = b64_decode(data, GD_NODE_FETCH_CHUNK, &len);
         if (!dec || idx != n->wan_rx_next_n || len == 0 || len > n->wan_rx->size - n->wan_rx_got) n->wan_rx_bad = true;
         else { memcpy(n->wan_rx_data + n->wan_rx_got, dec, len); n->wan_rx_got += len; ++n->wan_rx_next_n; n->wan_rx_ms = tr_nearby_now_ms(); }
         free(dec);
@@ -150,34 +142,6 @@ static void handle_store_end(gd_node_t *n, const tr_jv_t *msg) {
     pthread_mutex_unlock(&n->mu);
     if (respond) send_msg(d, kept ? "stored" : "store_no", "job", job, kept ? NULL : "why", reply_why);
 }
-static void handle_fetch(gd_node_t *n, const tr_jv_t *msg) {
-    const char *job = tr_jv_str(tr_jv_get(msg, "job"), "");
-    int64_t req = tr_jv_i64(tr_jv_get(msg, "req"), 0);
-    if (!gd_node_job_valid(job)) return;
-    gd_dir_t *d = dir_of(n); size_t len = 0;
-    pthread_mutex_lock(&n->mu);
-    uint8_t *data = gd_node_store_get(n->store, job, &len);
-    pthread_mutex_unlock(&n->mu);
-    if (!data || !len) {
-        free(data); tr_jb_t jb; tr_jb_init(&jb, 160); tr_jb_obj_begin(&jb);
-        tr_jb_kv_str(&jb, "type", "fetched"); tr_jb_kv_str(&jb, "job", job);
-        tr_jb_kv_int(&jb, "req", req); tr_jb_kv_bool(&jb, "gone", true); tr_jb_obj_end(&jb);
-        send_jb(d, &jb); return;
-    }
-    for (size_t off = 0, part = 0; off < len; ++part) {
-        size_t chunk = len - off > WAN_FETCH_CHUNK ? WAN_FETCH_CHUNK : len - off;
-        char *b64 = b64_encode(data + off, chunk);
-        if (b64) {
-            tr_jb_t jb; tr_jb_init(&jb, strlen(b64) + 192); tr_jb_obj_begin(&jb);
-            tr_jb_kv_str(&jb, "type", "fetched"); tr_jb_kv_str(&jb, "job", job); tr_jb_kv_int(&jb, "req", req);
-            tr_jb_kv_uint(&jb, "n", part); tr_jb_kv_str(&jb, "data", b64); tr_jb_kv_bool(&jb, "last", off + chunk == len);
-            tr_jb_obj_end(&jb); send_jb(d, &jb); free(b64);
-        }
-        off += chunk;
-    }
-    free(data);
-}
-
 static void send_holding(gd_node_t *n, gd_dir_t *d) {
     pthread_mutex_lock(&n->mu);
     gd_node_job_t **jobs = NULL;
@@ -243,6 +207,9 @@ static void edge_cb(void *user, const char *type, const tr_jv_t *msg) {
             memcpy(id, n->chal_id, sizeof(id)); memcpy(sha, n->chal_sha, sizeof(sha));
             record_score(n, true, true, has_sha);
         }
+    } else if (strcmp(type, "opened") == 0) {
+        const tr_jv_t *ports = tr_jv_get(msg, "ports");
+        for (size_t i = 0; i < 2; ++i) n->edge_extra[i] = (uint16_t)tr_jv_i64(tr_jv_at(ports, i), 0);
     } else if (strcmp(type, "failed") == 0 || strcmp(type, "ended") == 0) n->edge_died = true;
     pthread_mutex_unlock(&n->mu);
     if (reply) send_chal_ok(dir_of(n), id, true, has_sha, sha);
@@ -258,7 +225,7 @@ void gd_node_wan_on_msg(void *user, const char *type, const tr_jv_t *msg, const 
     else if (strcmp(type, "store") == 0) handle_store(n, msg);
     else if (strcmp(type, "store_part") == 0) handle_store_part(n, msg);
     else if (strcmp(type, "store_end") == 0) handle_store_end(n, msg);
-    else if (strcmp(type, "fetch") == 0) handle_fetch(n, msg);
+    else if (strcmp(type, "fetch") == 0) gd_node_fetch_start(n, dir_of(n), msg);
     else if (strcmp(type, "drop") == 0) {
         const char *job = tr_jv_str(tr_jv_get(msg, "job"), "");
         if (!gd_node_job_valid(job)) return;
@@ -363,7 +330,7 @@ static void manage_edge(gd_node_t *n, const char *cur_ip, bool has_ip, int64_t n
 void gd_node_wan_stop(gd_node_t *n) {
     gd_edge_t *edge = n->edge; n->edge = NULL; explicit_bzero(n->edge_secret, sizeof(n->edge_secret));
     if (edge) gd_edge_stop(edge);
-    free(n->chal_block); n->chal_block = NULL; free_wan_rx(n); gd_node_traffic_free(n);
+    free(n->chal_block); n->chal_block = NULL; free_wan_rx(n); gd_node_fetch_clear(n); gd_node_traffic_free(n);
 }
 
 void gd_node_wan_tick(gd_node_t *n) {
@@ -413,7 +380,8 @@ void gd_node_wan_tick(gd_node_t *n) {
             tr_jb_obj_begin(&out); tr_jb_kv_str(&out, "type", "heartbeat"); tr_jb_kv_str(&out, "node_id", tr_nearby_id(n->n));
             tr_jb_kv_int(&out, "active_allocations", n->edge_allocs); tr_jb_obj_end(&out); n->wan_hb_ms = now; send_out = true;
         }
-    } else { n->wan_registered = false; n->wan_reg_dirty = true; }
+        gd_node_fetch_pump(n, d);
+    } else { n->wan_registered = false; n->wan_reg_dirty = true; gd_node_fetch_clear(n); }
     pthread_mutex_unlock(&n->mu);
     if (send_out) send_jb(d, &out); else tr_jb_free(&out);
 }

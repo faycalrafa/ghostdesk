@@ -202,6 +202,14 @@ pub enum ClientMsg {
     Turn {
         node_id: String,
     },
+    Probe {
+        node_id: String,
+        n: u32,
+    },
+    ProbeOk {
+        n: u32,
+        from: u64,
+    },
     JobPut {
         job: String,
         to: Vec<String>,

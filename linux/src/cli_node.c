@@ -82,7 +82,7 @@ static int run_check(uint16_t port) {
     tr_jv_t *start = gd_nearby_request(port, "POST", "/api/hub/node/check", "{}", false);
     if (!start) return 1;
     tr_json_free(start);
-    for (int i = 0; i < 240; ++i) {
+    for (int i = 0; i < 480; ++i) {
         tr_jv_t *root = gd_nearby_request(port, "GET", "/api/hub/state", NULL, false);
         if (!root) return 1;
         const tr_jv_t *chk = tr_jv_get(tr_jv_get(tr_jv_get(root, "services"), "node"), "check");

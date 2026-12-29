@@ -96,7 +96,7 @@ docker run -d --name lightsout-signal \
 | `MODE` | `all` | `all` (signal + relay + optional `/admin`), `relay`, `signal`, or `edge` (stdin/stdout STUN/TURN helper) |
 | `PORT` | `8080` | TCP port for HTTP/WebSocket control plane (`MODE=all\|signal`) |
 | `STUN_PORT` | `3478` | UDP port for STUN/TURN data plane (`MODE=all\|relay\|edge`) |
-| `TURN_SECRET` | unset | Shared secret for short-lived HMAC-SHA1 TURN REST credentials (`<expiry_unix>[:label]`). If unset, TURN allocations fail closed (`403`) while STUN stays enabled |
+| `TURN_SECRET` | unset | Shared secret for short-lived HMAC-SHA1 TURN REST credentials (`<expiry_unix>[:label]`). If unset, TURN allocations fail closed (`403`) while STUN stays enabled; a public master (`OPEN_NODES=1` with `NODE_PUBLIC_IP`) still relays for clients that it gave credentials itself |
 | `TURN_REALM` | `lightsout` | TURN authentication realm |
 | `TURN_MAX_ALLOCATIONS` | `256` | Maximum concurrent TURN allocations (`1..65536`) |
 | `TURN_ALLOC_TTL_SECS` | `600` | Maximum TURN allocation lifetime in seconds (`60..3600`) |
@@ -139,7 +139,7 @@ signal.yourdomain.com {
 ## Security Model
 
 - **Blind data plane:** pure UDP packet forwarding with zero payload inspection.
-- **Fail-closed TURN & Admin:** TURN `ALLOCATE` returns `403` without `TURN_SECRET`; `/admin` is completely unmounted (`404`) when no admin credentials are configured or when `MODE!=all`.
+- **Fail-closed TURN & Admin:** TURN `ALLOCATE` returns `403` without `TURN_SECRET`, except on a public master (`OPEN_NODES=1` with `NODE_PUBLIC_IP`), which gives proven devices one-hour credentials for its own relay; `/admin` is completely unmounted (`404`) when no admin credentials are configured or when `MODE!=all`.
 - **Constant-time auth:** `ADMIN_TOKEN`, `ADMIN_USER`/`ADMIN_PASS`, `SIGNAL_AUTH_TOKEN`, TURN nonces, and `MESSAGE-INTEGRITY` use SHA-256/HMAC constant-time comparisons (`subtle::ConstantTimeEq`).
 - **SSRF / pivot guard:** loopback, unspecified, multicast, and link-local peer addresses are rejected (`403`) in production.
 - **Minimal attack surface:** `FROM scratch` image, static musl binary, no shell, no package manager, non-root `USER 10001:10001`, zero external CDN assets in `/admin`.

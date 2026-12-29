@@ -81,6 +81,10 @@ impl Session {
             ClientMsg::Speed { id } => checks::speed_start(&mut self.checks, &id, self.tx.raw_tx()),
             ClientMsg::SpeedPart { id, data } => checks::speed_part(&mut self.checks, &id, &data, self.tx.raw_tx()),
             ClientMsg::Turn { node_id } => self.on_turn(&node_id, state),
+            ClientMsg::Probe { node_id, n } => self.on_probe(&node_id, n, state),
+            ClientMsg::ProbeOk { n, from } => {
+                if let Some(nid) = self.nodes.as_deref() { state.distance.answer(nid, from, n); }
+            }
             ClientMsg::JobPut { job, to, till, size, nodes } => {
                 let Some(giver) = self.proved.as_deref() else { self.tx.send_err("not proved"); return; };
                 state.jobs.on_job_put(self.conn_id, giver, &self.tx, job, to, till, size, nodes, &state.registry);
@@ -278,6 +282,21 @@ impl Session {
             return;
         };
         checks::mint_turn(&mut self.checks, &state.registry, dev, node_id, self.tx.raw_tx());
+    }
+
+    fn on_probe(&mut self, node_id: &str, n: u32, state: &AppState) {
+        if self.proved.is_none() {
+            self.tx.send_err("not proved");
+            return;
+        }
+        if !checks::may_probe(&mut self.checks) {
+            self.tx.send_err("rate limited");
+            return;
+        }
+        let node = state.registry.is_listed_cache(node_id).then(|| state.jobs.node_outbox(node_id)).flatten();
+        if !node.is_some_and(|ntx| state.distance.ask(&self.tx, &ntx, node_id, n)) {
+            self.tx.send_err("node not found");
+        }
     }
 
     fn check_node_caller(&mut self, node_id: &str, auth_token: Option<&str>, state: &AppState) -> bool {

@@ -65,6 +65,15 @@ typedef struct {
     int64_t at_ms;
 } node_reg_t;
 
+/* A kept job on its way to a master, in parts as the connection takes them. */
+#define NODE_FETCHES 8
+typedef struct {
+    char job[GD_NODE_JOB_LEN + 1];
+    int64_t req;
+    uint8_t *data;
+    size_t len, off, part;
+} node_fetch_t;
+
 struct gd_node {
     gd_services_t *services;
     tr_nearby_t *n;
@@ -100,6 +109,7 @@ struct gd_node {
     uint16_t edge_port;
     char edge_ip[64], edge_secret[65];
     bool edge_ready, edge_died;
+    uint16_t edge_extra[2]; /* opened for a check, 0: not yet */
     int edge_allocs;
     int64_t edge_retry_ms, edge_delay_ms, edge_deaths[3];
     size_t edge_death_idx;
@@ -118,7 +128,15 @@ struct gd_node {
     char wan_rx_reject[16];
     int64_t wan_rx_ms;
     struct gd_traffic_state *traffic;
+    node_fetch_t fetches[NODE_FETCHES];
 };
+
+/* gd_node_fetch.c, the last two with `mu` held */
+struct gd_dir;
+#define GD_NODE_FETCH_CHUNK 32768u
+void gd_node_fetch_start(gd_node_t *n, struct gd_dir *d, const tr_jv_t *msg);
+void gd_node_fetch_pump(gd_node_t *n, struct gd_dir *d);
+void gd_node_fetch_clear(gd_node_t *n);
 
 /* gd_node_traffic.c */
 typedef struct {

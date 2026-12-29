@@ -179,6 +179,49 @@ static void store_item(gd_node_t *n, gd_check_result_t *res, size_t idx, const g
     gd_services_changed(n->services);
 }
 
+static void check_ports(gd_dir_t *ddir, const char *ip, const uint16_t ports[3], gd_check_item_t *it) {
+    char ep[3][96];
+    for (size_t i = 0; i < 3; ++i) snprintf(ep[i], sizeof(ep[i]), "%s:%u", ip, ports[i]);
+    bool reached[3] = {false, false, false};
+    if (gd_dir_check_selftest(ddir, ep[0], ep[1], ep[2], reached) != 0) {
+        snprintf(it->value, sizeof(it->value), "no answer");
+        return;
+    }
+    int got = reached[0] + reached[1] + reached[2];
+    it->ok = got == 3;
+    snprintf(it->value, sizeof(it->value), "%d/3 open", got);
+}
+
+/* The relay that runs already holds the port, so it is the one to ask. 0: none runs; -1: it is not
+ * ready; 1: ready, but it opened no ports; 2: `open` has its port and two more. */
+static int ports_of_running(gd_node_t *n, uint16_t open[3]) {
+    static const char cmd[] = "{\"t\":\"open\",\"n\":2}";
+    bool asked = false;
+    int state = 0;
+    for (int64_t end = tr_nearby_now_ms() + EDGE_WAIT_MS; state != 2 && tr_nearby_now_ms() < end;) {
+        pthread_mutex_lock(&n->mu);
+        if (!n->edge) {
+            state = 0;
+        } else if (!n->edge_ready) {
+            state = -1;
+        } else {
+            state = 1;
+            if (!asked) {
+                n->edge_extra[0] = n->edge_extra[1] = 0;
+                asked = gd_edge_say(n->edge, cmd, sizeof(cmd) - 1);
+            }
+            open[0] = n->edge_port;
+            open[1] = n->edge_extra[0];
+            open[2] = n->edge_extra[1];
+            if (asked && open[1] && open[2]) state = 2;
+        }
+        pthread_mutex_unlock(&n->mu);
+        if (!state) break;
+        if (state != 2) usleep(20000);
+    }
+    return state;
+}
+
 static void check_program_and_ports(gd_node_t *n, gd_dir_t *ddir, const char *ip, bool has_ip,
                                     gd_check_item_t *prog_it, gd_check_item_t *port_it) {
     *prog_it = (gd_check_item_t){.id = "program", .ok = false};
@@ -201,14 +244,14 @@ static void check_program_and_ports(gd_node_t *n, gd_dir_t *ddir, const char *ip
         snprintf(port_it->value, sizeof(port_it->value), "no public address");
         return;
     }
-    pthread_mutex_lock(&n->mu);
-    gd_edge_t *existing = n->edge;
-    uint16_t main_port = n->edge_port;
-    pthread_mutex_unlock(&n->mu);
-    if (existing && main_port > 0) {
-        snprintf(prog_it->value, sizeof(prog_it->value), "ready, %ld CPUs", cpus);
-        prog_it->ok = true;
-        snprintf(port_it->value, sizeof(port_it->value), "running");
+    uint16_t open[3];
+    int running = ports_of_running(n, open);
+    if (running) {
+        prog_it->ok = running > 0;
+        if (prog_it->ok) snprintf(prog_it->value, sizeof(prog_it->value), "ready, %ld CPUs", cpus);
+        else snprintf(prog_it->value, sizeof(prog_it->value), "did not start");
+        if (running == 2) check_ports(ddir, ip, open, port_it);
+        else snprintf(port_it->value, sizeof(port_it->value), running > 0 ? "no extra ports" : "no program");
         return;
     }
     edge_probe_t probe = {0};
@@ -230,18 +273,7 @@ static void check_program_and_ports(gd_node_t *n, gd_dir_t *ddir, const char *ip
         if (!gd_edge_say(child, open_cmd, sizeof(open_cmd) - 1) || !wait_probe(&probe, true)) {
             snprintf(port_it->value, sizeof(port_it->value), "no extra ports");
         } else {
-            char ep[3][96];
-            snprintf(ep[0], sizeof(ep[0]), "%s:%u", ip, probe.port);
-            snprintf(ep[1], sizeof(ep[1]), "%s:%u", ip, probe.extra[0]);
-            snprintf(ep[2], sizeof(ep[2]), "%s:%u", ip, probe.extra[1]);
-            bool reached[3] = {false, false, false};
-            if (gd_dir_check_selftest(ddir, ep[0], ep[1], ep[2], reached) == 0) {
-                int got = (reached[0] ? 1 : 0) + (reached[1] ? 1 : 0) + (reached[2] ? 1 : 0);
-                port_it->ok = got == 3;
-                snprintf(port_it->value, sizeof(port_it->value), "%d/3 open", got);
-            } else {
-                snprintf(port_it->value, sizeof(port_it->value), "no answer");
-            }
+            check_ports(ddir, ip, (const uint16_t[3]){probe.port, probe.extra[0], probe.extra[1]}, port_it);
         }
     }
     if (child) gd_edge_stop(child);

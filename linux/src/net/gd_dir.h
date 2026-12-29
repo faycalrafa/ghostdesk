@@ -47,6 +47,7 @@ gd_dir_status_t gd_dir_status(gd_dir_t *d);
 size_t gd_dir_relays(gd_dir_t *d, gd_dir_node_t out[GD_DIR_MAX_NODES]);
 size_t gd_dir_caches(gd_dir_t *d, gd_dir_node_t out[GD_DIR_MAX_NODES]);
 bool gd_dir_send(gd_dir_t *d, const char *json, size_t len);
+size_t gd_dir_queue_room(gd_dir_t *d); /* how many messages gd_dir_send() takes now */
 bool gd_dir_listen(gd_dir_t *d, gd_dir_msg_fn fn, void *user);
 bool gd_dir_source(gd_dir_t *d, char id[33], char region[33]);
 bool gd_dir_masters_known(const gd_dir_t *d);
@@ -143,7 +144,7 @@ struct gd_dir {
     struct gd_net_ws *ws;
     bool ws_open_seen, placed;
     int64_t phase_ms, heard_ms, ping_ms, dir_req_ms, retry_ms, delay_ms;
-    int64_t fetch_ms, fetch_next_ms, prefer_ms;
+    int64_t fetch_ms, fetch_next_ms, prefer_ms, ready_ms;
     double lat, lon;
     char tz_region[33];
     gd_dir_probe_t probe;

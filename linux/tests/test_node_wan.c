@@ -73,9 +73,12 @@ bool gd_dir_listen(gd_dir_t *d, gd_dir_msg_fn fn, void *user) {
     g_listen_user = user;
     return true;
 }
+static atomic_int g_room = 31; /* what the connection still takes */
+size_t gd_dir_queue_room(gd_dir_t *d) { (void)d; return (size_t)atomic_load(&g_room); }
 bool gd_dir_send(gd_dir_t *d, const char *json, size_t len) {
     (void)d;
     pthread_mutex_lock(&g_out_mu);
+    if (atomic_load(&g_room) > 0) atomic_fetch_sub(&g_room, 1);
     if (g_sent_n < 64) {
         g_sent[g_sent_n] = malloc(len + 1);
         assert(g_sent[g_sent_n]);
@@ -308,6 +311,24 @@ static void test_wan_messages(void) {
     feed_wan(msg);
     assert(has_out("\"store_no\"") && has_out("\"limit\""));
 
+    /* A job of 1 MiB goes out whole, in order, although the connection takes only a few parts at once. */
+    clear_out();
+    atomic_store(&g_room, 12);
+    snprintf(msg, sizeof(msg), "{\"type\":\"fetch\",\"job\":\"%08x%056x\",\"req\":9}", 1, 0);
+    feed_wan(msg);
+    assert(count_out("\"fetched\"") == 4 && !has_out("\"last\":true"));
+    for (int i = 0; i < 400 && !has_out("\"last\":true"); ++i) {
+        atomic_store(&g_room, 12);
+        usleep(20000);
+    }
+    atomic_store(&g_room, 31);
+    assert(count_out("\"fetched\"") == 32 && count_out("\"last\":true") == 1);
+    for (size_t p = 0, seen = 0; p < g_sent_n; ++p) {
+        char want[24];
+        snprintf(want, sizeof(want), "\"n\":%zu,", seen);
+        if (strstr(g_sent[p], "\"fetched\"")) assert(strstr(g_sent[p], want)), ++seen;
+    }
+
     /* Malformed messages are ignored safely. */
     clear_out();
     feed_wan("{\"type\":\"store\",\"job\":\"../bad\",\"to\":[\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"till\":9999999999,\"size\":1,\"giver\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}");
@@ -318,6 +339,7 @@ static void test_wan_messages(void) {
     assert(count_out("\"stored\"") == 0);
 
     /* Registered sends holding with the 5 kept jobs. */
+    atomic_store(&g_room, 31);
     feed_wan("{\"type\":\"registered\",\"node_id\":\"x\",\"state\":\"pending\"}");
     assert(has_out("\"holding\""));
 

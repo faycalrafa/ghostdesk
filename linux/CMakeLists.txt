@@ -255,6 +255,7 @@ set(TR_LINUX_SOURCES
   src/services/gd_node_check.c
   src/services/gd_node_measure.c
   src/services/gd_node_wan.c
+  src/services/gd_node_fetch.c
   src/services/gd_node_traffic.c
   src/services/gd_sync.c
   src/services/gd_sync_records.c
@@ -1438,6 +1439,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_node_check.c
     src/services/gd_node_measure.c
     src/services/gd_node_wan.c
+    src/services/gd_node_fetch.c
   src/services/gd_node_traffic.c
     src/util/gd_edge.c
     src/services/gd_services.c
@@ -1470,6 +1472,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_node_check.c
     src/services/gd_node_measure.c
     src/services/gd_node_wan.c
+    src/services/gd_node_fetch.c
   src/services/gd_node_traffic.c
     src/util/gd_edge.c
     src/services/gd_services.c
@@ -1494,6 +1497,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_node_check.c
     src/services/gd_node_measure.c
     src/services/gd_node_wan.c
+    src/services/gd_node_fetch.c
   src/services/gd_node_traffic.c
     src/util/gd_edge.c
     src/net/gd_dir.c
@@ -1680,6 +1684,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_node_check.c
     src/services/gd_node_measure.c
     src/services/gd_node_wan.c
+    src/services/gd_node_fetch.c
   src/services/gd_node_traffic.c
     src/util/gd_edge.c
     ${MAIL_SOURCES})

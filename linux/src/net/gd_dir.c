@@ -20,6 +20,8 @@
 #define HANDSHAKE_MS 5000
 #define PING_EVERY_MS 20000
 #define SILENT_MS 45000
+#define STEADY_MS 60000
+#define WS_FRAME_MAX 14
 #define DIR_EVERY_MS 60000
 #define RETRY_FIRST_MS 30000
 #define RETRY_MAX_MS (10 * 60 * 1000)
@@ -33,6 +35,15 @@ static int64_t prefer_wait_ms(void) {
     if (fast && strcmp(fast, "1") == 0) return 20000;
 #endif
     return 10 * 60 * 1000;
+}
+
+static bool test_mode(gd_dir_t *d) {
+#ifdef TR_NEARBY_TEST_HOOKS
+    return atomic_load_explicit(&d->test_mode, memory_order_acquire);
+#else
+    (void)d;
+    return false;
+#endif
 }
 
 static bool test_build(void) {
@@ -70,6 +81,9 @@ static void drop_conn(gd_dir_t *d) {
     d->ws = NULL;
     d->health = d->prefer_get = NULL;
     d->ws_open_seen = false;
+    pthread_mutex_lock(&d->mu);
+    gd_dir_q_free(d->outq, &d->out_head, &d->out_tail); /* it was for the connection that ended */
+    pthread_mutex_unlock(&d->mu);
     gd_dir_probe_clear(d);
     gd_dir_jobs_reset(d);
     gd_dir_check_reset(d);
@@ -130,6 +144,20 @@ static void next_master(gd_dir_t *d, int64_t now_ms) {
     gd_dir_set_status(d, GD_DIR_NONE);
     maybe_fetch(d, now_ms, true);
     wait_retry(d, now_ms);
+}
+
+/* The connection ended: the search starts from the top (R16). One that ended soon after its welcome
+ * counts as a failure, so that a master that is up only halfway is not asked again and again. */
+static void lost_master(gd_dir_t *d, int64_t now_ms) {
+    if (d->phase != DIR_PH_READY || !d->cur_idx || now_ms - d->ready_ms < STEADY_MS) {
+        next_master(d, now_ms);
+        return;
+    }
+    pthread_mutex_lock(&d->mu);
+    d->master_up[d->cur_idx] = false;
+    pthread_mutex_unlock(&d->mu);
+    gd_dir_set_status(d, GD_DIR_LOOKING);
+    start_master(d, 0, now_ms);
 }
 
 static void handle_msg(gd_dir_t *d, const char *text, size_t len, int64_t now_ms) {
@@ -205,7 +233,8 @@ static void flush_outq(gd_dir_t *d) {
     for (;;) {
         pthread_mutex_lock(&d->mu);
         gd_dir_buf_t b = {0};
-        if (d->out_head != d->out_tail) {
+        size_t next = d->out_head != d->out_tail ? d->outq[d->out_head].len + WS_FRAME_MAX : 0;
+        if (next && (test_mode(d) || (d->ws && gd_net_ws_room(d->ws) >= next))) {
             b = d->outq[d->out_head];
             d->outq[d->out_head] = (gd_dir_buf_t){0};
             d->out_head = (d->out_head + 1) % GD_DIR_OUTQ;
@@ -219,7 +248,7 @@ static void flush_outq(gd_dir_t *d) {
 
 static void tick_ready(gd_dir_t *d, int64_t now_ms) {
     if (now_ms - d->heard_ms >= SILENT_MS) {
-        next_master(d, now_ms);
+        lost_master(d, now_ms);
         return;
     }
     if (now_ms >= d->ping_ms) {
@@ -249,7 +278,7 @@ static void tick_ready(gd_dir_t *d, int64_t now_ms) {
                 d->prefer_get = gd_get_start(url);
             }
         }
-    } else if (d->cur_idx > 0 && now_ms >= d->prefer_ms && !test_build()) {
+    } else if (d->cur_idx > 0 && now_ms >= d->prefer_ms && !test_mode(d)) {
         d->prefer_ms = now_ms + prefer_wait_ms();
         d->prefer_idx = 0;
         char url[300];
@@ -348,7 +377,7 @@ static void step_dir(gd_dir_t *d, short ws_revents, int64_t now_ms) {
     }
     if (d->ws) {
         gd_net_ws_step(d->ws, ws_revents, now_ms);
-        if (d->ws_open_seen && !gd_net_ws_open(d->ws)) next_master(d, now_ms);
+        if (d->ws_open_seen && !gd_net_ws_open(d->ws)) lost_master(d, now_ms);
     }
     if ((d->phase == DIR_PH_WS || d->phase == DIR_PH_HELLO || d->phase == DIR_PH_PROVE) &&
         now_ms - d->phase_ms >= HANDSHAKE_MS) next_master(d, now_ms);

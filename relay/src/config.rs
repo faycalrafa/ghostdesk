@@ -169,8 +169,14 @@ impl Config {
         PortRange::from_opts(self.relay_port_min, self.relay_port_max)
     }
 
+    /// A public master (`OPEN_NODES=1`) hands out credentials for its own relay as for any other.
+    /// Without it a server stays closed to strangers.
+    pub fn relays_itself(&self) -> bool {
+        self.mode == Mode::All && self.open_nodes && self.node_public_ip.is_some()
+    }
+
     /// Secrets accepted for TURN REST authentication.
-    /// `MODE=relay` and `MODE=edge` always include the ephemeral `session_secret`.
+    /// `MODE=relay`, `MODE=edge` and a public master include the ephemeral `session_secret`.
     pub fn turn_secrets(&self) -> Vec<&str> {
         let mut out = Vec::with_capacity(2);
         if let Some(s) = self.turn_secret.as_deref() {
@@ -178,7 +184,7 @@ impl Config {
                 out.push(s);
             }
         }
-        if matches!(self.mode, Mode::Relay | Mode::Edge) && !self.session_secret.is_empty() {
+        if (matches!(self.mode, Mode::Relay | Mode::Edge) || self.relays_itself()) && !self.session_secret.is_empty() {
             out.push(self.session_secret.as_str());
         }
         out

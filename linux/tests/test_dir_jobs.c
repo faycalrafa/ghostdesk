@@ -4,6 +4,7 @@
 #include "test_nearby_util.h"
 
 #include "net/gd_dir_jobs.h"
+#include "net/gd_dir_check.h"
 #include "tr_settings.h"
 
 #include <openssl/evp.h>
@@ -128,6 +129,12 @@ static void bring_ready_with_caches(gd_dir_t *d, const char *own_id) {
     free(buf);
 }
 
+static double g_mbit;
+static void *run_speed(void *arg) {
+    assert(gd_dir_check_speed(arg, &g_mbit) == 0);
+    return NULL;
+}
+
 int main(void) {
     snprintf(g_root, sizeof(g_root), "/tmp/tr-dir-jobs-XXXXXX");
     assert(mkdtemp(g_root));
@@ -250,6 +257,23 @@ int main(void) {
     feed_str(d, msg);
     assert(wait_sent(d, buf, 65536, 2000) && strstr(buf, "\"type\":\"job_done\"") && strstr(buf, job4));
     assert(atomic_load(&g_mail_hits) == 1 && g_mail_len == 4);
+
+    /* A second speed test within 10 min gives the first result: the master would refuse it. */
+    pthread_t speed;
+    assert(pthread_create(&speed, NULL, run_speed, d) == 0);
+    assert(wait_sent(d, buf, 65536, 2000));
+    tr_jv_t *ask = tr_json_parse(buf, strlen(buf));
+    assert(strcmp(tr_jv_str(tr_jv_get(ask, "type"), ""), "speed") == 0);
+    snprintf(msg, sizeof(msg), "{\"type\":\"speed_go\",\"id\":\"%s\"}", tr_jv_str(tr_jv_get(ask, "id"), ""));
+    feed_str(d, msg);
+    for (int i = 0; i < 32; ++i) assert(wait_sent(d, buf, 65536, 2000) && strstr(buf, "\"speed_part\""));
+    snprintf(msg, sizeof(msg), "{\"type\":\"speed\",\"id\":\"%s\",\"ms\":100}", tr_jv_str(tr_jv_get(ask, "id"), ""));
+    feed_str(d, msg);
+    tr_json_free(ask);
+    assert(pthread_join(speed, NULL) == 0 && g_mbit > 83.0 && g_mbit < 84.0);
+    double again = 0;
+    assert(gd_dir_check_speed(d, &again) == 0 && again == g_mbit);
+    assert(!gd_dir_test_sent(d, buf, 65536));
 
     /* Case 5: switch goes off in the middle of a give -> no parts or job_end sent. */
     assert(gd_dir_give(d, job5, to, 1, 999999, payload, 100000));

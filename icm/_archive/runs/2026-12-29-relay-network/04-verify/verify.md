@@ -58,3 +58,7 @@ Screenshots present (untracked in `dist/`, not staged):
 ## Verdict
 
 pass — recorded in `check.md`, whose first line is exactly `pass`.
+
+## Correction after the review (2026-12-29)
+
+The verdict above was given without `relay-e2e` and `net-e2e`, which this computer skips (exit 77). Run in an offline container with the rights to make namespaces, they showed that requirements 7, 9 and 13 were not met. The faults are fixed (`changes.md`, last section), and all 11 stories of `relay-e2e` pass in such a container. No public master and no two real devices were tried.

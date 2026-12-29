@@ -78,6 +78,10 @@ impl JobHub {
         if let Ok(mut nodes) = self.node_conns.lock() { nodes.insert(node_id.to_string(), (conn_id, tx)); }
     }
 
+    pub fn node_outbox(&self, node_id: &str) -> Option<Outbox> {
+        self.node_conns.lock().ok()?.get(node_id).map(|(_, tx)| tx.clone())
+    }
+
     pub fn on_node_gone(&self, node_id: &str, conn_id: u64, registry: &NodeRegistry) {
         let removed = self.node_conns.lock().is_ok_and(|mut nodes| {
             if nodes.get(node_id).is_some_and(|(cid, _)| *cid == conn_id) { nodes.remove(node_id); true } else { false }

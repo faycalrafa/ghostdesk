@@ -7,6 +7,7 @@
 
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,9 @@
 #define CHK_SPEED_PARTS 32
 #define CHK_SPEED_PART_BYTES 32768u
 #define CHK_WS_ROOM_MIN (64u * 1024u)
+/* The master's limits for one connection (R17), with a second to spare. */
+#define CHK_SPEED_EVERY_MS 601000
+#define CHK_SELFTEST_EVERY_MS 61000
 
 typedef enum { CHK_IDLE = 0, CHK_PING, CHK_SELFTEST, CHK_SPEED } chk_kind_t;
 typedef enum { SPD_REQ = 0, SPD_WAIT_GO, SPD_SEND, SPD_WAIT_RES } spd_ph_t;
@@ -50,6 +54,10 @@ struct gd_dir_check {
     int parts_sent;
     int speed_ms;
     uint8_t *speed_buf;
+
+    /* of this connection: 0 is never */
+    int64_t speed_at_ms, selftest_at_ms;
+    double mbit; /* of the last speed test, 0: it failed */
 };
 
 static gd_dir_check_t *chk_ensure(gd_dir_t *d) {
@@ -119,6 +127,8 @@ void gd_dir_check_reset(gd_dir_t *d) {
     if (!c) return;
     pthread_mutex_lock(&c->mu);
     if (c->kind != CHK_IDLE) finish_locked(c, -1);
+    c->speed_at_ms = c->selftest_at_ms = 0;
+    c->mbit = 0;
     pthread_mutex_unlock(&c->mu);
 }
 
@@ -303,12 +313,25 @@ int gd_dir_check_master(gd_dir_t *d, int *answered_out, int *median_ms_out) {
     return (ans >= 9 && med >= 0 && med <= 300) ? 1 : 0;
 }
 
+/* Waits until the master takes the next `selftest`; false when the engine stops first. */
+static bool selftest_turn(gd_dir_t *d, gd_dir_check_t *c) {
+    for (;;) {
+        pthread_mutex_lock(&c->mu);
+        int64_t left = c->selftest_at_ms ? c->selftest_at_ms + CHK_SELFTEST_EVERY_MS - tr_nearby_now_ms() : 0;
+        pthread_mutex_unlock(&c->mu);
+        if (left <= 0) return true;
+        struct pollfd p = {.fd = d->n->stop_fd, .events = POLLIN};
+        if (poll(&p, 1, left > 1000 ? 1000 : (int)left) > 0) return false;
+    }
+}
+
 int gd_dir_check_selftest(gd_dir_t *d, const char *ep0, const char *ep1, const char *ep2, bool reached[3]) {
     if (!d || !ep0 || !ep1 || !ep2 || !reached || gd_dir_status(d) != GD_DIR_READY) return -1;
     gd_dir_check_t *c = chk_ensure(d);
-    if (!c) return -1;
+    if (!c || !selftest_turn(d, c)) return -1;
     pthread_mutex_lock(&c->mu);
     if (c->kind != CHK_IDLE) { pthread_mutex_unlock(&c->mu); return -1; }
+    c->selftest_at_ms = tr_nearby_now_ms();
     c->kind = CHK_SELFTEST; c->done = false; c->rc = -1; c->st_sent = false;
     random_id16(c->id);
     snprintf(c->eps[0], sizeof(c->eps[0]), "%s", ep0);
@@ -330,6 +353,14 @@ int gd_dir_check_speed(gd_dir_t *d, double *mbit_out) {
     if (!c) return -1;
     pthread_mutex_lock(&c->mu);
     if (c->kind != CHK_IDLE) { pthread_mutex_unlock(&c->mu); return -1; }
+    int64_t now_ms = tr_nearby_now_ms();
+    if (c->mbit > 0 && now_ms - c->speed_at_ms < CHK_SPEED_EVERY_MS) { /* the master would refuse another */
+        *mbit_out = c->mbit;
+        pthread_mutex_unlock(&c->mu);
+        return 0;
+    }
+    c->speed_at_ms = now_ms;
+    c->mbit = 0;
     c->kind = CHK_SPEED; c->done = false; c->rc = -1;
     c->spd_ph = SPD_REQ; c->parts_sent = 0; c->speed_ms = -1;
     random_id16(c->id);
@@ -337,9 +368,8 @@ int gd_dir_check_speed(gd_dir_t *d, double *mbit_out) {
     gd_dir_wake(d);
     pthread_mutex_lock(&c->mu);
     int rc = wait_done_locked(c, CHK_WAIT_MS);
-    int ms = c->speed_ms;
+    if (rc == 0 && c->speed_ms > 0) *mbit_out = c->mbit = 8388.608 / (double)c->speed_ms;
+    else rc = -1;
     pthread_mutex_unlock(&c->mu);
-    if (rc != 0 || ms <= 0) return -1;
-    *mbit_out = 8388.608 / (double)ms;
-    return 0;
+    return rc;
 }

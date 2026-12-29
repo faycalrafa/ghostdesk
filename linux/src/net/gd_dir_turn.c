@@ -93,7 +93,10 @@ void gd_dir_turn_tick(gd_dir_t *d, int64_t now_ms) {
     pthread_mutex_unlock(&d->mu);
     if (!want) return;
     gd_dir_node_t relays[GD_DIR_MAX_NODES];
-    size_t rn = gd_dir_relays(d, relays);
+    size_t all = gd_dir_relays(d, relays), rn = 0;
+    for (size_t i = 0; i < all; ++i) {
+        if (relays[i].caps & GD_DIR_CAP_TURN) relays[rn++] = relays[i]; /* one with STUN alone carries no call */
+    }
     for (size_t i = 0; i < rn && i < TURN_SLOTS; ++i) {
         const char *id = relays[i].id;
         if (!id[0]) continue;

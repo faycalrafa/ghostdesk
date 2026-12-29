@@ -18,6 +18,8 @@ const SPEED_PARTS: u32 = 32;
 const SPEED_PART_BYTES: usize = 32_768;
 const TURN_RATE_WINDOW: Duration = Duration::from_secs(60);
 const TURN_RATE_MAX: usize = 10;
+/// 8 nodes, 3 probes each, for a few rounds: one a minute and one for each change of network.
+const PROBE_RATE_MAX: usize = 120;
 const TURN_TTL_SECS: u64 = 3600;
 
 struct SpeedRun {
@@ -33,6 +35,7 @@ pub struct CheckState {
     last_speed: Option<Instant>,
     active_speed: Option<SpeedRun>,
     turn_times: VecDeque<Instant>,
+    probe_times: VecDeque<Instant>,
 }
 
 fn is_valid_hex_len(s: &str, len: usize) -> bool {
@@ -182,6 +185,19 @@ pub fn speed_part(
             &serde_json::json!({ "type": "speed", "id": done_id, "ms": ms }),
         );
     }
+}
+
+/// Whether a client may send one more distance probe (R16).
+pub fn may_probe(checks: &mut CheckState) -> bool {
+    let now = Instant::now();
+    while checks.probe_times.front().is_some_and(|t| now.duration_since(*t) >= TURN_RATE_WINDOW) {
+        checks.probe_times.pop_front();
+    }
+    let free = checks.probe_times.len() < PROBE_RATE_MAX;
+    if free {
+        checks.probe_times.push_back(now);
+    }
+    free
 }
 
 /// Issue short-lived R16 TURN REST credentials for a listed relay node (max 10/min per conn).

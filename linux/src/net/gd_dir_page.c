@@ -101,6 +101,7 @@ void gd_dir_handle_welcome(struct gd_dir *d, const tr_jv_t *v, int64_t now_ms, i
     pthread_mutex_unlock(&d->mu);
     d->phase = DIR_PH_READY;
     d->delay_ms = 0;
+    d->ready_ms = now_ms;
     d->prefer_ms = now_ms + prefer_ms;
     gd_dir_send_directory(d);
 }
@@ -132,6 +133,15 @@ bool gd_dir_send(gd_dir_t *d, const char *json, size_t len) {
     pthread_mutex_unlock(&d->mu);
     if (ok) gd_dir_wake(d);
     return ok;
+}
+
+size_t gd_dir_queue_room(gd_dir_t *d) {
+    if (!d) return 0;
+    pthread_mutex_lock(&d->mu);
+    size_t used = (d->out_tail + GD_DIR_OUTQ - d->out_head) % GD_DIR_OUTQ;
+    size_t room = d->status == GD_DIR_READY ? GD_DIR_OUTQ - 1 - used : 0;
+    pthread_mutex_unlock(&d->mu);
+    return room;
 }
 
 bool gd_dir_listen(gd_dir_t *d, gd_dir_msg_fn fn, void *user) {

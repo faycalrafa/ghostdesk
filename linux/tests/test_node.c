@@ -28,6 +28,7 @@ int gd_dir_check_master(gd_dir_t *d, int *a, int *m) { (void)d; (void)a; (void)m
 int gd_dir_check_selftest(gd_dir_t *d, const char *e0, const char *e1, const char *e2, bool r[3]) {
     (void)d; (void)e0; (void)e1; (void)e2; (void)r; return -1;
 }
+size_t gd_dir_queue_room(gd_dir_t *d) { (void)d; return 0; }
 int gd_dir_check_speed(gd_dir_t *d, double *m) { (void)d; (void)m; return -1; }
 
 static void write_passing_check(const char *config_dir) {

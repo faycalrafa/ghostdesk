@@ -54,10 +54,13 @@ jobs:
       # ctest has run above, inside the build script. Root makes the namespaces without loosening the runner.
       - name: Find and reach across isolated networks
         run: |
-          sudo apt-get install -y nftables
+          sudo apt-get install -y nftables python3-cryptography
+          sudo modprobe sch_netem || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; }
           cmake -S linux -B linux/build-hooks -G Ninja -DCMAKE_BUILD_TYPE=Release -DGHOSTDESK_ENABLE_HUB_UI=OFF -DGHOSTDESK_TEST_HOOKS=ON
           cmake --build linux/build-hooks
           sudo python3 .blocks/reach-e2e.py --bin linux/build-hooks/ghostdesk-cli
+          sudo python3 .blocks/net-e2e.py --bin linux/build-hooks/ghostdesk-cli
+          sudo python3 .blocks/relay-e2e.py --bin linux/build-hooks/ghostdesk-cli --relay dist/relay/lightsout-relay
       - name: Inspect .deb packages
         run: |
           for f in dist/*.deb; do
