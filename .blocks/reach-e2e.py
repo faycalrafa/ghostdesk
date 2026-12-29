@@ -143,6 +143,7 @@ def heard(hub, name, text, seconds=20):
 
 
 def node_on(host):
+    code, text = host.run("node", "check"); e2e.need("node check", code == 0, text)
     code, text = host.run("node", "on"); e2e.need("node on", code == 0, text)
 
 
