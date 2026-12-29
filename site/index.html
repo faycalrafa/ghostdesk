@@ -92,7 +92,7 @@
           </g>
         </svg>
         <span class="truncate">Lightsout</span>
-        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v3.2.1</span>
+        <span id="navVersion" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono text-accent chip">v3.3.0</span>
       </a>
       <nav class="flex items-center gap-2 sm:gap-4 text-sm text-muted shrink-0">
         <a href="#features" class="hover:text-ink transition-colors hidden md:inline">Features</a>
@@ -151,27 +151,11 @@
           <i class="fa-solid fa-download"></i>
           <span>Download Latest</span>
         </a>
-        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v3.2.1" target="_blank" rel="noopener noreferrer"
+        <a id="releaseBtn" href="https://github.com/faycalrafa/ghostdesk/releases/tag/v3.3.0" target="_blank" rel="noopener noreferrer"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-surface hover:bg-active text-ink text-sm font-medium hairline transition-colors">
           <i class="fa-solid fa-tag"></i>
-          <span id="releaseBtnLabel">v3.2.1 Release Notes</span>
+          <span id="releaseBtnLabel">v3.3.0 Release Notes</span>
         </a>
-      </div>
-    </section>
-
-    <section id="next" data-after="3.2.1" class="py-6">
-      <div class="bg-surface rounded-2xl p-5 sm:p-6 hairline">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div class="flex items-center gap-2.5">
-            <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">Coming in the next release</h2>
-          </div>
-          <span class="text-xs font-mono text-muted">Next release</span>
-        </div>
-        <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
-          <li>The About page names TailRemote by Lewis Orton, on which Lightsout is based.</li>
-          <li data-feature="relay-network">Relays that find themselves. Your computer finds the closest relays and message nodes, and can become one after a check.</li>
-        </ul>
       </div>
     </section>
 
@@ -180,12 +164,14 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div class="flex items-center gap-2.5">
             <span class="w-2 h-2 rounded-full bg-ok shrink-0"></span>
-            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v3.2.1</span></h2>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight text-ink">What's new in <span id="whatsNewVer" class="font-mono text-accent">v3.3.0</span></h2>
           </div>
           <span id="whatsNewDate" class="text-xs font-mono text-muted">Latest release</span>
         </div>
-        <p class="text-sm text-muted mb-4">The desktop app does what the phone does. <span class="text-ink">Reaching you over the Internet is now on by default</span> once you have set a username and passkey; turn it off in <span class="text-ink">Settings › Over the internet</span> or with <code class="font-mono text-xs text-ink">ghostdesk internet off</code>. Tried with automated tests on one computer, not yet between real devices. <a href="features.html#internet" class="text-accent hover:underline">Details and limits</a></p>
+        <p class="text-sm text-muted mb-4">Your computer can find relays and message nodes by itself, through master servers. <span class="text-ink">No public master server runs yet</span>, so until one is listed everything works as in 3.2. Tried with automated tests in simulated networks, not yet with a public master or between real devices. <a href="features.html#internet" class="text-accent hover:underline">Details and limits</a></p>
         <ul id="whatsNewList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-sm text-muted">
+          <li data-feature="relay-network"><span class="text-ink font-medium">Relays that find themselves.</span> Your computer finds the closest relays and message nodes, and can become one after a check.</li>
+          <li><span class="text-ink font-medium">Credit where it is due.</span> The About page names TailRemote by Lewis Orton, on which Lightsout is based.</li>
           <li data-feature="internet"><span class="text-ink font-medium">On by default.</span> Others who know your username and device code can find your device and learn its internet address. One switch turns this off.</li>
           <li data-feature="p2p"><span class="text-ink font-medium">Browser link on by default.</span> Computers let browsers in with their link, from private and Tailscale addresses only until you choose otherwise.</li>
           <li data-feature="desktop-app"><span class="text-ink font-medium">The desktop app updates itself.</span> It follows the host's version. An app older than 3.2.0 needs its <code class="font-mono text-xs text-ink">.deb</code> installed once.</li>
@@ -268,11 +254,11 @@
           <h2 class="text-xl sm:text-2xl font-semibold tracking-tight text-ink">Downloads</h2>
           <p class="text-sm text-muted mt-1">Pulled dynamically from the latest GitHub Release.</p>
         </div>
-        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v3.2.1</span>
+        <span id="releaseMeta" class="text-xs font-mono text-muted chip px-2.5 py-1 rounded-md">Latest: v3.3.0</span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/ghostdesk_3.2.1_amd64.deb"
+        <a id="dlLinuxFull" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/ghostdesk_3.3.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -287,7 +273,7 @@
           </span>
         </a>
 
-        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/ghostdesk-headless_3.2.1_amd64.deb"
+        <a id="dlLinuxHeadless" data-feature="headless" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/ghostdesk-headless_3.3.0_amd64.deb"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -302,7 +288,7 @@
           </span>
         </a>
 
-        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/GhostDesk-3.2.1-android.apk"
+        <a id="dlAndroid" data-feature="android-app" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/GhostDesk-3.3.0-android.apk"
            class="group bg-surface hover:bg-elevated rounded-2xl p-5 hairline transition-colors flex flex-col justify-between gap-4">
           <div>
             <div class="w-10 h-10 rounded-xl bg-canvas hairline-soft flex items-center justify-center text-ink mb-3">
@@ -335,9 +321,9 @@
 
       <p class="mt-4 text-xs text-muted flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>Desktop app, ARM64 Linux or checksums?</span>
-        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/ghostdesk_3.2.1_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
-        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/ghostdesk-desktop_3.2.1_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
-        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.2.1/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
+        <a id="dlArm64" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/ghostdesk_3.3.0_arm64.deb" class="text-accent hover:underline font-mono">arm64 .deb</a>
+        <a id="dlDesktop" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/ghostdesk-desktop_3.3.0_amd64.deb" class="text-accent hover:underline font-mono">desktop app .deb (amd64)</a>
+        <a id="dlSha" href="https://github.com/faycalrafa/ghostdesk/releases/download/v3.3.0/SHA256SUMS.txt" class="text-accent hover:underline font-mono">SHA256SUMS.txt</a>
         <a id="dlInstallScript" href="https://github.com/faycalrafa/ghostdesk/releases/latest/download/install.sh" class="text-accent hover:underline font-mono">install.sh</a>
       </p>
     </section>

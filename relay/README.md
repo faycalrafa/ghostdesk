@@ -50,10 +50,15 @@ docker run -d --name lightsout-master \
   -e NODE_REGION="eu-west" \
   -e ADMIN_TOKEN="replace-with-strong-admin-token" \
   -v lightsout-cache:/data \
-  -p 8080:8080 \
+  -e RELAY_PORT_MIN=49160 \
+  -e RELAY_PORT_MAX=49415 \
+  -p 127.0.0.1:8080:8080 \
   -p 3478:3478/udp \
+  -p 49160-49415:49160-49415/udp \
   fayalrafa/lightsout-relay:0.2.0
 ```
+
+Port 8080 is bound to the server itself: with `TRUST_PROXY=1` only the TLS proxy may reach it. Open TCP 80 and 443 for the proxy, and UDP 3478 and 49160 to 49415 (one port for each of the 256 allocations).
 
 Operators see cached job count, cache storage usage, active job index entries, node capabilities, and per-node challenge reliability inside `/admin` (`/admin/api/stats` and `/admin/api/nodes`). Job files stored under `CACHE_DIR` are opaque encrypted blobs kept up to 48 hours and deleted on delivery receipts (`drop`).
 
