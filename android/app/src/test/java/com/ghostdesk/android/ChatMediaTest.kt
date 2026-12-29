@@ -1,6 +1,7 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.chat.CHAT_BLOB
+import com.ghostdesk.android.chat.CHAT_GOT
 import com.ghostdesk.android.chat.CHAT_SMALL
 import com.ghostdesk.android.chat.ChatFiles
 import com.ghostdesk.android.chat.ChatKind
@@ -240,6 +241,14 @@ class ChatMediaTest {
         return NearbyDevice(a.id, a.name, "phone", net.here, server.localPort) to server
     }
 
+    /** Like ChatBlobs, waits for room: a full queue ends the channel as `slow`. */
+    private fun push(channel: NearbyChannel, data: ByteArray, from: Int, to: Int) {
+        for (at in from until to step 65_536) {
+            while (channel.backlog >= 1 shl 20 && channel.open.value) Thread.sleep(5)
+            channel.send(CHAT_BLOB, data.copyOfRange(at, minOf(at + 65_536, to)), owned = true)
+        }
+    }
+
     @Test
     fun resumeAfterCutAndAnswerWithoutFrom() {
         val data = file("resume.bin", 4 shl 20, 11).readBytes()
@@ -250,6 +259,7 @@ class ChatMediaTest {
 
         val askedFrom = LinkedBlockingQueue<Long>()
         val mode = AtomicInteger(0) // 0: cut at 3 MiB, 1: resume with from, 2: answer without from
+        val receipt = AtomicLong(0L)
         val clock = AtomicLong(0L)
         val (fakeDevice, _) = fakeHolder(object : NearbyServiceHandler {
             override val name = "chat"
@@ -260,38 +270,26 @@ class ChatMediaTest {
                 kotlin.concurrent.thread(isDaemon = true) {
                     when (mode.get()) {
                         0 -> {
+                            receipt.set(0L)
                             channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()); put("from", 0L) })
-                            var at = 0
-                            while (at < 3 shl 20) {
-                                val n = minOf(65_536, (3 shl 20) - at)
-                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
-                                at += n
-                            }
-                            Thread.sleep(100)
+                            push(channel, data, 0, 3 shl 20)
+                            while (receipt.get() < 3L shl 20 && channel.open.value) Thread.sleep(5)
                             channel.close("connection")
                         }
                         1 -> {
                             channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()); put("from", from) })
-                            var at = from.toInt()
-                            while (at < data.size) {
-                                val n = minOf(65_536, data.size - at)
-                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
-                                at += n
-                            }
+                            push(channel, data, from.toInt(), data.size)
                         }
                         else -> {
                             channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()) })
-                            var at = 0
-                            while (at < data.size) {
-                                val n = minOf(65_536, data.size - at)
-                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
-                                at += n
-                            }
+                            push(channel, data, 0, data.size)
                         }
                     }
                 }
             }
-            override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {}
+            override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
+                if (kind == CHAT_GOT) receipt.set(java.nio.ByteBuffer.wrap(data).long)
+            }
             override fun onClose(channel: NearbyChannel, reason: String) {}
         })
         b.chat = testChat(b, { clock.get() }, ChatDownloads(b.downloads))
