@@ -14,6 +14,7 @@ import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpCapabilities
+import org.webrtc.RtpParameters
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -42,13 +43,32 @@ internal fun <T> preferredCodecs(codecs: List<T>, mime: (T) -> String, profile: 
     return codecs.filter { rank(it) >= 0 }.sortedBy(::rank)
 }
 
+/** Bitrate and framerate caps for the live screen sender. */
+internal data class VideoTune(
+    val maxBitrateBps: Int,
+    val maxFramerate: Int,
+    val minBitrateBps: Int? = null,
+    val startBitrateBps: Int? = null,
+    val maxPcBitrateBps: Int? = null
+)
+
+internal fun liveVideoTune(lan: Boolean): VideoTune = if (lan) {
+    VideoTune(8_000_000, 60, 300_000, 3_000_000, 10_000_000)
+} else {
+    VideoTune(3_000_000, 30)
+}
+
 /** One per process: the native library loads once. */
 internal class CallEngine(context: Context) {
     val egl: EglBase = EglBase.create()
     val factory: PeerConnectionFactory
 
     init {
-        PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(context)
+                .setFieldTrials("WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:60/")
+                .createInitializationOptions()
+        )
         val audio = JavaAudioDeviceModule.builder(context)
             .setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported())
             .setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
@@ -157,6 +177,23 @@ internal class CallPeer(
     fun set(line: Int, track: MediaStreamTrack?) = next {
         local[line] = track
         lines.getOrNull(line)?.sender?.setTrack(track, false)
+    }
+
+    /** Applies low-latency live screen sender tuning for [lan] or non-LAN routes. */
+    fun tune(line: Int, live: Boolean, lan: Boolean = false) = next {
+        if (!live) return@next
+        val sender = lines.getOrNull(line)?.sender ?: return@next
+        val target = liveVideoTune(lan)
+        val params = sender.parameters
+        params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
+        params.encodings.firstOrNull()?.let {
+            it.maxBitrateBps = target.maxBitrateBps
+            it.maxFramerate = target.maxFramerate
+        }
+        sender.parameters = params
+        if (target.minBitrateBps != null && target.startBitrateBps != null && target.maxPcBitrateBps != null) {
+            pc.setBitrate(target.minBitrateBps, target.startBitrateBps, target.maxPcBitrateBps)
+        }
     }
 
     /** [done] runs after the connection is gone, so that what it held may be freed. */

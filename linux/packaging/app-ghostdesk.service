@@ -8,6 +8,7 @@ Type=simple
 ExecStart=/usr/bin/ghostdesk up --foreground
 Restart=on-failure
 RestartSec=2
+TimeoutStopSec=20
 
 [Install]
 WantedBy=graphical-session.target default.target

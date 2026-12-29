@@ -343,7 +343,7 @@ static const link_t *link_of(const gd_chat_t *c, const tr_nearby_channel_t *ch) 
 
 static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
     gd_chat_t *c = user;
-    if (kind != TR_NEARBY_PACKET_JSON && kind != 0x70) return;
+    if (kind != TR_NEARBY_PACKET_JSON && kind != 0x70 && kind != 0x71) return;
     tr_jv_t *root = kind == TR_NEARBY_PACKET_JSON ? tr_json_parse((const char *)data, len) : NULL;
     const char *type = tr_jv_str(tr_jv_get(root, "t"), "");
     char name[64] = "", *notice = NULL;

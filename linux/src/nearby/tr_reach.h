@@ -41,6 +41,7 @@ size_t tr_reach_passing(tr_nearby_t *n, tr_reach_pass_t *out, size_t cap);
 /* One end of a socket whose bytes reach the device `to`: over its own channel when `through` is
  * empty, else passed on by `through`. -1 with errno ENOENT (gone), EDQUOT (limit) or ECONNREFUSED. */
 int tr_reach_dial(tr_nearby_t *n, const char *through, const char *to, int64_t deadline);
+int tr_reach_dial_given(tr_nearby_t *n, const char *to);
 
 /* A stream that reaches the device `peer` over the Internet (R3 c): it gets the route `reach` and a
  * `reach` channel runs in it. `fd`, one end of a socket, is taken over, also on failure. */
@@ -62,6 +63,12 @@ bool tr_reach_dgram_open(tr_nearby_t *n, const char *to, int64_t deadline);
 bool tr_reach_dgram_send(tr_nearby_t *n, const char *to, const uint8_t *data, size_t len);
 /* Ends every stream of datagrams with `to`. */
 void tr_reach_dgram_close(tr_nearby_t *n, const char *to);
+
+#ifdef TR_NEARBY_INTERNAL
+#include "tr_nearby.h"
+bool tr_reach_given_target(tr_nearby_t *n, const char *id, tr_nearby_target_t *to, char name[64], char type[8],
+                           char user[64]);
+#endif
 
 #ifdef TR_REACH_INTERNAL
 #include "tr_nearby.h"

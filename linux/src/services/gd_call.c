@@ -74,6 +74,7 @@ void gd_call_send_media_locked(gd_call_t *c) {
     tr_jb_kv_bool(&jb, "mic", c->mine.mic);
     tr_jb_kv_bool(&jb, "cam", c->mine.cam);
     tr_jb_kv_bool(&jb, "screen", c->mine.screen);
+    tr_jb_kv_str(&jb, "what", c->mine.window ? "window" : "screen");
     if (c->mine.w && c->mine.h) {
         tr_jb_kv_int(&jb, "w", c->mine.w);
         tr_jb_kv_int(&jb, "h", c->mine.h);
@@ -93,11 +94,15 @@ void gd_call_send_what_locked(tr_nearby_channel_t *ch, const char *t, const char
     (void)gd_call_send_locked(ch, &jb);
 }
 
-bool gd_call_has_control(gd_call_t *c, const char *device) {
+static bool gives_control(gd_call_t *c, const char *device) {
     pthread_mutex_lock(&c->mu);
     bool yes = c->state == CALL_OPEN && c->given && c->mine.screen && strcmp(c->device, device) == 0;
     pthread_mutex_unlock(&c->mu);
     return yes;
+}
+
+bool gd_call_has_control(gd_call_t *c, const char *device) {
+    return gives_control(c, device) || (c->other && gives_control(c->other, device));
 }
 
 /* ---- the states ---- */
@@ -123,7 +128,7 @@ void gd_call_reset_locked(gd_call_t *c) {
     forget_signals(c);
     c->id[0] = c->contact[0] = c->name[0] = c->device[0] = c->why[0] = '\0';
     c->mine = c->theirs = (call_media_t){0};
-    c->incoming = c->ch_reach = c->screen = c->given = c->got = c->looking = false;
+    c->incoming = c->ch_reach = c->screen = c->view_only = c->window = c->given = c->got = c->looking = false;
     c->ask[0] = c->asked[0] = '\0';
     c->refused = c->stops = 0;
     c->leg_count = 0;
@@ -163,7 +168,7 @@ void gd_call_end_locked(gd_call_t *c, const char *why, call_after_t *after) {
     after->changed = true;
     after->over = c->state == CALL_RINGING_IN && !c->screen;
     /* Another device of this person took it: that one tells of the call. */
-    after->line = !c->screen && strcmp(why, "taken") != 0 && (c->incoming || !never_rang(why));
+    after->line = !c->live && !c->screen && strcmp(why, "taken") != 0 && (c->incoming || !never_rang(why));
     c->given = c->got = c->looking = false;
     c->ask[0] = c->asked[0] = '\0';
     after->out = !c->incoming;
@@ -272,14 +277,22 @@ static void *tick(void *arg) {
 #pragma weak tr_nearby_notify_start
 #pragma weak tr_nearby_notify_stop
 
-/* The button "Answer": the call is taken and the app opens. */
+/* "Answer" takes a call and opens the app; "Open" for a live screen only opens the app. */
 static void on_answer(void *user, const char *id, bool accept) {
     gd_call_t *c = user;
     if (!accept) {
         (void)gd_call_hang_up(c, id);
         return;
     }
-    if (!gd_call_take(c, id) || !gd_desktop_open) return;
+    if (c->live) {
+        pthread_mutex_lock(&c->mu);
+        bool ok = c->state == CALL_RINGING_IN && (!id || strcmp(c->id, id) == 0);
+        pthread_mutex_unlock(&c->mu);
+        if (!ok) return;
+    } else if (!gd_call_take(c, id)) {
+        return;
+    }
+    if (!gd_desktop_open) return;
     pid_t child = fork(); /* twice: nothing is left to wait for */
     if (child == 0) {
         if (fork() == 0) gd_desktop_open(g_program);
@@ -305,14 +318,13 @@ static void stop(void *self) {
     free(c);
 }
 
-gd_call_t *gd_call_new(gd_services_t *s, tr_nearby_trust_t *trust) {
+static gd_call_t *make_one(gd_services_t *s, bool live) {
     gd_call_t *c = calloc(1, sizeof(*c));
-    if (!c || !trust) {
-        free(c);
-        return NULL;
-    }
+    if (!c) return NULL;
     c->services = s;
     c->n = gd_services_nearby(s);
+    c->live = live;
+    c->generation = live ? 0x40000000u : 0;
     pthread_mutex_init(&c->mu, NULL);
     pthread_condattr_t attr;
     pthread_condattr_init(&attr);
@@ -322,7 +334,8 @@ gd_call_t *gd_call_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     c->ticking = pthread_create(&c->ticker, NULL, tick, c) == 0;
     const tr_nearby_notify_actions_t actions = {.prompt_answer = on_answer, .user = c};
     if (tr_nearby_notify_start) c->notify = tr_nearby_notify_start("", &actions);
-    const gd_service_ops_t ops = {.name = SERVICE, .state = gd_call_state, .action = gd_call_action, .stop = stop};
+    const gd_service_ops_t ops = {
+        .name = live ? "live" : SERVICE, .state = gd_call_state, .action = gd_call_action, .stop = stop};
     if (!c->ticking || !gd_services_add(s, &ops, c)) {
         stop(c);
         return NULL;
@@ -330,4 +343,19 @@ gd_call_t *gd_call_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     return c;
 }
 
-void gd_call_people(gd_call_t *c, gd_people_t people) { c->people = people; }
+gd_call_t *gd_call_new(gd_services_t *s, tr_nearby_trust_t *trust) {
+    if (!trust) return NULL;
+    gd_call_t *c = make_one(s, false);
+    if (!c) return NULL;
+    gd_call_t *l = make_one(s, true);
+    if (l) {
+        c->other = l;
+        l->other = c;
+    }
+    return c;
+}
+
+void gd_call_people(gd_call_t *c, gd_people_t people) {
+    c->people = people;
+    if (c->other) c->other->people = people;
+}

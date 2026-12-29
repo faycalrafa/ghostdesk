@@ -1,9 +1,13 @@
 #include "nearby/tr_ble.h"
+#include "nearby/tr_ble_bluez_adv.h"
 #include "tr_json.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -307,10 +311,61 @@ static void test_state_machine(void) {
     tr_ble_stop(b);
 }
 
+static void test_modes(void) {
+    CHECK(tr_ble_mode_ok(0, 0, 3));
+    CHECK(!tr_ble_mode_ok(0, 0, 1));
+    CHECK(!tr_ble_mode_ok(0, 0, 0));
+    CHECK(!tr_ble_mode_ok(0, 0, 4));
+    CHECK(tr_ble_mode_ok(-1, ENOPROTOOPT, 0xff));
+    CHECK(!tr_ble_mode_ok(-1, EBADF, 0xff));
+
+    int fd = socket(31, SOCK_STREAM, 0);
+    if (fd < 0) {
+        puts("test_modes: skipped");
+        return;
+    }
+    struct {
+        sa_family_t l2_family;
+        uint16_t l2_psm;
+        uint8_t l2_bdaddr[6];
+        uint16_t l2_cid;
+        uint8_t l2_bdaddr_type;
+    } local = {
+        .l2_family = 31,
+        .l2_bdaddr_type = 1,
+    };
+    if (bind(fd, (const struct sockaddr *)&local, sizeof(local)) != 0) {
+        puts("test_modes: skipped");
+        close(fd);
+        return;
+    }
+    uint8_t mode = 0xff;
+    socklen_t len = sizeof(mode);
+    int rc = getsockopt(fd, 274, 15, &mode, &len);
+    int err = errno;
+    close(fd);
+    CHECK(tr_ble_mode_ok(rc, err, mode));
+}
+
+static void test_adv(void) {
+    CHECK(tr_ble_adv_wait_ms(0) == 30000);
+    CHECK(tr_ble_adv_wait_ms(1) == 120000);
+    CHECK(tr_ble_adv_wait_ms(2) == 600000);
+    CHECK(tr_ble_adv_wait_ms(3) == 1800000);
+    CHECK(tr_ble_adv_wait_ms(4) == 1800000);
+#ifdef GHOSTDESK_HAS_SDBUS
+    size_t len = tr_ble_adv_encoded_len();
+    CHECK(len <= 31);
+    CHECK(len == 3 + 2 + 16 + TR_BLE_AD_LEN);
+#endif
+}
+
 int main(void) {
     test_fixtures();
     test_window_and_policy();
     test_state_machine();
+    test_modes();
+    test_adv();
     puts("test_ble: OK");
     return 0;
 }

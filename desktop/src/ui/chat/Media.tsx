@@ -64,8 +64,10 @@ export function FileRow({ contact, message, chat, name }: { contact: string; mes
   const lost = message.lost || (fetch?.state === 'failed' && fetch.why === 'missing');
   let line = size(file.size);
   if (lost) line = t('desk.lostMedia');
-  else if (fetch?.state === 'waiting') line = t('desk.waitingDevice', { name });
-  else if (fetch?.state === 'running') line = `${size(fetch.done)} / ${size(fetch.total)}`;
+  else if (fetch?.state === 'failed' && fetch.why === 'space') line = t('desk.fetchSpace');
+  else if (fetch?.state === 'failed' && fetch.why === 'storage') line = t('desk.fetchStorage');
+  else if (fetch?.state === 'waiting') line = fetch.done > 0 ? t('desk.fetchPaused', { done: size(fetch.done), name }) : t('desk.waitingDevice', { name });
+  else if (fetch?.state === 'running') line = `${size(fetch.done)} / ${size(fetch.total)}${fetch.speed ? ` · ${size(fetch.speed)}/s` : ''}`;
   let end = null;
   if (fetch && fetch.state !== 'failed') {
     end = (

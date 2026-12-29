@@ -68,8 +68,8 @@ test('a friend’s page has their devices and what counts for all of them', () =
 });
 
 test('the actions keep the order of the phone app', () => {
-  expect(actions('ThinkPad X1')).toEqual(['screen', 'control', 'remote', 'send', 'folders', 'av', 'cast']);
-  expect(actions('Pixel 8')).toEqual(['screen', 'remote', 'send', 'folders', 'av', 'cast']);
+  expect(actions('ThinkPad X1')).toEqual(['screen', 'live', 'control', 'remote', 'send', 'folders', 'av', 'cast']);
+  expect(actions('Pixel 8')).toEqual(['screen', 'live', 'control', 'remote', 'send', 'folders', 'av', 'cast']);
   expect(actions('Nokia G42')).toEqual(['chat', 'send']);
   const offline = deviceTiles(named('Samira’s laptop'), app.hub!.services).filter((tile) => tile.enabled);
   expect(offline.map((tile) => tile.action)).toEqual(['chat']);
@@ -211,7 +211,7 @@ test('the own computer says by which ways it is reached', () => {
   expect(ownWays({ ...state, system: { ...state.system, addresses: [] }, status: { ...state.status, url: '' }, hub: { ...state.hub, ble: { state: 'ready', on: false }, services: {} } })).toEqual([]);
 });
 
-const calling = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, call: { state: 'idle' } } } } as unknown as AppState;
+const calling = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, call: { state: 'idle' }, live: { state: 'idle' } } } } as unknown as AppState;
 
 /** What a click on a quick button asks the host for. */
 async function asked(button: ReturnType<typeof QuickCall>) {
@@ -234,7 +234,7 @@ test('a row has its own button to control, beside the row and not in it', async 
   expect(list).toContain('aria-label="Control ThinkPad X1"');
   expect(list).toContain('aria-label="Call karim"');
   for (const button of list.split('<button').slice(1)) expect(button.split('</button>').length).toBe(2);
-  expect(await asked(QuickControl({ device: named('Pixel 8'), app: calling }))).toEqual([['callStart', named('Pixel 8').id, 'screen']]);
+  expect(await asked(QuickControl({ device: named('Pixel 8'), app: calling }))).toEqual([['liveStart', named('Pixel 8').id, 'control']]);
   expect(await asked(QuickControl({ device: named('ThinkPad X1'), app }))).toEqual([['connect', named('ThinkPad X1').id]]);
 });
 
@@ -246,23 +246,27 @@ test('a friend is called by their key, and not where it cannot be done', async (
   const away = { ...karim!, online: false };
   expect(off(QuickCall({ person: away, app: net(false) }))).toBe(true);
   expect(off(QuickCall({ person: away, app: net(true) }))).toBe(false);
-  const busy = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, call: { state: 'open' } } } } as unknown as AppState;
+  const busy = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, call: { state: 'open' }, live: { state: 'idle' } } } } as unknown as AppState;
   expect(off(QuickCall({ person: karim!, app: busy }))).toBe(true);
-  expect(off(QuickControl({ device: named('Pixel 8'), app: busy }))).toBe(true);
+  expect(off(QuickControl({ device: named('Pixel 8'), app: busy }))).toBe(false);
+  const busyLive = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, call: { state: 'idle' }, live: { state: 'open' } } } } as unknown as AppState;
+  expect(off(QuickControl({ device: named('Pixel 8'), app: busyLive }))).toBe(true);
   expect(QuickControl({ device: { ...named('Pixel 8'), removed: true }, app: calling })).toBeNull();
 });
 
-test('a phone is controlled, not watched, and a friend’s devices can be from their page', async () => {
-  expect(deviceTiles(named('Pixel 8'), calling.hub!.services).find((tile) => tile.action === 'live')!.label).toBe('Control');
+test('a phone can be seen live or controlled, and a friend’s devices can be from their page', async () => {
+  expect(deviceTiles(named('Pixel 8'), calling.hub!.services).find((tile) => tile.action === 'live')!.label).toBe('See live');
+  expect(deviceTiles(named('Pixel 8'), calling.hub!.services).find((tile) => tile.action === 'control')!.label).toBe('Control');
   const karim = app.hub!.friends![0]!;
   const theirs = devices.map((device) => (device.name === 'Karim’s Galaxy' ? { ...device, type: 'desktop' } : device));
   const page = renderToStaticMarkup(<PersonPage app={app} person={karim} devices={theirs} />);
   expect(page).toContain('>Call</span>');
   expect(page).toContain('aria-label="Control Karim’s Galaxy"');
   const galaxy = named('Karim’s Galaxy');
-  expect(deviceTiles(galaxy, calling.hub!.services).find((tile) => tile.action === 'live')!.label).toBe('Control');
+  expect(deviceTiles(galaxy, calling.hub!.services).find((tile) => tile.action === 'live')!.label).toBe('See live');
+  expect(deviceTiles(galaxy, calling.hub!.services).find((tile) => tile.action === 'control')!.label).toBe('Control');
   expect(renderToStaticMarkup(<PersonPage app={calling} person={karim} devices={devices} />)).toContain('aria-label="Control Karim’s Galaxy"');
-  expect(await asked(QuickControl({ device: galaxy, app: calling }))).toEqual([['callStart', galaxy.id, 'screen']]);
+  expect(await asked(QuickControl({ device: galaxy, app: calling }))).toEqual([['liveStart', galaxy.id, 'control']]);
   expect(QuickControl({ device: named('Nokia G42'), app: calling })).toBeNull();
 });
 

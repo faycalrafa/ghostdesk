@@ -32,6 +32,41 @@ export function preferred<T extends Codec>(codecs: readonly T[]): T[] {
   return codecs.filter((codec) => rank(codec) >= 0).sort((a, b) => rank(a) - rank(b));
 }
 
+export interface LowLatencyReceiver { jitterBufferTarget?: number | null; playoutDelayHint?: number }
+
+/** Sets the lowest playout delay supported by the viewer's receiver. */
+export function applyLowLatency(receiver: LowLatencyReceiver | undefined): void {
+  if (!receiver) return;
+  if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
+  else receiver.playoutDelayHint = 0;
+}
+
+export interface StatsSample { fps: number; ms: number; delay: number; emitted: number }
+
+/** Reads framesPerSecond and jitter/RTT delay (ms) from a viewer getStats() report. */
+export function liveStats(report: Iterable<Record<string, unknown>>, prev?: { delay: number; emitted: number }): StatsSample | null {
+  let fps = 0;
+  let delay = 0;
+  let emitted = 0;
+  let rtt = 0;
+  let found = false;
+  for (const stat of report) {
+    if (stat.type === 'inbound-rtp' && stat.kind === 'video') {
+      found = true;
+      if (typeof stat.framesPerSecond === 'number') fps = Math.round(stat.framesPerSecond);
+      if (typeof stat.jitterBufferDelay === 'number') delay = stat.jitterBufferDelay;
+      if (typeof stat.jitterBufferEmittedCount === 'number') emitted = stat.jitterBufferEmittedCount;
+    } else if (stat.type === 'candidate-pair' && stat.state === 'succeeded' && typeof stat.currentRoundTripTime === 'number') {
+      rtt = stat.currentRoundTripTime;
+    }
+  }
+  if (!found) return null;
+  const dCount = prev ? emitted - prev.emitted : emitted;
+  const dDelay = prev ? delay - prev.delay : delay;
+  const ms = dCount > 0 ? Math.round((dDelay / dCount) * 1000) : Math.round(rtt * 1000);
+  return { fps, ms, delay, emitted };
+}
+
 export class CallPeer {
   private pc: RTCPeerConnection;
   private local: Tracks = [null, null, null];
@@ -83,6 +118,15 @@ export class CallPeer {
   async set(slot: Slot, track: MediaStreamTrack | null): Promise<void> {
     this.local[slot] = track;
     if (!this.closed) await this.pc.getTransceivers()[slot]?.sender.replaceTrack(track).catch(() => {});
+  }
+
+  /** Requests minimal receiver jitter buffer delay on [slot]. */
+  lowLatency(slot: Slot) {
+    if (!this.closed) applyLowLatency(this.pc.getTransceivers()[slot]?.receiver as LowLatencyReceiver | undefined);
+  }
+
+  stats(): Promise<RTCStatsReport | null> {
+    return this.closed ? Promise.resolve(null) : this.pc.getStats().catch(() => null);
   }
 
   close() {

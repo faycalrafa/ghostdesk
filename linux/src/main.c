@@ -16,6 +16,7 @@
 #include "tr_settings.h"
 #include "tr_tailscale.h"
 #include "util/gd_service.h"
+#include "util/gd_stop_watch.h"
 #include "util/tr_diag.h"
 #include "util/tr_hypr.h"
 
@@ -41,6 +42,7 @@
 
 static volatile sig_atomic_t g_stop = 0;
 static char **g_argv;
+static gd_session_env_t g_desktop;
 
 static void on_signal(int sig) {
     (void)sig;
@@ -57,6 +59,11 @@ static void restart_in_place(void) {
     }
     execvp(g_argv[0], g_argv);
     perror("Could not start Lightsout again");
+}
+
+static void late_restart(void) {
+    gd_session_env_apply(&g_desktop);
+    restart_in_place();
 }
 
 static bool dir_has_index(const char *dir) {
@@ -801,11 +808,10 @@ static int cmd_up(int argc, char **argv) {
     fflush(stdout);
 
     struct timespec ts = { .tv_sec = 0, .tv_nsec = 200000000L };
-    gd_session_env_t desktop;
     bool found_desktop = false;
     for (unsigned tick = 1; !g_stop && !found_desktop; ++tick) {
         nanosleep(&ts, NULL);
-        if (tick % 5 == 0 && !cfg.headless && gd_session_env_find(&desktop)) {
+        if (tick % 5 == 0 && !cfg.headless && gd_session_env_find(&g_desktop)) {
             found_desktop = tr_host_is_idle(host);
         }
     }
@@ -813,12 +819,14 @@ static int cmd_up(int argc, char **argv) {
     printf(found_desktop ? "\nThe desktop is up. Starting Lightsout again to use it...\n"
                          : "\nShutting down Lightsout...\n");
     fflush(stdout);
+    gd_stop_watch_begin(10000, found_desktop && !g_stop ? late_restart : NULL);
 #ifndef GHOSTDESK_HEADLESS_ONLY
+    gd_stop_watch_at("tray");
     gd_tray_stop(tray);
 #endif
     tr_host_destroy(host);
     if (found_desktop && !g_stop) {
-        gd_session_env_apply(&desktop);
+        gd_session_env_apply(&g_desktop);
         restart_in_place();
     }
     if (!foreground) {

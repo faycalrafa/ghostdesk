@@ -30,6 +30,7 @@ typedef struct {
     int64_t asked_ms;       /* Tailscale only: when a hello was last sent there */
     int misses;             /* Tailscale only: hellos in a row without an answer */
     bool doubted;           /* Tailscale only: the device answered elsewhere since `asked_ms` */
+    bool given;             /* REACH only: waiting for tr_reach_link()'s channel */
 } tr_nearby_route_t;
 
 static inline const char *tr_nearby_route_name(int kind) {

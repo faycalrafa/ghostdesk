@@ -10,7 +10,9 @@ import com.ghostdesk.android.av.AvAsks
 import com.ghostdesk.android.av.AvForegroundService
 import com.ghostdesk.android.av.AvService
 import com.ghostdesk.android.av.avNeedsConsent
+import com.ghostdesk.android.call.CallDesk
 import com.ghostdesk.android.call.CallHub
+import com.ghostdesk.android.live.LiveHub
 import com.ghostdesk.android.cast.CastService
 import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.cast.createFolderHost
@@ -97,16 +99,10 @@ object NearbyHub {
     lateinit var chat: ChatService
         private set
 
-    lateinit var voice: ChatVoice private set // voice messages; only after [settings]
-
-    lateinit var walkie: WalkieService private set // only after [settings]
-    lateinit var calls: CallHub private set // only after [settings]
-    /** Shared folders, both directions. Only after [settings]. */
-    lateinit var folders: FolderHost
-        private set
-    /** Speaker, microphone, webcam and this phone's sound elsewhere. Only after [settings]. */
-    lateinit var av: AvService
-        private set
+    lateinit var voice: ChatVoice private set; lateinit var walkie: WalkieService private set // only after [settings]
+    lateinit var calls: CallHub private set; lateinit var live: LiveHub private set // only after [settings]
+    lateinit var folders: FolderHost private set // shared folders, both directions; only after [settings]
+    lateinit var av: AvService private set // speaker, microphone, webcam and sound; only after [settings]
     lateinit var cast: CastService private set // casting; only after [settings]
     internal lateinit var extras: NearbyExtras; private set // only after [settings]
 
@@ -185,7 +181,7 @@ object NearbyHub {
             chat = createChat(this.context, services, owner, { trust.find(it)?.name ?: friendStore.find(it)?.name.orEmpty() },
                 notifications::showChat, notifications::removeChat, ::forget) { repository.settings.value.who }.also(services::register)
             mail = createMail(services, chat, { identity }, { owner.person() }) { repository.settings.value.who }.also { services.register(it.node) }
-            RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find) { ::calls.isInitialized && calls.controls(it) }
+            RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find) { (::calls.isInitialized && calls.controls(it)) || (::live.isInitialized && live.controls(it)) }
             services.register(RemoteLinks)
             walkie = WalkieService(
                 services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
@@ -209,11 +205,11 @@ object NearbyHub {
             val reach = createReach(worker, { services }, { identity }, ::ownName, { repository.settings.value.who == NearbyWho.EVERYONE },
                 { trust.find(it) != null }, ::isFriend, { needs.browse }, deviceList::value, { mesh.outer() }, stream) { mesh.onReach(it) }
             services.register(reach); nearbyReachDial = reach
-            calls = CallHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach).also(services::register)
-            reach.onDatagram = calls::datagram
-            net = createNet(File(this.context.noBackupFilesDir, "nearby"), AndroidNetworks(this.context), { identity }, ::ownName,
-                repository, trust, friendStore, deviceList::value, reach, stream, mail) { NearbyService.awake(this.context) }
-            calls.internet = net::online; calls.knock = net::want
+            calls = CallHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach) { ::live.isInitialized && live.sharing }
+            live = LiveHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach, { calls.engine }) { calls.view.value.screen }
+            val desk = CallDesk(calls, live).also(services::register); reach.onDatagram = desk::datagram
+            net = createNet(File(this.context.noBackupFilesDir, "nearby"), AndroidNetworks(this.context), { identity }, ::ownName, repository, trust, friendStore, deviceList::value, reach, stream, mail) { NearbyService.awake(this.context) }
+            calls.internet = net::online; calls.knock = net::want; live.internet = net::online; live.knock = net::want
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
                 pairer::user, { repository.settings.value.who == NearbyWho.EVERYONE }, pairer::trusts,

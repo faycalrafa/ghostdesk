@@ -18,7 +18,7 @@ typedef enum { CALL_IDLE, CALL_RINGING_OUT, CALL_RINGING_IN, CALL_OPEN } call_st
 typedef struct gd_call_bridge gd_call_bridge_t;
 
 typedef struct {
-    bool mic, cam, screen;
+    bool mic, cam, screen, window;
     int w, h; /* of the shared screen; 0: not said */
 } call_media_t;
 
@@ -72,7 +72,9 @@ struct gd_call {
     int64_t started_ms, opened_ms; /* the clock of the ringing */
     call_media_t mine, theirs;
     char why[16]; /* of the last end */
-    bool screen;  /* mode `screen`: a look at an own device, without ringing */
+    bool screen;  /* mode `screen` of an own device: no ringing */
+    bool live, view_only, window; /* the `live` service; want=view; sharing a window */
+    gd_call_t *other;             /* its sibling session (`call` <-> `live`) */
     bool looking; /* ringing out, and nobody is in reach yet: looked for over the Internet */
     /* "screen", "control" or "": the question of the other side and ours. */
     char ask[8], asked[8];

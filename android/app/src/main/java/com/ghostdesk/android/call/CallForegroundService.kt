@@ -29,7 +29,9 @@ private const val STOP_SHARE = "com.ghostdesk.android.call.STOP_SHARE"
 class CallDeclineReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         NearbyHub.settings(context)
-        NearbyHub.calls.hangUp()
+        if (NearbyHub.calls.state.value.phase == CallPhase.RINGING_IN) NearbyHub.calls.hangUp()
+        else if (NearbyHub.live.state.value.live) NearbyHub.live.hangUp()
+        else NearbyHub.calls.hangUp()
     }
 }
 
@@ -51,7 +53,7 @@ class CallForegroundService : Service() {
         val state = calls.state.value
         val camera = calls.view.value.cam && granted(Manifest.permission.CAMERA)
         val projecting = calls.projecting
-        var types = if (!state.screenMode && granted(Manifest.permission.RECORD_AUDIO)) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        var types = if (granted(Manifest.permission.RECORD_AUDIO)) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
         if (camera) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         if (projecting) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         getSystemService(NotificationManager::class.java)
@@ -63,11 +65,10 @@ class CallForegroundService : Service() {
         val stopShare = PendingIntent.getService(
             this, 1, Intent(this, CallForegroundService::class.java).setAction(STOP_SHARE), PendingIntent.FLAG_IMMUTABLE
         )
-        val looked = state.screenMode && state.incoming
         val name = nearbyPlain(state.name)
         val builder = NotificationCompat.Builder(this, ONGOING)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle(if (looked) "$name sees this screen" else "In a call with $name")
+            .setContentTitle("In a call with $name")
             .setContentIntent(open)
             .setLargeIcon(faceShown.value?.bitmap(state.contact))
             .setOngoing(true)
@@ -110,8 +111,7 @@ class CallForegroundService : Service() {
         /** Also to change the types. Without the microphone there is no such service: the call runs on screen only. */
         fun start(context: Context) {
             NearbyHub.settings(context)
-            val microphone = !NearbyHub.calls.state.value.screenMode &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (!microphone && !NearbyHub.calls.projecting) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, CallForegroundService::class.java))

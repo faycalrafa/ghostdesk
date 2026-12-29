@@ -184,11 +184,11 @@ export function deviceTiles(device: Known, services: HubState['services'] | unde
   const near = device.online && !device.removed;
   const trusted = device.relation !== 'stranger';
   const tile = (action: Action, shown: unknown, enabled = near): ActionTile[] => (shown
-    ? [{ action, icon: TILES[action][0], label: t(action === 'live' && device.type === 'phone' ? 'desk.control' : TILES[action][1]), enabled }] : []);
+    ? [{ action, icon: TILES[action][0], label: t(TILES[action][1]), enabled }] : []);
   return [
     ...tile('screen', trusted && services?.screen),
-    ...tile('live', (device.relation === 'own' || (device.relation === 'friend' && device.type === 'phone')) && services?.call),
-    ...tile('control', device.type !== 'phone'),
+    ...tile('live', trusted && services?.live),
+    ...tile('control', device.type !== 'phone' || (trusted && services?.live)),
     ...tile('remote', trusted && services?.remote),
     ...tile('chat', device.relation !== 'own' && services?.chat, trusted || near),
     ...tile('send', true),

@@ -14,7 +14,6 @@ import com.ghostdesk.android.call.CallPhase
 import com.ghostdesk.android.call.CallService
 import com.ghostdesk.android.call.CallSignal
 import com.ghostdesk.android.call.CallWire
-import com.ghostdesk.android.call.callEndWords
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyRelation
@@ -24,11 +23,8 @@ import com.ghostdesk.android.nearby.NearbyVerdict
 import com.ghostdesk.android.nearby.PersonCard
 import java.net.InetAddress
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -218,10 +214,6 @@ class CallTest {
         pump()
         assertEquals("busy", why())
         assertEquals("You are in a call already.", c.service.start(a.id))
-
-        val screen = buildJsonObject { put("v", 1); put("call", "0".repeat(16)); put("mode", "screen") }
-        val asked = NearbyServiceAsk(a.id, "Device", "", "phone", "", NearbyRelation.FRIEND, false, screen)
-        assertEquals(NearbyVerdict.TurnAway("busy"), b.service.judge(asked))
     }
 
     private fun shared() = CallMedia(screen = true, w = 1920, h = 1080)
@@ -304,106 +296,8 @@ class CallTest {
         assertFalse(b.service.controls(a.id))
     }
 
-    @Test
-    fun aLookIsAtAnOwnDeviceAndLeavesNoLine() {
-        val a = side(1)
-        val b = side(2)
-        assertEquals("This device is not in reach.", a.service.start(id(9), screen = true))
-        a.paired = setOf(b.id)
-        b.relation = NearbyRelation.STRANGER
-        a.service.start(b.id, screen = true)
-        pump()
-        assertEquals("unpaired", a.state.why)
-        b.relation = NearbyRelation.OWN
-        a.service.start(b.id, screen = true)
-        pump()
-        assertEquals(CallPhase.RINGING_IN, b.state.phase)
-        assertTrue(b.state.screenMode)
-        assertTrue(b.service.take())
-        pump()
-        allow(a, b)
-        a.service.hangUp()
-        pump()
-        assertEquals("ended", b.state.why)
-        assertTrue(a.lines.isEmpty() && b.lines.isEmpty())
-    }
-
     private fun way(side: Side, ownControl: Boolean = true, hands: Boolean = true, sdk: Int = 34) =
         OwnControl.decide(side.state.own, ownControl, hands, sdk, projectMedia = false)
-
-    @Test
-    fun anOwnDeviceNeedsNoYesWhileThePhoneIsUnlocked() {
-        val a = side(1)
-        val b = side(2)
-        a.paired = setOf(b.id)
-        b.relation = NearbyRelation.OWN
-        b.locked = true
-        a.service.start(b.id, screen = true)
-        pump()
-        assertEquals("locked", a.state.why)
-        assertEquals("Unlock Name first.", callEndWords(a.state.why, "Name", false))
-        assertEquals(CallPhase.IDLE, b.state.phase)
-
-        b.locked = false
-        a.service.start(b.id, screen = true)
-        pump()
-        assertTrue(b.state.own)
-        assertEquals(Way.PICTURES, way(b))
-        assertEquals(Way.VIDEO, OwnControl.decide(true, true, true, 34, projectMedia = true))
-        // Switch off, hands off, Android 10: it waits as before.
-        assertEquals(Way.ASK, way(b, ownControl = false))
-        assertEquals(Way.ASK, way(b, hands = false))
-        assertEquals(Way.ASK, way(b, sdk = 29))
-        assertEquals(CallPhase.RINGING_IN, b.state.phase)
-        // Taken without Android's consent: no `share`.
-        assertTrue(b.service.take())
-        b.service.media(shared())
-        pump()
-        allow(a, b)
-    }
-
-    @Test
-    fun aFriendsPhoneRingsAndNothingGoesBeforeTheYes() {
-        val a = side(1)
-        val b = side(2)
-        assertNull(a.service.start(b.id, screen = true))
-        pump()
-        assertEquals(CallPhase.RINGING_OUT, a.state.phase)
-        assertTrue(b.state.friendLook)
-        b.service.media(shared())
-        pump()
-        assertFalse(a.state.theirs.screen) // no picture, no size
-        assertEquals(0, a.state.theirs.w)
-        b.service.hangUp() // `Not now`
-        pump()
-        assertEquals("declined", a.state.why)
-        assertEquals("Name did not allow it.", callEndWords(a.state.why, "Name", false, screen = true))
-        assertTrue(a.lines.isEmpty() && b.lines.isEmpty())
-
-        b.blocked = true
-        a.service.start(b.id, screen = true)
-        pump()
-        assertEquals("hidden", a.state.why)
-        b.blocked = false
-        b.relation = NearbyRelation.STRANGER
-        a.service.start(b.id, screen = true)
-        pump()
-        assertEquals("unpaired", a.state.why)
-
-        b.relation = NearbyRelation.FRIEND
-        a.service.start(b.id, screen = true)
-        pump()
-        assertTrue(b.service.take())
-        b.service.media(shared())
-        pump()
-        allow(a, b)
-        a.service.hangUp()
-        pump()
-        assertFalse(b.service.controls(a.id)) // control ends with the call
-
-        a.type = "desktop"
-        assertEquals("Ask this computer with Control.", a.service.start(b.id, screen = true))
-    }
 
     @Test
     fun aFriendNeverReachesOwnControl() {

@@ -9,6 +9,10 @@ import { CallPage } from '../call/CallPage.tsx';
 import { Ringing } from '../call/Ringing.tsx';
 import { faceOf } from '../parts/Face.ts';
 import { useCall } from '../call/useCall.ts';
+import { AskLive } from '../live/AskLive.tsx';
+import { LiveBar } from '../live/LiveBar.tsx';
+import { LivePage } from '../live/LivePage.tsx';
+import { useLive } from '../live/useLive.ts';
 import { SoundPage } from '../av/SoundPage.tsx';
 import { CastBar } from '../cast/CastBar.tsx';
 import { CastPage } from '../cast/CastPage.tsx';
@@ -116,10 +120,13 @@ export function Shell({ app, devices, rail }: ShellProps) {
     settings: SettingsPart({ app, devices }),
   };
   const { list, page } = parts[place.tab];
-  // A call goes on when its page is left: a line on top names it and leads back.
+  // A call and a live screen run independently; each gets a bar on top when its page is left.
   const view = useCall(app);
+  const liveView = useLive(app);
   const call = view.call && view.call.state !== 'ringing_in' ? view.call : null;
-  const shown = call && place.call;
+  const live = liveView.live && liveView.live.state !== 'ringing_in' ? liveView.live : null;
+  const callShown = Boolean(call && place.call);
+  const liveShown = Boolean(live && place.live && !callShown);
   // A code that the app was started with: shown whatever part of the window is open.
   const [link, setLink] = useState('');
   useEffect(() => {
@@ -132,14 +139,24 @@ export function Shell({ app, devices, rail }: ShellProps) {
       <Layout rail={rail} list={list} bar={<CastBar app={app} />}>
         <VersionBar app={app} />
         <LinkBar hub={app.hub} />
-        {call && !shown && <CallBar call={call} />}
-        {shown ? <CallPage app={app} view={view} /> : page}
+        {call && !callShown && <CallBar call={call} />}
+        {live && !liveShown && <LiveBar live={live} onStop={liveView.end} />}
+        {callShown ? <CallPage app={app} view={view} /> : liveShown ? <LivePage app={app} view={liveView} /> : page}
       </Layout>
-      {view.call?.state === 'ringing_in' && view.call.mode === 'call' && <Ringing key={view.call.id} name={view.name} person={view.call.contact} face={faceOf(app.hub, view.call.contact)} />}
-      {view.call?.ask && view.call.mode === 'call' && <AskScreen name={view.name} what={view.call.ask} onAnswer={view.answer} />}
+      {view.call?.state === 'ringing_in' && <Ringing key={view.call.id} name={view.name} person={view.call.contact} face={faceOf(app.hub, view.call.contact)} />}
+      {view.call?.ask && <AskScreen name={view.name} what={view.call.ask} onAnswer={view.answer} />}
+      {liveView.asking && (
+        <AskLive
+          name={liveView.name} want={liveView.live?.want ?? 'view'} sources={liveView.sources}
+          onAccept={(kind) => void liveView.accept(kind)} onPick={(id) => void liveView.pick(id)} onCancel={liveView.decline}
+        />
+      )}
       {link && <AddPerson key={link} app={app} initial={link} onClose={() => setLink('')} />}
       {view.closing && (
         <Dialog title={t('desk.callEndWith', { name: view.name })} confirm={t('desk.callEnd')} danger onClose={view.keep} onConfirm={view.endAndClose} />
+      )}
+      {!view.closing && liveView.closing && (
+        <Dialog title={t('desk.liveTitle', { name: liveView.name })} confirm={t('desk.callStop')} danger onClose={liveView.keep} onConfirm={liveView.endAndClose} />
       )}
     </>
   );

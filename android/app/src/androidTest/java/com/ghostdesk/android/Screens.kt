@@ -13,6 +13,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ghostdesk.android.data.ThemeMode
 import com.ghostdesk.android.theme.GhostDeskTheme
@@ -29,13 +32,20 @@ class Screens(private val instrumentation: Instrumentation) {
         return (instrumentation.startActivitySync(intent) as MainActivity).also { activity = it }
     }
 
-    fun show(mode: ThemeMode, content: @Composable () -> Unit) {
+    fun show(mode: ThemeMode, fontScale: Float, content: @Composable () -> Unit) {
         val screen = open()
         instrumentation.runOnMainSync {
-            screen.setContent { GhostDeskTheme(mode) { content() } }
+            screen.setContent {
+                val base = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
+                    GhostDeskTheme(mode) { content() }
+                }
+            }
             screen.applyThemedSystemBars(mode)
         }
     }
+
+    fun show(mode: ThemeMode, content: @Composable () -> Unit) = show(mode, 1f, content)
 
     fun show(content: @Composable () -> Unit) = show(ThemeMode.DARK, content)
 

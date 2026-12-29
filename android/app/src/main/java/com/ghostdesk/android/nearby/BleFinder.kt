@@ -223,7 +223,10 @@ internal class BleFinder(
         val filters = if (open) {
             null
         } else {
-            listOf(ScanFilter.Builder().setServiceUuid(serviceParcelUuid).build())
+            listOf(
+                ScanFilter.Builder().setServiceUuid(serviceParcelUuid).build(),
+                ScanFilter.Builder().setServiceData(serviceParcelUuid, byteArrayOf(), byteArrayOf()).build()
+            )
         }
         val settings = ScanSettings.Builder()
             .setScanMode(if (open) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_LOW_POWER)

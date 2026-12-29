@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
  * comes over the channels. Sound and pictures are CallPeer's. */
 
 internal const val CALL_SERVICE = "call"
+internal const val LIVE_TAG_BASE = 1L shl 40
 internal const val CALL_RING_MS = 45_000L
 internal const val CALL_RUNG_MS = 50_000L // the caller ends it first
 private const val LOOK_MS = 15_000L // over the Internet, then `noway`
@@ -33,7 +34,8 @@ private val WHATS = setOf("screen", "control")
 /** Any thread. */
 internal class CallService(
     private val people: CallPeople, private val lines: CallLines,
-    private val clock: () -> Long, private val wall: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long, private val wall: () -> Long = System::currentTimeMillis,
+    private val live: Boolean = false
 ) {
     private class Leg(val device: String) {
         var wire: CallWire? = null
@@ -49,7 +51,7 @@ internal class CallService(
     private var legs = mutableListOf<Leg>()
     private var bridge: CallDatagramBridge? = null
     private var reach = false
-    private var generation = 0L
+    private var generation = if (live) LIVE_TAG_BASE else 0L
     private var startedMs = 0L
     private var openedMs = 0L
     private var bestWhy = ""
@@ -71,13 +73,14 @@ internal class CallService(
     /* ---- the owner ---- */
 
     /** Calls a contact or a device. Returns what is wrong, or null. */
-    fun start(contact: String, screen: Boolean = false): String? {
+    fun start(contact: String, screen: Boolean = live, want: String = "control"): String? {
+        require(screen == live) { "mode must match CallService(live=$live)" }
+        if (live && want != "view" && want != "control") return "Invalid request."
         val known = people.contact(contact).takeUnless { screen }
         if (known?.blocked == true) return "You blocked this device."
         val listed = lines.devices()
-        // A look is at one device: an own one, or a phone that is not removed (the other side judges who may).
+        // A look is at one device: an own one, or a friend's device that is not removed (the other side judges who may).
         val seen = if (screen) listed.find { it.id == contact && !it.removed } else null
-        if (seen != null && !seen.paired && seen.type != "phone") return "Ask this computer with Control."
         val ids = known?.devices ?: if (screen) listOfNotNull(seen?.id) else listed.filter { it.id == contact && !it.paired }.map { it.id }
         if (known == null && ids.isEmpty()) return if (screen) "This device is not in reach." else "This chat is no longer here."
         val name = known?.name?.ifEmpty { null } ?: listed.find { it.id == ids.firstOrNull() }?.name.orEmpty()
@@ -90,13 +93,17 @@ internal class CallService(
             put("v", 1)
             put("call", id)
             put("mode", if (screen) "screen" else "call")
+            if (live) put("want", want)
             lines.card()?.let { put("person", Json.encodeToJsonElement(PersonCard.serializer(), it)) }
         }
         val tag = synchronized(lock) {
-            if (call.phase != CallPhase.IDLE) return "You are in a call already."
+            if (call.phase != CallPhase.IDLE) return if (live) "A screen is open already." else "You are in a call already."
             reset()
             generation++
-            call = CallState(CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq, screenMode = screen, looking = looking)
+            call = CallState(
+                CallPhase.RINGING_OUT, id, contact, name, since = wall(), seq = call.seq,
+                screenMode = screen, looking = looking, want = if (live) want else "control"
+            )
             startedMs = clock()
             lookArgs = if (looking) args else null
             devices.forEach { legs.add(Leg(it.id)) }
@@ -192,7 +199,7 @@ internal class CallService(
     /** What is sent from here now; the other side is told. */
     fun media(media: CallMedia) = synchronized(lock) {
         if (call.phase == CallPhase.IDLE) return
-        call = call.copy(media = media)
+        call = call.copy(media = media, what = media.what)
         if (call.phase == CallPhase.OPEN) sendMedia()
         if (!media.screen && call.given) { // the end of sharing ends control
             call = call.copy(given = false)
@@ -276,10 +283,11 @@ internal class CallService(
         synchronized(lock) {
             if (call.phase != CallPhase.IDLE) return channel.close("busy")
             reset()
+            val want = ask.args.str("want")?.takeIf { it == "view" || it == "control" } ?: "control"
             call = CallState(
                 CallPhase.RINGING_IN, ask.args.str("call").orEmpty(), contact, name, channel.device, incoming = true,
                 since = wall(), seq = call.seq, screenMode = ask.args.str("mode") == "screen",
-                own = ask.relation == NearbyRelation.OWN
+                own = ask.relation == NearbyRelation.OWN, want = if (live) want else "control"
             )
             wire = channel
             reach = ask.overReach
@@ -381,6 +389,7 @@ internal class CallService(
                 put("w", m.w)
                 put("h", m.h)
             }
+            if (m.what.isNotEmpty()) put("what", m.what)
         })
     }
 
@@ -397,8 +406,12 @@ internal class CallService(
         val control = what == "control"
         when {
             type == "ask" -> {
-                askedUntil = clock() + CALL_ASK_MS
-                call = call.copy(ask = what)
+                if (control && call.what == "window") {
+                    sendWhat("say", "control", false)
+                } else {
+                    askedUntil = clock() + CALL_ASK_MS
+                    call = call.copy(ask = what)
+                }
             }
             type == "say" && call.asked == what -> {
                 val yes = m.yes("yes")
@@ -432,7 +445,8 @@ internal class CallService(
 
     private fun takeMedia(m: JsonObject) {
         fun size(key: String) = m.num(key)?.takeIf { it in 1..32768 }?.toInt() ?: 0
-        val theirs = CallMedia(m.yes("mic"), m.yes("cam"), m.yes("screen"), size("w"), size("h"))
+        val what = m.str("what")?.takeIf { it == "screen" || it == "window" }.orEmpty()
+        val theirs = CallMedia(m.yes("mic"), m.yes("cam"), m.yes("screen"), size("w"), size("h"), what)
         call = call.copy(theirs = theirs, got = call.got && theirs.screen)
     }
 

@@ -89,6 +89,9 @@
   "Calls": {
     "site": "calls"
   },
+  "Live Screen": {
+    "site": "view-screen"
+  },
   "QR Pairing": {
     "site": "qr"
   },

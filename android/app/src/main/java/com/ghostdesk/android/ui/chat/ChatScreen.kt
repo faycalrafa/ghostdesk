@@ -79,9 +79,9 @@ internal fun ChatService.attach(context: Context, id: String, uri: Uri, asFile: 
 /** Starts the present request to a device: what it may do, and what is asked there, is as from the device's card. */
 val LocalAsk = staticCompositionLocalOf<(device: String, what: String) -> Unit> { { _, _ -> } }
 
-/** The devices that can be asked for [what]: only friends, and only a computer to be controlled. */
+/** The devices that can be asked for [what]: only friends (computers and phones since R21). */
 internal fun askDevices(what: String, near: List<NearbyDevice>, friends: Set<String>): List<NearbyDevice> =
-    near.filter { !it.removed && it.id in friends && (what != "control" || it.type != "phone") }
+    near.filter { !it.removed && it.id in friends }
 
 /** The conversation with [id], a contact or one of its devices. */
 @Composable

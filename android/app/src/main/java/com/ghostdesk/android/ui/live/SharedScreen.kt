@@ -1,4 +1,4 @@
-package com.ghostdesk.android.ui.call
+package com.ghostdesk.android.ui.live
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -39,6 +39,7 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.remote.RemoteAction
 import com.ghostdesk.android.remote.RemoteNetworkOutput
 import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.ui.call.VideoView
 import kotlin.math.roundToInt
 import org.webrtc.EglBase
 import org.webrtc.VideoTrack

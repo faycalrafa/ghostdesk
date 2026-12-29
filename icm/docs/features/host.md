@@ -206,7 +206,7 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 ### Desktop App
 
 - **Area / Module:** `desktop/`, `linux/`
-- **Purpose:** The single desktop UI for Lightsout on Linux: devices, online non-nearby Tailscale peers (`GET /api/peers`, `PeerPage`, `Asleep` deduplication), 3-dots **Copy remote desktop URL** (with token attached, copied inside Electron main process), remote, chat, folders, sound, casting, walkie-talkie, `View screen`, calls, the node, Over the internet, QR codes, the direct link, account and updates.
+- **Purpose:** The single desktop UI for Lightsout on Linux: devices, online non-nearby Tailscale peers (`GET /api/peers`, `PeerPage`, `Asleep` deduplication), 3-dots **Copy remote desktop URL** (with token attached, copied inside Electron main process), remote, chat, folders, sound, casting, walkie-talkie, `View screen`, calls, live screen, the node, Over the internet, QR codes, the direct link, account and updates.
 - **Limits:** Separate package `ghostdesk-desktop` (about 90 MB, Electron) needing `ghostdesk` of the same version. Watching a computer's screen outside a call opens the browser. Pure hub JS models live in `desktop/src/shared/hub/`; `web/hub/` and the Cairo panel are retired in 2.4.0.
 - **Security:** Only Electron's main process reads the local key and grant tokens (never passed to renderer state). `/api/hub/*` requires loopback + `X-GhostDesk-Local` key, `Host` `127.0.0.1`/`localhost`, and same `Origin` on `POST`.
 - **Tested:** `bun test` in `desktop/`, `desktop-shots`, `desktop-start`, `desktop-deb`, and `test_host_hub`.

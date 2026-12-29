@@ -32,6 +32,13 @@ interface ControlProps { app: AppState; device: string; phone: boolean; video: (
 function Control({ app, device, phone, video }: ControlProps) {
   const { sender, releaseAll } = useRemote(app, device);
   const down = useRef<{ x: number; y: number; timer: ReturnType<typeof setInterval> } | null>(null);
+  const moveFrame = useRef<number | null>(null);
+  const pendingSpot = useRef<{ x: number; y: number } | null>(null);
+  const cancelMove = () => {
+    if (moveFrame.current !== null) cancelAnimationFrame(moveFrame.current);
+    moveFrame.current = null;
+    pendingSpot.current = null;
+  };
   const at = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const element = video();
     if (!element) return null;
@@ -39,13 +46,14 @@ function Control({ app, device, phone, video }: ControlProps) {
     return pictureAt(box, { width: element.videoWidth, height: element.videoHeight }, e.clientX - box.x, e.clientY - box.y);
   };
   const lift = () => {
+    cancelMove();
     const held = down.current;
     if (!held) return;
     clearInterval(held.timer);
     down.current = null;
     sender.push(pointPacket(2, held.x, held.y));
   };
-  useEffect(() => () => { if (down.current) clearInterval(down.current.timer); }, []);
+  useEffect(() => () => { cancelMove(); if (down.current) clearInterval(down.current.timer); }, []);
 
   function press(e: PointerEvent) {
     const spot = at(e);
@@ -70,7 +78,14 @@ function Control({ app, device, phone, video }: ControlProps) {
     const spot = at(e);
     if (!spot) return;
     if (down.current) Object.assign(down.current, spot);
-    sender.push(pointPacket(0, spot.x, spot.y));
+    pendingSpot.current = spot;
+    if (moveFrame.current !== null) return;
+    moveFrame.current = requestAnimationFrame(() => {
+      moveFrame.current = null;
+      const latest = pendingSpot.current;
+      pendingSpot.current = null;
+      if (latest) sender.push(pointPacket(0, latest.x, latest.y));
+    });
   }
   function release(e: PointerEvent) {
     if (e.button === 0 || e.type === 'pointercancel') lift();

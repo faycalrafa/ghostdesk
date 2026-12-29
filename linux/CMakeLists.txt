@@ -139,6 +139,7 @@ set(TR_LINUX_SOURCES
   src/util/tr_hypr.c
   src/util/gd_png.c
   src/util/gd_service.c
+  src/util/gd_stop_watch.c
   src/util/gd_edge.c
   src/tr_settings.c
   src/tr_tailscale.c
@@ -158,6 +159,7 @@ set(TR_LINUX_SOURCES
   src/nearby/tr_ble_l2cap.c
   src/nearby/tr_ble_state.c
   src/nearby/tr_ble_bluez.c
+  src/nearby/tr_ble_bluez_adv.c
   src/nearby/tr_ble_bridge.c
   src/nearby/tr_nearby_guard.c
   src/nearby/tr_nearby.c
@@ -231,6 +233,7 @@ set(TR_LINUX_SOURCES
   src/services/gd_chat_contacts.c
   src/services/gd_chat_media.c
   src/services/gd_chat_blob.c
+  src/services/gd_chat_pace.c
   src/services/gd_chat_fetch.c
   src/services/gd_chat_sync.c
   src/services/gd_chat_mail.c
@@ -386,7 +389,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "3.3.0")
+  set(GHOSTDESK_VERSION "3.4.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -1097,6 +1100,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
@@ -1159,6 +1163,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
@@ -1403,6 +1408,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat_contacts.c
     src/services/gd_chat_media.c
     src/services/gd_chat_blob.c
+    src/services/gd_chat_pace.c
     src/services/gd_chat_fetch.c
     src/services/gd_chat_sync.c
     src/services/gd_sync.c
@@ -1567,6 +1573,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat_contacts.c
     src/services/gd_chat_media.c
     src/services/gd_chat_blob.c
+    src/services/gd_chat_pace.c
     src/services/gd_chat_fetch.c
     src/services/gd_chat_sync.c
     src/nearby/tr_nearby_notify.c
@@ -1605,6 +1612,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat_contacts.c
     src/services/gd_chat_media.c
     src/services/gd_chat_blob.c
+    src/services/gd_chat_pace.c
     src/services/gd_chat_fetch.c
     src/services/gd_chat_sync.c
     src/nearby/tr_nearby_notify.c
@@ -1643,6 +1651,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/services/gd_chat_contacts.c
     src/services/gd_chat_media.c
     src/services/gd_chat_blob.c
+    src/services/gd_chat_pace.c
     src/services/gd_chat_fetch.c
     src/services/gd_chat_sync.c
     src/services/gd_sync.c
@@ -1697,6 +1706,14 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   get_target_property(MAIL_LIBRARIES test_chat LINK_LIBRARIES)
   target_link_libraries(test_mail PRIVATE ${MAIL_LIBRARIES})
   add_test(NAME test_mail COMMAND test_mail)
+
+  add_executable(test_chat_pace
+    tests/test_chat_pace.c
+    src/services/gd_chat_pace.c
+  )
+  target_include_directories(test_chat_pace PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_chat_pace PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+  add_test(NAME test_chat_pace COMMAND test_chat_pace)
 
   add_executable(test_chat_store
     tests/test_chat_store.c
@@ -2043,6 +2060,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
@@ -2110,6 +2128,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c
@@ -2170,6 +2189,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_identity.c
@@ -2227,6 +2247,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_nearby_tls.c
     src/nearby/tr_nearby_identity.c
     src/tr_settings.c
@@ -2250,6 +2271,16 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     target_link_libraries(test_ble PRIVATE PkgConfig::SYSTEMD)
   endif()
   add_test(NAME test_ble COMMAND test_ble)
+
+  add_executable(test_stop_watch
+    tests/test_stop_watch.c
+    src/util/gd_stop_watch.c
+  )
+  target_include_directories(test_stop_watch PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_stop_watch PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_stop_watch PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_stop_watch PRIVATE pthread)
+  add_test(NAME test_stop_watch COMMAND test_stop_watch)
 
   add_executable(test_nearby_arrival
     tests/test_nearby_arrival.c
@@ -2304,6 +2335,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   add_executable(test_host_nearby
     tests/test_host_nearby.c
     src/host/tr_host_nearby.c
+    src/util/gd_stop_watch.c
     src/host/tr_host_nearby_pair.c
     src/host/tr_host_nearby_access.c
     src/nearby/tr_person.c
@@ -2370,6 +2402,7 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     src/nearby/tr_ble_l2cap.c
     src/nearby/tr_ble_state.c
     src/nearby/tr_ble_bluez.c
+    src/nearby/tr_ble_bluez_adv.c
     src/nearby/tr_ble_bridge.c
     src/nearby/tr_nearby_guard.c
     src/nearby/tr_nearby_wire.c

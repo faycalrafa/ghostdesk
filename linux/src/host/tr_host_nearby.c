@@ -10,6 +10,7 @@
 #include "transfer/tr_transfer_internal.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
+#include "util/gd_stop_watch.h"
 
 #include <arpa/inet.h>
 #include <openssl/crypto.h>
@@ -176,10 +177,13 @@ static void destroy(struct tr_host_nearby *h) {
     pthread_mutex_unlock(&h->mu);
     /* First the notifications, which may still answer; what stopping the
      * transfers reports after that goes nowhere. */
+    gd_stop_watch_at("notifications");
     tr_nearby_notify_stop(notify);
     tr_nearby_menu_stop(menu);
     tr_person_t *person = person_of(h);
+    gd_stop_watch_at("nearby engine");
     tr_nearby_stop(h->n);
+    gd_stop_watch_at("services");
     gd_services_free(h->services); /* after the engine: no callback of theirs is left */
     tr_person_close(person);
     forget_account();

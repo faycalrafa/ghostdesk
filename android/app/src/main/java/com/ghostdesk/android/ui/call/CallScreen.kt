@@ -47,6 +47,7 @@ import com.ghostdesk.android.theme.panelEdge
 import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.tv.LocalTv
+import com.ghostdesk.android.ui.live.SharedScreen
 import com.ghostdesk.android.ui.shell.Avatar
 import com.ghostdesk.android.ui.shell.PageBar
 
@@ -62,7 +63,6 @@ fun CallScreen(onBack: () -> Unit) {
     val microphone = askThen()
     val shared = view.theirScreen.takeIf { state.theirs.screen }
     val picture = shared ?: view.theirCam.takeIf { state.theirs.cam }
-    val talk = !state.screenMode // a look at an own device has no sound and no camera
     val projection = rememberProjection { data -> if (data != null) calls.share(data) }
     var menu by remember { mutableStateOf(false) }
 
@@ -71,12 +71,12 @@ fun CallScreen(onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             PageBar(name, onBack, lead = { Avatar(name, null, 36.dp, person = state.contact) }, state = callTime(state)) {
-                if (state.phase == CallPhase.OPEN && !tv && (talk || !state.incoming)) {
+                if (state.phase == CallPhase.OPEN && !tv) {
                     IconButton({ menu = true }, Modifier.tvFocus()) { Icon(Icons.Outlined.MoreVert, "Options for this call") }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         @Composable
                         fun item(words: String, run: () -> Unit) = DropdownMenuItem({ Text(words) }, { menu = false; run() }, Modifier.tvFocus())
-                        if (talk) item(if (view.screen) "Stop sharing" else "Share my screen") {
+                        item(if (view.screen) "Stop sharing" else "Share my screen") {
                             if (view.screen) calls.stopShare() else projection()
                         }
                         if (shared == null) item("Ask to see $name's screen") { calls.ask("screen") }
@@ -92,13 +92,13 @@ fun CallScreen(onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (talk) IconButton({ microphone { calls.toggleMic() } }, Modifier.tvFocus()) {
+                    IconButton({ microphone { calls.toggleMic() } }, Modifier.tvFocus()) {
                         Icon(
                             if (view.mic) Icons.Outlined.Mic else Icons.Outlined.MicOff,
                             if (view.mic) "Turn the microphone off" else "Turn the microphone on"
                         )
                     }
-                    if (talk && !tv) {
+                    if (!tv) {
                         IconButton({ camera { calls.toggleCam() } }, Modifier.tvFocus()) {
                             Icon(
                                 if (view.cam) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff,

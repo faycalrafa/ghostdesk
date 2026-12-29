@@ -65,7 +65,7 @@
 
   <main class="max-w-3xl mx-auto px-4 sm:px-5 py-10">
     <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight">One app for every device in the room</h1>
-    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes version 3.3.0. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet, which is on by default since 3.2.0 once you have an account and can be switched off. There is no server of ours.</p>
+    <p class="mt-3 text-sm sm:text-base text-muted leading-relaxed">Lightsout, called GhostDesk before version 3.0.0, is one app for your computers, phones and televisions. This page describes version 3.4.0. These features are beta. They have automated tests, and only some were tried on real devices so far. They work between Linux computers and Android phones and televisions on the same Wi-Fi, wired or Tailscale network, or nearby over Bluetooth or direct Wi-Fi, and over the Internet, which is on by default since 3.2.0 once you have an account and can be switched off. There is no server of ours.</p>
 
     <h2 class="mt-10 text-lg font-semibold tracking-tight">First steps</h2>
     <ol class="mt-3 list-decimal pl-5 space-y-1.5 text-sm text-muted leading-relaxed">
@@ -77,8 +77,14 @@
 
     <section id="calls" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Calls</h2>
-      <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Call</span> in a chat. It rings on every device of the other person in reach for 45 seconds. Each side can mute and add its camera or screen, and can ask to see or control the other screen; the other one decides each time. On your own devices the same starts with <span class="text-ink">Control</span> on the device, without ringing; your own unlocked phone needs no yes (switch off <span class="text-ink">My devices need no yes</span> to be asked) and shows a notification with <span class="text-ink">Stop</span>. A friend's phone can be asked for from the friend's page. It replaces Talk live.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before a screen share with others. An own phone without a touch is shown by still pictures unless Android was told once to allow video. Both sides need this version. Without a direct way or a node the call does not connect over the Internet.</p>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Press <span class="text-ink">Call</span> in a chat. It rings on every device of the other person in reach for 45 seconds. Each side can mute and add its camera or screen, and can ask to see or control the other screen; the other one decides each time. To see or control a screen without a call, use <a href="#live-screen" class="text-accent hover:underline">Live screen</a> below. It replaces Talk live.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One to one, not recorded. A computer needs the desktop app. A phone needs the accessibility service to be controlled, and Android asks before a screen share with others. Both sides need this version. Without a direct way or a node the call does not connect over the Internet.</p>
+    </section>
+
+    <section id="live-screen" class="mt-4 bg-surface rounded-2xl p-5 hairline">
+      <h2 class="font-medium text-ink">Live screen</h2>
+      <p class="mt-1.5 text-sm text-muted leading-relaxed">Open a screen on its own beside a call with <span class="text-ink">See live</span> or <span class="text-ink">Control</span> on a device or person. Both a call and a live screen can run at the same time and end separately. When viewing, the owner chooses whether to show the whole screen or a single window. When control is requested, only the whole screen is shared. Your own unlocked phone starts with still pictures and asks once per session for smooth video unless Android was told once to allow it; a friend's phone or computer has 45 seconds to answer.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> No browser tab sharing. Control is available for the whole screen only, not a single window. One live screen session at a time (a phone sharing its screen in a call answers busy). Before smooth video is approved, slow still pictures are shown.</p>
     </section>
 
     <section id="qr" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -136,7 +142,7 @@
     <section id="no-network" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">No shared Wi-Fi</h2>
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Devices are found on every network they are on, hotspots and the router above included. With no shared network they find each other over Bluetooth, without Bluetooth pairing. Pairing, chat, remote control, walkie-talkie and small files work over it. For large files, folders, sound, camera or the screen, one device opens a temporary direct Wi-Fi network. On Android, <span class="text-ink">Find devices without Wi-Fi</span> stays accessible alongside Tailscale peers, with improved foreground Bluetooth scanning and hotspot/LAN subnet discovery.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Linux and Android 10 or newer. Files over Bluetooth up to 1 MiB together. A computer with one Wi-Fi card asks before it leaves its network. The direct network needs NetworkManager on Linux.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> Linux and Android 10 or newer. Files over Bluetooth up to 1 MiB together. A computer with one Wi-Fi card asks before it leaves its network. The direct network needs NetworkManager on Linux. On Linux, version 3.3 and older can crash the kernel's Bluetooth stack (a restart is needed once to recover); 3.4 fixes this and ends the host cleanly.</p>
     </section>
 
     <section id="friends" class="mt-4 bg-surface rounded-2xl p-5 hairline">
@@ -148,7 +154,7 @@
     <section id="chat" class="mt-4 bg-surface rounded-2xl p-5 hairline">
       <h2 class="font-medium text-ink">Chat</h2>
       <p class="mt-1.5 text-sm text-muted leading-relaxed">Chat is between people, not devices, and is the first thing you see. It carries text, emoji, photos, files and voice messages. You can quote a message, react to it, delete it on your own devices, and ask from the chat to control their computer, see their screen or open their shared folders. A first message from someone who is neither yours nor a friend waits for Accept or Block.</p>
-      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One person to one person. A message up to 4000 characters, a voice message up to 5 minutes. The newest 1000 messages with each person are kept. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi, and through a node or over the Internet when those are on. Files above 1 MB need both devices on and do not go over Bluetooth. A device with an older version gets text only, and a friend on one may get a message twice, once from each of your devices, until they update.</p>
+      <p class="mt-2 text-xs text-muted leading-relaxed"><span class="text-ink">Limits:</span> One person to one person. A message up to 4000 characters, a voice message up to 5 minutes. The newest 1000 messages with each person are kept. People meet on the same network, over Tailscale, Bluetooth or direct Wi-Fi, and through a node or over the Internet when those are on. Files above 1 MB need both devices on and do not go over Bluetooth; since 3.4 they resume where they stopped, pace themselves to leave room for messages, and retry automatically. A device with an older version gets text only, and a friend on one may get a message twice, once from each of your devices, until they update.</p>
     </section>
 
     <section id="chat-sync" class="mt-4 bg-surface rounded-2xl p-5 hairline">

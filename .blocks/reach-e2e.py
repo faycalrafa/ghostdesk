@@ -77,7 +77,7 @@ def two_routers(net):
 
     a, b = net.host("inner"), net.host("outer")
     t = time.monotonic()
-    a.start(); b.start()
+    b.start(); a.start()
     left = lambda: max(0.1, 15 - (time.monotonic() - t))
     listed(a, "outer", seconds=left()); listed(b, "inner", seconds=left())
     # No packet of the outer host can reach the inner one: it goes through the connection that the inner one opened.

@@ -16,9 +16,10 @@ change that adds it. Paths are relative to `desktop/src/ui/` and to
 | Row with quick actions | `.personLine`: `Row`, then `IconButton`; `QuickControl`, `QuickCall` | `devices/quick.tsx`, `devices/devices.css` | two icons at most; a button never stands inside a `Row` that has `onClick`; long names are cut, the buttons stay |
 | Picture of a person | `Avatar` | `parts/Avatar.tsx` | circle with the picture (`person`, `face`), else the first letter, and `presence`; a person (chats, and the people in the device list); a device is a `Tile` |
 | Choices that are not a menu of actions | `Popover` | `parts/Popover.tsx` | the `.menu` box in a `.menuPlace`; `columns` for the arrow keys; reactions, attach, emoji |
-| The other screen of a call | `SharedScreen` | `call/SharedScreen.tsx` | a call only; frame of 2 px in the accent while controlled |
+| The other screen of a call or live session | `SharedScreen` | `live/SharedScreen.tsx` | frame of 2 px in the accent while controlled |
 | Two versions differ | `VersionBar` | `shell/VersionBar.tsx` | a `.linkBar` on every page with the one action that ends it |
 | A call that goes on | `CallBar` | `call/CallBar.tsx` | a `.linkBar` on every page but the call's own, leads back; a ringing call uses the `.request` frame (`call/Ringing.tsx`); a channel is not this |
+| A live screen that goes on | `LiveBar` | `live/LiveBar.tsx` | a `.linkBar` on every page but the live page, leads back or stops; on the shown side shows only `Stop` |
 | Emoji | `EmojiPicker` | `chat/EmojiPicker.tsx` | the groups of `web/emoji.json`; only in the composer |
 | Picture of a device | `Tile` | `parts/Row.tsx` | inside `Row` or a page head; `large` on a detail page |
 | Unread count | `Badge` | `parts/Row.tsx` | shows nothing at 0, `99+` above 99 |
@@ -72,10 +73,12 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Unread count | Material `Badge` in `primary` | `ui/chat/ChatListScreen.kt` | |
 | Message field | `ChatComposer` | `ui/chat/ChatComposer.kt` | attach, field, microphone or send; recording takes its place |
 | Message | `Bubble`, `Quote` | `ui/chat/ChatBubble.kt` | a conversation only |
-| A call that goes on | `CallBar` | `ui/call/CallParts.kt` | on top of every page but the call's own, leads back |
+| A call that goes on | `CallBar` | `ui/call/CallParts.kt` | on top of every page but the call's own, leads back; above `LiveBar` when both run |
+| A live screen that goes on | `LiveBar` | `ui/live/LiveBar.kt` | on top of every page but the live screen's own, leads back or stops; on the shown side shows only `Stop` |
 | A ringing call | `RingScreen`, `RingDialog` | `ui/call/RingScreen.kt` | the whole screen; on a TV the dialog |
 | Picture of a call | `VideoView` | `ui/call/CallParts.kt` | a call only |
-| The other screen of a call | `SharedScreen` | `ui/call/SharedScreen.kt` | a call only; a border in `primary` while controlled |
+| The other screen of a call or live session | `SharedScreen` | `ui/live/SharedScreen.kt` | a border in `primary` while controlled |
+| Live screen request | `LiveAsk`, `LiveAskDialog` | `ui/live/LiveAsk.kt` | friend's view/control request (R21) using `Question` |
 | Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
 | TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
 

@@ -96,10 +96,6 @@ void tr_reach_sync_routes(struct tr_reach *r) {
         const reach_link_t *l = r->links[i];
         if (l && !l->dead && !l->dup && !l->hidden) add_way(ways, &count, l->device, "", l->name, l->user, l->type);
     }
-    for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
-        const reach_given_t *g = &r->given[i];
-        if (g->until_ms) add_way(ways, &count, g->peer.id, "", g->peer.name, g->peer.user, g->peer.type);
-    }
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         const reach_link_t *l = r->links[i];
         for (size_t k = 0; l && !l->dead && !l->dup && !l->far && k < l->claim_count; ++k) {
@@ -377,8 +373,8 @@ static void on_close(void *user, tr_nearby_channel_t *c, const char *reason) {
         tr_reach_link_unref_locked(l);
     }
     pthread_mutex_unlock(&r->mu);
-    bool given = !tr_nearby_channel_incoming(c) && tr_reach_drop_given(r, tr_nearby_channel_device(c));
-    if (l || given) tr_reach_sync_routes(r);
+    if (!tr_nearby_channel_incoming(c)) (void)tr_reach_drop_given(r, tr_nearby_channel_device(c));
+    if (l) tr_reach_sync_routes(r);
 }
 
 bool tr_reach_is_wan(tr_nearby_t *n, const char *device_id) {

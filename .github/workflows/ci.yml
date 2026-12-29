@@ -60,6 +60,7 @@ jobs:
           cmake --build linux/build-hooks
           sudo python3 .blocks/reach-e2e.py --bin linux/build-hooks/ghostdesk-cli
           sudo python3 .blocks/net-e2e.py --bin linux/build-hooks/ghostdesk-cli
+          sudo python3 .blocks/fetch-e2e.py --bin linux/build-hooks/ghostdesk-cli
           sudo python3 .blocks/relay-e2e.py --bin linux/build-hooks/ghostdesk-cli --relay dist/relay/lightsout-relay
       - name: Inspect .deb packages
         run: |

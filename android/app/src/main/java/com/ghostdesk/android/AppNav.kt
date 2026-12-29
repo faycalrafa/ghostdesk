@@ -51,6 +51,8 @@ import com.ghostdesk.android.ui.hub.HubViewModel
 import com.ghostdesk.android.ui.hub.PersonActions
 import com.ghostdesk.android.ui.hub.pasteToOwn
 import com.ghostdesk.android.ui.hub.shownTransfers
+import com.ghostdesk.android.ui.live.LiveAsk
+import com.ghostdesk.android.ui.live.LiveBar
 import com.ghostdesk.android.ui.logs.LogsScreen
 import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
@@ -206,8 +208,11 @@ fun AppNav(
             onCast = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.CAST, it.key.removePrefix("d:"))) }
             },
-            onLive = item.takeIf { (it.own || it.friend && !it.computer) && it.key.startsWith("d:") && !it.removed }?.let {
-                { NearbyHub.calls.look(it.key.removePrefix("d:"), viewModel::postMessage) }
+            onLive = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
+                { NearbyHub.live.look(it.key.removePrefix("d:"), "view", viewModel::postMessage) }
+            },
+            onLiveControl = item.takeIf { (it.own || it.friend) && !it.computer && it.key.startsWith("d:") && !it.removed }?.let {
+                { NearbyHub.live.look(it.key.removePrefix("d:"), "control", viewModel::postMessage) }
             },
             onScreen = item.takeIf { (it.own || it.friend) && it.key.startsWith("d:") && !it.removed }?.let {
                 { stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, it.key.removePrefix("d:"))) }
@@ -227,10 +232,13 @@ fun AppNav(
         val id = device
         when (what) {
             "control" -> groups.flatMap { it.items }.find { it.device?.id == id }?.let {
-                viewModel.connect.start(it, HubPurpose.View)
-                viewModel.postMessage("Asking ${it.name} for control")
+                if (!it.computer) NearbyHub.live.look(id, "control", viewModel::postMessage)
+                else {
+                    viewModel.connect.start(it, HubPurpose.View)
+                    viewModel.postMessage("Asking ${it.name} for control")
+                }
             }
-            "screen" -> stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, id))
+            "screen" -> NearbyHub.live.look(id, "view", viewModel::postMessage)
             "folders" -> stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, id))
         }
     }
@@ -261,18 +269,32 @@ fun AppNav(
     val scanQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SCAN)) }
     val showQr = { stack.add(AppRoute.Feature(FeatureRoutes.QR_SHOW)) }
     val shareLink = { stack.add(AppRoute.Feature(FeatureRoutes.LINK)) }
-    // A call that begins shows its page; it is left with Back and found again through the bar.
+    // A call or live screen that begins shows its page; Back leaves it open behind its bar.
     val call by NearbyHub.calls.state.collectAsState()
     val callRoute = AppRoute.Feature(FeatureRoutes.CALL)
     LaunchedEffect(call.live) {
         if (!call.live) stack.removeAll { it == callRoute }
         else if (stack.lastOrNull() != callRoute) stack.add(callRoute)
     }
-    val bar = call.live && stack.lastOrNull() != callRoute
+    val live by NearbyHub.live.state.collectAsState()
+    val liveView by NearbyHub.live.view.collectAsState()
+    val liveRoute = AppRoute.Feature(FeatureRoutes.LIVE)
+    val liveViewing = live.live && !live.incoming
+    LaunchedEffect(liveViewing) {
+        if (!liveViewing) stack.removeAll { it == liveRoute }
+        else if (stack.lastOrNull() != liveRoute) stack.add(liveRoute)
+    }
+    val callBar = call.live && stack.lastOrNull() != callRoute
+    val liveBar = live.live && (live.incoming || stack.lastOrNull() != liveRoute)
+    val bar = callBar || liveBar
     val answering = askThen()
     fun answer() = answering { NearbyHub.calls.answer() }
     Column {
-        if (bar) CallBar(nearbyPlain(call.name), callTime(call)) { stack.add(callRoute) }
+        if (callBar) CallBar(nearbyPlain(call.name), callTime(call)) { stack.add(callRoute) }
+        if (liveBar) LiveBar(
+            nearbyPlain(live.name), shown = live.incoming, top = !callBar,
+            onBack = { stack.add(liveRoute) }, onStop = NearbyHub.live::hangUp
+        )
         Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) {
             // The first start may scan instead of typing.
             val scanning = (stack.last() as? AppRoute.Feature)?.route == FeatureRoutes.QR_SCAN
@@ -398,8 +420,9 @@ fun AppNav(
             }
         }
     }
-    if (call.ask.isNotEmpty() || call.friendLook) ShareAsk()
-    if (call.phase == CallPhase.RINGING_IN && !call.screenMode) {
+    if (call.ask.isNotEmpty()) ShareAsk()
+    if (live.ask.isNotEmpty() || live.friendLook) LiveAsk()
+    if (call.phase == CallPhase.RINGING_IN) {
         val name = nearbyPlain(call.name)
         if (tv) RingDialog(name, ::answer, NearbyHub.calls::hangUp) else {
             BackHandler {} // answered or declined, not left

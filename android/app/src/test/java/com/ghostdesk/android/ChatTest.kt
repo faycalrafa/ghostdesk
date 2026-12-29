@@ -91,7 +91,7 @@ class ChatTest {
         assertEquals("Samira asked to see your screen", chatPreview(ask.copy(out = false), "Samira"))
         val phone = NearbyDevice("a".repeat(32), "phone", "phone", emptyList())
         val friends = setOf(phone.id)
-        assertEquals(emptyList<NearbyDevice>(), askDevices("control", listOf(phone), friends))
+        assertEquals(listOf(phone), askDevices("control", listOf(phone), friends))
         assertEquals(listOf(phone), askDevices("screen", listOf(phone), friends))
         assertEquals(emptyList<NearbyDevice>(), askDevices("folders", listOf(phone), emptySet()))
     }

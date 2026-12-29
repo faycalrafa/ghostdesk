@@ -4,6 +4,7 @@
 #include "session/tr_isolated_session.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
+#include "util/gd_stop_watch.h"
 #include "wol/tr_wol.h"
 
 #include <dirent.h>
@@ -697,10 +698,12 @@ int tr_host_start(tr_host_t *host) {
 void tr_host_stop(tr_host_t *host) {
     if (!host) return;
     atomic_store(&host->update_stop, true);
+    gd_stop_watch_at("clipboard");
     tr_host_clipboard_stop(host);
     pthread_mutex_lock(&host->mu);
     host->stopping = true;
     pthread_mutex_unlock(&host->mu);
+    gd_stop_watch_at("updates");
     if (host->reaper_started) {
         pthread_mutex_lock(&host->reaper_mu);
         host->reaper_stop = true;
@@ -715,17 +718,20 @@ void tr_host_stop(tr_host_t *host) {
         pthread_join(ot, NULL);
     }
     /* Stop main control server before direct_http */
+    gd_stop_watch_at("http");
     if (host->http) {
         tailhttp_stop(host->http);
         tailhttp_destroy(host->http);
         host->http = NULL;
     }
+    gd_stop_watch_at("nearby");
     tr_host_nearby_stop(host);
     if (host->local_key_written) {
         tr_settings_remove_local_key(host->local_key);
         host->local_key_written = false;
     }
     tr_host_sync_direct_mdns(host);
+    gd_stop_watch_at("direct");
     if (host->direct_http) {
         tailhttp_stop(host->direct_http);
         tailhttp_destroy(host->direct_http);
@@ -739,6 +745,7 @@ void tr_host_stop(tr_host_t *host) {
         host->serve_started = false;
         host->serve_owned = false;
     }
+    gd_stop_watch_at("sessions");
     tr_session_t *to_close[TR_MAX_SESSIONS];
     int close_count = 0;
     pthread_mutex_lock(&host->mu);

@@ -95,27 +95,32 @@ private fun OwnControlCard() {
     }
     SettingsCard {
         SettingSwitchRow(
-            title = "My devices need no yes",
+            title = "Let my devices control this phone",
             subtitle = "Your own devices control this phone at once while it is unlocked. You always see a notification with Stop.",
             checked = settings.ownControl,
             onCheckedChange = { checked -> repository.update { it.copy(ownControl = checked) } }
         )
-        if (!spared) {
-            val command = "adb shell appops set ${context.packageName} PROJECT_MEDIA allow"
-            Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val command = "adb shell appops set ${context.packageName} PROJECT_MEDIA allow"
+        Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Smooth video without asking", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    "Smooth video without a question: connect this phone to a computer with adb and run",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (spared) "On" else "Off",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (spared) LocalAppTokens.current.success else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(command, style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(
-                    onClick = {
-                        context.getSystemService(ClipboardManager::class.java)
-                            ?.setPrimaryClip(ClipData.newPlainText("Command", command))
-                    },
-                    modifier = Modifier.tvFocus(), shape = MaterialTheme.shapes.small
-                ) { Text("Copy") }
             }
+            Text(
+                "Android allows this only from a computer: $command",
+                style = CodeTextStyle.ltr(), color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+                onClick = {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Command", command))
+                },
+                modifier = Modifier.tvFocus(), shape = MaterialTheme.shapes.small
+            ) { Text("Copy") }
         }
     }
 }

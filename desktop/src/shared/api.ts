@@ -1,7 +1,7 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, CallWhat, Level, NodeLimit, NodeLine, Talk, TrafficRow, Who } from './state.ts';
+import type { AppState, AvMode, CallWhat, Level, LiveWant, NodeLimit, NodeLine, ShareKind, Talk, TrafficRow, Who } from './state.ts';
 
 export type * from './state.ts';
 
@@ -23,7 +23,9 @@ export type CallSignalOut =
   | { sdp: { type: 'offer' | 'answer'; sdp: string } }
   | { ice: { c: string; mid: string; line: number } };
 /** What this side of a call sends; `w` and `h`: the size of the shared screen. */
-export interface CallMediaOut { mic: boolean; cam: boolean; screen: boolean; w?: number; h?: number; area?: ShareArea }
+export interface CallMediaOut { mic: boolean; cam: boolean; screen: boolean; w?: number; h?: number; area?: ShareArea; what?: ShareKind }
+/** A screen or window source offered for sharing. */
+export interface ShareSource { id: string; name: string; picture: string }
 /** Where the shared screen is on the whole desktop; the main process fills it in. */
 export interface ShareArea { x: number; y: number; w: number; h: number; tw: number; th: number }
 
@@ -105,6 +107,16 @@ export interface HostCalls {
   callSignal: (signal: CallSignalOut) => Done;
   callMedia: (media: CallMediaOut) => Done;
 
+  liveStart: (contact: string, want?: LiveWant) => Done;
+  liveAsk: (what: CallWhat) => Done;
+  liveSay: (what: CallWhat, yes: boolean) => Done;
+  liveStop: (what: CallWhat) => Done;
+  liveTake: () => Done;
+  liveDecline: () => Done;
+  liveEnd: () => Done;
+  liveSignal: (signal: CallSignalOut) => Done;
+  liveMedia: (media: CallMediaOut) => Done;
+
   linkCancel: () => Done;
   bluetooth: (on: boolean) => Done;
   bluetoothPower: () => Done;
@@ -180,6 +192,10 @@ export interface SystemCalls {
   clipSend: (id: string) => { send?: string; why?: 'empty' | 'large' };
   /** Starts the app again, so that it runs what an update brought. Not while in a call. */
   restartApp: () => void;
+  /** Lists screens or windows available for sharing; Wayland returns the single portal pick. */
+  shareSources: (kind: ShareKind) => ShareSource[];
+  /** Keeps one source from the last `shareSources` call for the next display capture request. */
+  shareChoose: (id: string) => void;
 }
 
 export type Calls = HostCalls & SystemCalls;

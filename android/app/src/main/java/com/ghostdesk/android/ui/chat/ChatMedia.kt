@@ -121,6 +121,17 @@ private fun Lost(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier
 
 private fun sizeText(context: android.content.Context, bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
 
+internal fun fetchLine(context: android.content.Context, fetch: com.ghostdesk.android.chat.ChatFetchState?, name: String, size: Long, lost: Boolean): String = when {
+    lost -> "No longer available"
+    fetch?.state == "failed" && fetch.why == "space" -> "Not enough free space."
+    fetch?.state == "failed" && fetch.why == "storage" -> "The file could not be saved."
+    fetch?.state == "waiting" && fetch.done > 0L -> "Paused at ${sizeText(context, fetch.done)}. Waiting for ${name}'s device"
+    fetch?.state == "waiting" -> "Waiting for ${name}'s device"
+    fetch?.state == "running" && fetch.speed > 0L -> "${sizeText(context, fetch.done)} of ${sizeText(context, fetch.total)} · ${sizeText(context, fetch.speed)}/s"
+    fetch?.state == "running" -> "${sizeText(context, fetch.done)} of ${sizeText(context, fetch.total)}"
+    else -> sizeText(context, size)
+}
+
 @Composable
 internal fun FileRow(message: ChatMessage, around: BubbleContext) {
     val file = message.file ?: return
@@ -132,12 +143,7 @@ internal fun FileRow(message: ChatMessage, around: BubbleContext) {
         value = withContext(Dispatchers.IO) { NearbyHub.chat.here(message) to NearbyHub.chat.files.savedAt(message.id).isNotEmpty() }
     }
     val (here, saved) = where
-    val line = when {
-        lost -> "No longer available"
-        fetch?.state == "waiting" -> "Waiting for ${around.name}'s device"
-        fetch?.state == "running" -> "${sizeText(context, fetch.done)} / ${sizeText(context, fetch.total)}"
-        else -> sizeText(context, file.size)
-    }
+    val line = fetchLine(context, fetch, around.name, file.size, lost)
     Row(
         Modifier.width(276.dp).padding(start = 10.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

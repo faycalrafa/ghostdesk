@@ -7,8 +7,12 @@
 #include "../third_party/kcp/ikcp.h"
 
 #define MTU 1200
-#define WINDOW 256
-#define WAITING_MAX 512 /* segments that may wait to be sent or confirmed */
+#define WND_MIN 32
+#define WND_START 64
+#define WND_MAX 1024
+#define PACE_MS 100
+#define LOSS_MS 1000
+#define LOW_MS 10000
 #define KEEP_MS 15000
 #define RETRY_MS 2000
 #define SILENT_MS 30000
@@ -23,6 +27,10 @@ struct lo_stream {
   lo_stream_cb_t cb;
   void *user;
   int64_t heard, kept; /* -1 until the first tick */
+  int64_t pace_ms, loss_ms, hold_ms, low_at; /* -1 until the first pace */
+  uint32_t una_before, nxt_before, xmit_before;
+  double rate;
+  int low_ms, window;
   bool closed, ended;
   char left[MTU]; /* the rest of a segment that did not fit into recv */
   size_t left_at, left_len;
@@ -60,20 +68,66 @@ lo_stream_t *lo_net_stream(lo_net_t *net, const lo_addr_t *peer, const uint8_t n
     return NULL;
   }
   ikcp_setoutput(s->kcp, output);
-  ikcp_nodelay(s->kcp, 1, 20, 2, 0);
+  ikcp_nodelay(s->kcp, 1, 20, 2, 1);
+  s->kcp->rx_minrto = 300; /* keep queued bursts from triggering spurious RTO storms */
   ikcp_setmtu(s->kcp, MTU);
-  ikcp_wndsize(s->kcp, WINDOW, WINDOW);
+  ikcp_wndsize(s->kcp, WND_START, WND_MAX);
   s->kcp->stream = 1;
   if (cb) s->cb = *cb;
   s->user = user;
-  s->heard = s->kept = -1;
+  s->heard = s->kept = s->pace_ms = -1;
+  s->window = WND_START;
   s->next = net->streams;
   net->streams = s;
   return s;
 }
 
+static void pace(lo_stream_t *s, int64_t now) {
+  ikcpcb *k = s->kcp;
+  if (s->pace_ms < 0) {
+    s->pace_ms = s->loss_ms = s->low_at = now;
+    s->una_before = k->snd_una;
+    s->nxt_before = k->snd_nxt;
+    s->xmit_before = k->xmit;
+    s->window = WND_START;
+    return;
+  }
+  int64_t dt = now - s->pace_ms;
+  if (dt < PACE_MS) return;
+  uint32_t una = k->snd_una, segs = una - s->una_before;
+  bool waited = segs > 0 || s->una_before != k->snd_nxt || ikcp_waitsnd(k) > 0;
+  if (k->rx_srtt > 0 && (s->low_ms <= 0 || k->rx_srtt < s->low_ms || (!waited && now - s->low_at >= LOW_MS))) {
+    s->low_ms = k->rx_srtt;
+    s->low_at = now;
+  }
+  s->una_before = una;
+  s->pace_ms = now;
+  if (waited) {
+    double x = (double)segs * 1000.0 / (double)dt;
+    s->rate = s->rate > 0 ? 0.7 * s->rate + 0.3 * x : x;
+  }
+  if (s->rate > 0) {
+    int want = (int)(s->rate * (double)(s->low_ms + 100) / 1000.0) + 8;
+    if (want < WND_MIN) want = WND_MIN;
+    if (want > WND_MAX) want = WND_MAX;
+    if (want < s->window || now >= s->hold_ms) s->window = want;
+  }
+  if (now - s->loss_ms >= LOSS_MS) {
+    uint32_t sent = k->snd_nxt - s->nxt_before, repeats = k->xmit - s->xmit_before;
+    s->loss_ms = now;
+    s->nxt_before = k->snd_nxt;
+    s->xmit_before = k->xmit;
+    if (sent > 0 && repeats * 10 > sent) {
+      s->window = s->window * 7 / 10;
+      if (s->window < WND_MIN) s->window = WND_MIN;
+      s->hold_ms = now + LOSS_MS;
+    }
+  }
+  k->snd_wnd = (IUINT32)s->window;
+}
+
 bool lo_stream_want_write(const lo_stream_t *s) {
-  return !s->closed && !s->ended && ikcp_waitsnd(s->kcp) < WAITING_MAX;
+  return !s->closed && !s->ended && ikcp_waitsnd(s->kcp) < 2 * (int)s->kcp->snd_wnd;
 }
 
 size_t lo_stream_send(lo_stream_t *s, const uint8_t *data, size_t len) {
@@ -136,6 +190,7 @@ bool lo_stream_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_ad
       return true;
     }
     if (ikcp_input(s->kcp, (const char *)data, (long)len) < 0) return true;
+    pace(s, net->now);
     ikcp_update(s->kcp, (uint32_t)net->now);
     ikcp_flush(s->kcp); /* confirm at once and fill the window again */
     if ((s->left_len || ikcp_peeksize(s->kcp) > 0) && s->cb.data) s->cb.data(s->user, s);
@@ -160,6 +215,7 @@ int64_t lo_stream_tick(lo_net_t *net) {
       s->kept = now;
       send_extra(s, NULL, 0);
     }
+    pace(s, now);
     ikcp_update(s->kcp, (uint32_t)now);
     int64_t due = now + (int32_t)(ikcp_check(s->kcp, (uint32_t)now) - (uint32_t)now);
     if (s->kept + every < due) due = s->kept + every;

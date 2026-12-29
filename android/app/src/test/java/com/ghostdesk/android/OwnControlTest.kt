@@ -4,6 +4,9 @@ import com.ghostdesk.android.call.PicturePace
 import com.ghostdesk.android.call.Pictures
 import com.ghostdesk.android.call.ScreenLine
 import com.ghostdesk.android.call.ScreenTrack
+import com.ghostdesk.android.call.Way
+import com.ghostdesk.android.call.liveVideoTune
+import com.ghostdesk.android.live.shouldAskVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,5 +66,41 @@ class OwnControlTest {
         assertEquals(1_000L, pace.next(came = false, tooSoon = false))
         assertEquals(1_000L, pace.next(came = false, tooSoon = false))
         assertNull(pace.next(came = false, tooSoon = false))
+    }
+
+    @Test
+    fun refusalKeepsPicturesRunningAndOnlyAsksOncePerSession() {
+        val put = mutableListOf<ScreenTrack?>()
+        val line = ScreenLine({ put.add(it) }) { it() }
+        val pictures = Stills()
+        line.share(pictures)
+        // A "no" leaves ScreenLine untouched: pictures remain live and free for a future yes.
+        assertEquals(pictures, line.current)
+        assertFalse(pictures.closed)
+        assertTrue(line.free)
+        assertEquals(listOf<ScreenTrack?>(pictures), put)
+
+        assertTrue(shouldAskVideo(Way.PICTURES, unlocked = true, screenOn = true, alreadyAsked = false))
+        assertFalse(shouldAskVideo(Way.PICTURES, unlocked = true, screenOn = true, alreadyAsked = true))
+        assertFalse(shouldAskVideo(Way.PICTURES, unlocked = false, screenOn = true, alreadyAsked = false))
+        assertFalse(shouldAskVideo(Way.PICTURES, unlocked = true, screenOn = false, alreadyAsked = false))
+        assertFalse(shouldAskVideo(Way.VIDEO, unlocked = true, screenOn = true, alreadyAsked = false))
+    }
+
+    @Test
+    fun liveVideoTuneByRoute() {
+        val lan = liveVideoTune(lan = true)
+        assertEquals(8_000_000, lan.maxBitrateBps)
+        assertEquals(60, lan.maxFramerate)
+        assertEquals(300_000, lan.minBitrateBps)
+        assertEquals(3_000_000, lan.startBitrateBps)
+        assertEquals(10_000_000, lan.maxPcBitrateBps)
+
+        val remote = liveVideoTune(lan = false)
+        assertEquals(3_000_000, remote.maxBitrateBps)
+        assertEquals(30, remote.maxFramerate)
+        assertNull(remote.minBitrateBps)
+        assertNull(remote.startBitrateBps)
+        assertNull(remote.maxPcBitrateBps)
     }
 }

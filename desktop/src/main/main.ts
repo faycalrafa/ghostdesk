@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-import { BrowserWindow, ClipboardItem, Menu, app, clipboard, dialog, ipcMain, shell, screen } from 'electron';
+import { BrowserWindow, ClipboardItem, Menu, app, clipboard, desktopCapturer, dialog, ipcMain, shell, screen } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { CHANNEL } from '../shared/api.ts';
@@ -15,6 +15,7 @@ import { clipSend } from './clip.ts';
 import type { ClipPicture } from './clip.ts';
 import { HostError, PICTURE_MAX, callHost, fetchFace, fetchMedia, fetchPicture, sendPhoto } from './host.ts';
 import { createLeaving } from './leaving.ts';
+import { ShareChoice } from './share.ts';
 import { followState } from './state.ts';
 import type { Follower } from './state.ts';
 import { PAGES, linkOf, ownAddresses, runHost, webAddress } from './system.ts';
@@ -26,8 +27,13 @@ const built = () => join(globalThis.lightsoutApp?.dir || app.getAppPath(), 'dist
 let window: BrowserWindow | null = null;
 let follower: Follower | null = null;
 let waiting = new Set<string>();
-/** A call that this window takes part in: it ends when the window goes. */
+/** A call or live screen that this window takes part in: it ends when the window goes. */
 let inCall = false;
+let inLive = false;
+const shares = new ShareChoice({
+  getSources: (opts) => desktopCapturer.getSources(opts),
+  ownId: () => window?.getMediaSourceId() ?? '',
+});
 /** A code that the app was started with, until the page took it. */
 let link = codeLink(process.argv);
 const leaving = createLeaving();
@@ -53,8 +59,10 @@ function browse(address: string | null) {
 /** The host shows a notice with buttons for each request; here the window only asks for a look. */
 function attention(state: AppState) {
   const call = state.hub?.services.call;
+  const live = state.hub?.services.live;
   const now = new Set([
     ...(call?.state === 'ringing_in' && call.mode === 'call' ? [call.id] : []),
+    ...(live?.state === 'ringing_in' ? [live.id] : []),
     ...(state.hub?.prompts ?? []).map((prompt) => prompt.id),
     ...(state.nearby?.transfers ?? []).filter((t) => t.incoming && t.state === 'waiting').map((t) => t.id),
     ...(state.nearby?.access ?? []).filter((a) => a.incoming && a.state === 'waiting').map((a) => a.id),
@@ -99,8 +107,15 @@ const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
     clipboard.writeText(url);
   },
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
+  shareSources: (kind) => {
+    if (kind !== 'screen' && kind !== 'window') throw new Error('Invalid request.');
+    return shares.sources(kind);
+  },
+  shareChoose: (id) => {
+    if (typeof id !== 'string' || !id || id.length > 256 || !shares.choose(id)) throw new Error('Invalid request.');
+  },
   restartApp: async () => {
-    if (inCall) throw new Error('Lightsout is in a call.');
+    if (inCall || inLive) throw new Error('Lightsout is in a call.');
     await tidyUp();
     app.relaunch();
     app.exit(0);
@@ -118,15 +133,15 @@ async function answer(name: unknown, values: unknown[]): Promise<unknown> {
   if (typeof name === 'string' && Object.hasOwn(SYSTEM, name)) {
     const value = await SYSTEM[name]!(...values);
     follower?.refresh();
-    return name === 'clipSend' || name === 'pasteCode' ? value : {};
+    return name === 'clipSend' || name === 'pasteCode' || name === 'shareSources' ? value : {};
   }
   if (!isHostCall(name)) throw new Error('Invalid request.');
-  if (name === 'callMedia') values = [withArea(values[0])];
+  if (name === 'callMedia' || name === 'liveMedia') values = [withArea(values[0])];
   const result = await callHost(buildCall(name, values));
   leaving.note(name, values, result);
   if (name === 'connect') follower?.expect(String((result as { access?: unknown }).access), 'open');
   else if (name === 'copyControlUrl') follower?.expect(String((result as { access?: unknown }).access), 'copy');
-  else if (!['remoteEvents', 'walkieScan', 'callSignal', 'callMedia'].includes(name)) follower?.refresh();
+  else if (!['remoteEvents', 'walkieScan', 'callSignal', 'callMedia', 'liveSignal', 'liveMedia'].includes(name)) follower?.refresh();
   return shownAnswer(name, result);
 }
 
@@ -188,8 +203,11 @@ function answerWindow() {
 
 /** Ends what the window has begun. At most a second and a half: the host also ends most of it by itself. */
 function tidyUp(): Promise<unknown> {
-  const own = inCall ? [['callEnd'] as const] : [];
+  const own: [string, ...unknown[]][] = [];
+  if (inCall) own.push(['callEnd']);
+  if (inLive) own.push(['liveEnd']);
   inCall = false;
+  inLive = false;
   const all = [...leaving.take(), ...own].map(([name, ...values]) => callHost(buildCall(name, values)));
   return Promise.race([Promise.allSettled(all), new Promise((done) => { setTimeout(done, 1500); })]);
 }
@@ -201,11 +219,13 @@ function open() {
     emit(state) {
       attention(state);
       const call = state.hub?.services.call?.state;
-      const was = inCall;
+      const live = state.hub?.services.live?.state;
+      const was = inCall || inLive;
       inCall = call === 'open' || call === 'ringing_out';
+      inLive = live === 'open' || live === 'ringing_out';
       // Chromium lets a page hold its window back only after a gesture, and a call can be answered from the
       // notification without one: it is given here, so that closing always asks.
-      if (inCall && !was && window && !window.isDestroyed()) void window.webContents.executeJavaScript('0', true).catch(() => {});
+      if ((inCall || inLive) && !was && window && !window.isDestroyed()) void window.webContents.executeJavaScript('0', true).catch(() => {});
       if (window && !window.isDestroyed()) window.webContents.send(CHANNEL.state, state);
     },
     system,
@@ -247,7 +267,11 @@ if (app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => void tidyUp().then(() => app.quit()));
   void app.whenReady().then(() => {
-    lockDown(() => follower?.state.hub?.services.call?.state);
+    lockDown(
+      () => follower?.state.hub?.services.call?.state,
+      () => follower?.state.hub?.services.live?.state,
+      () => shares.take() as Electron.DesktopCapturerSource | null,
+    );
     serveInterface(join(built(), 'ui'));
     answerWindow();
     open();

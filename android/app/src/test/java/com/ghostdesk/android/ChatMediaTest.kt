@@ -1,25 +1,47 @@
 package com.ghostdesk.android
 
+import com.ghostdesk.android.chat.CHAT_BLOB
 import com.ghostdesk.android.chat.CHAT_SMALL
+import com.ghostdesk.android.chat.ChatFiles
 import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMedia
+import com.ghostdesk.android.chat.ChatService
+import com.ghostdesk.android.chat.ChatSources
 import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.PictureLook
 import com.ghostdesk.android.chat.PreparedPhoto
 import com.ghostdesk.android.chat.chatPreview
+import com.ghostdesk.android.chat.fetchTick
 import com.ghostdesk.android.chat.here
 import com.ghostdesk.android.chat.save
 import com.ghostdesk.android.chat.sendFile
 import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.chat.sendVoice
+import com.ghostdesk.android.nearby.NearbyChannel
+import com.ghostdesk.android.nearby.NearbyDevice
+import com.ghostdesk.android.nearby.NearbyGuard
+import com.ghostdesk.android.nearby.NearbyServiceAsk
+import com.ghostdesk.android.nearby.NearbyServiceHandler
+import com.ghostdesk.android.nearby.NearbyServices
+import com.ghostdesk.android.nearby.NearbyStore
+import com.ghostdesk.android.nearby.NearbyVerdict
+import com.ghostdesk.android.nearby.nearbyConnect
+import com.ghostdesk.android.nearby.receiveFiles
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -190,5 +212,198 @@ class ChatMediaTest {
         media.trim(0) { it == first }
         assertNotNull(media.file(first))
         assertNull(media.file(second))
+    }
+
+    private fun testChat(peer: ChatPeer, clock: () -> Long, store: NearbyStore): ChatService = ChatService(
+        File(folder, "${peer.name}/chat"), peer.services, { "" }, peer.owner,
+        ChatFiles(File(folder, "${peer.name}/chat"), object : ChatSources {
+            override fun source(uri: String) = null
+        }, store),
+        clock = clock
+    )
+
+    private fun fakeHolder(handler: NearbyServiceHandler): Pair<NearbyDevice, ServerSocket> {
+        val fakeServices = NearbyServices(
+            { a.name }, { "" }, { device, _, _ -> nearbyConnect(net.here, device.port, device.id, a.identity) },
+            a.trust::find, a.trust::removed, { true }, { true }, friend = { it in a.friendIds }
+        ).also { net.all.add(it); it.register(handler) }
+        val server = ServerSocket(0, 20, net.here).also(net.listeners::add)
+        background {
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                background {
+                    val visit = NearbyGuard().enter(socket.inetAddress, socket.localAddress)!!
+                    receiveFiles(socket, visit, a.identity, { true }, MemoryStore(), Recorder(), services = fakeServices)
+                }
+            }
+        }
+        return NearbyDevice(a.id, a.name, "phone", net.here, server.localPort) to server
+    }
+
+    @Test
+    fun resumeAfterCutAndAnswerWithoutFrom() {
+        val data = file("resume.bin", 4 shl 20, 11).readBytes()
+        val offer = file("resume.bin", data.size, 11)
+        assertNull(a.chat.sendFile(b.id, offer.path))
+        arrived(1)
+        val msg = b.said(a).single()
+
+        val askedFrom = LinkedBlockingQueue<Long>()
+        val mode = AtomicInteger(0) // 0: cut at 3 MiB, 1: resume with from, 2: answer without from
+        val clock = AtomicLong(0L)
+        val (fakeDevice, _) = fakeHolder(object : NearbyServiceHandler {
+            override val name = "chat"
+            override fun judge(ask: NearbyServiceAsk) = NearbyVerdict.LetIn(buildJsonObject { put("v", 2) })
+            override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
+                val from = (ask.args["from"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: -1L
+                askedFrom.add(from)
+                kotlin.concurrent.thread(isDaemon = true) {
+                    when (mode.get()) {
+                        0 -> {
+                            channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()); put("from", 0L) })
+                            var at = 0
+                            while (at < 3 shl 20) {
+                                val n = minOf(65_536, (3 shl 20) - at)
+                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
+                                at += n
+                            }
+                            Thread.sleep(100)
+                            channel.close("connection")
+                        }
+                        1 -> {
+                            channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()); put("from", from) })
+                            var at = from.toInt()
+                            while (at < data.size) {
+                                val n = minOf(65_536, data.size - at)
+                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
+                                at += n
+                            }
+                        }
+                        else -> {
+                            channel.send(buildJsonObject { put("t", "blob"); put("id", msg.id); put("size", data.size.toLong()) })
+                            var at = 0
+                            while (at < data.size) {
+                                val n = minOf(65_536, data.size - at)
+                                channel.send(CHAT_BLOB, data.copyOfRange(at, at + n), owned = true)
+                                at += n
+                            }
+                        }
+                    }
+                }
+            }
+            override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {}
+            override fun onClose(channel: NearbyChannel, reason: String) {}
+        })
+        b.chat = testChat(b, { clock.get() }, ChatDownloads(b.downloads))
+        b.chat.devicesChanged(listOf(fakeDevice))
+
+        // Part 1: cut at 3 MiB, keep partial bytes, ask again with from = 3 MiB.
+        assertNull(b.chat.fetch(a.id, msg.id))
+        assertEquals(0L, askedFrom.poll(10, TimeUnit.SECONDS))
+        net.until("paused at 3 MiB") {
+            val f = b.chat.fetches.value.singleOrNull()
+            f != null && f.state == "waiting" && f.done == (3L shl 20)
+        }
+        mode.set(1)
+        clock.addAndGet(2_000L)
+        b.chat.fetchTick()
+        assertEquals(3L shl 20, askedFrom.poll(10, TimeUnit.SECONDS))
+        net.until("resumed and saved") { b.chat.fetches.value.isEmpty() }
+        assertArrayEquals(data, File(b.downloads, "resume.bin").readBytes())
+
+        // Part 2: holder answers without from after a cut -> reader restarts at 0.
+        mode.set(0)
+        assertNull(b.chat.fetch(a.id, msg.id))
+        assertEquals(0L, askedFrom.poll(10, TimeUnit.SECONDS))
+        net.until("paused again") {
+            val f = b.chat.fetches.value.singleOrNull()
+            f != null && f.state == "waiting" && f.done == (3L shl 20)
+        }
+        mode.set(2)
+        clock.addAndGet(2_000L)
+        b.chat.fetchTick()
+        assertEquals(3L shl 20, askedFrom.poll(10, TimeUnit.SECONDS))
+        net.until("restarted and saved") { b.chat.fetches.value.isEmpty() }
+        assertArrayEquals(data, File(b.downloads, "resume.bin").readBytes())
+    }
+
+    @Test
+    fun retriesBackOffAndDeviceChangeDoesNotReset() {
+        val offer = file("retry.bin", CHAT_SMALL.toInt() + 1, 12)
+        assertNull(a.chat.sendFile(b.id, offer.path))
+        arrived(1)
+        val msg = b.said(a).single()
+
+        val clock = AtomicLong(0L)
+        val asks = AtomicInteger(0)
+        val (fakeDevice, _) = fakeHolder(object : NearbyServiceHandler {
+            override val name = "chat"
+            override fun judge(ask: NearbyServiceAsk): NearbyVerdict {
+                asks.incrementAndGet()
+                return NearbyVerdict.TurnAway("busy")
+            }
+            override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {}
+            override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {}
+            override fun onClose(channel: NearbyChannel, reason: String) {}
+        })
+        b.chat = testChat(b, { clock.get() }, ChatDownloads(b.downloads))
+        b.chat.devicesChanged(listOf(fakeDevice))
+
+        assertNull(b.chat.fetch(a.id, msg.id))
+        net.until("first refusal") { b.chat.fetches.value.singleOrNull()?.state == "waiting" }
+        assertEquals(1, asks.get())
+        // Device change does not reset backoff.
+        b.chat.devicesChanged(listOf(fakeDevice))
+        Thread.sleep(100)
+        assertEquals(1, asks.get())
+        for ((step, wait) in listOf(2_000L, 4_000L, 8_000L, 16_000L).withIndex()) {
+            val expected = step + 2
+            clock.addAndGet(wait - 1L)
+            b.chat.fetchTick()
+            Thread.sleep(80)
+            assertEquals("early before ${wait}ms", expected - 1, asks.get())
+            clock.addAndGet(1L)
+            b.chat.fetchTick()
+            net.until("refusal $expected") { asks.get() == expected && b.chat.fetches.value.singleOrNull()?.state == "waiting" }
+        }
+    }
+
+    @Test
+    fun chatSendReturnsWhileSaverWriteBlocks() {
+        val data = file("block.bin", CHAT_SMALL.toInt() + 1, 13).readBytes()
+        val offer = file("block.bin", data.size, 13)
+        assertNull(a.chat.sendFile(b.id, offer.path))
+        arrived(1)
+        val msg = b.said(a).single()
+
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val store = object : NearbyStore {
+            override fun freeBytes() = Long.MAX_VALUE
+            override fun create(name: String) = object : NearbyStore.Saver {
+                private val bytes = ByteArrayOutputStream()
+                private val target = File(b.downloads.apply { mkdirs() }, name)
+                override fun write(buffer: ByteArray, count: Int) {
+                    if (entered.count > 0) {
+                        entered.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                    }
+                    bytes.write(buffer, 0, count)
+                }
+                override fun commit() = target.writeBytes(bytes.toByteArray())
+                override fun discard() {}
+                override val location: String get() = target.path
+            }
+        }
+        b.chat = testChat(b, { System.nanoTime() / 1_000_000 }, store)
+        b.chat.devicesChanged(listOf(a.device))
+        assertNull(b.chat.fetch(a.id, msg.id))
+        assertTrue("saver write started", entered.await(10, TimeUnit.SECONDS))
+        val began = System.nanoTime()
+        assertNull(b.chat.send(a.id, "still responsive"))
+        val tookMs = (System.nanoTime() - began) / 1_000_000
+        assertTrue("chat.send blocked for ${tookMs}ms", tookMs < 500L)
+        release.countDown()
+        net.until("saved after unblock") { b.chat.fetches.value.isEmpty() }
     }
 }

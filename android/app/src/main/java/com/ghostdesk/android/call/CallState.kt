@@ -17,7 +17,10 @@ import com.ghostdesk.android.nearby.NearbyRelation
 
 enum class CallPhase { IDLE, RINGING_OUT, RINGING_IN, OPEN }
 
-data class CallMedia(val mic: Boolean = false, val cam: Boolean = false, val screen: Boolean = false, val w: Int = 0, val h: Int = 0)
+data class CallMedia(
+    val mic: Boolean = false, val cam: Boolean = false, val screen: Boolean = false,
+    val w: Int = 0, val h: Int = 0, val what: String = ""
+)
 
 sealed interface CallSignal {
     data class Sdp(val type: String, val sdp: String) : CallSignal
@@ -45,7 +48,11 @@ data class CallState(
     /** A friend out of reach is looked for over the Internet: "Looking for {name}…". */
     val looking: Boolean = false,
     /** The other side is a device of this phone's owner. */
-    val own: Boolean = false
+    val own: Boolean = false,
+    /** "view" or "control": what a live screen asks for (R21). */
+    val want: String = "control",
+    /** "screen", "window" or "": what this side shares. */
+    val what: String = ""
 ) {
     /** A friend asks to see and control this phone, and its owner has not agreed. */
     val friendLook: Boolean get() = screenMode && incoming && !own && phase == CallPhase.RINGING_IN
@@ -146,18 +153,22 @@ internal fun judgeCall(people: CallPeople, ask: NearbyServiceAsk, busy: Boolean,
     fun away(reason: String) = NearbyVerdict.TurnAway(reason)
     if (ask.args.num("v") != 1L || !hex16(ask.args.str("call")) || mode != "call" && mode != "screen") return away("invalid")
     // A look at a screen: an own device without ringing; a friend's rings until its owner agreed.
-    if (mode == "screen") return when (ask.relation) {
-        NearbyRelation.OWN -> when {
-            locked -> away("locked")
-            busy -> away("busy")
-            else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", false) })
+    if (mode == "screen") {
+        val want = if ("want" in ask.args) ask.args.str("want") else "control"
+        if (want != "view" && want != "control") return away("invalid")
+        return when (ask.relation) {
+            NearbyRelation.OWN -> when {
+                locked -> away("locked")
+                busy -> away("busy")
+                else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", false) })
+            }
+            NearbyRelation.FRIEND -> when {
+                contactOf(people, ask).third -> away("hidden")
+                busy -> away("busy")
+                else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", true) })
+            }
+            else -> away("unpaired")
         }
-        NearbyRelation.FRIEND -> when {
-            contactOf(people, ask).third -> away("hidden")
-            busy -> away("busy")
-            else -> NearbyVerdict.LetIn(buildJsonObject { put("ring", true) })
-        }
-        else -> away("unpaired")
     }
     val (_, talk, blocked) = contactOf(people, ask)
     return when {

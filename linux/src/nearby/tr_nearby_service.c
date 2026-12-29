@@ -1,5 +1,6 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
+#include "tr_reach.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -398,7 +399,9 @@ bool tr_nearby_channel_open(tr_nearby_t *n, const char *device_id, const char *s
         why = "Not enough memory.";
     } else if (!(j->service = service ? find(n, service) : NULL)) {
         why = "That service is not available.";
-    } else if (!tr_nearby_target(n, device_id, &j->target, name, type, user)) {
+    } else if (!(strcmp(j->service->name, "reach") == 0 &&
+                 tr_reach_given_target(n, device_id, &j->target, name, type, user)) &&
+               !tr_nearby_target(n, device_id, &j->target, name, type, user)) {
         why = "That device is no longer nearby.";
     } else {
         const char *args = args_json ? args_json : "{}";

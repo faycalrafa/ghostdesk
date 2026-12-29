@@ -3,6 +3,7 @@
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #include "test_chat_sides.h"
 
+#include "services/gd_chat_internal.h"
 #include "services/gd_chat_media.h"
 
 #include <dirent.h>
@@ -157,15 +158,66 @@ static void test_wrong_hash(void) {
     stop_two();
 }
 /* Why the channel that refused() opened was closed; its tag is the flag. */
-static atomic_int g_turned;
-static char g_reason[17];
+static atomic_int g_turned, g_cut_closed;
+static atomic_bool g_did_cut, g_strip_from_next, g_retry_has_from;
+static atomic_uint_fast64_t g_cut_bytes, g_cut_limit;
+static atomic_int_fast64_t g_retry_from;
+static _Atomic(tr_nearby_channel_t *) g_cut_ch;
+static char g_reason[17], g_watch_id[128];
 static void (*g_close)(void *, tr_nearby_channel_t *, const char *);
+static void (*g_open)(void *, tr_nearby_channel_t *, const tr_nearby_service_ask_t *, const tr_jv_t *);
 static void note_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
     bool ours = tr_nearby_channel_tag(ch) == &g_turned;
+    bool cut = ch == atomic_load(&g_cut_ch);
     g_close(user, ch, reason);
+    if (cut) atomic_store(&g_cut_closed, 1);
     if (!ours) return;
     snprintf(g_reason, sizeof(g_reason), "%s", reason);
     atomic_store(&g_turned, 1);
+}
+static void cut_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
+    bool watch = !atomic_load(&g_did_cut) && tr_nearby_channel_tag(ch) && kind == 0x70;
+    bool on_cut = ch == atomic_load(&g_cut_ch) && kind == 0x70;
+    g_packets(user, ch, kind, data, len);
+    if (!watch && !on_cut) return;
+    uint64_t got = atomic_fetch_add(&g_cut_bytes, len) + len;
+    if (watch && got >= atomic_load(&g_cut_limit)) {
+        atomic_store(&g_cut_ch, ch);
+        atomic_store(&g_did_cut, true);
+        tr_nearby_channel_close(ch, "connection");
+    }
+}
+static void watch_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
+                       const tr_jv_t *answer_args) {
+    const char *fetch = tr_nearby_channel_incoming(ch) ? tr_jv_str(tr_jv_get(ask->args, "fetch"), "") : "";
+    if (fetch[0] && strcmp(fetch, g_watch_id) == 0 && atomic_load(&g_did_cut)) {
+        const tr_jv_t *fv = tr_jv_get(ask->args, "from");
+        atomic_store(&g_retry_has_from, fv != NULL);
+        atomic_store(&g_retry_from, fv ? tr_jv_i64(fv, -1) : -1);
+        if (atomic_load(&g_strip_from_next)) {
+            atomic_store(&g_strip_from_next, false);
+            tr_card_t card;
+            bool ok = tr_card_parse(tr_jv_get(ask->args, "person"), &card);
+            assert(ok);
+            tr_jb_t jb;
+            tr_jb_init(&jb, 1024);
+            tr_jb_obj_begin(&jb);
+            tr_jb_kv_int(&jb, "v", 2);
+            tr_jb_key(&jb, "person");
+            tr_card_json(&jb, &card);
+            tr_jb_kv_str(&jb, "fetch", fetch);
+            tr_jb_obj_end(&jb);
+            char *json = tr_jb_take(&jb, NULL);
+            tr_jv_t *stripped = tr_json_parse(json, strlen(json));
+            free(json);
+            tr_nearby_service_ask_t copy = *ask;
+            copy.args = stripped;
+            g_open(user, ch, &copy, answer_args);
+            tr_json_free(stripped);
+            return;
+        }
+    }
+    g_open(user, ch, ask, answer_args);
 }
 /* Before any channel of this side exists. */
 static void listen_closes(side_t *s) {
@@ -197,24 +249,46 @@ static void test_large(void) {
     two_friends("la", "lb");
     fresh(&g_e, "le");
     listen_closes(&g_b), listen_closes(&g_e);
-    const size_t over = SMALL_MAX + 1, big = 6u << 20;
-    char one[600], two[600], sha[65], media[600], id[128], other[128];
+    const size_t over = SMALL_MAX + 1, big = 8u << 20, old_sz = SMALL_MAX + 101;
+    char one[600], two[600], three[600], sha[65], media[600], id[128], other[128], old_id[128];
     snprintf(one, sizeof(one), "%s", in_root("over.bin"));
     snprintf(two, sizeof(two), "%s", in_root("big.bin"));
-    fill_file(one, over, 4), fill_file(two, big, 5);
-    assert(send_file(one) == 200 && send_file(two) == 200);
+    snprintf(three, sizeof(three), "%s", in_root("old.bin"));
+    fill_file(one, over, 4), fill_file(two, big, 5), fill_file(three, old_sz, 6);
+    assert(send_file(one) == 200 && send_file(two) == 200 && send_file(three) == 200);
     meet_both();
-    WAIT(is(&g_b, over, "state", "read") && is(&g_b, big, "state", "read"));
+    WAIT(is(&g_b, over, "state", "read") && is(&g_b, big, "state", "read") && is(&g_b, old_sz, "state", "read"));
     assert(is(&g_b, over, "holder", g_a.id) && is(&g_b, over, "sha", ""));
     digest(one, sha);
     media_path(&g_b, sha, media);
     assert(!there(media));
-    field(&g_b, big, "id", id), field(&g_b, over, "id", other);
+    field(&g_b, big, "id", id), field(&g_b, over, "id", other), field(&g_b, old_sz, "id", old_id);
     assert(refused(&g_e, id));   /* a stranger */
     assert(refused(&g_b, PEER)); /* an unknown message */
+    tr_nearby_service_t *sa = chat_service(&g_a), *sb = chat_service(&g_b);
+    g_open = sa->on_open, sa->on_open = watch_open;
+    g_packets = sb->on_packet, sb->on_packet = cut_packet;
+    snprintf(g_watch_id, sizeof(g_watch_id), "%s", id);
+    atomic_store(&g_did_cut, false), atomic_store(&g_cut_closed, 0), atomic_store(&g_cut_ch, NULL);
+    atomic_store(&g_cut_bytes, 0), atomic_store(&g_cut_limit, 3u << 20);
+    atomic_store(&g_retry_has_from, false), atomic_store(&g_retry_from, -1);
     assert(on_b("fetch", id) == 200);
+    WAIT(atomic_load(&g_cut_closed));
+    gd_services_changed(atomic_load(&g_b.services));
     WAIT(is_saved(&g_b, id));
+    uint64_t cut_at = atomic_load(&g_cut_bytes);
+    assert(atomic_load(&g_retry_has_from) && cut_at >= (3u << 20) && (uint64_t)atomic_load(&g_retry_from) == cut_at);
     check_saved(&g_b, id, two);
+    /* An answer without `from` starts again at 0 and produces the same file. */
+    snprintf(g_watch_id, sizeof(g_watch_id), "%s", old_id);
+    atomic_store(&g_did_cut, false), atomic_store(&g_cut_closed, 0), atomic_store(&g_cut_ch, NULL);
+    atomic_store(&g_cut_bytes, 0), atomic_store(&g_cut_limit, 200u << 10);
+    atomic_store(&g_strip_from_next, true);
+    assert(on_b("fetch", old_id) == 200);
+    WAIT(atomic_load(&g_cut_closed));
+    gd_services_changed(atomic_load(&g_b.services));
+    WAIT(is_saved(&g_b, old_id));
+    check_saved(&g_b, old_id, three);
     struct utimbuf old = {.actime = 1000, .modtime = 1000}; /* the same bytes, another time */
     assert(utime(one, &old) == 0 && refused(&g_b, other));
     fill_file(two, big + 1, 5); /* another size */
@@ -222,6 +296,65 @@ static void test_large(void) {
     usleep(1500 * 1000);
     assert(!is_saved(&g_b, other) && on_b("fetch-stop", other) == 200);
     stop_side(&g_e), stop_two();
+}
+/* A holder that refuses five times is asked at 2, 4, 8, 16, 32 s, not at a device change. */
+static atomic_int_fast64_t g_fake_now;
+static atomic_int g_refuse_asks, g_refuse_closed;
+static char g_refuse_id[128];
+static void (*g_refuse_orig_open)(void *, tr_nearby_channel_t *, const tr_nearby_service_ask_t *, const tr_jv_t *);
+static void (*g_refuse_orig_close)(void *, tr_nearby_channel_t *, const char *);
+static int64_t fake_clock(void) { return atomic_load(&g_fake_now); }
+static void refuse_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
+                        const tr_jv_t *answer_args) {
+    const char *fetch = tr_nearby_channel_incoming(ch) ? tr_jv_str(tr_jv_get(ask->args, "fetch"), "") : "";
+    if (fetch[0] && strcmp(fetch, g_refuse_id) == 0) {
+        int n = atomic_fetch_add(&g_refuse_asks, 1);
+        if (n < 5) {
+            tr_nearby_channel_close(ch, "busy");
+            return;
+        }
+    }
+    g_refuse_orig_open(user, ch, ask, answer_args);
+}
+static void refuse_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
+    bool ours = !tr_nearby_channel_incoming(ch) && tr_nearby_channel_tag(ch) != NULL;
+    g_refuse_orig_close(user, ch, reason);
+    if (ours) atomic_fetch_add(&g_refuse_closed, 1);
+}
+static void test_retries(void) {
+    two_friends("ra", "rb");
+    char path[600], id[128];
+    snprintf(path, sizeof(path), "%s", in_root("retry.bin"));
+    fill_file(path, SMALL_MAX + 1, 10);
+    assert(send_file(path) == 200);
+    meet_both();
+    WAIT(is(&g_b, SMALL_MAX + 1, "state", "read"));
+    field(&g_b, SMALL_MAX + 1, "id", id);
+    snprintf(g_refuse_id, sizeof(g_refuse_id), "%s", id);
+    tr_nearby_service_t *sa = chat_service(&g_a), *sb = chat_service(&g_b);
+    g_refuse_orig_open = sa->on_open, sa->on_open = refuse_open;
+    g_refuse_orig_close = sb->on_close, sb->on_close = refuse_close;
+    atomic_store(&g_refuse_asks, 0), atomic_store(&g_refuse_closed, 0);
+    int64_t t = 100000;
+    atomic_store(&g_fake_now, t);
+    gd_chat_fetch_test_clock(fake_clock);
+    assert(on_b("fetch", id) == 200);
+    WAIT(atomic_load(&g_refuse_asks) == 1 && atomic_load(&g_refuse_closed) == 1);
+    static const int64_t waits[] = {2000, 4000, 8000, 16000, 32000};
+    for (size_t i = 0; i < 5; ++i) {
+        t += waits[i];
+        atomic_store(&g_fake_now, t - 1);
+        gd_services_changed(atomic_load(&g_b.services));
+        usleep(120 * 1000);
+        assert(atomic_load(&g_refuse_asks) == (int)i + 1);
+        atomic_store(&g_fake_now, t);
+        gd_services_changed(atomic_load(&g_b.services));
+        if (i < 4) WAIT(atomic_load(&g_refuse_asks) == (int)i + 2 && atomic_load(&g_refuse_closed) == (int)i + 2);
+        else WAIT(atomic_load(&g_refuse_asks) == 6 && is_saved(&g_b, id));
+    }
+    check_saved(&g_b, id, path);
+    gd_chat_fetch_test_clock(NULL);
+    stop_two();
 }
 /* A name from the other side is text: it is stored as sent and saved inside Downloads only. */
 static void test_name(void) {
@@ -289,6 +422,7 @@ int main(void) {
     test_small();
     test_wrong_hash();
     test_large();
+    test_retries();
     test_name();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

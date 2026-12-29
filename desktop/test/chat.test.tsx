@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { linkOf, webAddress } from '../src/main/system.ts';
-import type { AppState, ChatMessage } from '../src/shared/api.ts';
+import type { AppState, Chat, ChatMessage } from '../src/shared/api.ts';
 import { ChatList, askText, chatEntries } from '../src/ui/chat/ChatList.tsx';
 import { ThreadPage } from '../src/ui/chat/Thread.tsx';
 import { fitting } from '../src/ui/chat/Composer.tsx';
 import { FileRow } from '../src/ui/chat/Media.tsx';
 import { faceOf } from '../src/ui/parts/Face.ts';
+import { size } from '../src/ui/format.ts';
 import { FILES_AT_ONCE, within } from '../src/ui/chat/photo.ts';
 import emoji from '../../web/emoji.json';
 import { contactOf, knownDevices } from '../src/ui/devices/deviceModel.ts';
@@ -110,6 +111,24 @@ test('a large picture sent as a file shows its small picture, and no longer once
   const row = (more = {}) => renderToStaticMarkup(<FileRow contact={'7'.repeat(32)} message={offer(more)} chat={chat} name="Samira" />);
   expect(row()).toContain('src="data:image/jpeg;base64,/9j/AAAA"');
   expect(row({ lost: true })).not.toContain('<img');
+});
+
+test('a fetch row shows waiting, paused, running with and without speed, and failure reasons', () => {
+  const id = '5'.repeat(32);
+  const longName = 'A'.repeat(60);
+  const offer = { id, out: false, text: '', at: 1, state: 'read', kind: 'file', mine: '', theirs: '',
+    file: { name: 'archive.tar', mime: 'application/x-tar', size: 5_000_000, holder: '6'.repeat(32), here: false, saved: false } } as unknown as ChatMessage;
+  const row = (fetch: object, who = 'Samira') => renderToStaticMarkup(
+    <FileRow contact={'7'.repeat(32)} message={offer} chat={{ ...chat, fetches: [{ message: id, ...fetch } as Chat['fetches'][number]] }} name={who} />,
+  );
+  const done = size(1_000_000), total = size(5_000_000), speed = size(524_288);
+  expect(row({ done: 0, total: 5_000_000, state: 'waiting', why: '', speed: 0 })).toContain("Waiting for Samira&#x27;s device");
+  expect(row({ done: 1_000_000, total: 5_000_000, state: 'waiting', why: '', speed: 0 })).toContain(`Paused at ${done}. Waiting for Samira&#x27;s device`);
+  expect(row({ done: 1_000_000, total: 5_000_000, state: 'waiting', why: '', speed: 0 }, longName)).toContain(`Paused at ${done}. Waiting for ${longName}&#x27;s device`);
+  expect(row({ done: 1_000_000, total: 5_000_000, state: 'running', why: '', speed: 0 })).toContain(`${done} / ${total}</span>`);
+  expect(row({ done: 1_000_000, total: 5_000_000, state: 'running', why: '', speed: 524_288 })).toContain(`${done} / ${total} · ${speed}/s</span>`);
+  expect(row({ done: 0, total: 5_000_000, state: 'failed', why: 'space', speed: 0 })).toContain('Not enough free space.');
+  expect(row({ done: 0, total: 5_000_000, state: 'failed', why: 'storage', speed: 0 })).toContain('The file could not be saved.');
 });
 
 test('a photo is made at most 1600 wide, and the picker has eight groups', () => {

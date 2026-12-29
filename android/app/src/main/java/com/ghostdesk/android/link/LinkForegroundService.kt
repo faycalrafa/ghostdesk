@@ -72,7 +72,7 @@ internal class BrowserLinkHub(private val context: Context) {
 
     private val link = BrowserLink(
         SystemClock::elapsedRealtime, { System.currentTimeMillis() / 1000 },
-        { ByteArray(32).also(random::nextBytes) }, { calls.state.value.phase != CallPhase.IDLE },
+        { ByteArray(32).also(random::nextBytes) }, { calls.state.value.phase != CallPhase.IDLE || NearbyHub.live.state.value.phase != CallPhase.IDLE },
         { text -> wire?.send(text) }, { signal -> peer?.take(signal) }
     )
     val shown get() = link.shown

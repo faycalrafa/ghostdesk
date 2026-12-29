@@ -69,6 +69,9 @@ bool tr_ble_should_connect(bool has_key, const uint8_t key[TR_BLE_KEY_LEN], uint
 
 /* ---- B2 L2CAP LE CoC sockets (tr_ble_l2cap.c) ---- */
 
+/* True when getsockopt(BT_MODE) returned BT_MODE_LE_FLOWCTL (3) or option unsupported. */
+bool tr_ble_mode_ok(int rc, int err, uint8_t mode);
+
 /* Non-blocking L2CAP listener on PSM 0 (kernel assigns >= 0x80). Returns fd or -1. */
 int tr_ble_l2cap_listen(uint16_t *out_psm);
 

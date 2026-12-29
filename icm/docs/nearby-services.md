@@ -77,7 +77,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 - `{"t":"seen","ids":[1–200]}` for messages read here and not yet told; answer `{"t":"seenok","ids"}` sets `told`. Only for contacts that are not blocked.
 - **Large file**: a channel of its own, `args` `{"v":2,"person":card,"fetch":message id}`, never over Bluetooth (`slow`). Let in only when the asker's person has that message in its
   conversation and this device is its `holder`, else `missing`; one per device, else `busy`. Then `{"t":"blob","id","size"}`, `0x70` packets of at most 262 143 bytes, `bye` `ended`.
-  The file's size and mtime must be those noted when it was sent, else `missing`.
+  The file's size and mtime must be those noted when it was sent, else `missing`. Resumed and paced since 3.4: R20 of `reach.md`.
 - The channel closes after 15 s without a message or an ack. A side that then still has a message waiting
   asks for a new one at once; after any other ending it waits until the device appears or a channel opens.
 

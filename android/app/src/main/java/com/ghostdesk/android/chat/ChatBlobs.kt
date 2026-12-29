@@ -5,6 +5,7 @@ import com.ghostdesk.android.nearby.NearbyPacket
 import java.io.InputStream
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,29 +22,33 @@ private const val WAIT_MS = 20_000L // without a packet of the file
 private const val BACKLOG_MAX = 1 shl 20
 private const val CHUNK = 65_536
 private const val BT_CHUNK = 4096
-private const val LINGER_MS = 30_000L // a fetched file: the reader ends the channel
+private const val LINGER_MS = 180_000L // an older reader without `from` ends the channel
+private const val ACK_TIMEOUT_MS = 60_000L
+private const val MIN_PART_CHUNK = 4096
 
 private val timer = ScheduledThreadPoolExecutor(1) { Thread(it, "chat-wait").apply { isDaemon = true } }.apply {
     setKeepAliveTime(10, TimeUnit.SECONDS)
     allowCoreThreadTimeOut(true)
 }
 
-private fun say(channel: NearbyChannel, type: String, id: String, size: Long = 0) {
+private fun say(channel: NearbyChannel, type: String, id: String, size: Long = 0, from: Long = -1L) {
     channel.send(buildJsonObject {
         put("t", type)
         put("id", id)
         if (size > 0) put("size", size)
+        if (from >= 0) put("from", from)
     })
 }
 
 /** Guarded by the service. */
 internal class ChatBlobs(private val chat: ChatService) {
-    class Job(val channel: NearbyChannel, val message: String, val contact: String, val fetch: Boolean) {
-        @Volatile
-        var stop = false
-
-        @Volatile
-        var sent = false
+    class Job(
+        val channel: NearbyChannel, val message: String, val contact: String, val fetch: Boolean,
+        val size: Long = 0L, val from: Long = 0L, val paced: Boolean = false
+    ) {
+        @Volatile var stop = false
+        @Volatile var sent = false
+        val acked = AtomicLong(from)
     }
 
     /** A received message that waits for its small file: one for each channel. */
@@ -57,42 +62,78 @@ internal class ChatBlobs(private val chat: ChatService) {
     private val wants = mutableMapOf<NearbyChannel, Want>()
 
     /** Takes [stream]. */
-    fun send(channel: NearbyChannel, contact: String, id: String, stream: InputStream, size: Long, fetch: Boolean) {
-        val job = Job(channel, id, contact, fetch)
+    fun send(
+        channel: NearbyChannel, contact: String, id: String, stream: InputStream, size: Long, fetch: Boolean,
+        from: Long = 0L, paced: Boolean = false
+    ) {
+        val job = Job(channel, id, contact, fetch, size, from, paced)
         jobs.add(job)
         thread(name = "chat-send", isDaemon = true) {
-            try {
-                stream.use { bytes(job, it, size) }
-            } catch (_: Exception) {
-                channel.close("ended") // the file cannot be read any more
-            }
+            try { stream.use { bytes(job, it, size) } } catch (_: Exception) { channel.close("ended") }
             synchronized(chat) { jobs.remove(job) }
         }
     }
 
+    /** A receipt (0x71) from the reader of a paced fetch. */
+    fun got(channel: NearbyChannel, total: Long) {
+        val job = synchronized(chat) { jobs.find { it.channel === channel && it.fetch && it.paced } } ?: return
+        job.acked.updateAndGet { if (total > it && total <= job.size) total else it }
+    }
+
+    private fun skipTo(stream: InputStream, from: Long): Boolean {
+        var skipped = 0L
+        while (skipped < from) {
+            val n = stream.skip(from - skipped)
+            if (n > 0) skipped += n else if (stream.read() < 0) return false else skipped++
+        }
+        return true
+    }
+
+    private fun sendPaced(job: Job, stream: InputStream, size: Long, limit: Int) {
+        val channel = job.channel
+        if (job.from < 0 || job.from >= size || !skipTo(stream, job.from)) return channel.close("missing")
+        val buffer = ByteArray(CHUNK)
+        val pace = ChatPace(job.from)
+        var lastAcked = job.from
+        var lastAckAt = chat.clock()
+        var sent = job.from
+        say(channel, "blob", job.message, size, job.from)
+        while ((sent < size || job.acked.get() < size) && !job.stop && channel.open.value) {
+            val now = chat.clock()
+            val ack = job.acked.get()
+            if (ack > lastAcked) { pace.got(ack, now); lastAcked = ack; lastAckAt = now }
+            if (now - lastAckAt >= ACK_TIMEOUT_MS) break
+            val room = pace.room()
+            var want = pace.packet()
+            if (room < want && room >= MIN_PART_CHUNK) want = room // Addendum 5d
+            if (sent >= size || room < want || channel.backlog >= limit) { Thread.sleep(5); continue }
+            val n = stream.read(buffer, 0, minOf(want.toLong(), size - sent).toInt())
+            if (n <= 0 || !channel.send(CHAT_BLOB, buffer.copyOf(n), owned = true)) break
+            sent += n
+            pace.sent(n, now)
+        }
+        job.sent = true
+        channel.close("ended")
+    }
+
     private fun bytes(job: Job, stream: InputStream, size: Long) {
         val channel = job.channel
-        val chunk = if (channel.overBluetooth) BT_CHUNK else if (job.fetch) NearbyPacket.MAX - 1 else CHUNK
         val limit = minOf(BACKLOG_MAX, channel.queueBytes / 2)
+        if (job.fetch && job.paced) return sendPaced(job, stream, size, limit)
+        val chunk = if (channel.overBluetooth) BT_CHUNK else if (job.fetch) NearbyPacket.MAX - 1 else CHUNK
         val buffer = ByteArray(chunk)
         say(channel, "blob", job.message, size)
         var left = size
         while (left > 0 && !job.stop && channel.open.value) {
-            if (channel.backlog >= limit) {
-                Thread.sleep(20)
-                continue
-            }
+            if (channel.backlog >= limit) { Thread.sleep(20); continue }
             val n = stream.read(buffer, 0, minOf(left, chunk.toLong()).toInt())
-            if (n <= 0 || !channel.send(CHAT_BLOB, buffer.copyOf(n))) break
+            if (n <= 0 || !channel.send(CHAT_BLOB, buffer.copyOf(n), owned = true)) break
             left -= n
         }
         job.sent = true // before `end`: the reader may ask again right after it
         if (!job.fetch) return say(channel, "end", job.message)
         var waited = 0L
-        while (left == 0L && waited < LINGER_MS && !job.stop && channel.open.value) {
-            Thread.sleep(20)
-            waited += 20
-        }
+        while (left == 0L && waited < LINGER_MS && !job.stop && channel.open.value) { Thread.sleep(20); waited += 20 }
         channel.close("ended")
     }
 

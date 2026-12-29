@@ -53,7 +53,9 @@ export interface ChatFile {
   here?: boolean; saved?: boolean;
 }
 export type CallWhat = 'screen' | 'control';
-export interface CallMedia { mic: boolean; cam: boolean; screen: boolean; w: number; h: number }
+export type ShareKind = 'screen' | 'window';
+export type LiveWant = 'view' | 'control';
+export interface CallMedia { mic: boolean; cam: boolean; screen: boolean; w: number; h: number; what?: ShareKind }
 /** One description or candidate of the other side; `n` only grows. */
 export interface CallSignal {
   n: number; type: 'sdp' | 'ice';
@@ -78,6 +80,7 @@ export interface Call {
   looking?: boolean;
   ice: unknown[]; seq: number; signals: CallSignal[];
 }
+export interface Live extends Call { want?: LiveWant }
 export interface ChatMessage {
   id: string; out: boolean; text: string; at: number; state: MessageState;
   /** Absent for a text. */
@@ -97,6 +100,7 @@ export interface Thread {
 }
 export interface Fetch {
   message: string; done: number; total: number; state: 'waiting' | 'running' | 'failed'; why: string;
+  speed?: number;
 }
 export interface Chat {
   threads: Thread[];
@@ -199,6 +203,7 @@ export interface Services {
   net?: NetState;
   chat?: Chat;
   call?: Call;
+  live?: Live;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };
   folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null };
   walkie?: Walkie;

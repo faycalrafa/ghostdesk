@@ -333,7 +333,6 @@ void tr_reach_review(struct tr_reach *r) {
     for (size_t i = 0; i < REACH_GIVEN_MAX; ++i) {
         if (!r->given[i].until_ms || tr_nearby_now_ms() < r->given[i].until_ms) continue;
         forget_given_locked(&r->given[i]);
-        news = true;
     }
     for (size_t i = 0; i < REACH_LINKS_MAX; ++i) {
         const reach_link_t *l = r->links[i];
@@ -354,6 +353,26 @@ void tr_reach_review(struct tr_reach *r) {
     if (news) tr_reach_sync_routes(r);
 }
 
+bool tr_reach_given_target(tr_nearby_t *n, const char *id, tr_nearby_target_t *to, char name[64], char type[8],
+                           char user[64]) {
+    struct tr_reach *r = n->reach;
+    if (!r || !id) return false;
+    int64_t now = tr_nearby_now_ms();
+    pthread_mutex_lock(&r->mu);
+    const reach_given_t *g = given_locked(r, id);
+    bool ok = g && g->fd >= 0 && now < g->until_ms;
+    if (ok) {
+        *to = (tr_nearby_target_t){0};
+        snprintf(to->id, sizeof(to->id), "%s", g->peer.id);
+        to->routes[TR_NEARBY_REACH] = (tr_nearby_route_t){.seen_ms = now, .given = true};
+        snprintf(name, 64, "%s", g->peer.name);
+        snprintf(type, 8, "%s", strcmp(g->peer.type, "phone") == 0 ? "phone" : "desktop");
+        snprintf(user, 64, "%s", g->peer.user);
+    }
+    pthread_mutex_unlock(&r->mu);
+    return ok;
+}
+
 bool tr_reach_link(tr_nearby_t *n, const tr_reach_peer_t *peer, int fd) {
     struct tr_reach *r = n->reach;
     if (!r) {
@@ -370,12 +389,10 @@ bool tr_reach_link(tr_nearby_t *n, const tr_reach_peer_t *peer, int fd) {
         close(fd);
         return false;
     }
-    tr_reach_sync_routes(r);
     char args[64], id[17], err[96];
     tr_reach_args_text(r, args);
     if (tr_nearby_channel_open(n, peer->id, "reach", args, NULL, id, err, sizeof(err))) return true;
     (void)tr_reach_drop_given(r, peer->id);
-    tr_reach_sync_routes(r);
     return false;
 }
 

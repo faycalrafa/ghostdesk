@@ -31,6 +31,7 @@ static const char k_unit_text[] =
     "ExecStart=/usr/bin/ghostdesk up --foreground\n"
     "Restart=on-failure\n"
     "RestartSec=2\n"
+    "TimeoutStopSec=20\n"
     "\n"
     "[Install]\n"
     "WantedBy=graphical-session.target default.target\n";

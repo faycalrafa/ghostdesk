@@ -200,6 +200,29 @@
    "screen": {
     "shots": []
    },
+   "live": {
+    "state": "idle",
+    "id": "",
+    "mode": "screen",
+    "want": "view",
+    "contact": "",
+    "name": "",
+    "device": "",
+    "incoming": false,
+    "ask": "",
+    "asked": "",
+    "given": false,
+    "got": false,
+    "refused": 0,
+    "stops": 0,
+    "since": 0,
+    "media": { "mic": false, "cam": false, "screen": false, "w": 0, "h": 0 },
+    "theirs": { "mic": false, "cam": false, "screen": false, "w": 0, "h": 0 },
+    "why": "",
+    "ice": [],
+    "seq": 0,
+    "signals": []
+   },
    "net": {
     "on": false, "state": "off", "relays": 0, "dht": false, "nat": "", "relayList": [],
     "directory": {

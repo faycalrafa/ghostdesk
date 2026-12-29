@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ghostdesk.android.call.CallMedia
+import com.ghostdesk.android.call.CallPhase
+import com.ghostdesk.android.call.CallState
 import com.ghostdesk.android.cast.CastPhase
 import com.ghostdesk.android.cast.CastReceiver
 import com.ghostdesk.android.cast.CastState
@@ -37,6 +40,7 @@ import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyPaired
 import com.ghostdesk.android.ui.av.AvScreen
 import com.ghostdesk.android.ui.av.Speaker
+import com.ghostdesk.android.ui.call.CallBar
 import com.ghostdesk.android.ui.cast.CastChoice
 import com.ghostdesk.android.ui.cast.Casting
 import com.ghostdesk.android.ui.folders.DeviceFolders
@@ -52,6 +56,9 @@ import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.PersonActions
 import com.ghostdesk.android.ui.hub.HubScreen
 import com.ghostdesk.android.ui.hub.hubGroups
+import com.ghostdesk.android.ui.live.LiveAskDialog
+import com.ghostdesk.android.ui.live.LiveBar
+import com.ghostdesk.android.ui.live.LiveScreenView
 import com.ghostdesk.android.ui.settings.AboutPage
 import com.ghostdesk.android.ui.settings.AccountPage
 import com.ghostdesk.android.ui.settings.AppearancePage
@@ -355,5 +362,50 @@ class MainScreensTest {
         screens.show { AvScreen("9".repeat(32)) {} }
         screens.await("This device is offline")
         screens.picture("sound-offline")
+    }
+
+    @Test
+    fun live() {
+        val longName = "Alexandria Bartholomew-Montgomery-Fitzwilliam-Richardson PC!"
+        val openState = CallState(
+            phase = CallPhase.OPEN, id = "live1", contact = "1".repeat(32), name = "Karim's laptop",
+            device = "1".repeat(32), screenMode = true, theirs = CallMedia(screen = true, what = "screen")
+        )
+        fun showLive(
+            name: String, state: CallState = openState, mode: ThemeMode = ThemeMode.DARK, fontScale: Float = 1f,
+            fps: Int = 0, ms: Int = 0, slow: Boolean = false
+        ) {
+            screens.close()
+            screens.show(mode, fontScale) {
+                LiveScreenView(state, null, null, false, fps, ms, slow, {}, {}, {})
+            }
+            screens.await("${state.name}'s screen")
+            screens.picture(name)
+        }
+        showLive("live-open", openState, fps = 30, ms = 24)
+        screens.assertUsable("Back", "Stop")
+        showLive("live-open-light", openState, ThemeMode.LIGHT, fps = 30, ms = 24)
+        showLive("live-controlled", openState.copy(got = true), fps = 60, ms = 12)
+        showLive("live-slow", openState, slow = true)
+        showLive("live-window", openState.copy(theirs = CallMedia(screen = true, what = "window")), fps = 24, ms = 32)
+        showLive("live-long-font200", openState.copy(name = longName, got = true), fontScale = 2f, fps = 30, ms = 24)
+        screens.close()
+        screens.show(ThemeMode.DARK) {
+            Column(Modifier.fillMaxSize()) {
+                CallBar("Karim", "01:12") {}
+                LiveBar("Karim's laptop", shown = false, top = false, onBack = {}, onStop = {})
+                Box(Modifier.weight(1f))
+            }
+        }
+        screens.await("Karim's laptop's screen is open")
+        screens.picture("live-both-bars")
+        screens.close()
+        screens.show(ThemeMode.DARK) { LiveAskDialog("Karim", control = false, "view", {}, {}) }
+        screens.await("Karim wants to see this screen.")
+        screens.picture("live-ask-view")
+        screens.close()
+        screens.show(ThemeMode.LIGHT) { LiveAskDialog("Karim", control = true, "ctrl", {}, {}) }
+        screens.await("Karim wants to see and control this phone. Your whole screen is shown.")
+        screens.picture("live-ask-control-light")
     }
 }

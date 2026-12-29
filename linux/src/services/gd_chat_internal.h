@@ -46,8 +46,9 @@ typedef struct {
     char id[GD_CHAT_ID_LEN + 1]; /* the message */
     char contact[GD_CHAT_ID_LEN + 1];
     int fd;
-    uint64_t size;
-    bool fetch;
+    uint64_t size, from;
+    bool fetch, paced;
+    _Atomic uint64_t acked;
     atomic_bool stop, sent;
 } gd_chat_job_t;
 
@@ -68,9 +69,12 @@ typedef struct {
     uint64_t size, done;
     char channel[17]; /* "" while it waits */
     tr_nearby_channel_t *ch;
-    bool parked;        /* until the devices change */
+    int64_t try_ms, want_ms, told_ms;
+    int tries;
+    uint64_t told;
+    double speed;
     const char *failed; /* "missing", "space" or "storage" */
-    bool writing;
+    bool writing, busy, gone, paced;
     tr_upload_handle_t upload;
 } gd_chat_fetch_t;
 
@@ -218,7 +222,8 @@ void gd_chat_want_drop(gd_chat_want_t *w);
 void gd_chat_media_limit(gd_chat_t *c);
 /* Takes `fd`. */
 bool gd_chat_send_start(gd_chat_t *c, tr_nearby_channel_t *ch, const char *contact, const char *id, int fd,
-                        uint64_t size, bool fetch);
+                        uint64_t size, bool fetch, uint64_t from, bool paced);
+void gd_chat_job_got(gd_chat_t *c, const tr_nearby_channel_t *ch, uint64_t total);
 /* A message with a small file: asks for the bytes unless they are here. Takes what `m` owns. */
 void gd_chat_want(gd_chat_t *c, const link_t *l, gd_chat_msg_t *m, char name[64], char **notice);
 /* "want", "blob", "end", "none" and 0x70; false for another packet. */
@@ -237,6 +242,10 @@ bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, c
 void gd_chat_fetch_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason);
 void gd_chat_fetch_devices(gd_chat_t *c);
 void gd_chat_fetch_pump(gd_chat_t *c);
+void gd_chat_fetch_tick(gd_chat_t *c);
+#ifdef TR_NEARBY_TEST_HOOKS
+void gd_chat_fetch_test_clock(int64_t (*fn)(void));
+#endif
 int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bool start, char *err, size_t cap);
 void gd_chat_files_recheck(gd_chat_t *c);
 void gd_chat_fetch_free(gd_chat_t *c);

@@ -3,6 +3,7 @@
  * 0x70 and `end`, or `none`. The thread that sends bytes is used for large files too. */
 
 #include "gd_chat_internal.h"
+#include "gd_chat_pace.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -14,56 +15,111 @@
 #define WAIT_MS 20000 /* without a packet of the file */
 #define BACKLOG_MAX (1u << 20)
 #define CHUNK 65536u
-#define LINGER_MS 30000 /* a fetched file: the reader ends the channel */
+#define LINGER_MS 180000 /* an unpaced fetched file: the reader ends the channel */
+#define STALL_MS 60000   /* a paced fetch without a receipt */
 
 /* ---- sending ---- */
 
-static void nap(void) {
-    const struct timespec ts = {.tv_nsec = 20 * 1000 * 1000};
+static void nap_ms(int ms) {
+    const struct timespec ts = {.tv_nsec = (long)ms * 1000 * 1000};
     nanosleep(&ts, NULL);
 }
 
-static void say(tr_nearby_channel_t *ch, const char *type, const char *id, uint64_t size) {
+static void say_full(tr_nearby_channel_t *ch, const char *type, const char *id, uint64_t size, bool has_from,
+                     uint64_t from) {
     tr_jb_t jb;
-    tr_jb_init(&jb, 96);
+    tr_jb_init(&jb, 128);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_str(&jb, "t", type);
     tr_jb_kv_str(&jb, "id", id);
     if (size) tr_jb_kv_uint(&jb, "size", size);
+    if (has_from) tr_jb_kv_uint(&jb, "from", from);
     tr_jb_obj_end(&jb);
     (void)tr_nearby_channel_json(ch, &jb);
+}
+
+static void say(tr_nearby_channel_t *ch, const char *type, const char *id, uint64_t size) {
+    say_full(ch, type, id, size, false, 0);
+}
+
+static void send_paced(gd_chat_job_t *j) {
+    gd_pace_t pace;
+    gd_pace_init(&pace, j->from);
+    size_t max_chunk = tr_nearby_channel_via_bluetooth(j->ch) ? TR_NEARBY_BT_CHUNK : 65536u;
+    size_t qmax = tr_nearby_channel_queue_limit(j->ch);
+    uint8_t *buf = malloc(max_chunk);
+    say_full(j->ch, "blob", j->id, j->size, true, j->from);
+    uint64_t sent = j->from, last_acked = j->from;
+    int64_t last_ms = gd_chat_clock_ms(CLOCK_MONOTONIC);
+    while (buf && !atomic_load(&j->stop)) {
+        int64_t now = gd_chat_clock_ms(CLOCK_MONOTONIC);
+        uint64_t acked = atomic_load(&j->acked);
+        if (acked > last_acked) {
+            gd_pace_got(&pace, acked, now);
+            last_acked = acked;
+            last_ms = now;
+        }
+        if (last_acked >= j->size || now - last_ms >= STALL_MS) break;
+        if (sent >= j->size) {
+            nap_ms(5);
+            continue;
+        }
+        size_t pkt = gd_pace_packet(&pace);
+        if (pkt > max_chunk) pkt = max_chunk;
+        uint64_t left = j->size - sent;
+        size_t want = left < pkt ? (size_t)left : pkt;
+        size_t room = gd_pace_room(&pace);
+        if (room < want && room >= 4096u) want = room;
+        if (room < want || (qmax && tr_nearby_channel_backlog(j->ch) + want + 1 >= qmax)) {
+            nap_ms(5);
+            continue;
+        }
+        ssize_t n = read(j->fd, buf, want);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0 || !tr_nearby_channel_send(j->ch, 0x70, buf, (size_t)n, false)) break;
+        gd_pace_sent(&pace, (size_t)n, now);
+        sent += (uint64_t)n;
+    }
+    free(buf);
+    close(j->fd);
+    atomic_store(&j->sent, true);
+    tr_nearby_channel_close(j->ch, "ended");
 }
 
 /* Runs without the lock, and takes it only to leave. */
 static void *send_bytes(void *arg) {
     gd_chat_job_t *j = arg;
     gd_chat_t *c = j->chat;
-    size_t chunk = tr_nearby_channel_via_bluetooth(j->ch) ? TR_NEARBY_BT_CHUNK
-                   : j->fetch                             ? TR_NEARBY_PACKET_MAX - 1
-                                                          : CHUNK;
-    size_t limit = tr_nearby_channel_queue_limit(j->ch) / 2;
-    if (limit > BACKLOG_MAX || !limit) limit = BACKLOG_MAX;
-    uint8_t *buf = malloc(chunk);
-    say(j->ch, "blob", j->id, j->size);
-    uint64_t left = j->size;
-    while (buf && left && !atomic_load(&j->stop)) {
-        if (tr_nearby_channel_backlog(j->ch) >= limit) {
-            nap();
-            continue;
-        }
-        ssize_t n = read(j->fd, buf, left < chunk ? (size_t)left : chunk);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0 || !tr_nearby_channel_send(j->ch, 0x70, buf, (size_t)n, false)) break;
-        left -= (uint64_t)n;
-    }
-    free(buf);
-    close(j->fd);
-    atomic_store(&j->sent, true); /* before `end`: the reader may ask again right after it */
-    if (!j->fetch) {
-        say(j->ch, "end", j->id, 0);
+    if (j->paced) {
+        send_paced(j);
     } else {
-        for (int ms = 0; !left && ms < LINGER_MS && !atomic_load(&j->stop); ms += 20) nap();
-        tr_nearby_channel_close(j->ch, "ended");
+        size_t chunk = tr_nearby_channel_via_bluetooth(j->ch) ? TR_NEARBY_BT_CHUNK
+                       : j->fetch                             ? TR_NEARBY_PACKET_MAX - 1
+                                                              : CHUNK;
+        size_t limit = tr_nearby_channel_queue_limit(j->ch) / 2;
+        if (limit > BACKLOG_MAX || !limit) limit = BACKLOG_MAX;
+        uint8_t *buf = malloc(chunk);
+        say(j->ch, "blob", j->id, j->size);
+        uint64_t left = j->size;
+        while (buf && left && !atomic_load(&j->stop)) {
+            if (tr_nearby_channel_backlog(j->ch) >= limit) {
+                nap_ms(20);
+                continue;
+            }
+            ssize_t n = read(j->fd, buf, left < chunk ? (size_t)left : chunk);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0 || !tr_nearby_channel_send(j->ch, 0x70, buf, (size_t)n, false)) break;
+            left -= (uint64_t)n;
+        }
+        free(buf);
+        close(j->fd);
+        atomic_store(&j->sent, true); /* before `end`: the reader may ask again right after it */
+        if (!j->fetch) {
+            say(j->ch, "end", j->id, 0);
+        } else {
+            for (int ms = 0; !left && ms < LINGER_MS && !atomic_load(&j->stop); ms += 20) nap_ms(20);
+            tr_nearby_channel_close(j->ch, "ended");
+        }
     }
     pthread_mutex_lock(&c->mu);
     for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
@@ -76,8 +132,21 @@ static void *send_bytes(void *arg) {
     return NULL;
 }
 
+void gd_chat_job_got(gd_chat_t *c, const tr_nearby_channel_t *ch, uint64_t total) {
+    for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
+        gd_chat_job_t *j = c->files.jobs[i];
+        if (!j || j->ch != ch || !j->paced || total > j->size) continue;
+        if (total > atomic_load(&j->acked)) atomic_store(&j->acked, total);
+        return;
+    }
+}
+
 bool gd_chat_send_start(gd_chat_t *c, tr_nearby_channel_t *ch, const char *contact, const char *id, int fd,
-                        uint64_t size, bool fetch) {
+                        uint64_t size, bool fetch, uint64_t from, bool paced) {
+    if (from > 0 && lseek(fd, (off_t)from, SEEK_SET) != (off_t)from) {
+        close(fd);
+        return false;
+    }
     size_t at = 0;
     while (at < GD_CHAT_JOBS && c->files.jobs[at]) ++at;
     gd_chat_job_t *j = at < GD_CHAT_JOBS ? calloc(1, sizeof(*j)) : NULL;
@@ -85,7 +154,9 @@ bool gd_chat_send_start(gd_chat_t *c, tr_nearby_channel_t *ch, const char *conta
         close(fd);
         return false;
     }
-    *j = (gd_chat_job_t){.chat = c, .ch = tr_nearby_channel_ref(ch), .fd = fd, .size = size, .fetch = fetch};
+    *j = (gd_chat_job_t){.chat = c, .ch = tr_nearby_channel_ref(ch), .fd = fd, .size = size,
+                         .fetch = fetch, .from = from, .paced = paced};
+    atomic_init(&j->acked, from);
     snprintf(j->id, sizeof(j->id), "%s", id);
     snprintf(j->contact, sizeof(j->contact), "%s", contact);
     pthread_attr_t attr;
@@ -121,7 +192,7 @@ static void serve(gd_chat_t *c, const link_t *l, const char *id) {
             close(fd);
             fd = -1;
         }
-        if (fd < 0 || !gd_chat_send_start(c, l->ch, l->contact, id, fd, m->file->size, false)) break;
+        if (fd < 0 || !gd_chat_send_start(c, l->ch, l->contact, id, fd, m->file->size, false, 0, false)) break;
         return;
     }
     say(l->ch, "none", id, 0);
@@ -255,6 +326,8 @@ void *gd_chat_watch(void *arg) {
         clock_gettime(CLOCK_REALTIME, &until);
         until.tv_sec += 1;
         (void)pthread_cond_timedwait(&c->files.tick, &c->mu, &until);
+        if (c->files.quit) break;
+        gd_chat_fetch_tick(c);
         char name[64] = "", *notice = NULL;
         bool changed = false;
         for (size_t i = 0; !c->files.quit && !notice && i < TR_NEARBY_CHANNELS_MAX; ++i) {

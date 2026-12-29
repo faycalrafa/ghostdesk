@@ -35,11 +35,13 @@ static void want_turn(gd_call_t *c) {
 void gd_call_ring(gd_call_t *c) {
     pthread_mutex_lock(&c->mu);
     bool ringing = c->state == CALL_RINGING_IN && !c->screen;
-    tr_nearby_prompt_t p = {.service = "call", .relation = TR_NEARBY_FRIEND};
+    tr_nearby_prompt_t p = {.relation = TR_NEARBY_FRIEND};
+    snprintf(p.service, sizeof(p.service), "%s", c->live ? "live" : "call");
     if (ringing) {
         memcpy(p.id, c->id, sizeof(p.id));
         memcpy(p.peer_id, c->device, sizeof(p.peer_id));
         memcpy(p.name, c->name, sizeof(p.name));
+        if (c->live) snprintf(p.args, sizeof(p.args), "{\"want\":\"%s\"}", c->view_only ? "view" : "control");
     }
     pthread_mutex_unlock(&c->mu);
     if (ringing) want_turn(c);
@@ -51,6 +53,7 @@ static void media_json(tr_jb_t *jb, const char *key, const call_media_t *m) {
     tr_jb_kv_bool(jb, "mic", m->mic);
     tr_jb_kv_bool(jb, "cam", m->cam);
     tr_jb_kv_bool(jb, "screen", m->screen);
+    tr_jb_kv_str(jb, "what", m->window ? "window" : "screen");
     tr_jb_kv_int(jb, "w", m->w);
     tr_jb_kv_int(jb, "h", m->h);
     tr_jb_obj_end(jb);
@@ -84,7 +87,8 @@ void gd_call_state(void *self, tr_jb_t *jb) {
     tr_jb_kv_str(jb, "state", states[c->state]);
     tr_jb_kv_bool(jb, "looking", c->looking);
     tr_jb_kv_str(jb, "id", c->id);
-    tr_jb_kv_str(jb, "mode", c->screen ? "screen" : "call");
+    tr_jb_kv_str(jb, "mode", c->live ? "screen" : "call");
+    tr_jb_kv_str(jb, "want", c->live && c->state != CALL_IDLE ? (c->view_only ? "view" : "control") : "");
     tr_jb_kv_str(jb, "ask", c->ask);
     tr_jb_kv_str(jb, "asked", c->asked);
     tr_jb_kv_bool(jb, "given", c->given);
@@ -142,14 +146,15 @@ static int find(gd_call_t *c, const char *contact, char (*ids)[TR_NEARBY_ID_LEN 
     return count;
 }
 
-/* {"v":1,"call":id,"mode":"call"|"screen","person":card}; the caller frees it. */
-static char *call_args(gd_call_t *c, const char *id, bool screen) {
+/* {"v":1,"call":id,"mode":"call"|"screen","want":"view"|"control","person":card}; the caller frees it. */
+static char *call_args(gd_call_t *c, const char *id, bool screen, const char *want) {
     tr_jb_t jb;
     tr_jb_init(&jb, 1024);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_int(&jb, "v", 1);
     tr_jb_kv_str(&jb, "call", id);
     tr_jb_kv_str(&jb, "mode", screen ? "screen" : "call");
+    if (screen && want) tr_jb_kv_str(&jb, "want", want);
     tr_person_t *person = tr_nearby_person_of(c->n);
     if (person) {
         tr_card_t card;
@@ -161,13 +166,12 @@ static char *call_args(gd_call_t *c, const char *id, bool screen) {
     return tr_jb_take(&jb, NULL);
 }
 
-/* A look at a screen: that device alone, an own one or a friend's phone. -3: a friend's computer. */
+/* A look at a screen: that device alone, an own one or a friend's device. */
 static int find_screen(gd_call_t *c, const char *device, char (*ids)[TR_NEARBY_ID_LEN + 1], char name[64]) {
     tr_nearby_device_t list[TR_NEARBY_DEVICES_MAX];
     size_t n = tr_nearby_devices(c->n, list, TR_NEARBY_DEVICES_MAX);
     for (size_t i = 0; i < n; ++i) {
         if (strcmp(list[i].id, device) != 0 || (!list[i].paired && !list[i].friend_)) continue;
-        if (!list[i].paired && strcmp(list[i].type, "phone") != 0) return -3;
         memcpy(ids[0], list[i].id, sizeof(ids[0]));
         snprintf(name, 64, "%s", list[i].name);
         return 1;
@@ -199,7 +203,7 @@ void gd_call_look(gd_call_t *c) {
     int count = c->people.devices_of ? c->people.devices_of(c->people.user, contact, ids) : -1;
     gd_net_t *net = net_of(c);
     if (count <= 0 && net) (void)gd_net_want(net, contact);
-    char *args = count > 0 ? call_args(c, id, false) : NULL;
+    char *args = count > 0 ? call_args(c, id, false, NULL) : NULL;
     call_after_t after = {0};
     pthread_mutex_lock(&c->mu);
     if (c->looking && strcmp(c->id, id) == 0) {
@@ -217,15 +221,16 @@ void gd_call_look(gd_call_t *c) {
     gd_call_after(c, &after);
 }
 
-static int start(gd_call_t *c, const char *contact, bool screen, char *err, size_t cap) {
+static int start(gd_call_t *c, const char *contact, const char *want, char *err, size_t cap) {
     char ids[TR_NEARBY_DEVICES_MAX][TR_NEARBY_ID_LEN + 1], name[64] = "";
+    bool screen = c->live;
     size_t len = strlen(contact);
-    if (len != TR_NEARBY_ID_LEN || strspn(contact, "0123456789abcdef") != len) {
+    if (len != TR_NEARBY_ID_LEN || strspn(contact, "0123456789abcdef") != len ||
+        (screen && strcmp(want, "view") != 0 && strcmp(want, "control") != 0)) {
         return fail(400, "Invalid request.", err, cap);
     }
     int count = screen ? find_screen(c, contact, ids, name) : find(c, contact, ids, name);
     if (count == -2) return fail(409, "You blocked this device.", err, cap);
-    if (count == -3) return fail(409, "Ask this computer with Control.", err, cap);
     if (count < 0) {
         return fail(404, screen ? "This device is not in reach." : "This chat is no longer here.", err, cap);
     }
@@ -239,10 +244,12 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
     char id[17];
     if (RAND_bytes(raw, sizeof(raw)) != 1) return fail(503, "The call could not be started.", err, cap);
     for (size_t i = 0; i < sizeof(raw); ++i) snprintf(id + 2 * i, 3, "%02x", raw[i]);
-    char *args = call_args(c, id, screen);
+    char *args = call_args(c, id, screen, want);
     if (!args) return fail(503, "The call could not be started.", err, cap);
     pthread_mutex_lock(&c->mu);
-    int status = c->state == CALL_IDLE ? 200 : fail(409, "You are in a call already.", err, cap);
+    int status = c->state == CALL_IDLE
+                     ? 200
+                     : fail(409, screen ? "A screen is open already." : "You are in a call already.", err, cap);
     if (status == 200) {
         gd_call_reset_locked(c);
         memcpy(c->id, id, sizeof(c->id));
@@ -250,6 +257,7 @@ static int start(gd_call_t *c, const char *contact, bool screen, char *err, size
         memcpy(c->name, name, sizeof(c->name));
         c->generation++;
         c->screen = screen;
+        c->view_only = screen && strcmp(want, "view") == 0;
         c->state = CALL_RINGING_OUT;
         gd_call_started_locked(c);
         c->looking = looking;
@@ -362,18 +370,22 @@ static void set_area(const tr_jv_t *area) {
 
 static int media_action(gd_call_t *c, const tr_jv_t *body, char *err, size_t cap) {
     const tr_jv_t *mic = tr_jv_get(body, "mic"), *cam = tr_jv_get(body, "cam"), *screen = tr_jv_get(body, "screen");
+    const tr_jv_t *wv = tr_jv_get(body, "what");
+    const char *what = wv ? tr_jv_str(wv, "") : "screen";
     int64_t w = tr_jv_i64(tr_jv_get(body, "w"), 0), h = tr_jv_i64(tr_jv_get(body, "h"), 0);
     if (!tr_jv_is_bool(mic) || !tr_jv_is_bool(cam) || !tr_jv_is_bool(screen) || w < 0 || w > 32768 || h < 0 ||
-        h > 32768) {
+        h > 32768 || (strcmp(what, "screen") != 0 && strcmp(what, "window") != 0)) {
         return fail(400, "Invalid request.", err, cap);
     }
+    bool window = strcmp(what, "window") == 0;
     pthread_mutex_lock(&c->mu);
     bool there = c->state != CALL_IDLE;
     if (there) {
         c->mine = (call_media_t){.mic = tr_jv_bool(mic, false), .cam = tr_jv_bool(cam, false),
-                                 .screen = tr_jv_bool(screen, false), .w = (int)w, .h = (int)h};
+                                 .screen = tr_jv_bool(screen, false), .window = window, .w = (int)w, .h = (int)h};
+        c->window = c->mine.screen && window;
         if (c->state == CALL_OPEN) gd_call_send_media_locked(c);
-        if (!c->mine.screen && c->given) { /* the end of sharing ends control */
+        if ((!c->mine.screen || c->window) && c->given) { /* the end of sharing or window-only ends control */
             c->given = false;
             gd_call_send_what_locked(c->ch, "stop", "control", -1);
         }
@@ -389,8 +401,12 @@ int gd_call_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t 
     gd_call_t *c = self;
     (void)out;
     if (strcmp(action, "start") == 0) {
-        bool screen = strcmp(tr_jv_str(tr_jv_get(body, "mode"), "call"), "screen") == 0;
-        return start(c, tr_jv_str(tr_jv_get(body, "contact"), ""), screen, err, cap);
+        const char *contact = tr_jv_str(tr_jv_get(body, "contact"), "");
+        if (!c->live && strcmp(tr_jv_str(tr_jv_get(body, "mode"), "call"), "screen") == 0 && c->other) {
+            return start(c->other, contact, "control", err, cap);
+        }
+        const tr_jv_t *wv = tr_jv_get(body, "want");
+        return start(c, contact, wv ? tr_jv_str(wv, "") : "control", err, cap);
     }
     if (strcmp(action, "ask") == 0 || strcmp(action, "say") == 0 || strcmp(action, "stop") == 0) {
         return question_action(c, action, body, err, cap);

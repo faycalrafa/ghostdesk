@@ -42,7 +42,10 @@ internal interface ScreenTrack {
  * already. [ended] is told when the system stops it (locked, or stopped there), [size] after a rotation. Main thread.
  */
 internal class CallCapture(
-    context: Context, engine: CallEngine, data: Intent, private val size: (Int, Int) -> Unit, ended: () -> Unit
+    context: Context, engine: CallEngine, data: Intent, private val size: (Int, Int) -> Unit, ended: () -> Unit,
+    private val resized: (Int, Int) -> Unit = { _, _ -> },
+    private val fps: Int = FPS,
+    isScreencast: Boolean = true
 ) : ScreenTrack {
     private val displays = context.getSystemService(DisplayManager::class.java)
     private var closed = false
@@ -52,13 +55,24 @@ internal class CallCapture(
     override var height = 0
         private set
 
-    private val capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
+    private val capturer: ScreenCapturerAndroid = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
         override fun onStop() {
             if (!closed) ended()
         }
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            if (closed || width <= 0 || height <= 0) return
+            val (w, h) = captureSize(width, height)
+            if (w != this@CallCapture.width || h != this@CallCapture.height) {
+                this@CallCapture.width = w
+                this@CallCapture.height = h
+                capturer.changeCaptureFormat(w, h, fps)
+            }
+            resized(width, height)
+        }
     })
     private val helper = SurfaceTextureHelper.create("call-screen", engine.egl.eglBaseContext)
-    private val source = engine.factory.createVideoSource(true)
+    private val source = engine.factory.createVideoSource(isScreencast)
     override val track: VideoTrack
 
     private val turned = object : DisplayManager.DisplayListener {
@@ -70,7 +84,7 @@ internal class CallCapture(
             if (w == width && h == height) return
             width = w
             height = h
-            capturer.changeCaptureFormat(w, h, FPS)
+            capturer.changeCaptureFormat(w, h, fps)
             size(w, h)
         }
     }
@@ -80,7 +94,7 @@ internal class CallCapture(
         width = w
         height = h
         capturer.initialize(helper, context, source.capturerObserver)
-        capturer.startCapture(w, h, FPS)
+        capturer.startCapture(w, h, fps)
         track = engine.factory.createVideoTrack("screen", source)
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
     }

@@ -4,7 +4,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
-import { BrowserWindow, app, desktopCapturer, protocol, session } from 'electron';
+import { BrowserWindow, app, protocol, session } from 'electron';
+import type { DesktopCapturerSource } from 'electron';
 
 import { mayUseMedia } from './calls.ts';
 
@@ -39,18 +40,22 @@ export function serveInterface(dir: string) {
   });
 }
 
-/** For every page there could ever be. `callState` opens microphone, camera and screen, and nothing else. */
-export function lockDown(callState: () => string | undefined) {
-  const may = (origin: string, permission: string) => mayUseMedia(origin, permission, callState());
+/** For every page there could ever be. `callState` and `liveState` open media permissions only when active. */
+export function lockDown(
+  callState: () => string | undefined,
+  liveState: () => string | undefined = () => undefined,
+  takeShare: () => DesktopCapturerSource | null = () => null,
+) {
+  const may = (origin: string, permission: string) => mayUseMedia(origin, permission, callState(), liveState());
   session.defaultSession.setPermissionRequestHandler((_contents, permission, answer, details) => answer(may(details.requestingUrl, permission)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => may(origin, permission));
-  // Under Wayland the portal of the desktop asks which screen or window.
   session.defaultSession.setDisplayMediaRequestHandler((request, answer) => {
     const refuse = () => { try { answer({}); } catch {} };
-    if (!may(request.securityOrigin, 'media')) return refuse();
-    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
-      .then(([source]) => (source ? answer({ video: source }) : refuse()), refuse);
-  }, { useSystemPicker: true });
+    if (!may(request.securityOrigin, 'display-capture')) return refuse();
+    const source = takeShare();
+    if (!source) return refuse();
+    answer({ video: source });
+  });
   session.defaultSession.setDevicePermissionHandler(() => false);
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));

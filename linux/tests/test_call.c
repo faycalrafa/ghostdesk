@@ -31,64 +31,48 @@ size_t gd_dir_turn(gd_dir_t *d, gd_turn_t out[2]) {
 #include <netinet/in.h>
 #include <sys/socket.h>
 
-static int call_act(side_t *s, const char *action, const char *json) {
-    char err[320] = "";
-    tr_jv_t *body = tr_json_parse(json, strlen(json));
-    assert(body);
-    tr_jb_t out;
-    tr_jb_init(&out, 16);
-    int status = gd_services_action(s->services, "call", action, body, &out, err, sizeof(err));
-    assert((status == 200) == !err[0]);
-    tr_jb_free(&out);
-    tr_json_free(body);
-    return status;
+static int svc_act(side_t *s, const char *svc, const char *action, const char *json) {
+    char err[320] = ""; tr_jv_t *body = tr_json_parse(json, strlen(json)); assert(body);
+    tr_jb_t out; tr_jb_init(&out, 16);
+    int status = gd_services_action(s->services, svc, action, body, &out, err, sizeof(err));
+    assert((status == 200) == !err[0]); tr_jb_free(&out); tr_json_free(body); return status;
 }
-
+static int call_act(side_t *s, const char *a, const char *j) { return svc_act(s, "call", a, j); }
+static int live_act(side_t *s, const char *a, const char *j) { return svc_act(s, "live", a, j); }
 static int call_start(side_t *s, const char *contact) {
-    char json[64];
-    snprintf(json, sizeof(json), "{\"contact\":\"%s\"}", contact);
+    char json[64]; snprintf(json, sizeof(json), "{\"contact\":\"%s\"}", contact);
     return call_act(s, "start", json);
 }
-
-/* "call" of the state; the caller frees the whole tree. */
-static const tr_jv_t *call_state(side_t *s, tr_jv_t **root) {
-    tr_jb_t jb;
-    tr_jb_init(&jb, 1024);
-    gd_services_state(s->services, &jb);
-    char *json = tr_jb_take(&jb, NULL);
-    assert((*root = tr_json_parse(json, strlen(json))));
-    free(json);
-    return tr_jv_get(tr_jv_get(*root, "services"), "call");
+static int live_start(side_t *s, const char *contact, const char *want) {
+    char json[96];
+    if (want) snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"want\":\"%s\"}", contact, want);
+    else snprintf(json, sizeof(json), "{\"contact\":\"%s\"}", contact);
+    return live_act(s, "start", json);
 }
-
-static bool has(side_t *s, const char *key, const char *value) {
-    tr_jv_t *root;
-    bool yes = strcmp(tr_jv_str(tr_jv_get(call_state(s, &root), key), ""), value) == 0;
-    tr_json_free(root);
-    return yes;
+/* `svc` ("call" or "live") of the state; the caller frees the whole tree. */
+static const tr_jv_t *svc_state(side_t *s, const char *svc, tr_jv_t **root) {
+    tr_jb_t jb; tr_jb_init(&jb, 1024); gd_services_state(s->services, &jb);
+    char *json = tr_jb_take(&jb, NULL); assert((*root = tr_json_parse(json, strlen(json)))); free(json);
+    return tr_jv_get(tr_jv_get(*root, "services"), svc);
 }
-
+static const tr_jv_t *call_state(side_t *s, tr_jv_t **root) { return svc_state(s, "call", root); }
+static bool svc_has(side_t *s, const char *svc, const char *key, const char *value) {
+    tr_jv_t *root; bool yes = strcmp(tr_jv_str(tr_jv_get(svc_state(s, svc, &root), key), ""), value) == 0;
+    tr_json_free(root); return yes;
+}
+static bool has(side_t *s, const char *key, const char *value) { return svc_has(s, "call", key, value); }
 static bool is(side_t *s, const char *state) { return has(s, "state", state); }
 static bool ended(side_t *s, const char *why) { return is(s, "idle") && has(s, "why", why); }
-
+static bool lis(side_t *s, const char *state) { return svc_has(s, "live", "state", state); }
+static bool lended(side_t *s, const char *why) { return lis(s, "idle") && svc_has(s, "live", "why", why); }
 static size_t signals(side_t *s) {
-    tr_jv_t *root;
-    size_t n = tr_jv_len(tr_jv_get(call_state(s, &root), "signals"));
-    tr_json_free(root);
-    return n;
+    tr_jv_t *root; size_t n = tr_jv_len(tr_jv_get(call_state(s, &root), "signals")); tr_json_free(root); return n;
 }
-
-/* Lines of the call in the chat with `contact`. */
 static size_t lines(side_t *s, const char *contact, const char *text) {
-    assert(act(s, "open", contact, NULL) == 200);
-    return text ? said(s, text) : having(s, "kind", "call");
+    assert(act(s, "open", contact, NULL) == 200); return text ? said(s, text) : having(s, "kind", "call");
 }
-
 static void friends(side_t *s, side_t *t) {
-    befriend(s, t);
-    befriend(t, s);
-    introduce(s->n, t->n);
-    introduce(t->n, s->n);
+    befriend(s, t); befriend(t, s); introduce(s->n, t->n); introduce(t->n, s->n);
 }
 
 /* Somebody calls a person who has a phone and a computer. */
@@ -213,45 +197,37 @@ static void test_two_devices(void) {
     stop_side(&g_e);
 }
 
-static bool flag(side_t *s, const char *key) {
-    tr_jv_t *root;
-    bool yes = tr_jv_bool(tr_jv_get(call_state(s, &root), key), false);
-    tr_json_free(root);
-    return yes;
+static bool svc_flag(side_t *s, const char *svc, const char *key) {
+    tr_jv_t *root; bool yes = tr_jv_bool(tr_jv_get(svc_state(s, svc, &root), key), false); tr_json_free(root); return yes;
 }
-
-static int64_t count_of(side_t *s, const char *key) {
-    tr_jv_t *root;
-    int64_t n = tr_jv_i64(tr_jv_get(call_state(s, &root), key), -1);
-    tr_json_free(root);
-    return n;
+static bool flag(side_t *s, const char *key) { return svc_flag(s, "call", key); }
+static int64_t svc_count(side_t *s, const char *svc, const char *key) {
+    tr_jv_t *root; int64_t n = tr_jv_i64(tr_jv_get(svc_state(s, svc, &root), key), -1); tr_json_free(root); return n;
 }
-
+static int64_t count_of(side_t *s, const char *key) { return svc_count(s, "call", key); }
 static bool may(side_t *s, const side_t *who) { return gd_call_controls(s->services, who->id); }
-
 #define SHARED "{\"mic\":false,\"cam\":false,\"screen\":true,\"w\":1920,\"h\":1080}"
+#define WIN_SHARED "{\"mic\":false,\"cam\":false,\"screen\":true,\"what\":\"window\",\"w\":800,\"h\":600}"
 #define UNSHARED "{\"mic\":false,\"cam\":false,\"screen\":false}"
-
-static bool shares(side_t *s) {
-    tr_jv_t *root;
-    bool yes = tr_jv_bool(tr_jv_get(tr_jv_get(call_state(s, &root), "media"), "screen"), false);
-    tr_json_free(root);
-    return yes;
+static bool svc_shares(side_t *s, const char *svc) {
+    tr_jv_t *root; bool yes = tr_jv_bool(tr_jv_get(tr_jv_get(svc_state(s, svc, &root), "media"), "screen"), false);
+    tr_json_free(root); return yes;
 }
-
-/* `a` asks to control `b`, which shares its screen and says yes. */
-static void allow(side_t *a, side_t *b) {
-    assert(call_act(a, "ask", "{\"what\":\"control\"}") == 200);
-    WAIT(has(b, "ask", "control"));
-    assert(!may(b, a));
-    if (!shares(b)) {
-        assert(call_act(b, "say", "{\"what\":\"control\",\"yes\":true}") == 409); /* nothing shared */
-        assert(call_act(b, "media", SHARED) == 200);
+static bool svc_their_what(side_t *s, const char *svc, const char *want) {
+    tr_jv_t *root; const tr_jv_t *t = tr_jv_get(svc_state(s, svc, &root), "theirs");
+    bool yes = strcmp(tr_jv_str(tr_jv_get(t, "what"), ""), want) == 0; tr_json_free(root); return yes;
+}
+static void allow_on(const char *svc, side_t *a, side_t *b) {
+    assert(svc_act(a, svc, "ask", "{\"what\":\"control\"}") == 200);
+    WAIT(svc_has(b, svc, "ask", "control")); assert(!svc_flag(b, svc, "given"));
+    if (!svc_shares(b, svc)) {
+        assert(svc_act(b, svc, "say", "{\"what\":\"control\",\"yes\":true}") == 409);
+        assert(svc_act(b, svc, "media", SHARED) == 200);
     }
-    assert(call_act(b, "say", "{\"what\":\"control\",\"yes\":true}") == 200);
-    assert(may(b, a) && flag(b, "given"));
-    WAIT(flag(a, "got"));
+    assert(svc_act(b, svc, "say", "{\"what\":\"control\",\"yes\":true}") == 200);
+    assert(may(b, a) && svc_flag(b, svc, "given")); WAIT(svc_flag(a, svc, "got"));
 }
+static void allow(side_t *a, side_t *b) { allow_on("call", a, b); }
 
 /* Control only after a yes; it ends with "stop", with the sharing and with the call. */
 static void test_control(void) {
@@ -307,37 +283,26 @@ static void test_control(void) {
     stop_side(&g_c);
 }
 
-/* A look at an own device: no ringing, no line in a chat, and nobody else's. */
+/* A look at an own device via 3.3 call/start mode=screen hands off to live; no ringing, no chat line. */
 static void test_screen_mode(void) {
-    fresh(&g_a, "oa");
-    fresh(&g_b, "ob");
-    fresh(&g_c, "oc");
-    same_person(&g_a, &g_b);
-    introduce(g_a.n, g_b.n);
-    introduce(g_b.n, g_a.n);
-    friends(&g_c, &g_b);
-    char json[96];
-    snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
-    assert(call_act(&g_c, "start", json) == 409); /* a friend's computer */
+    fresh(&g_a, "oa"); fresh(&g_b, "ob");
+    same_person(&g_a, &g_b); introduce(g_a.n, g_b.n); introduce(g_b.n, g_a.n);
+    char json[96]; snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
     assert(call_act(&g_a, "start", json) == 200);
-    WAIT(is(&g_b, "ringing_in") && has(&g_b, "mode", "screen"));
-    assert(call_act(&g_b, "take", "{}") == 200);
-    WAIT(is(&g_a, "open") && has(&g_a, "mode", "screen"));
-    allow(&g_a, &g_b);
-    assert(call_act(&g_a, "end", "{}") == 200);
-    WAIT(ended(&g_b, "ended"));
-
+    WAIT(lis(&g_b, "ringing_in") && svc_has(&g_b, "live", "mode", "screen"));
+    assert(is(&g_a, "idle") && is(&g_b, "idle"));
+    assert(live_act(&g_b, "take", "{}") == 200);
+    WAIT(lis(&g_a, "open") && svc_has(&g_a, "live", "mode", "screen"));
+    allow_on("live", &g_a, &g_b);
+    assert(live_act(&g_a, "end", "{}") == 200);
+    WAIT(lended(&g_b, "ended"));
     /* Nothing takes it: no app is running there. */
     assert(call_act(&g_a, "start", json) == 200);
-    WAIT(is(&g_b, "ringing_in"));
+    WAIT(lis(&g_b, "ringing_in"));
     gd_call_test_advance(9000);
-    WAIT(ended(&g_a, "unavailable") && is(&g_b, "idle"));
-    stop_side(&g_a);
-    stop_side(&g_b);
-    stop_side(&g_c);
+    WAIT(lended(&g_a, "unavailable") && lis(&g_b, "idle"));
+    stop_side(&g_a); stop_side(&g_b);
 }
-
-/* What `s` lists `other` as; a test engine is always announced as a computer. */
 static void listed_as(side_t *s, const side_t *other, const char *type) {
     pthread_mutex_lock(&s->n->mu);
     for (size_t i = 0; i < s->n->device_count; ++i) {
@@ -346,21 +311,55 @@ static void listed_as(side_t *s, const side_t *other, const char *type) {
     }
     pthread_mutex_unlock(&s->n->mu);
 }
-
-/* A friend's phone is dialed; a friend's computer is asked another way. The test engine behind the
- * phone is a computer, which still answers `unpaired` (R11). */
 static void test_friend_phone(void) {
-    fresh(&g_a, "fa");
-    fresh(&g_b, "fb");
-    friends(&g_a, &g_b);
-    char json[96];
-    snprintf(json, sizeof(json), "{\"contact\":\"%s\",\"mode\":\"screen\"}", g_b.id);
-    assert(call_act(&g_a, "start", json) == 409); /* a computer */
+    fresh(&g_a, "fa"); fresh(&g_b, "fb"); friends(&g_a, &g_b);
     listed_as(&g_a, &g_b, "phone");
-    assert(call_act(&g_a, "start", json) == 200);
-    WAIT(ended(&g_a, "unpaired") && is(&g_b, "idle"));
-    stop_side(&g_a);
-    stop_side(&g_b);
+    assert(live_start(&g_a, g_b.id, "view") == 200);
+    WAIT(lis(&g_b, "ringing_in") && svc_has(&g_b, "live", "want", "view"));
+    assert(live_act(&g_b, "decline", "{}") == 200);
+    WAIT(lended(&g_a, "declined") && lis(&g_b, "idle"));
+    stop_side(&g_a); stop_side(&g_b);
+}
+/* Call and live screen with the same device at once; control in one survives ending the other. */
+static void test_both(void) {
+    fresh(&g_a, "ba"); fresh(&g_b, "bb"); friends(&g_a, &g_b);
+    assert(call_start(&g_a, g_b.id) == 200); WAIT(is(&g_b, "ringing_in"));
+    assert(call_act(&g_b, "take", "{}") == 200); WAIT(is(&g_a, "open") && is(&g_b, "open"));
+    assert(live_start(&g_a, g_b.id, "view") == 200); WAIT(lis(&g_b, "ringing_in"));
+    assert(live_act(&g_b, "take", "{}") == 200); WAIT(lis(&g_a, "open") && is(&g_a, "open"));
+    allow_on("call", &g_a, &g_b);
+    assert(live_act(&g_a, "end", "{}") == 200); WAIT(lended(&g_a, "ended") && lended(&g_b, "ended"));
+    assert(is(&g_a, "open") && is(&g_b, "open") && may(&g_b, &g_a));
+    assert(live_start(&g_a, g_b.id, "control") == 200); WAIT(lis(&g_b, "ringing_in"));
+    assert(live_act(&g_b, "take", "{}") == 200); WAIT(lis(&g_a, "open"));
+    allow_on("live", &g_a, &g_b);
+    assert(call_act(&g_a, "end", "{}") == 200); WAIT(ended(&g_a, "ended") && ended(&g_b, "ended"));
+    assert(lis(&g_a, "open") && lis(&g_b, "open") && may(&g_b, &g_a));
+    assert(live_act(&g_a, "end", "{}") == 200); WAIT(lended(&g_b, "ended") && !may(&g_b, &g_a));
+    stop_side(&g_a); stop_side(&g_b);
+}
+/* Friend's computer: asked without want (=control), busy, window refuses control, no, timeout, view->ask. */
+static void test_friend_computer(void) {
+    fresh(&g_a, "ka"); fresh(&g_b, "kb"); fresh(&g_c, "kc");
+    friends(&g_a, &g_b); friends(&g_c, &g_b);
+    assert(live_start(&g_a, g_b.id, "bogus") == 400);
+    assert(live_start(&g_a, g_b.id, NULL) == 200); /* absent want => control */
+    WAIT(lis(&g_b, "ringing_in") && svc_has(&g_b, "live", "want", "control"));
+    assert(live_act(&g_b, "take", "{}") == 200); WAIT(lis(&g_a, "open") && svc_has(&g_a, "live", "want", "control"));
+    assert(live_start(&g_c, g_b.id, "view") == 200); WAIT(lended(&g_c, "busy"));
+    assert(live_act(&g_b, "media", WIN_SHARED) == 200); WAIT(svc_their_what(&g_a, "live", "window"));
+    assert(live_act(&g_a, "ask", "{\"what\":\"control\"}") == 200);
+    WAIT(svc_count(&g_a, "live", "refused") == 1 && svc_has(&g_b, "live", "ask", "") && !may(&g_b, &g_a));
+    assert(live_act(&g_a, "end", "{}") == 200); WAIT(lended(&g_b, "ended"));
+    assert(live_start(&g_a, g_b.id, "view") == 200); WAIT(lis(&g_b, "ringing_in"));
+    assert(live_act(&g_b, "decline", "{}") == 200); WAIT(lended(&g_a, "declined") && lis(&g_b, "idle"));
+    assert(live_start(&g_a, g_b.id, "view") == 200); WAIT(lis(&g_b, "ringing_in"));
+    gd_call_test_advance(46000); WAIT(lended(&g_a, "timeout") && lis(&g_b, "idle"));
+    assert(live_start(&g_a, g_b.id, "view") == 200); WAIT(lis(&g_b, "ringing_in"));
+    assert(live_act(&g_b, "take", "{}") == 200); WAIT(lis(&g_a, "open"));
+    allow_on("live", &g_a, &g_b);
+    assert(live_act(&g_a, "end", "{}") == 200); WAIT(lended(&g_b, "ended"));
+    stop_side(&g_a); stop_side(&g_b); stop_side(&g_c);
 }
 
 /* A UDP socket as WebRTC would have one, and the address the host gave for the other side. */
@@ -482,6 +481,8 @@ int main(void) {
     test_control();
     test_screen_mode();
     test_friend_phone();
+    test_both();
+    test_friend_computer();
     test_bridge();
     test_ice_list();
     tr_transfer_destroy(g_transfer);

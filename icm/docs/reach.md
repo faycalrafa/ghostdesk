@@ -103,7 +103,7 @@ A receiver opens a job only from an accepted contact or a friend, or treats it a
 
 ## R9 — The service `call`
 
-- `args` `{"v":1,"call":16 hex,"mode":"call"|"screen","person":card}`; `accept` args `{"ring":bool}`. Mode `screen` only for OWN (`unpaired` otherwise): no ringing; the asked side is a computer or phone whose screen is to be seen. Mode `call`: friend or accepted contact; stranger `unpaired`, blocked `hidden`, contact with `talk` `off` → `off`, in a call `busy`. OWN is turned away with `invalid`.
+- `args` `{"v":1,"call":16 hex,"mode":"call"|"screen","person":card}`; `accept` args `{"ring":bool}`. Mode `screen` only for OWN (`unpaired` otherwise): no ringing; the asked side is a computer or phone whose screen is to be seen. Mode `call`: friend or accepted contact; stranger `unpaired`, blocked `hidden`, contact with `talk` `off` → `off`, in a call `busy`. OWN is turned away with `invalid`. Since 3.4 mode `screen` is a session of its own beside a call: R21.
 - The caller opens a channel to every device of the contact in reach. `{"t":"take"}` from the first ends the others with `taken`; `{"t":"no"}` from one ends all with `declined`. 45 s without either: `timeout`.
 - `{"t":"sdp","type":"offer"|"answer","sdp":≤ 60 000}`, `{"t":"ice","c":string ≤ 1000,"mid":string ≤ 16,"line":int}`. The caller offers after `take`; in mode `screen` the **asked** side offers.
 - The offer always has three media lines in this order: sound, camera, screen, all `sendrecv`; what is not in use sends nothing. So nothing is negotiated again later. Sound Opus; pictures H.264 (constrained baseline) first, then VP8.
@@ -120,7 +120,7 @@ A receiver opens a job only from an accepted contact or a friend, or treats it a
 ## R11 — Screen and control outside a call (extends R9)
 
 - Mode `screen` from OWN: as in R9. A phone that is locked answers `locked`.
-- Mode `screen` from FRIEND, asked side a **phone**: let in with `{"ring":true}`; nothing is sent before its owner agreed. `take` comes after the owner's yes **and** Android's. A no is `{"t":"no"}`. 45 s without either: `timeout`. A computer still answers `unpaired`: it is asked through `nearby/connect`.
+- Mode `screen` from FRIEND, asked side a **phone**: let in with `{"ring":true}`; nothing is sent before its owner agreed. `take` comes after the owner's yes **and** Android's. A no is `{"t":"no"}`. 45 s without either: `timeout`. A computer before 3.4 answers `unpaired`; since 3.4 it asks its owner (R21).
 - STRANGER: `unpaired`. A blocked friend: `hidden`.
 - A side older than 3.2 answers a friend with `unpaired`; the caller then says "Update Lightsout on {name}."
 
@@ -205,3 +205,21 @@ A receiver opens a job only from an accepted contact or a friend, or treats it a
 - **Done**: the receiver sends `{"type":"job_done","done":D}` (`D` of R7). The master checks the signature and that `by` is in `to`, sends `drop` to every holder and `job_done` to the giver, now or at its next `welcome`; it keeps `D` for 48 h, at most 10 000.
 - The bytes waiting for one connection are at most 4 MiB; above that a give is `busy` and a take waits.
 - **R8, step 3** becomes: 30 s without a `kept`, or at once after 10 s with no node in reach: the job goes to the 3 closest caching nodes other than this computer, **and**, up to 45 KiB, through Nostr as before (a phone is not at a master). A message that a node `kept` is not given again.
+
+## R20 — Downloads that go on (extends C4, "Large file")
+
+- The reader's `args` get `"from":int` (0 to size − 1): the bytes it has. The holder that knows R20 answers `{"t":"blob","id","size","from":n}` and sends from there. A `blob` without `from` comes from an older holder: the reader starts its file again at 0 and sends no receipts.
+- After each `0x70` packet the reader sends a receipt, kind `0x71`: 8 bytes, big-endian, all bytes of the file it has now. Others ignore the kind.
+- The holder keeps at most `window` bytes without a receipt. `rate`: bytes by receipts, `rate = 0.7 rate + 0.3 (bytes / time)` over steps of at least 100 ms. `rtt`: from sending a packet to the receipt that covers it; `low` the least of the session. `window = rate × (low + 200 ms)`, never under 16 KiB nor over 4 MiB, 64 KiB before the first step.
+- Packet size by `rate`: under 32 KiB/s 4 KiB, under 1 MiB/s 16 KiB, else 64 KiB; 16 KiB before the first step.
+- The holder ends with `ended` when the receipt equals the size, or when no receipt came for 60 s. To a reader without `from` it sends as before and waits until the channel has been closed or 180 s have passed.
+- A reader keeps the part while its app runs, and asks again after 2, 4, 8, 16, 32, then every 60 s; a new byte starts the row again. `missing`, `space` and `storage` end it.
+
+## R21 — Live screens (replaces mode `screen` of R9 as a call)
+
+- The service stays `call` with `"mode":"screen"`, so 3.3 understands it. Each side keeps **two** sessions: one of mode `call`, one of mode `screen`. `busy` counts within a mode; a phone whose screen is shared in a call answers `busy` to mode `screen`.
+- New in `args`: `"want":"view"|"control"`; absent means `control` from a phone's or computer's 3.3.
+- Mode `screen` from FRIEND to a **computer**: let in with `{"ring":true}` like a phone (R11). `take` comes after the owner's yes and choice. 45 s without either: `timeout`.
+- `media` of the asked side gets `"what":"screen"|"window"`. `ask` `control` while `what` is `window` is answered with `say` no.
+- `want` `control`: the asked side shares its whole screen only, and answers the later `ask` `control` with yes by itself.
+- Datagrams of `reach` (`0x81`) carry no session: when both sessions run with one device, each datagram is given to both; ICE and DTLS drop what is not theirs.

@@ -1,0 +1,11 @@
+[
+  ["devices", "tap('Devices'); await wait(100); tap('Pixel 8')"],
+  ["asking", "const off = {mic: false, cam: false, screen: false, w: 0, h: 0}; push({hub: {services: {live: {state: 'ringing_out', id: '2222222222222222', mode: 'screen', want: 'view', contact: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', name: 'Karim', device: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', incoming: false, since: Date.now(), media: off, theirs: off, ask: '', asked: '', given: false, got: false, refused: 0, stops: 0, why: '', ice: [], seq: 0, signals: []}}}}); await wait(200)"],
+  ["slow", "push({hub: {services: {live: {state: 'open', since: Date.now() - 4000}}}}); await wait(200)"],
+  ["window-only", "push({hub: {services: {live: {theirs: {mic: false, cam: false, screen: false, w: 0, h: 0, what: 'window'}}}}}); await wait(200)"],
+  ["controlled", "push({hub: {services: {live: {got: true, theirs: {mic: false, cam: false, screen: false, w: 0, h: 0, what: 'screen'}}}}}); await wait(200)"],
+  ["bar-both", "push({hub: {services: {call: {state: 'open', id: '1111111111111111', mode: 'call', contact: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', name: 'Karim', device: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', incoming: false, since: Date.now() - 92000, media: {mic: true, cam: false, screen: false, w: 0, h: 0}, theirs: {mic: true, cam: false, screen: false, w: 0, h: 0}, ask: '', asked: '', given: false, got: false, refused: 0, stops: 0, why: '', ice: [], seq: 0, signals: []}}}}); await wait(100); tap('Back'); await wait(200)"],
+  ["ask-view", "push({hub: {services: {call: {state: 'idle'}, live: {state: 'ringing_in', incoming: true, want: 'view', name: 'A person with a name of sixty characters, to see how it wraps', device: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', id: '3333333333333333'}}}}); await wait(200)"],
+  ["ask-control", "tap('Cancel'); await wait(150); push({hub: {services: {live: {state: 'ringing_in', incoming: true, want: 'control', name: 'Karim', device: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4', id: '4444444444444444'}}}}); await wait(200)"],
+  ["refused", "tap('Cancel'); await wait(150); push({hub: {services: {live: {state: 'idle', incoming: false, why: 'declined'}}}}); await wait(200)"]
+]

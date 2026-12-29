@@ -161,6 +161,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaProjection" />
 
+        <!-- While a live screen session projects this phone's screen (live/). -->
+        <service
+            android:name=".live.LiveForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- While a control link for a browser is there (link/). -->
         <service
             android:name=".link.LinkForegroundService"

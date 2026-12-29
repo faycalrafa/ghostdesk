@@ -2,6 +2,7 @@ package com.ghostdesk.android.ui.call
 
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -27,27 +28,35 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.ghostdesk.android.call.CALL_RING_MS
 import com.ghostdesk.android.call.CallPhase
-import com.ghostdesk.android.call.CallState
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
 import com.ghostdesk.android.remote.RemoteAccessibilityService
 import com.ghostdesk.android.theme.GhostDeskTheme
 import com.ghostdesk.android.theme.dialogHairline
 import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.ui.live.LiveAsk
 import com.ghostdesk.android.ui.nearby.DialogCover
 import com.ghostdesk.android.ui.nearby.rememberSettled
-import kotlinx.coroutines.delay
 
 /** Android's own question for the screen; [result] gets null when it was refused. */
 @Composable
-internal fun rememberProjection(result: (Intent?) -> Unit): () -> Unit {
+internal fun rememberProjection(control: Boolean = true, result: (Intent?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         result(it.data.takeIf { _ -> it.resultCode == android.app.Activity.RESULT_OK })
     }
-    return { launcher.launch(context.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }
+    return {
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        val intent = if (Build.VERSION.SDK_INT >= 34) {
+            val config = if (control) MediaProjectionConfig.createConfigForDefaultDisplay()
+            else MediaProjectionConfig.createConfigForUserChoice()
+            manager.createScreenCaptureIntent(config)
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        launcher.launch(intent)
+    }
 }
 
 /** The other side of a call asks for this screen, or for this screen and control of it. */
@@ -56,14 +65,13 @@ internal fun ShareAsk() {
     val calls = NearbyHub.calls
     val state by calls.state.collectAsState()
     val view by calls.view.collectAsState()
-    if (state.friendLook) return FriendLook(state)
     val what = state.ask
     if (what.isEmpty()) return
     val name = nearbyPlain(state.name)
     val control = what == "control"
     var explain by rememberSaveable(state.id, what) { mutableStateOf(false) }
     val hands = rememberHands()
-    val projection = rememberProjection { data ->
+    val projection = rememberProjection(control = control) { data ->
         if (data == null) calls.say(what, false) else calls.share(data) { calls.say(what, true) }
     }
     fun allow() {
@@ -79,48 +87,20 @@ internal fun ShareAsk() {
             allow()
         }
     }
-    // A look from an own device asks nothing but this.
-    val look = state.screenMode && state.incoming
-    LaunchedEffect(look, hands) { if (look && control && hands && view.screen) calls.say(what, true) }
-    if (look && !explain && !(control && !hands)) return
-    if (explain || look) Explain(name, { calls.agreeing(what) }) { calls.say(what, false) } else Question(
+    if (explain) Explain(name, { calls.agreeing(what) }) { calls.say(what, false) } else Question(
         if (control) "$name wants to see and control your screen." else "$name wants to see your screen.",
         if (control) "Allow control" else "Share screen", state.id + what, { calls.say(what, false) }, ::allow
     )
 }
 
 @Composable
-private fun rememberHands(): Boolean {
+internal fun rememberHands(): Boolean {
     var hands by rememberSaveable { mutableStateOf(RemoteAccessibilityService.hands() != null) }
     LifecycleResumeEffect(Unit) {
         hands = RemoteAccessibilityService.hands() != null
         onPauseOrDispose {}
     }
     return hands
-}
-
-/** A friend's look (R11): its owner's yes, the accessibility service, then Android's question. */
-@Composable
-private fun FriendLook(state: CallState) {
-    val calls = NearbyHub.calls
-    val name = nearbyPlain(state.name)
-    var agreed by rememberSaveable(state.id) { mutableStateOf(false) }
-    var asked by rememberSaveable(state.id) { mutableStateOf(false) }
-    val hands = rememberHands()
-    val refuse = { if (calls.state.value.friendLook) calls.hangUp() }
-    val projection = rememberProjection { data -> if (data != null) calls.share(data) else refuse() }
-    LaunchedEffect(state.id) {
-        delay(state.since + CALL_RING_MS - System.currentTimeMillis())
-        refuse()
-    }
-    LaunchedEffect(agreed, hands) {
-        if (agreed && hands && !asked) {
-            asked = true
-            projection()
-        }
-    }
-    if (!agreed) Question("$name wants to see and control this phone.", "Allow control", state.id, refuse) { agreed = true }
-    else if (!hands) Explain(name, {}, refuse)
 }
 
 @Composable
@@ -142,7 +122,7 @@ internal fun Question(title: String, yes: String, key: String, refuse: () -> Uni
 }
 
 @Composable
-private fun Explain(name: String, opening: () -> Unit, close: () -> Unit) {
+internal fun Explain(name: String, opening: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = close,
@@ -177,16 +157,19 @@ class CallShareActivity : ComponentActivity() {
         setContent {
             GhostDeskTheme(themeMode = settings.themeMode) {
                 val calls = NearbyHub.calls
-                val state by calls.state.collectAsState()
-                val view by calls.view.collectAsState()
+                val callState by calls.state.collectAsState()
+                val callView by calls.view.collectAsState()
+                val live = NearbyHub.live
+                val liveState by live.state.collectAsState()
+                val liveView by live.view.collectAsState()
                 var started by rememberSaveable { mutableStateOf(false) }
                 if (smooth) {
-                    val video = rememberProjection { data ->
-                        if (data != null) calls.share(data)
+                    val video = rememberProjection(control = true) { data ->
+                        if (data != null) live.share(data)
                         finish()
                     }
                     LaunchedEffect(Unit) {
-                        if (!state.live) finish()
+                        if (!liveState.live) finish()
                         else if (!started) {
                             started = true
                             video()
@@ -195,10 +178,10 @@ class CallShareActivity : ComponentActivity() {
                     return@GhostDeskTheme
                 }
                 // An own device's look: the notification was the question, Android's is the answer.
-                val look = state.screenMode && state.own && state.phase == CallPhase.RINGING_IN
-                val projection = rememberProjection { data ->
+                val look = liveState.screenMode && liveState.own && liveState.phase == CallPhase.RINGING_IN
+                val projection = rememberProjection(control = true) { data ->
                     // Refused after pictures took the look: it goes on with them.
-                    if (data != null) calls.share(data) else if (calls.state.value.phase == CallPhase.RINGING_IN) calls.hangUp()
+                    if (data != null) live.share(data) else if (live.state.value.phase == CallPhase.RINGING_IN) live.hangUp()
                 }
                 LaunchedEffect(look) {
                     if (look && !started) {
@@ -206,10 +189,15 @@ class CallShareActivity : ComponentActivity() {
                         projection()
                     }
                 }
-                LaunchedEffect(state.phase, state.ask, view.screen) {
-                    if (state.phase == CallPhase.IDLE || state.phase == CallPhase.OPEN && state.ask.isEmpty() && (view.screen || !started)) finish()
+                val callActive = callState.phase == CallPhase.OPEN && callState.ask.isNotEmpty()
+                val liveActive = liveState.friendLook || (liveState.phase == CallPhase.OPEN && liveState.ask.isNotEmpty())
+                LaunchedEffect(callState.phase, callState.ask, liveState.phase, liveState.ask, liveState.friendLook, callView.screen, liveView.screen, started, look) {
+                    val idle = callState.phase == CallPhase.IDLE && liveState.phase == CallPhase.IDLE
+                    val done = !callActive && !liveActive && !look && (callView.screen || liveView.screen || !started)
+                    if (idle || done) finish()
                 }
-                ShareAsk()
+                if (liveActive) LiveAsk()
+                else if (callActive) ShareAsk()
             }
         }
     }

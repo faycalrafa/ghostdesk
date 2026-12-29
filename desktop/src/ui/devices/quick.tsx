@@ -17,17 +17,18 @@ export async function control(device: Known) {
 }
 
 const inCall = (app: AppState) => (app.hub?.services.call?.state ?? 'idle') !== 'idle';
+const inLive = (app: AppState) => (app.hub?.services.live?.state ?? 'idle') !== 'idle';
 
-/** Control of one device: an own or a friend's phone is looked at in a call, a computer is asked. */
+/** Control of one device: an own or a friend's phone is opened live, a computer is asked. */
 export function QuickControl({ device, app }: { device: Known; app: AppState }) {
   const phone = device.type === 'phone';
-  if (device.removed || (phone && ((device.relation !== 'own' && device.relation !== 'friend') || !app.hub?.services.call))) return null;
+  if (device.removed || (phone && ((device.relation !== 'own' && device.relation !== 'friend') || !app.hub?.services.live))) return null;
   const asking = app.nearby?.access.some((a) => a.peerId === device.id && !a.incoming && a.state === 'waiting');
   return (
     <IconButton
       icon="control" label={t('desk.controlOf', { name: shownName(device.name) })}
-      disabled={!device.online || inCall(app) || asking}
-      onClick={() => void (phone ? act('callStart', device.id, 'screen') : control(device))}
+      disabled={!device.online || (phone && inLive(app)) || asking}
+      onClick={() => void (phone ? act('liveStart', device.id, 'control') : control(device))}
     />
   );
 }

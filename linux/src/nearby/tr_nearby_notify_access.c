@@ -82,6 +82,14 @@ static const char *wish(const tr_nearby_prompt_t *p) {
         tr_json_free(args);
         return text;
     }
+    if (strcmp(p->service, "live") == 0) {
+        tr_jv_t *args = tr_json_parse(p->args, strlen(p->args));
+        const char *want = tr_jv_str(tr_jv_get(args, "want"), "control");
+        const char *text = strcmp(want, "view") == 0 ? "wants to see this screen"
+                                                     : "wants to see and control this screen";
+        tr_json_free(args);
+        return text;
+    }
     for (size_t i = 0; i < sizeof(wishes) / sizeof(wishes[0]); ++i) {
         if (strcmp(p->service, wishes[i][0]) == 0) return wishes[i][1];
     }
@@ -95,7 +103,8 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
     char summary[TR_NOTIFY_PERSON_CAP + 64], body[TR_NOTIFY_BODY_CAP], out[16] = "";
     tr_notify_person(p->user, p->name, person);
     /* A request to be friends is state, not a waiting channel: it names the person (R4). */
-    const bool request = strcmp(p->service, "request") == 0, call = strcmp(p->service, "call") == 0;
+    const bool request = strcmp(p->service, "request") == 0, call = strcmp(p->service, "call") == 0,
+               live = strcmp(p->service, "live") == 0;
     char who[TR_NOTIFY_NAME_CAP], device[TR_NOTIFY_NAME_CAP];
     tr_notify_name(p->user[0] ? p->user : p->name, who);
     tr_notify_name(p->name, device);
@@ -113,8 +122,11 @@ void tr_notify_show_request(tr_notify_slot_t *s) {
         snprintf(body, sizeof(body), "To reach %s, this computer leaves its Wi-Fi for a while.\nDevice code %s%s",
                  person, code, tr_notify_lookalike(s, p->peer_id, p->user));
     }
-    tr_notify_ask(s, request ? "allow=Accept" : call ? "allow=Answer" : "allow=Allow",
-                  strcmp(p->service, "chat") == 0 ? "refuse=Block" : call ? "refuse=Decline" : "refuse=Refuse",
+    tr_notify_ask(s, request ? "allow=Accept" : call ? "allow=Answer" : live ? "allow=Open" : "allow=Allow",
+                  strcmp(p->service, "chat") == 0 ? "refuse=Block"
+                  : call                           ? "refuse=Decline"
+                  : live                           ? "refuse=Not now"
+                                                   : "refuse=Refuse",
                   summary, body, out);
     if (!actions->prompt_answer) return;
     if (strcmp(out, "allow") == 0) actions->prompt_answer(actions->user, p->id, true);

@@ -10,6 +10,7 @@ import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.isOthersContent
 import com.ghostdesk.android.nearby.NearbyFriends
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyParted
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.NearbyStorage
@@ -229,6 +230,7 @@ internal fun createChat(
     val folder = File(context.noBackupFilesDir, "chat")
     val files = ChatFiles(folder, AndroidChatSources(context), NearbyStorage(context))
     val chat = ChatService(folder, services, known, owner, files, notify, unnotify)
+    chatFetchKnock = { holder -> NearbyHub.net.want(holder) }
     services.welcomeHook = { service, id -> service == CHAT_SERVICE && who() == NearbyWho.PAIRED && chat.welcomed(id) }
     val sync = SyncService(folder, services, chat, owner::person, remove, owner.friendStore)
     services.register(sync)

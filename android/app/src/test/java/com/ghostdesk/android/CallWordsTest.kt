@@ -7,7 +7,7 @@ import com.ghostdesk.android.call.candidateOf
 import com.ghostdesk.android.call.preferredCodecs
 import com.ghostdesk.android.reach.ReachService
 import com.ghostdesk.android.reach.ReachWire
-import com.ghostdesk.android.ui.call.pictureAt
+import com.ghostdesk.android.ui.live.pictureAt
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress

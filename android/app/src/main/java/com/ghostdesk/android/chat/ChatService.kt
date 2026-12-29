@@ -76,7 +76,7 @@ class ChatService(
     private val asked = LinkedHashMap<String, PersonCard>()
 
     internal val blobs = ChatBlobs(this)
-    private val fetching = ChatFetches(this)
+    internal val fetching = ChatFetches(this)
 
     private val now = MutableStateFlow(emptyList<ChatThread>())
     val threads: StateFlow<List<ChatThread>> = now.asStateFlow()
@@ -234,7 +234,7 @@ class ChatService(
     }
 
     override fun onPacket(channel: NearbyChannel, kind: Int, data: ByteArray) {
-        if (kind != NearbyPacket.JSON && kind != CHAT_BLOB) return
+        if (kind != NearbyPacket.JSON && (fetching.bytes(channel, kind, data) || kind != CHAT_BLOB)) return
         val root = if (kind != NearbyPacket.JSON) null
         else runCatching { Json.parseToJsonElement(String(data)) as JsonObject }.getOrNull() ?: return
         synchronized(this) {

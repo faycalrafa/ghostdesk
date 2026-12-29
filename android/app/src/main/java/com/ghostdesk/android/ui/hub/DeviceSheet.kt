@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.SettingsRemote
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -69,8 +70,9 @@ internal class SheetAction(val title: String, val icon: ImageVector, val danger:
 /** What is done often, in this order; only what applies. */
 internal fun deviceTiles(actions: HubActions, computer: Boolean): List<SheetAction> = listOfNotNull(
     actions.onScreen?.let { SheetAction("View screen", Icons.Outlined.Screenshot, run = it) },
-    if (computer) SheetAction("Control", Icons.Outlined.DesktopWindows, run = actions.onOpen) else null,
-    actions.onLive?.let { SheetAction(if (computer) "See live" else "Control", Icons.AutoMirrored.Outlined.ScreenShare, run = it) },
+    if (computer) SheetAction("Control", Icons.Outlined.DesktopWindows, run = actions.onOpen)
+    else actions.onLiveControl?.let { SheetAction("Control", Icons.Outlined.TouchApp, run = it) },
+    actions.onLive?.let { SheetAction("See live", Icons.AutoMirrored.Outlined.ScreenShare, run = it) },
     actions.onRemote?.let { SheetAction("Remote", Icons.Outlined.SettingsRemote, run = it) },
     actions.onChat?.let { SheetAction("Chat", Icons.AutoMirrored.Outlined.Chat, run = it) },
     actions.onSendFiles?.let { SheetAction("Send files", Icons.Outlined.UploadFile, run = it) },

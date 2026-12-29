@@ -41,15 +41,36 @@ static tr_nearby_verdict_t judge(void *user, const tr_nearby_service_ask_t *ask,
         *reason = "invalid";
         return TR_NEARBY_TURN_AWAY;
     }
-    if (strcmp(mode, "screen") == 0) { /* own devices only; no ringing */
+    if (strcmp(mode, "screen") == 0) {
+        const tr_jv_t *wv = tr_jv_get(ask->args, "want");
+        const char *want = wv ? tr_jv_str(wv, "") : "control";
+        if (strcmp(want, "view") != 0 && strcmp(want, "control") != 0) {
+            *reason = "invalid";
+            return TR_NEARBY_TURN_AWAY;
+        }
+        if (c->other) c = c->other;
+        char contact[TR_NEARBY_ID_LEN + 1];
+        gd_talk_t talk;
+        bool allowed = ask->relation == TR_NEARBY_OWN || contact_of(c, ask, contact, &talk);
         pthread_mutex_lock(&c->mu);
-        bool in_call = c->state != CALL_IDLE;
+        bool busy = c->state != CALL_IDLE;
         pthread_mutex_unlock(&c->mu);
-        if (ask->relation != TR_NEARBY_OWN) *reason = "unpaired";
+        if (ask->relation == TR_NEARBY_OWN) {
+            if (!gd_call_can_ring()) *reason = "unavailable";
+            else if (busy) *reason = "busy";
+            else {
+                *answer_args = strdup("{\"ring\":false}");
+                return TR_NEARBY_LET_IN;
+            }
+            return TR_NEARBY_TURN_AWAY;
+        }
+        if (!allowed) *reason = "hidden";
+        else if (ask->relation != TR_NEARBY_FRIEND && !(c->people.knows && c->people.knows(c->people.user, ask->id)))
+            *reason = "unpaired";
         else if (!gd_call_can_ring()) *reason = "unavailable";
-        else if (in_call) *reason = "busy";
+        else if (busy) *reason = "busy";
         else {
-            *answer_args = strdup("{\"ring\":false}");
+            *answer_args = strdup("{\"ring\":true}");
             return TR_NEARBY_LET_IN;
         }
         return TR_NEARBY_TURN_AWAY;
@@ -86,6 +107,19 @@ static call_leg_t *leg_of(gd_call_t *c, const tr_nearby_channel_t *ch) {
     return NULL;
 }
 
+/* The session owning `ch`, live first; never holds both locks at once. */
+static gd_call_t *session_of(gd_call_t *c, const tr_nearby_channel_t *ch) {
+    gd_call_t *pair[2] = {c->other, c};
+    for (int i = 0; i < 2; ++i) {
+        if (!pair[i]) continue;
+        pthread_mutex_lock(&pair[i]->mu);
+        bool yes = pair[i]->ch == ch || leg_of(pair[i], ch) != NULL;
+        pthread_mutex_unlock(&pair[i]->mu);
+        if (yes) return pair[i];
+    }
+    return NULL;
+}
+
 static bool over_reach(gd_call_t *c, const char *device) {
     tr_nearby_device_t list[TR_NEARBY_DEVICES_MAX];
     size_t count = tr_nearby_devices(c->n, list, TR_NEARBY_DEVICES_MAX);
@@ -101,6 +135,11 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
     (void)answer_args;
     const char *device = tr_nearby_channel_device(ch);
     if (!tr_nearby_channel_incoming(ch)) {
+        c = session_of(c, ch);
+        if (!c) {
+            tr_nearby_channel_close(ch, "ended");
+            return;
+        }
         pthread_mutex_lock(&c->mu);
         call_leg_t *leg = leg_of(c, ch);
         if (leg) leg->ch = tr_nearby_channel_ref(ch);
@@ -108,6 +147,7 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
         pthread_mutex_unlock(&c->mu);
         return;
     }
+    if (strcmp(tr_jv_str(tr_jv_get(ask->args, "mode"), ""), "screen") == 0 && c->other) c = c->other;
     char contact[TR_NEARBY_ID_LEN + 1], name[64] = "";
     gd_talk_t talk;
     (void)contact_of(c, ask, contact, &talk);
@@ -122,7 +162,8 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
         memcpy(c->name, name, sizeof(c->name));
         snprintf(c->device, sizeof(c->device), "%s", device);
         c->incoming = true;
-        c->screen = strcmp(tr_jv_str(tr_jv_get(ask->args, "mode"), ""), "screen") == 0;
+        c->screen = c->live && ask->relation == TR_NEARBY_OWN;
+        c->view_only = c->live && strcmp(tr_jv_str(tr_jv_get(ask->args, "want"), "control"), "view") == 0;
         c->ch = tr_nearby_channel_ref(ch);
         c->ch_reach = tr_nearby_key_is_reach(ask->addr);
         c->state = CALL_RINGING_IN;
@@ -157,9 +198,11 @@ static void take_signal(gd_call_t *c, const char *type, const tr_jv_t *m) {
 
 static void take_media(gd_call_t *c, const tr_jv_t *m) {
     int64_t w = tr_jv_i64(tr_jv_get(m, "w"), 0), h = tr_jv_i64(tr_jv_get(m, "h"), 0);
+    bool window = strcmp(tr_jv_str(tr_jv_get(m, "what"), "screen"), "window") == 0;
     c->theirs = (call_media_t){.mic = tr_jv_bool(tr_jv_get(m, "mic"), false),
                                .cam = tr_jv_bool(tr_jv_get(m, "cam"), false),
                                .screen = tr_jv_bool(tr_jv_get(m, "screen"), false),
+                               .window = window,
                                .w = w > 0 && w <= 32768 ? (int)w : 0,
                                .h = h > 0 && h <= 32768 ? (int)h : 0};
     if (!c->theirs.screen) c->got = false;
@@ -171,6 +214,10 @@ static bool take_question(gd_call_t *c, const char *type, const tr_jv_t *m) {
     bool control = strcmp(what, "control") == 0;
     if (!control && strcmp(what, "screen") != 0) return false;
     if (strcmp(type, "ask") == 0) {
+        if (control && c->window) {
+            gd_call_send_what_locked(c->ch, "say", "control", 0);
+            return false;
+        }
         snprintf(c->ask, sizeof(c->ask), "%s", what);
         c->ask_until = gd_call_now_ms() + CALL_ASK_MS;
     } else if (strcmp(type, "say") == 0 && strcmp(c->asked, what) == 0) {
@@ -205,8 +252,8 @@ static void chosen_locked(gd_call_t *c, call_leg_t *leg, bool reach) {
 }
 
 static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const uint8_t *data, size_t len) {
-    gd_call_t *c = user;
-    if (kind != TR_NEARBY_PACKET_JSON) return;
+    gd_call_t *c = session_of(user, ch);
+    if (!c || kind != TR_NEARBY_PACKET_JSON) return;
     tr_jv_t *m = tr_json_parse((const char *)data, len);
     const char *type = tr_jv_str(tr_jv_get(m, "t"), "");
     bool take = strcmp(type, "take") == 0;
@@ -240,7 +287,8 @@ static const char *telling(const char *a, const char *b) {
 }
 
 static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
-    gd_call_t *c = user;
+    gd_call_t *c = session_of(user, ch);
+    if (!c) return;
     call_after_t after = {0};
     pthread_mutex_lock(&c->mu);
     call_leg_t *leg = leg_of(c, ch);
@@ -251,7 +299,7 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
         if (leg->ch) tr_nearby_channel_unref(leg->ch);
         leg->ch = NULL;
         /* An app without calls does not know the service. */
-        bool unknown = strcmp(reason, "invalid") == 0 || (!c->screen && strcmp(reason, "unavailable") == 0);
+        bool unknown = strcmp(reason, "invalid") == 0 || (!c->live && strcmp(reason, "unavailable") == 0);
         const char *why = unknown ? "old" : reason;
         char best[16];
         snprintf(best, sizeof(best), "%s", c->why[0] ? telling(c->why, why) : why);
@@ -267,10 +315,15 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
 }
 
 static void on_datagram(void *user, const char *from, const uint8_t *data, size_t len) {
-    gd_call_t *c = user;
-    pthread_mutex_lock(&c->mu);
-    if (c->bridge && strcmp(from, c->device) == 0) gd_call_bridge_give(c->bridge, data, len);
-    pthread_mutex_unlock(&c->mu);
+    gd_call_t *c = user, *pair[2] = {c, c->other};
+    for (int i = 0; i < 2; ++i) {
+        if (!pair[i]) continue;
+        pthread_mutex_lock(&pair[i]->mu);
+        if (pair[i]->bridge && strcmp(from, pair[i]->device) == 0) {
+            gd_call_bridge_give(pair[i]->bridge, data, len);
+        }
+        pthread_mutex_unlock(&pair[i]->mu);
+    }
 }
 
 void gd_call_serve(gd_call_t *c) {

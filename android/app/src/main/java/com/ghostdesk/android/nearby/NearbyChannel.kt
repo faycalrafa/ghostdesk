@@ -79,12 +79,12 @@ class NearbyChannel(
     /** Bytes that wait to be written. */
     val backlog: Int get() = synchronized(lock) { bytes }
 
-    /** Queues one packet; never blocks. A [droppable] one may give way to a newer one. False when it is not queued. */
-    fun send(kind: Int, data: ByteArray, droppable: Boolean = false): Boolean {
+    /** Queues one packet; never blocks. A [droppable] one may give way to a newer one. [owned]: caller will not modify [data]. */
+    fun send(kind: Int, data: ByteArray, droppable: Boolean = false, owned: Boolean = false): Boolean {
         if (kind !in 1..255 || data.size >= NearbyPacket.MAX || kind == NearbyPacket.JSON && data.size > NearbyPacket.JSON_MAX) {
             return false
         }
-        val packet = NearbyPacket(kind, data.copyOf(), droppable)
+        val packet = NearbyPacket(kind, if (owned) data else data.copyOf(), droppable)
         synchronized(lock) {
             if (closing) return false
             if (droppable && queue.count { it.droppable } >= QUEUE_DROPPABLE) dropOldest()

@@ -139,7 +139,7 @@ static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby
     if (route == TR_NEARBY_REACH) { /* a stream is a socket like any other */
         t->ssl = NULL;
         t->broken = false;
-        t->fd = tr_reach_dial(n, r->via, to->id, deadline);
+        t->fd = r->given ? tr_reach_dial_given(n, to->id) : tr_reach_dial(n, r->via, to->id, deadline);
         io = t->fd >= 0 ? TR_NEARBY_IO_OK : TR_NEARBY_IO_LOST;
     } else {
         io = tr_nearby_dial(t, route, r, deadline);

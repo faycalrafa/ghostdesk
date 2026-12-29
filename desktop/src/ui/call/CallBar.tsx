@@ -25,7 +25,6 @@ export function useCallTime(call: Call): string {
   }, []);
   if (call.looking) return t('desk.finding', { name: call.name });
   if (call.state === 'open') return duration(Math.max(0, now - call.since));
-  if (call.mode === 'screen' && !call.incoming) return t('desk.askingName', { name: shownName(call.name) });
   return t('desk.callRinging');
 }
 

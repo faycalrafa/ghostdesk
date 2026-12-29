@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { buildCall, mayUseMedia, shareArea } from '../src/main/calls.ts';
 import { AskScreen } from '../src/ui/call/AskScreen.tsx';
-import { pictureAt } from '../src/ui/call/SharedScreen.tsx';
+import { pictureAt } from '../src/ui/live/SharedScreen.tsx';
 import type { AppState, Call, ChatMessage } from '../src/shared/api.ts';
 import { CallBar, duration } from '../src/ui/call/CallBar.tsx';
 import { CallPage } from '../src/ui/call/CallPage.tsx';
@@ -110,8 +110,11 @@ test('microphone and camera are for the own page while a call is on, and nothing
   for (const origin of ['app://ghostdesk', 'app://ghostdesk/']) {
     expect(mayUseMedia(origin, 'media', 'open')).toBe(true);
     expect(mayUseMedia(origin, 'media', 'ringing_out')).toBe(true);
+    expect(mayUseMedia(origin, 'media', 'idle', 'open')).toBe(false);
     expect(mayUseMedia(origin, 'display-capture', 'open')).toBe(true);
-    expect(mayUseMedia(origin, 'display-capture', 'idle')).toBe(false);
+    expect(mayUseMedia(origin, 'display-capture', 'idle', 'open')).toBe(true);
+    expect(mayUseMedia(origin, 'display-capture', 'idle', 'ringing_out')).toBe(true);
+    expect(mayUseMedia(origin, 'display-capture', 'idle', 'idle')).toBe(false);
     for (const state of ['idle', 'ringing_in', undefined]) expect(mayUseMedia(origin, 'media', state)).toBe(false);
     expect(mayUseMedia(origin, 'geolocation', 'open')).toBe(false);
   }
@@ -137,9 +140,6 @@ test('the end of a call is said to who made it', () => {
   expect(endWords('connection', 'Karim', true)).toBe('The connection was lost.');
   expect(endWords('locked', 'Karim', false)).toBe('Unlock Karim first.');
   expect([endWords('ended', 'Karim', false), endWords('timeout', 'Karim', true)]).toEqual(['', '']);
-  expect(endWords('declined', 'Karim', false, true)).toBe('Karim did not allow it.');
-  expect(endWords('unpaired', 'Karim', false, true)).toBe("Update the app on Karim's device.");
-  expect(endWords('timeout', 'Karim', false, true)).toBe('Karim did not answer.');
 });
 
 test('a call is a line of the chat', () => {
@@ -214,25 +214,24 @@ test('questions about the screen and a look at an own device', () => {
   expect([shareArea(1920, 1080, [display(0, 1920, 1080)]), shareArea(1920, 1080, [display(0, 1920, 1080), display(1920, 1920, 1080)])]).toEqual([undefined, undefined]);
   expect(renderToStaticMarkup(<AskScreen name="Karim" what="control" onAnswer={() => {}} />)).toContain('Karim wants to see and control your screen.');
   const device = { id, type: 'phone', relation: 'own', online: true, removed: false } as Parameters<typeof deviceTiles>[0];
-  const services = app.hub!.services.call ? app.hub!.services : { ...app.hub!.services, call };
+  const services = app.hub!.services.live ? app.hub!.services : { ...app.hub!.services, live: { ...call, mode: 'screen' as const, state: 'idle' as const } };
   const labels = (change: object) => deviceTiles({ ...device, ...change }, services).map((tile) => tile.label);
+  expect(labels({})).toContain('See live');
   expect(labels({})).toContain('Control');
   expect(labels({ type: 'desktop' })).toContain('See live');
+  expect(labels({ relation: 'friend' })).toContain('See live');
   expect(labels({ relation: 'friend' })).toContain('Control');
-  expect(labels({ relation: 'friend', type: 'desktop' })).not.toContain('See live');
+  expect(labels({ relation: 'friend', type: 'desktop' })).toContain('See live');
   expect(labels({ relation: 'stranger' })).not.toContain('Control');
-  const asking = { ...call, mode: 'screen' as const, state: 'ringing_out' as const };
-  expect(renderToStaticMarkup(<CallBar call={asking} />)).toContain('Asking Karim for control');
 });
 
-test('the page of a shared screen: the menu, control, and no microphone for a look', () => {
+test('the page of a shared screen: the menu and control', () => {
   const theirs = { ...media, screen: true };
   const track = {} as MediaStreamTrack;
   const controlled = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, theirs, got: true }, theirs: { cam: null, screen: track } }} />);
   for (const word of ['More', 'You control Karim', 'sharedScreen controlled']) expect(controlled, word).toContain(word);
   const given = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, given: true } }} />);
   for (const word of ['Karim controls this screen', 'Stop']) expect(given).toContain(word);
-  const look = renderToStaticMarkup(<CallPage app={app} view={{ ...view, call: { ...call, mode: 'screen' } }} />);
-  expect(look).not.toContain('microphone');
-  expect(look).toContain('End call');
+  expect(given).toContain('microphone');
+  expect(given).toContain('End call');
 });

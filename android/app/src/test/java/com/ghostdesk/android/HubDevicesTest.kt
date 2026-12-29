@@ -43,10 +43,11 @@ class HubDevicesTest {
         hubGroups(machines, devices, paired, "Karim").map { group -> group.title to group.items.map(HubItem::name) }
 
     @Test
-    fun theLiveTileOfAPhoneIsNamedControl() {
-        val actions = HubActions({}, onLive = {})
-        assertEquals(listOf("Control"), deviceTiles(actions, false).map { it.title })
+    fun theLiveTilesOfAPhoneAndAComputer() {
+        val actions = HubActions({}, onLive = {}, onLiveControl = {})
+        assertEquals(listOf("Control", "See live"), deviceTiles(actions, false).map { it.title })
         assertEquals(listOf("Control", "See live"), deviceTiles(actions, true).map { it.title })
+        assertEquals(listOf("See live"), deviceTiles(HubActions({}, onLive = {}), false).map { it.title })
     }
 
     @Test

@@ -1,7 +1,7 @@
 // Every request that the window can cause, as one function each. A value that does not look right never
 // reaches the host, and no text of an error repeats a value: one of them is a passkey.
 
-import type { AskWhat, AvMode, CallName, FileInfo, HostCalls, Level, QrKind, ShareArea, Talk, Who } from '../shared/api.ts';
+import type { AskWhat, AvMode, CallMediaOut, CallName, FileInfo, HostCalls, Level, QrKind, ShareArea, Talk, Who } from '../shared/api.ts';
 
 export interface HostCall {
   path: string;
@@ -105,6 +105,18 @@ function signalOf(value: unknown): Record<string, unknown> {
 
 const CALL_MODES = ['call', 'screen'] as const;
 const WHATS = ['screen', 'control'] as const;
+const LIVE_WANTS = ['view', 'control'] as const;
+const SHARE_KINDS = ['screen', 'window'] as const;
+
+const mediaBody = (path: string, media: CallMediaOut) => {
+  need(typeof media === 'object' && media !== null);
+  const { mic, cam, screen, w, h, area, what } = media;
+  return hub(path, {
+    mic: flag(mic), cam: flag(cam), screen: flag(screen),
+    ...(w === undefined ? {} : { w: whole(w, 0, 32768) }), ...(h === undefined ? {} : { h: whole(h, 0, 32768) }),
+    ...(area === undefined ? {} : { area: areaOf(area) }), ...(what === undefined ? {} : { what: oneOf(what, SHARE_KINDS) }),
+  });
+};
 
 function areaOf(value: ShareArea): Record<string, number> {
   const out: Record<string, number> = {};
@@ -239,15 +251,17 @@ const BUILDERS: Builders = {
   callDecline: () => hub('call/decline'),
   callEnd: () => hub('call/end'),
   callSignal: (signal) => hub('call/signal', signalOf(signal)),
-  callMedia: (media) => {
-    need(typeof media === 'object' && media !== null);
-    const { mic, cam, screen, w, h, area } = media;
-    return hub('call/media', {
-      mic: flag(mic), cam: flag(cam), screen: flag(screen),
-      ...(w === undefined ? {} : { w: whole(w, 0, 32768) }), ...(h === undefined ? {} : { h: whole(h, 0, 32768) }),
-      ...(area === undefined ? {} : { area: areaOf(area) }),
-    });
-  },
+  callMedia: (media) => mediaBody('call/media', media),
+
+  liveStart: (contact, want) => hub('live/start', { contact: id(contact), ...(want === undefined ? {} : { want: oneOf(want, LIVE_WANTS) }) }),
+  liveAsk: (what) => hub('live/ask', { what: oneOf(what, WHATS) }),
+  liveSay: (what, yes) => hub('live/say', { what: oneOf(what, WHATS), yes: flag(yes) }),
+  liveStop: (what) => hub('live/stop', { what: oneOf(what, WHATS) }),
+  liveTake: () => hub('live/take'),
+  liveDecline: () => hub('live/decline'),
+  liveEnd: () => hub('live/end'),
+  liveSignal: (signal) => hub('live/signal', signalOf(signal)),
+  liveMedia: (media) => mediaBody('live/media', media),
 
   faceSet: (data) => {
     need(typeof data === 'string' && data.length <= FACE_BASE64 && FACE.test(data));
@@ -351,11 +365,16 @@ export function buildCall(name: CallName | string, values: unknown[]): HostCall 
   return (BUILDERS[name] as (...v: unknown[]) => HostCall)(...values);
 }
 
-/** When the window may use microphone, camera and screen: its own page, while a call is on. */
-export function mayUseMedia(origin: string, permission: string, callState: string | undefined): boolean {
+const isActive = (state: string | undefined) => state === 'open' || state === 'ringing_out';
+
+/** When the window may use microphone, camera and screen: its own page, while a call or live session is on. */
+export function mayUseMedia(origin: string, permission: string, callState: string | undefined, liveState?: string | undefined): boolean {
+  const own = origin === 'app://ghostdesk' || origin.startsWith('app://ghostdesk/');
+  if (!own) return false;
+  if (permission === 'media') return isActive(callState);
   // `display-capture` is what Electron asks before it hands a screen request to its own handler.
-  return (permission === 'media' || permission === 'display-capture') && (origin === 'app://ghostdesk' || origin.startsWith('app://ghostdesk/')) &&
-    (callState === 'open' || callState === 'ringing_out');
+  if (permission === 'display-capture') return isActive(callState) || isActive(liveState);
+  return false;
 }
 
 export const hubState = (since: number): HostCall =>

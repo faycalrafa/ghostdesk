@@ -33,7 +33,7 @@ private const val MAIN_WAIT_MS = 2000L
 private const val LONG_PRESS_MS = 700L
 private const val SWIPE_MS = 150L
 /** How long one part of a finger's stroke takes, and how long it stays down without a word. */
-private const val STEP_MS = 50L
+private const val STEP_MS = 16L
 private const val SILENT_MS = 1_000L
 /** Android takes one picture a second. */
 private const val PICTURE_AGAIN_MS = 1_000L
