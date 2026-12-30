@@ -24,6 +24,9 @@ const char *gd_remote_sender_open(gd_remote_t *r, tr_nearby_channel_t *ch, const
     out_t *o = out_by_channel(r, tr_nearby_channel_id(ch));
     if (!o || o->closed) return "ended"; /* closed while it was being opened */
     o->ch = tr_nearby_channel_ref(ch);
+#ifdef GHOSTDESK_TEST_HOOKS
+    o->ch_id = ++r->next_ch_id;
+#endif
     o->text = tr_jv_bool(tr_jv_get(answer_args, "text"), false);
     o->pointer = tr_jv_bool(tr_jv_get(answer_args, "pointer"), false);
     o->nav = tr_jv_bool(tr_jv_get(answer_args, "nav"), false);
@@ -71,6 +74,10 @@ void gd_remote_state(void *self, tr_jb_t *jb) {
         tr_jb_obj_begin(jb);
         tr_jb_kv_str(jb, "id", tr_nearby_channel_device(s->ch));
         tr_jb_kv_str(jb, "name", s->name);
+#ifdef GHOSTDESK_TEST_HOOKS
+        tr_jb_kv_uint(jb, "chId", s->ch_id);
+        tr_jb_kv_uint(jb, "rxPackets", s->rx_packets);
+#endif
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
@@ -88,6 +95,9 @@ void gd_remote_state(void *self, tr_jb_t *jb) {
         tr_jb_kv_bool(jb, "gamepad", o->gamepad);
         tr_jb_kv_str(jb, "need", o->need);
         tr_jb_kv_uint(jb, "untyped", (uint64_t)o->untyped);
+#ifdef GHOSTDESK_TEST_HOOKS
+        tr_jb_kv_uint(jb, "chId", o->ch_id);
+#endif
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);

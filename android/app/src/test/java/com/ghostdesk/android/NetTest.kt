@@ -129,9 +129,10 @@ class NetTest {
                 used.incrementAndGet()
                 RelayClient(url, ping, opened, message, changed)
             })
+            val before = netThreads().toSet()
             net.update(foreground = true, running = true)
             Thread.sleep(300)
-            assertFalse(Thread.getAllStackTraces().keys.any { it.name == "net" || it.name.startsWith("net-") })
+            assertEquals(emptyList<Thread>(), netThreads() - before) // threads of another test may still be ending
             assertEquals(0, used.get())
             assertEquals(if (enabled) "offline" else "off", net.state.value.state)
             assertFalse(net.want("0".repeat(32)))
@@ -158,17 +159,20 @@ class NetTest {
 
     @Test
     fun aRecordIsLaidOutAsTheCSideReadsIt() {
+        val linkNonce = ByteArray(8) { (it + 10).toByte() }
         val record = NetRecord(
-            "knock", ByteArray(8) { it.toByte() }, "a".repeat(32), ByteArray(65) { 4 }, 1_800_000_000,
-            listOf(byteArrayOf(10, 0, 0, 1, 29, 21)), listOf("b".repeat(32)), "Zoé", "zoe"
+            "ways", ByteArray(8) { it.toByte() }, "a".repeat(32), ByteArray(65) { 4 }, 1_800_000_000,
+            listOf(byteArrayOf(10, 0, 0, 1, 29, 21)), listOf("b".repeat(32)), "Zoé", "zoe", 1, linkNonce
         )
         val packed = record.pack()
-        assertEquals(442, packed.size)
+        assertEquals(451, packed.size)
         val read = NetRecord.unpack(packed)!!
-        assertEquals(listOf("knock", "a".repeat(32), "Zoé", "zoe"), listOf(read.t, read.id, read.name, read.user))
+        assertEquals(listOf("ways", "a".repeat(32), "Zoé", "zoe"), listOf(read.t, read.id, read.name, read.user))
         assertEquals(1_800_000_000, read.at)
         assertArrayEquals(record.endpoints.single(), read.endpoints.single())
         assertEquals(record.nodes, read.nodes)
+        assertEquals(1, read.w)
+        assertArrayEquals(linkNonce, read.l)
     }
 
     @Test
@@ -185,4 +189,6 @@ class NetTest {
         assertEquals('b'.code, pipe.socket.getInputStream().read())
         assertThrows(IOException::class.java) { pipe.socket.getOutputStream().write(1) }
     }
+
+    private fun netThreads() = Thread.getAllStackTraces().keys.filter { it.name == "net" || it.name.startsWith("net-") }
 }

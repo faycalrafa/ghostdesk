@@ -20,6 +20,7 @@ import kotlin.concurrent.thread
 /* The relays' WebSocket (RFC 6455) over TLS, as linux/src/net/gd_net_ws.c: text, masked, ping, fragments. */
 
 internal const val WS_TEXT = 1
+internal const val WS_BINARY = 2
 internal const val WS_CLOSE = 8
 internal const val WS_PING = 9
 internal const val WS_PONG = 10
@@ -55,6 +56,7 @@ internal class WsReader(input: InputStream) {
     private val input = DataInputStream(input)
     private var parts = ByteArray(0)
     private var started = false
+    private var currentOp = 0
 
     fun read(): Pair<Int, ByteArray> {
         while (true) {
@@ -71,14 +73,18 @@ internal class WsReader(input: InputStream) {
                 if (length > 125) throw IOException("A bad frame")
                 return opcode to body
             }
-            if (opcode > WS_TEXT || (opcode == WS_TEXT) == started) throw IOException("A bad fragment")
+            val isData = opcode == WS_TEXT || opcode == WS_BINARY
+            if ((opcode != 0 && !isData) || (isData == started)) throw IOException("A bad fragment")
             if (parts.size + body.size > WS_MESSAGE_MAX) throw IOException("A message is too large")
+            if (isData) currentOp = opcode
             parts += body
             started = first and 0x80 == 0
             if (!started) {
                 val whole = parts
+                val op = currentOp
                 parts = ByteArray(0)
-                return WS_TEXT to whole
+                currentOp = 0
+                return op to whole
             }
         }
     }
@@ -92,7 +98,8 @@ internal class RelayClient(
     val url: String, private val pingMs: () -> Long, private val opened: (RelayClient) -> Unit,
     private val message: (ByteArray) -> Unit, private val changed: () -> Unit,
     private val verifier: HostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier(),
-    private val factory: () -> SSLSocketFactory = { SSLSocketFactory.getDefault() as SSLSocketFactory }
+    private val factory: () -> SSLSocketFactory = { SSLSocketFactory.getDefault() as SSLSocketFactory },
+    private val binary: ((ByteArray) -> Unit)? = null
 ) {
     private val queue = LinkedBlockingQueue<ByteArray>(QUEUE_MAX)
     private val random = SecureRandom()
@@ -147,6 +154,8 @@ internal class RelayClient(
 
     fun send(text: ByteArray): Boolean = open && queue.offer(frame(WS_TEXT, text))
 
+    fun sendBinary(data: ByteArray): Boolean = open && queue.offer(frame(WS_BINARY, data))
+
     fun ping() {
         if (open) queue.offer(frame(WS_PING, ByteArray(0)))
     }
@@ -200,6 +209,7 @@ internal class RelayClient(
                     val (opcode, body) = reader.read()
                     when (opcode) {
                         WS_TEXT -> message(body)
+                        WS_BINARY -> binary?.invoke(body) ?: return
                         WS_PING -> queue.offer(frame(WS_PONG, body))
                         WS_CLOSE -> return
                     }

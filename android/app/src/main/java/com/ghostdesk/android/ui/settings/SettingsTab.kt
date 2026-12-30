@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
@@ -53,6 +54,7 @@ enum class SettingsPage(val title: String, internal val icon: ImageVector) {
     REMOTE("Remote control", Icons.Outlined.TouchApp),
     CONNECTION("Connection", Icons.Outlined.Wifi),
     INTERNET("Over the internet", Icons.Outlined.Public),
+    SERVERS("Servers", Icons.Outlined.Dns),
     APPEARANCE("Appearance", Icons.Outlined.Palette),
     UPDATES("Updates", Icons.Outlined.SystemUpdate),
     ABOUT("About and logs", Icons.Outlined.Info)
@@ -71,6 +73,7 @@ internal fun settingsLine(page: SettingsPage, settings: AppSettings, account: St
         SettingsPage.REMOTE -> if (remoteOn) "On" else "Off · this phone cannot be controlled"
         SettingsPage.CONNECTION -> if (settings.bluetoothWithoutNetwork) "Bluetooth on" else "Bluetooth off"
         SettingsPage.INTERNET -> if (settings.internet) "On" else "Off"
+        SettingsPage.SERVERS -> "Your own and friends' servers"
         SettingsPage.APPEARANCE -> if (settings.themeMode == ThemeMode.DARK) "Dark" else "Light"
         SettingsPage.UPDATES -> "v$version"
         SettingsPage.ABOUT -> "Source code, licence and app logs"
@@ -93,7 +96,7 @@ internal fun SettingsTab(
             RowLine("A phone scans it to add a friend or a device")
         }
         for (page in SettingsPage.entries) {
-            if (tv && page == SettingsPage.NOTIFY) continue
+            if (page == SettingsPage.SERVERS || tv && page == SettingsPage.NOTIFY) continue
             val warns = page == SettingsPage.REMOTE && !remoteOn || page == SettingsPage.NOTIFY && missing.isNotEmpty()
             PageRow(
                 page.icon, page.title, { onOpen(page) },
@@ -121,7 +124,8 @@ internal fun SettingsFrame(title: String, onBack: (() -> Unit)?, gap: Dp = 16.dp
 /** One page with what it changes. */
 @Composable
 internal fun SettingsPageScreen(
-    page: SettingsPage, viewModel: HubViewModel, onBack: () -> Unit, onShareLink: () -> Unit, onOpenLogs: () -> Unit
+    page: SettingsPage, viewModel: HubViewModel, onBack: () -> Unit, onShareLink: () -> Unit, onOpenLogs: () -> Unit,
+    onOpenServers: () -> Unit = {}, onScanQr: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsState()
     val account by NearbyHub.account.collectAsState()
@@ -141,7 +145,8 @@ internal fun SettingsPageScreen(
             SettingsPage.NOTIFY -> NotifyPage()
             SettingsPage.REMOTE -> RemotePage(onShareLink)
             SettingsPage.CONNECTION -> ConnectionPage(settings, viewModel::updateSettings)
-            SettingsPage.INTERNET -> InternetPage(settings, account, ownCode, viewModel::updateSettings)
+            SettingsPage.INTERNET -> InternetPage(settings, account, ownCode, viewModel::updateSettings, onOpenServers)
+            SettingsPage.SERVERS -> ServersRoutePage(onScanQr, viewModel::postMessage)
             SettingsPage.APPEARANCE -> AppearancePage(settings, viewModel::updateSettings)
             SettingsPage.UPDATES -> UpdatePage()
             SettingsPage.ABOUT -> AboutPage(onOpenLogs)

@@ -361,6 +361,55 @@ static void test_wan_messages(void) {
     stop_side(&s);
 }
 
+static void test_month_and_usage(void) {
+    side_t s;
+    char err[256], dir[256], upath[320];
+    snprintf(dir, sizeof(dir), "%s", in_root("month"));
+    save_check(dir, GD_TIER_FULL, NULL, 50.0);
+    start_side(&s, "month");
+    gd_node_t *n = gd_services_node(s.services);
+    assert(n->month_gb == 200 && n->month_bytes == 0);
+    assert(node_act(&s, "set", "{\"monthGb\":100}", err, sizeof(err)) == 400);
+    assert(node_act(&s, "set", "{\"monthGb\":500}", err, sizeof(err)) == 200);
+    assert(n->month_gb == 500);
+    pthread_mutex_lock(&n->mu);
+    n->month_bytes = 987654321ULL;
+    pthread_mutex_unlock(&n->mu);
+
+    tr_jb_t jb;
+    tr_jb_init(&jb, 1024);
+    gd_services_state(s.services, &jb);
+    char *json = tr_jb_take(&jb, NULL);
+    assert(json && strstr(json, "\"monthGb\":500") && strstr(json, "\"monthUsed\":987654321"));
+    free(json);
+    stop_side(&s);
+
+    /* usage.json persisted on stop and reloaded on start. */
+    snprintf(upath, sizeof(upath), "%s/ghostdesk/node/usage.json", dir);
+    FILE *f = fopen(upath, "r");
+    assert(f);
+    char buf[256];
+    size_t nr = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[nr] = '\0';
+    assert(strstr(buf, "\"v\":1") && strstr(buf, "\"bytes\":987654321"));
+
+    start_side(&s, "month");
+    n = gd_services_node(s.services);
+    assert(n->month_gb == 500 && n->month_bytes == 987654321ULL);
+    stop_side(&s);
+
+    /* Old UTC month rolls usage back to 0. */
+    f = fopen(upath, "w");
+    assert(f);
+    fputs("{\"v\":1,\"month\":\"2000-01\",\"bytes\":12345}", f);
+    assert(fclose(f) == 0);
+    start_side(&s, "month");
+    n = gd_services_node(s.services);
+    assert(n->month_bytes == 0);
+    stop_side(&s);
+}
+
 int main(void) {
     signal(SIGPIPE, SIG_IGN);
     snprintf(g_root, sizeof(g_root), "/tmp/tr-node-wan-XXXXXX");
@@ -369,6 +418,7 @@ int main(void) {
     test_gate_and_reasons();
     test_unfit_and_state();
     test_wan_messages();
+    test_month_and_usage();
     clear_out();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

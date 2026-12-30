@@ -28,11 +28,14 @@ import com.ghostdesk.android.call.Pictures
 import com.ghostdesk.android.call.SCREEN_LINE
 import com.ghostdesk.android.call.ScreenShare
 import com.ghostdesk.android.call.ScreenTrack
+import com.ghostdesk.android.call.TURN_WAIT_MS
 import com.ghostdesk.android.call.Way
+import com.ghostdesk.android.call.awaitTurn
 import com.ghostdesk.android.call.callEndWords
 import com.ghostdesk.android.call.ownWay
 import com.ghostdesk.android.call.shareScreen
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.master.TurnCred
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
@@ -57,12 +60,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
 import org.webrtc.VideoTrack
 
 private const val TICK_MS = 200L
 /** For Android's consent of an own look that needs no question; then pictures. */
 private const val VIDEO_WAIT_MS = 3_000L
-private val LIVE_STUN = listOf("stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302")
 
 /** Whether an own phone look showing pictures should also open Android's video prompt now. */
 internal fun shouldAskVideo(way: Way, unlocked: Boolean, screenOn: Boolean, alreadyAsked: Boolean): Boolean =
@@ -113,6 +116,7 @@ class LiveHub internal constructor(
     private var peer: CallPeer? = null
     private var peerCall = ""
     private var seen = 0L
+    private var turnAskedMs = 0L
     private var last = CallState()
     private var askedFor = ""
     private var askedVideo = ""
@@ -122,7 +126,10 @@ class LiveHub internal constructor(
         context, engine,
         put = { track ->
             peer?.set(SCREEN_LINE, track?.track)
-            if (track != null) peer?.tune(SCREEN_LINE, live = true, lan = isLan(state.value.device))
+            if (track != null) {
+                val dev = state.value.device
+                peer?.tune(SCREEN_LINE, live = true, lan = isLan(dev), relay = relayOf(dev), width = track.width)
+            }
         },
         later = { close -> if (peer == null) close() else main.postDelayed(close, 500) },
         tell = ::tell,
@@ -166,6 +173,7 @@ class LiveHub internal constructor(
     /** Opens a live screen session with [device]; [want] is `"view"` or `"control"`. */
     fun look(device: String, want: String = "view", wrong: (String) -> Unit) {
         files.execute {
+            askTurn()
             val problem = service.start(device, screen = true, want = want)
             if (problem != null) main.post { wrong(problem) }
         }
@@ -196,6 +204,7 @@ class LiveHub internal constructor(
 
     internal fun projectionReady() {
         val lan = isLan(state.value.device)
+        val relay = relayOf(state.value.device)
         screenShare.projectionReady(
             onStop = {
                 stopShare()
@@ -206,7 +215,7 @@ class LiveHub internal constructor(
                 shown.value = shown.value.copy(screen = true)
             },
             onAfter = { look(state.value) },
-            fps = if (lan) 60 else 30,
+            fps = if (relay == "relay443") 15 else if (lan) 60 else 30,
             isScreencast = false
         )
     }
@@ -276,6 +285,18 @@ class LiveHub internal constructor(
 
     internal fun isPhone(device: String) = devices().find { it.id == device }?.type == "phone"
     private fun isLan(device: String) = devices().find { it.id == device }?.routes?.firstOrNull()?.kind == NearbyRouteKind.LAN
+    private fun relayOf(device: String) = devices().find { it.id == device }?.routes?.firstOrNull()?.relay.orEmpty()
+    private fun turnCreds(): List<TurnCred> = runCatching { NearbyHub.net.masters.turnCredentials() }.getOrDefault(emptyList())
+    private fun inTunnel(): Boolean = runCatching { NearbyHub.net.relay.snapshot().tunnel }.getOrDefault(false)
+    private fun hasTurn(): Boolean = runCatching { NearbyHub.net.masters.hasTurnRelay() }.getOrDefault(false)
+    private fun askTurn() {
+        if (!internet()) return
+        turnAskedMs = SystemClock.elapsedRealtime()
+        runCatching { NearbyHub.net.masters.wantTurn() }
+    }
+
+    internal fun iceServers(): List<PeerConnection.IceServer> =
+        if (internet()) com.ghostdesk.android.call.iceServers(turnCreds(), inTunnel()) else emptyList()
 
     /* ---- following the state ---- */
 
@@ -284,16 +305,12 @@ class LiveHub internal constructor(
     private fun follow(state: CallState) {
         val before = last
         last = state
+        if (state.phase == CallPhase.RINGING_IN && before.phase == CallPhase.IDLE) askTurn()
         val way = ownWay(context, state)
         notices.show(if (way == Way.ASK) state else CallState(), NearbyHub.onScreen, isPhone(state.device))
         if (way != Way.ASK && before.id != state.id) takeOwn(way, state.id)
         if (state.phase == CallPhase.OPEN && peerCall != state.id) connect(state)
-        if (state.phase == CallPhase.OPEN) {
-            for ((n, signal) in state.signals) if (n > seen) {
-                seen = n
-                peer?.take(signal)
-            }
-        }
+        if (state.phase == CallPhase.OPEN && peer != null) flushSignals(state)
         if (state.refused > before.refused) say("${nearbyPlain(state.name)} did not allow it.")
         if (state.stops > before.stops) stopShare()
         if (state.given != before.given && projecting) LiveForegroundService.update(state)
@@ -305,12 +322,34 @@ class LiveHub internal constructor(
         }
     }
 
+    private fun flushSignals(state: CallState) {
+        for ((n, signal) in state.signals) if (n > seen) {
+            seen = n
+            peer?.take(signal)
+        }
+    }
+
     private fun connect(state: CallState) {
         peerCall = state.id
+        if (internet() && !inTunnel() && hasTurn() && turnCreds().isEmpty()) {
+            val askedAt = if (turnAskedMs > 0L) turnAskedMs else { askTurn(); turnAskedMs }
+            val waitMs = (TURN_WAIT_MS - (SystemClock.elapsedRealtime() - askedAt)).coerceIn(0L, TURN_WAIT_MS)
+            if (waitMs > 0L) {
+                files.execute {
+                    awaitTurn(::turnCreds, { !internet() || inTunnel() || !hasTurn() }, waitMs)
+                    main.post { if (peerCall == state.id && last.phase == CallPhase.OPEN) openPeer(last, iceServers()) }
+                }
+                return
+            }
+        }
+        openPeer(state, iceServers())
+    }
+
+    private fun openPeer(state: CallState, ice: List<PeerConnection.IceServer>) {
         var connected = false
         try {
             val made = CallPeer(
-                engine(), send = { service.signal(it) }, stun = if (internet()) LIVE_STUN else emptyList(),
+                engine(), send = { service.signal(it) }, iceServers = ice,
                 tracks = { next -> main.post { theirs(next) } },
                 connection = { ok ->
                     main.post {
@@ -325,7 +364,8 @@ class LiveHub internal constructor(
             current?.let { made.set(SCREEN_LINE, it.track) }
             // In a live screen the side that is looked at offers.
             if (state.incoming) made.offer()
-            if (current != null) made.tune(SCREEN_LINE, live = true, lan = isLan(state.device))
+            current?.let { made.tune(SCREEN_LINE, live = true, lan = isLan(state.device), relay = relayOf(state.device), width = it.width) }
+            flushSignals(state)
         } catch (e: Exception) {
             AppLog.e("Live", "The connection cannot be made: $e")
             hangUp()
@@ -355,6 +395,7 @@ class LiveHub internal constructor(
         peerCall = ""
         askedFor = ""
         askedVideo = ""
+        turnAskedMs = 0L
         seen = last.seq
         shown.value = LiveView()
         val free = {

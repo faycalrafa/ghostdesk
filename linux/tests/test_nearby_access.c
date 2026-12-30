@@ -164,6 +164,44 @@ static void test_paired(void) {
     end_access();
 }
 
+static void on_friends(void *user) { tr_nearby_friends_control_check(user); }
+
+/* A friend is asked about, unless the owner lets it control without asking. */
+static void test_friend(void) {
+    begin_access(0, true);
+    tr_nearby_friends_t *f = tr_nearby_friends_of(B);
+    tr_nearby_friend_t d = {.name = "Samira", .type = "desktop", .since = 1};
+    snprintf(d.id, sizeof(d.id), "%s", tr_nearby_id(A));
+    tr_nearby_friends_on_change(f, on_friends, B);
+    for (int ended = 0; ended < 2; ++ended) {
+        assert(tr_nearby_friends_add(f, &d));
+        connect_b();
+        asked();
+        assert(tr_nearby_access_answer(B, newest(B).id, false));
+        ends_as(A, TR_NEARBY_ACCESS_REFUSED, "declined");
+        ends_as(B, TR_NEARBY_ACCESS_REFUSED, "declined");
+        g_revoked = g_grants = 0;
+        assert(tr_nearby_friends_set_remote(f, d.id, true));
+        for (int i = 0; i < 2; ++i) {
+            connect_b();
+            ends_as(A, TR_NEARBY_ACCESS_GRANTED, ""); /* nobody is asked */
+            ends_as(B, TR_NEARBY_ACCESS_GRANTED, "");
+        }
+        assert(g_grants == 2 && !g_grant_paired && g_revoked == 0);
+        /* The switch off and the end of the friendship both end it at once, and once. */
+        if (ended) assert(tr_nearby_friend_end(B, d.id));
+        else assert(tr_nearby_friends_set_remote(f, d.id, false));
+        assert(g_revoked == 1);
+        connect_b();
+        asked();
+        assert(tr_nearby_access_cancel(A, newest(A).id));
+        ends_as(B, TR_NEARBY_ACCESS_FAILED, "cancelled");
+        assert(g_grants == 2);
+        forgive_b();
+    }
+    end_access();
+}
+
 /* The owner removes the device while its permission is made: it must not survive that. */
 static void test_removed_meanwhile(void) {
     for (int paired = 0; paired < 2; ++paired) {
@@ -278,6 +316,7 @@ int main(void) {
     test_stranger();
     test_timeout_and_no_callback();
     test_paired();
+    test_friend();
     test_removed_meanwhile();
     test_phones();
     assert(count_fds() == fds);

@@ -29,6 +29,7 @@ import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.nearby.BleStatus
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
+import com.ghostdesk.android.reach.relayLimitNotice
 import com.ghostdesk.android.tv.LocalTv
 import com.ghostdesk.android.ui.account.AccountScreen
 import com.ghostdesk.android.ui.call.CallBar
@@ -58,6 +59,7 @@ import com.ghostdesk.android.ui.nearby.FindWithoutNetwork
 import com.ghostdesk.android.ui.nearby.rememberBluetoothSetup
 import com.ghostdesk.android.ui.qr.QrLinkQuestion
 import com.ghostdesk.android.ui.qr.pastedCode
+import com.ghostdesk.android.ui.settings.ServerLinkQuestion
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
@@ -93,6 +95,7 @@ fun AppNav(
     val ownCode by viewModel.ownCode.collectAsState()
 
     val paired by NearbyHub.pairedDevices.collectAsState()
+    val relayLimit by NearbyHub.net.relayLimit.collectAsState()
     val stack = rememberRouteStack()
     val chats by NearbyHub.chat.threads.collectAsState()
     val walkie by NearbyHub.walkie.state.collectAsState()
@@ -402,12 +405,17 @@ fun AppNav(
                                         hasDevices = groups.any { g -> g.items.any { it.device != null } }
                                     )
                                 },
-                                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } }
+                                castBar = { CastBar { stack.add(AppRoute.Feature(FeatureRoutes.CAST)) } },
+                                relayNotice = relayLimitNotice(relayLimit.what)
                             )
                         }
                     }
                 }
-                is AppRoute.Settings -> SettingsPageScreen(route.page, viewModel, ::back, { shareLink() }) { stack.add(AppRoute.Logs) }
+                is AppRoute.Settings -> SettingsPageScreen(
+                    route.page, viewModel, ::back, { shareLink() }, { stack.add(AppRoute.Logs) },
+                    onOpenServers = { stack.add(AppRoute.Settings(SettingsPage.SERVERS)) },
+                    onScanQr = { scanQr() }
+                )
                 AppRoute.Logs -> {
                     LogsScreen(onBack = ::back)
                 }
@@ -433,6 +441,11 @@ fun AppNav(
     QrLinkQuestion { said ->
         viewModel.postMessage(said)
     }
+
+    ServerLinkQuestion(
+        onAdd = { link -> NearbyHub.net.masters.serverAdd(link) },
+        onDone = viewModel::postMessage
+    )
 
     FindPersonSheet(viewModel.finder, settings.internet, account != null, viewModel::updateSettings, viewModel::postMessage)
 

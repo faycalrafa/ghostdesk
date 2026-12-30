@@ -52,7 +52,9 @@ data class NearbyRoute(
     /** For REACH: the channel was made over the Internet. */
     val wan: Boolean = false,
     /** For LAN: the address is in a network behind the router. */
-    val outer: Boolean = false
+    val outer: Boolean = false,
+    /** For REACH: "", "relay" or "relay443". */
+    val relay: String = ""
 ) {
     constructor(
         address: InetAddress,
@@ -72,8 +74,8 @@ data class NearbyRoute(
 
     companion object {
         /** A route through a `reach` channel; it has no IP address of its own. */
-        fun reach(via: String = "", through: String = "", wan: Boolean = false): NearbyRoute =
-            NearbyRoute(InetAddress.getLoopbackAddress(), 0, NearbyRouteKind.REACH, via = via, through = through, wan = wan)
+        fun reach(via: String = "", through: String = "", wan: Boolean = false, relay: String = ""): NearbyRoute =
+            NearbyRoute(InetAddress.getLoopbackAddress(), 0, NearbyRouteKind.REACH, via = via, through = through, wan = wan, relay = relay)
 
         /** A Bluetooth L2CAP route with no IP address. */
         fun bluetooth(btAddress: String, btPsm: Int): NearbyRoute = NearbyRoute(

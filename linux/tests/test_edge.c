@@ -173,6 +173,36 @@ static void test_dies_calls_ended(const char *dir) {
     pthread_mutex_destroy(&ev.mu);
 }
 
+static void test_start_emits_limits(const char *dir) {
+    char script[512], out[512];
+    snprintf(script, sizeof(script), "%s/capture.sh", dir);
+    snprintf(out, sizeof(out), "%s/start.json", dir);
+    char body[640];
+    snprintf(body, sizeof(body), "#!/bin/sh\nread line\nprintf '%%s\\n' \"$line\" > '%s'\necho '{\"t\":\"ready\",\"port\":3478}'\ncat >/dev/null\n", out);
+    write_script(script, body);
+
+    ev_t ev = {0};
+    pthread_mutex_init(&ev.mu, NULL);
+    pthread_cond_init(&ev.cond, NULL);
+    gd_edge_conf_t conf = {
+        .program = script, .port = 3478, .min_port = 49160, .max_port = 49161,
+        .mbit = 42, .month_gb = 500, .used = 123456789ULL,
+    };
+    snprintf(conf.secret, sizeof(conf.secret), "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
+    snprintf(conf.ip, sizeof(conf.ip), "203.0.113.7");
+    gd_edge_t *e = gd_edge_start(&conf, on_ev, &ev);
+    assert(e);
+    assert(wait_flag(&ev, &ev.ready, 3000));
+    gd_edge_stop(e);
+    assert(file_contains(out, "\"mbit\":42"));
+    assert(file_contains(out, "\"month_gb\":500"));
+    assert(file_contains(out, "\"used\":123456789"));
+    unlink(script);
+    unlink(out);
+    pthread_cond_destroy(&ev.cond);
+    pthread_mutex_destroy(&ev.mu);
+}
+
 int main(void) {
     char tmpl[] = "/tmp/test-edge-XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -180,6 +210,7 @@ int main(void) {
     test_normal_protocol_and_no_secret_leak();
     test_hang_is_killed(dir);
     test_dies_calls_ended(dir);
+    test_start_emits_limits(dir);
     assert(setenv("GHOSTDESK_RELAY_BIN", "/nonexistent/lightsout-relay", 1) == 0);
     assert(gd_edge_program() == NULL);
     char p1[512], p2[512];

@@ -21,8 +21,15 @@ import kotlinx.serialization.json.JsonObject
 /** `services.net` of the computers. [nat] is empty while not known. */
 data class NetState(
     val on: Boolean = false, val state: String = "off", val relays: Int = 0, val dht: Boolean = false,
-    val nat: String = "", val relayList: List<String> = emptyList()
+    val nat: String = "", val relayList: List<String> = emptyList(),
+    val relayLimit: String = "", val relayLimitTill: Long = 0L
 )
+
+/** Notice shown on the Devices page when a server limit stops relay traffic. */
+internal fun relayLimitNotice(what: String): String? =
+    if (what == "month" || what == "server") {
+        "Your server's traffic for this month is used up. Direct connections still work."
+    } else null
 
 data class NetFound(val id: String, val name: String, val user: String)
 
@@ -62,8 +69,14 @@ internal interface NetHost {
     /** A sealed job from a relay; when taken: the devices of its writer and the `done` for them. */
     fun received(job: String, data: ByteArray): Pair<List<String>, String>?
     fun done(json: JsonObject)
+    /** A sealed job given through a master was kept by a caching node (R19). */
+    fun kept(job: String) {}
     /** A knock came; the phone may be asleep. */
     fun awake() {}
+    /** Built-in relay/masters.json text from app assets, if supplied. */
+    fun builtinMasters(): String? = null
+    /** Compact zone1970.tab `zone lat lon` text from app assets, if supplied. */
+    fun zones(): String? = null
 }
 
 /** SubjectPublicKeyInfo of an uncompressed P-256 point, up to the point. */
@@ -84,7 +97,7 @@ internal fun netCheck(id: String, key: ByteArray, message: ByteArray, signature:
 internal fun createNet(
     folder: File, networks: NetNetworks, identity: () -> NearbyIdentity, phone: () -> String, settings: SettingsRepository,
     trust: NearbyTrust, friends: NearbyFriends, devices: () -> List<NearbyDevice>, reach: ReachService,
-    stream: (Socket, String) -> Unit, chat: ChatMail, wake: () -> Unit
+    stream: (Socket, String) -> Unit, chat: ChatMail, asset: (String) -> String?, wake: () -> Unit
 ): NetHub {
     val net = NetHub(object : NetHost {
         override val dir = folder
@@ -116,7 +129,10 @@ internal fun createNet(
         override fun met(id: String) = reach.met(id)
         override fun received(job: String, data: ByteArray) = chat.receiveRelayed(job, data)
         override fun done(json: JsonObject) = chat.relayedDone(json)
+        override fun kept(job: String) = chat.relayedKept(job)
         override fun awake() = wake()
+        override fun builtinMasters() = asset("masters.json")
+        override fun zones() = asset("zones.txt")
     }, networks)
     chat.relay = object : ChatRelay {
         override fun online() = net.online()
@@ -125,6 +141,8 @@ internal fun createNet(
             net.want(id)
         }
         override fun mail(job: String, devices: List<String>, data: ByteArray) = net.mail(job, devices, data)
+        override fun give(job: String, devices: List<String>, tillS: Long, data: ByteArray) =
+            net.onThread { net.masters.give(job, devices, tillS, data) } == true
     }
     return net
 }

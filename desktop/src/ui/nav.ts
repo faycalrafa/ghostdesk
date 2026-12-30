@@ -25,6 +25,8 @@ export interface Place {
   opened: boolean;
 }
 
+export const SETTING_PARENTS: Record<string, string> = { servers: 'internet' };
+
 export const START: Place = { tab: 'chats', device: '', person: '', view: 'home', chat: '', channels: false, call: false, live: false, folder: '', setting: '', opened: false };
 
 /** The place after a move. Another part starts with its list, unless something in it was named. */

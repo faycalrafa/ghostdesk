@@ -156,6 +156,31 @@ static void test_load_and_keep(void) {
     rmdir(tmp);
 }
 
+static void test_server_order(void) {
+    char tmp[] = "/tmp/gd-masters-ord-XXXXXX";
+    CHECK(mkdtemp(tmp) != NULL);
+    char cfg_dir[512], srv_path[512], t1_path[512];
+    snprintf(cfg_dir, sizeof(cfg_dir), "%s/ghostdesk", tmp);
+    snprintf(srv_path, sizeof(srv_path), "%s/servers.json", cfg_dir);
+    snprintf(t1_path, sizeof(t1_path), "%s/tier1.json", tmp);
+    CHECK(mkdir(cfg_dir, 0700) == 0);
+    CHECK(setenv("XDG_CONFIG_HOME", tmp, 1) == 0);
+    write_all(t1_path, "{\"version\":1,\"masters\":[{\"id\":\"list-1\",\"signal_url\":\"wss://l1.net\",\"api_url\":\"https://l1.net\",\"region\":\"eu\"}]}");
+    CHECK(setenv("GHOSTDESK_TEST_MASTERS", t1_path, 1) == 0);
+    write_all(srv_path,
+              "{\"v\":1,\"servers\":["
+              "{\"id\":\"fr-srv\",\"signal_url\":\"wss://fr.net\",\"api_url\":\"https://fr.net\",\"region\":\"eu\",\"by\":\"aaaa\",\"friends\":false},"
+              "{\"id\":\"own-srv\",\"signal_url\":\"wss://own.net\",\"api_url\":\"https://own.net\",\"region\":\"own\",\"by\":\"\",\"friends\":true}"
+              "]}");
+    gd_masters_t list;
+    gd_masters_load(&list);
+    CHECK(list.count == 3);
+    CHECK(strcmp(list.m[0].id, "own-net-57f28ec760070f17") == 0 && list.m[0].tier == 0);
+    CHECK(strcmp(list.m[1].id, "fr-net-b2980487712b5356") == 0 && list.m[1].tier == 0);
+    CHECK(strcmp(list.m[2].id, "list-1") == 0 && list.m[2].tier == 1);
+    unlink(srv_path); unlink(t1_path); rmdir(cfg_dir); rmdir(tmp);
+}
+
 static void test_get_refuses_http(void) {
     int srv = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
     CHECK(srv >= 0);
@@ -189,6 +214,7 @@ int main(void) {
     test_parse_valid_and_invalid();
     test_caps_and_dedup();
     test_load_and_keep();
+    test_server_order();
     test_get_refuses_http();
     return 0;
 }

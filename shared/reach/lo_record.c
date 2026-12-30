@@ -227,18 +227,30 @@ static bool ep_read(const char *s, lo_addr_t *a) {
 }
 
 /* The bytes that the device key signs. */
+static void put_hex8(lo_bw_t *w, const uint8_t v[8]) {
+  char num[4];
+  for (int i = 0; i < 8; i++) {
+    snprintf(num, sizeof(num), "%02x", v[i]);
+    lo_bw_text(w, num);
+  }
+}
+
 static size_t signed_text(const lo_record_t *r, const char *target, char *out, size_t cap) {
   lo_bw_t w = {(uint8_t *)out, cap, 0, false};
   char num[24], ep[24];
   if (!r->t[0]) {
     lo_bw_text(&w, "lightsout-find-v1\n");
     lo_bw_text(&w, r->id);
+  } else if (strcmp(r->t, "ways") == 0) {
+    lo_bw_text(&w, "lightsout-ways-v1\n");
+    put_hex8(&w, r->n);
+    lo_bw_text(&w, "\n");
+    put_hex8(&w, r->l);
+    lo_bw_text(&w, "\n");
+    lo_bw_text(&w, target);
   } else {
     lo_bw_text(&w, "lightsout-knock-v1\n");
-    for (int i = 0; i < 8; i++) {
-      snprintf(num, sizeof(num), "%02x", r->n[i]);
-      lo_bw_text(&w, num);
-    }
+    put_hex8(&w, r->n);
     lo_bw_text(&w, "\n");
     lo_bw_text(&w, target);
   }
@@ -265,8 +277,8 @@ static void put_eps(lo_bw_t *w, const lo_addr_t *ep, int count) {
 
 size_t lo_record_seal(const lo_record_t *r, const char *target, const lo_signer_t *signer,
                       const uint8_t seal_key[32], const uint8_t nonce[24], uint8_t *out, size_t cap) {
-  bool knock = r->t[0] != 0;
-  if ((knock && (!target || (strcmp(r->t, "knock") && strcmp(r->t, "here")))) || !is_id(r->id) ||
+  bool knock = r->t[0] != 0, ways = strcmp(r->t, "ways") == 0;
+  if ((knock && (!target || (strcmp(r->t, "knock") && strcmp(r->t, "here") && !ways))) || !is_id(r->id) ||
       r->ep_count < 0 || r->ep_count > LO_EP_MAX || r->node_count < 0 || r->node_count > 2) return 0;
   char msg[320], json[2048], b64[128], num[64];
   uint8_t sig[LO_SIG_MAX];
@@ -279,11 +291,14 @@ size_t lo_record_seal(const lo_record_t *r, const char *target, const lo_signer_
     lo_bw_text(&w, "\"t\":");
     lo_json_quote(&w, r->t);
     lo_bw_text(&w, ",\"n\":\"");
-    for (int i = 0; i < 8; i++) {
-      snprintf(num, sizeof(num), "%02x", r->n[i]);
-      lo_bw_text(&w, num);
-    }
+    put_hex8(&w, r->n);
     lo_bw_text(&w, "\",");
+    if (ways) {
+      lo_bw_text(&w, "\"l\":\"");
+      put_hex8(&w, r->l);
+      lo_bw_text(&w, "\",");
+    }
+    if (r->w) lo_bw_text(&w, "\"w\":1,");
   }
   lo_bw_text(&w, "\"id\":");
   lo_json_quote(&w, r->id);
@@ -335,18 +350,32 @@ static bool get_eps(lo_json_t o, lo_addr_t *ep, int *count, int max) {
   return true;
 }
 
+static bool get_hex8(lo_json_t o, const char *key, uint8_t out[8], bool required) {
+  lo_json_t v;
+  char hex[24];
+  if (!lo_json_get(o, key, &v)) return !required;
+  if (lo_json_str(v, hex, sizeof(hex)) != 16 || strspn(hex, "0123456789abcdef") != 16) return false;
+  for (int i = 0; i < 8; i++) {
+    unsigned byte;
+    sscanf(hex + 2 * i, "%2x", &byte);
+    out[i] = (uint8_t)byte;
+  }
+  return true;
+}
+
 static bool parse(const char *json, size_t len, bool knock, lo_record_t *r, uint8_t *sig, size_t *sig_len) {
   lo_json_t o, v, list;
-  int64_t version;
-  char text[128], hex[24];
+  int64_t version, wval = 0;
+  char text[128];
   if (!lo_json_parse(json, len, &o) || !lo_json_get(o, "v", &v) || !lo_json_int(v, &version) || version != 1) return false;
   if (knock) {
-    if (!get_str(o, "t", r->t, sizeof(r->t)) || (strcmp(r->t, "knock") && strcmp(r->t, "here"))) return false;
-    if (!get_str(o, "n", hex, sizeof(hex)) || strlen(hex) != 16 || strspn(hex, "0123456789abcdef") != 16) return false;
-    for (int i = 0; i < 8; i++) {
-      unsigned byte;
-      sscanf(hex + 2 * i, "%2x", &byte);
-      r->n[i] = (uint8_t)byte;
+    if (!get_str(o, "t", r->t, sizeof(r->t)) ||
+        (strcmp(r->t, "knock") && strcmp(r->t, "here") && strcmp(r->t, "ways")))
+      return false;
+    if (!get_hex8(o, "n", r->n, true) || !get_hex8(o, "l", r->l, false)) return false;
+    if (lo_json_get(o, "w", &v)) {
+      if (!lo_json_int(v, &wval) || (wval != 0 && wval != 1)) return false;
+      r->w = (uint8_t)wval;
     }
     if (!get_str(o, "name", r->name, sizeof(r->name)) || !get_str(o, "user", r->user, sizeof(r->user))) return false;
   } else if (lo_json_get(o, "t", &v)) {

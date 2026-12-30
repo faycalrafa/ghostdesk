@@ -80,6 +80,10 @@ struct gd_node {
     pthread_mutex_t mu; /* guards what follows; the engine's lock is never held on the way in */
     bool on, relay, dirty;
     int limit; /* MiB: 50, 200 or 1000 */
+    int month_gb; /* GB: 50, 200 or 500 */
+    char month_ym[8];
+    uint64_t month_bytes;
+    int64_t month_save_ms;
     char dir[768];
     gd_node_store_t *store;
     gd_node_log_t log;
@@ -161,7 +165,9 @@ void gd_node_log(gd_node_log_t *l, const char *ev, const char *job, const char *
 /* gd_node.c */
 int64_t gd_node_wall_ms(void);
 void gd_node_gone(void *user, const gd_node_job_t *job, const char *why); /* with `mu` held */
-bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit);           /* with `mu` held */
+bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit, int month_gb); /* with `mu` held */
+void gd_node_usage_roll(gd_node_t *n);                                    /* with `mu` held */
+void gd_node_usage_save(const char *dir, const char *ym, uint64_t bytes);
 
 /* gd_node_wan.c */
 void gd_node_wan_attach(gd_node_t *n);

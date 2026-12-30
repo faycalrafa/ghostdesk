@@ -146,7 +146,7 @@ pub fn apply_verdict(
             );
             state.logs.warn(
                 "challenge",
-                format!("node evicted: {node_id} {} {reason}", class.as_str()),
+                format!("node evicted: {} {reason}", class.as_str()),
             );
         }
     }

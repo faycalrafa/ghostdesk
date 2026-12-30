@@ -82,7 +82,10 @@ size_t lo_unb64(const char *in, size_t n, uint8_t *out, size_t cap);
 typedef struct {
   uint8_t ip[4];
   uint16_t port; /* host order */
+  uint8_t via;   /* 0 direct, 1 or 2 relay slot (never on a wire) */
 } lo_addr_t;
+
+typedef struct lo_stream lo_stream_t;
 
 typedef struct {
   void (*send)(void *user, const lo_addr_t *to, const uint8_t *data, size_t len);
@@ -91,6 +94,9 @@ typedef struct {
   void (*outside)(void *user, const lo_addr_t *addr); /* the outside address changed; may be NULL */
   void *user;
   bool local_ok; /* tests only: take private addresses that DHT answers name */
+  void (*relay)(void *user, int slot, int event, int code); /* ready, lost, refused; may be NULL */
+  void (*tunnel)(void *user, int slot, const uint8_t *data, size_t len); /* TURN WebSocket; may be NULL */
+  void (*want_way)(void *user, lo_stream_t *s); /* no way left; host sends ways; may be NULL */
 } lo_net_ops_t;
 
 typedef struct lo_net lo_net_t;
@@ -136,8 +142,10 @@ typedef struct {
 } lo_rec_node_t;
 
 typedef struct {
-  char t[6];    /* "" for an endpoint record, else "knock" or "here" */
-  uint8_t n[8]; /* knock and here */
+  char t[6];    /* "" for an endpoint record, else "knock", "here" or "ways" */
+  uint8_t n[8]; /* knock, here and ways */
+  uint8_t l[8]; /* ways: the link's n */
+  uint8_t w;    /* knock and here: 1 for multi-way (R24), else 0 */
   char id[LO_ID_LEN + 1];
   uint8_t key[65];
   int64_t at;
@@ -145,7 +153,7 @@ typedef struct {
   int ep_count;
   lo_rec_node_t node[2]; /* endpoint record */
   int node_count;
-  char name[64], user[128]; /* knock and here */
+  char name[64], user[128]; /* knock, here and ways */
 } lo_record_t;
 
 /* The device key lives in OpenSSL or Android. */
@@ -175,7 +183,6 @@ bool lo_net_meet(lo_net_t *net, const uint8_t n[8], const lo_addr_t *peers, size
                  lo_meet_done_t done, void *user);
 
 /* ---- stream: KCP, a plain byte stream in order, TLS goes into it ---- */
-typedef struct lo_stream lo_stream_t;
 typedef struct {
   void (*data)(void *user, lo_stream_t *s); /* there is something to receive */
   void (*datagram)(void *user, lo_stream_t *s, const uint8_t *data, size_t len); /* may be NULL */
@@ -183,6 +190,8 @@ typedef struct {
 } lo_stream_cb_t;
 lo_stream_t *lo_net_stream(lo_net_t *net, const lo_addr_t *peer, const uint8_t n[8], const lo_stream_cb_t *cb,
                            void *user);
+void lo_stream_ways(lo_stream_t *s, const lo_addr_t *peers, size_t count); /* enable R24; NULL/0 = network changed */
+size_t lo_stream_way(const lo_stream_t *s, lo_addr_t *at); /* 1 and *at if active, else 0 */
 size_t lo_stream_send(lo_stream_t *s, const uint8_t *data, size_t len); /* returns what was taken */
 size_t lo_stream_recv(lo_stream_t *s, uint8_t *out, size_t cap);
 bool lo_stream_want_write(const lo_stream_t *s); /* true when send would take more */
@@ -235,6 +244,22 @@ bool lo_rank_number(lo_rank_t *r, int which, int64_t now_ms);
 bool lo_rank_over(const lo_rank_t *list, size_t count, int64_t now_ms);
 void lo_rank_sort(lo_rank_t *list, size_t count);
 
+/* ---- TURN relays (R24, R25); no sockets ---- */
+#define LO_RELAY_SLOTS 2
+#define LO_RELAY_READY 0
+#define LO_RELAY_LOST 1
+#define LO_RELAY_REFUSED 2
+typedef struct {
+  lo_addr_t server;
+  bool tunnel;
+  char user[96], pass[128];
+} lo_relay_t;
+bool lo_net_relay_set(lo_net_t *net, int slot, const lo_relay_t *cfg);
+void lo_net_relay_drop(lo_net_t *net, int slot);
+bool lo_net_relay_at(const lo_net_t *net, int slot, lo_addr_t *out);
+void lo_net_relay_allow(lo_net_t *net, const lo_addr_t *peer);
+void lo_net_tunnel_input(lo_net_t *net, int slot, const uint8_t *data, size_t len, int64_t now_ms);
+
 /* ---- inside the library ---- */
 #ifdef LO_REACH_INTERNAL
 #include <string.h>
@@ -283,10 +308,43 @@ typedef struct {
   int64_t sent;
 } lo_stun_t;
 
+#define LO_WAYS_MAX 4
 typedef struct {
-  bool used, found;
+  lo_addr_t at;
+  int64_t heard, asked;
+  uint8_t good, bad;
+  bool ok, use; /* use: the peer sends here, but it did not answer us yet */
+} lo_way_t;
+
+struct lo_stream {
+  lo_net_t *net;
+  lo_stream_t *next;
+  lo_way_t way[LO_WAYS_MAX];
   uint8_t n[8];
-  lo_addr_t peers[LO_MEET_PEERS], at;
+  uint8_t on;
+  bool many;
+  uint32_t conv;
+  struct IKCPCB *kcp;
+  lo_stream_cb_t cb;
+  void *user;
+  int64_t heard, kept; /* -1 until the first tick */
+  int64_t pace_ms, loss_ms, hold_ms, low_at; /* -1 until the first pace */
+  uint32_t una_before, nxt_before, xmit_before;
+  double rate;
+  int low_ms, window;
+  bool closed, ended;
+  uint32_t ask_num[LO_WAYS_MAX], last_back[LO_WAYS_MAX], next_ask;
+  uint8_t probe_step;
+  bool probing, want_sent, moved; /* moved: our own address changed, the peer still sends to the old one */
+  int64_t probe_at, probe_end, probe_sent, at_ms, want_ms; /* at_ms: our last LO2_AT; want_ms: want_way again */
+  char left[1200]; /* the rest of a segment that did not fit into recv */
+  size_t left_at, left_len;
+};
+
+typedef struct {
+  bool used, found, has_relay;
+  uint8_t n[8];
+  lo_addr_t peers[LO_MEET_PEERS], at, relay_at;
   size_t count;
   int64_t started, sent, found_at; /* started -1 until the first tick */
   lo_meet_done_t done;
@@ -315,13 +373,19 @@ struct lo_net {
   bool has_outside, outside_from_stun;
   lo_meet_t meets[LO_MEETS];
   lo_stream_t *streams;
+  struct lo_turn *turn;
   uint8_t seen[LO_SEEN][9]; /* kind and nonce of knocks looked at */
   unsigned seen_next;
   int64_t looked[10]; /* when the last 10 knocks were looked at */
   unsigned looked_next;
+  int64_t looked_ways[10]; /* separate 10/min for ways records (R24) */
+  unsigned looked_ways_next;
+  bool looked_ways_init;
 };
 
 void lo_dht_sha1(const uint8_t *data, size_t n, uint8_t out[20]);
+void lo_md5(const void *data, size_t n, uint8_t out[16]);
+void lo_hmac_sha1(const void *key, size_t key_len, const void *data, size_t n, uint8_t out[20]);
 bool lo_addr_same(const lo_addr_t *a, const lo_addr_t *b);
 bool lo_addr_public(const lo_addr_t *a);
 void lo_dht_good_add(lo_net_t *net, const uint8_t id[20], const lo_addr_t *addr);
@@ -336,6 +400,14 @@ int64_t lo_meet_tick(lo_net_t *net);
 bool lo_stream_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_addr_t *from);
 int64_t lo_stream_tick(lo_net_t *net);
 void lo_stream_free(lo_net_t *net);
+void lo_stream_reset_pace(lo_stream_t *s);
+bool lo_stream_has_n(const lo_net_t *net, const uint8_t n[8]);
+bool lo_ways_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_addr_t *from);
+int64_t lo_ways_tick(lo_net_t *net, lo_stream_t *s);
+void lo_send(lo_net_t *net, const lo_addr_t *to, const uint8_t *data, size_t len);
+bool lo_turn_input(lo_net_t *net, int slot, const uint8_t *data, size_t len, const lo_addr_t *from);
+int64_t lo_turn_tick(lo_net_t *net);
+void lo_turn_free(lo_net_t *net);
 #endif /* LO_REACH_INTERNAL */
 
 #endif

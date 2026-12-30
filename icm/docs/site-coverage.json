@@ -158,6 +158,9 @@
   "Relay Network": {
     "site": "relay-network"
   },
+  "Your Own Server": {
+    "site": "relay-server"
+  },
   "Desktop App": {
     "site": "desktop-app"
   }

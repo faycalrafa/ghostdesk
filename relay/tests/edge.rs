@@ -259,6 +259,7 @@ async fn edge_full_protocol_and_clean_exit() {
     assert!(stats["allocations"].as_u64().unwrap() >= 1);
     assert!(stats["in"].as_u64().unwrap() >= 10);
     assert!(stats["out"].as_u64().unwrap() >= 12);
+    assert!(stats["month"].as_u64().expect("stats month") >= 22);
     let flow_list = stats["flows"].as_array().expect("flows");
     assert_eq!(flow_list.len(), 1);
     assert_eq!(flow_list[0]["user"], user_label);
@@ -276,4 +277,125 @@ async fn edge_full_protocol_and_clean_exit() {
         assert!(start.elapsed() < Duration::from_secs(2), "edge did not exit within 2 s");
         std::thread::sleep(Duration::from_millis(25));
     }
+}
+
+async fn edge_auth_and_alloc(
+    client: &UdpSocket,
+    server_addr: SocketAddr,
+    secret: &str,
+    user_label: &str,
+) -> (String, String, String, [u8; 16], StunMessage) {
+    let mut buf = vec![0u8; 2048];
+    let alloc0 = StunBuilder::new(MSG_ALLOCATE_REQUEST, [10u8; 12])
+        .attr_u32(ATTR_REQUESTED_TRANSPORT, (TRANSPORT_UDP as u32) << 24)
+        .build(None, false);
+    client.send_to(&alloc0, server_addr).await.unwrap();
+    let (n, _) = tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    let chall = StunMessage::parse(&buf[..n]).unwrap();
+    assert_eq!(err_code(&chall), 401);
+    let realm = chall.attr_str(ATTR_REALM).unwrap().to_string();
+    let nonce = chall.attr_str(ATTR_NONCE).unwrap().to_string();
+    let username = format!("{}:{user_label}", now_secs() + 600);
+    let pw = compute_turn_rest_password(secret, &username);
+    let key = compute_long_term_key(&username, &realm, &pw);
+    let req = StunBuilder::new(MSG_ALLOCATE_REQUEST, [11u8; 12])
+        .attr_u32(ATTR_REQUESTED_TRANSPORT, (TRANSPORT_UDP as u32) << 24)
+        .attr_str(ATTR_USERNAME, &username)
+        .attr_str(ATTR_REALM, &realm)
+        .attr_str(ATTR_NONCE, &nonce)
+        .build(Some(&key), false);
+    client.send_to(&req, server_addr).await.unwrap();
+    let (n, _) = tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    let resp = StunMessage::parse(&buf[..n]).unwrap();
+    (username, realm, nonce, key, resp)
+}
+
+#[tokio::test]
+async fn edge_refuses_private_peer_without_edge_test() {
+    let secret = "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff";
+    let mut child = Command::new(BIN)
+        .env("MODE", "edge")
+        .env_remove("EDGE_TEST")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn edge");
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    writeln!(
+        stdin,
+        r#"{{"t":"start","secret":"{secret}","ip":"1.2.3.4","port":0,"min":49440,"max":49450}}"#
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    let ready = read_json_line(&mut stdout);
+    assert_eq!(ready["t"], "ready");
+    let server_addr: SocketAddr = format!("127.0.0.1:{}", ready["port"].as_u64().unwrap()).parse().unwrap();
+
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let (username, realm, nonce, key, alloc_resp) =
+        edge_auth_and_alloc(&client, server_addr, secret, "1122334455667788").await;
+    assert_eq!(alloc_resp.msg_type, MSG_ALLOCATE_RESPONSE);
+
+    let priv_peer: SocketAddr = "10.0.0.5:4000".parse().unwrap();
+    let perm = StunBuilder::new(MSG_CREATE_PERMISSION_REQUEST, [12u8; 12])
+        .attr_xor_addr(ATTR_XOR_PEER_ADDRESS, priv_peer)
+        .attr_str(ATTR_USERNAME, &username)
+        .attr_str(ATTR_REALM, &realm)
+        .attr_str(ATTR_NONCE, &nonce)
+        .build(Some(&key), false);
+    client.send_to(&perm, server_addr).await.unwrap();
+    let mut buf = vec![0u8; 2048];
+    let (n, _) = tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    let perm_resp = StunMessage::parse(&buf[..n]).unwrap();
+    assert_eq!(err_code(&perm_resp), 403);
+
+    drop(stdin);
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+}
+
+#[tokio::test]
+async fn edge_month_limit_refuses_allocate_with_486() {
+    let secret = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+    let mut child = Command::new(BIN)
+        .env("MODE", "edge")
+        .env("EDGE_TEST", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn edge");
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    writeln!(
+        stdin,
+        r#"{{"t":"start","secret":"{secret}","ip":"127.0.0.1","port":0,"min":49460,"max":49470,"mbit":50,"month_gb":1,"used":1000000000}}"#
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    let ready = read_json_line(&mut stdout);
+    assert_eq!(ready["t"], "ready");
+    let server_addr: SocketAddr = format!("127.0.0.1:{}", ready["port"].as_u64().unwrap()).parse().unwrap();
+
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let (_, _, _, _, alloc_resp) =
+        edge_auth_and_alloc(&client, server_addr, secret, "9988776655443322").await;
+    assert_eq!(alloc_resp.msg_type, MSG_ALLOCATE_ERROR);
+    assert_eq!(err_code(&alloc_resp), 486);
+
+    let stats = read_until_type(&mut stdout, "stats", 10);
+    assert_eq!(stats["month"].as_u64(), Some(1_000_000_000));
+
+    drop(stdin);
+    assert_eq!(child.wait().unwrap().code(), Some(0));
 }

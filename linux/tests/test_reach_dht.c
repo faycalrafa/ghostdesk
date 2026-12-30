@@ -74,7 +74,7 @@ static int64_t now;
 static bool liar; /* answers come from the wrong address */
 static int stun_ports[2];
 
-static lo_addr_t node_addr(int i) { return (lo_addr_t){{10, 0, 0, (uint8_t)(i + 1)}, 6881}; }
+static lo_addr_t node_addr(int i) { return (lo_addr_t){{10, 0, 0, (uint8_t)(i + 1)}, 6881, 0}; }
 
 static void deliver(const lo_addr_t *from, const uint8_t *data, size_t len) {
   CHECK(queued < 256 && len <= sizeof(queue[0].data));
@@ -228,7 +228,7 @@ static void run(lo_net_t *net, const bool *done, int64_t limit) {
 }
 
 static lo_net_t *sim_net(void) {
-  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, sim_outside, NULL, true};
+  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, sim_outside, NULL, true, NULL, NULL, NULL};
   lo_net_t *net = lo_net_new(&ops);
   CHECK(net);
   lo_addr_t start = node_addr(0);
@@ -288,7 +288,7 @@ static void dht(void) {
   run(c, &none.done, 30000);
   CHECK(none.done && !none.r.value && !none.r.copies);
   liar = false;
-  lo_net_dht_ping(c, &(lo_addr_t){{10, 0, 0, 1}, 6881});
+  lo_net_dht_ping(c, &(lo_addr_t){{10, 0, 0, 1}, 6881, 0});
   run(c, NULL, 100);
   CHECK(lo_net_dht_good(c, saved, LO_DHT_SAVE_MAX) == 1);
   CHECK(lo_net_dht_get(c, public_key, "knock", on_done, &none)); /* freed with a lookup running */
@@ -304,7 +304,7 @@ static void stun(void) {
     stun_ports[0] = 40000;
     stun_ports[1] = round ? 40001 : 40000;
     outside_calls = 0;
-    for (int s = 0; s < 2; s++) lo_net_stun_server(net, &(lo_addr_t){{10, 0, 0, (uint8_t)(100 + s)}, 3478});
+    for (int s = 0; s < 2; s++) lo_net_stun_server(net, &(lo_addr_t){{10, 0, 0, (uint8_t)(100 + s)}, 3478, 0});
     CHECK(lo_net_nat(net) == 0);
     lo_net_stun_ask(net);
     run(net, NULL, 500);
@@ -336,6 +336,7 @@ static bool resolve(const char *host, uint16_t port, lo_addr_t *out) {
   if (getaddrinfo(host, NULL, &hints, &list) != 0) return false;
   memcpy(out->ip, &((struct sockaddr_in *)(void *)list->ai_addr)->sin_addr, 4);
   out->port = port;
+  out->via = 0;
   freeaddrinfo(list);
   return true;
 }
@@ -351,7 +352,7 @@ static void live_run(lo_net_t *net, const bool *done, int64_t limit) {
     socklen_t size = sizeof(a);
     ssize_t n = recvfrom(sock, data, sizeof(data), 0, (struct sockaddr *)&a, &size);
     if (n <= 0) continue;
-    lo_addr_t from;
+    lo_addr_t from = {0};
     memcpy(from.ip, &a.sin_addr, 4);
     from.port = ntohs(a.sin_port);
     lo_net_input(net, data, (size_t)n, &from, mono());
@@ -359,7 +360,7 @@ static void live_run(lo_net_t *net, const bool *done, int64_t limit) {
 }
 
 static lo_net_t *live_net(void) {
-  lo_net_ops_t ops = {live_send, live_random, live_wall, NULL, NULL, false};
+  lo_net_ops_t ops = {live_send, live_random, live_wall, NULL, NULL, false, NULL, NULL, NULL};
   lo_net_t *net = lo_net_new(&ops);
   CHECK(net);
   static const struct {

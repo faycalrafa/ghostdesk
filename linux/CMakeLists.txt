@@ -318,6 +318,7 @@ set(TR_LINUX_SOURCES
   src/net/gd_net_page.c
   src/net/gd_net_send.c
   src/net/gd_net_link.c
+  src/net/gd_net_relay.c
   src/net/gd_net_people.c
   src/net/gd_net_invite.c
   src/net/gd_net_ws.c
@@ -327,6 +328,9 @@ set(TR_LINUX_SOURCES
   src/net/gd_dir_turn.c
   src/net/gd_dir_list.c
   src/net/gd_dir_page.c
+  src/net/gd_login.c
+  src/net/gd_posts.c
+  src/net/gd_servers.c
   src/net/gd_masters.c
   src/net/gd_masters_get.c
   src/capture/tr_capture_hypr.c
@@ -389,7 +393,7 @@ target_include_directories(${GD_TARGET_NAME} PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED GHOSTDESK_VERSION)
-  set(GHOSTDESK_VERSION "3.4.0")
+  set(GHOSTDESK_VERSION "3.5.0")
 endif()
 target_compile_definitions(${GD_TARGET_NAME} PRIVATE
   GHOSTDESK_VERSION="${GHOSTDESK_VERSION}"
@@ -450,10 +454,11 @@ if(BUILD_TESTING)
   add_test(NAME test_reach_find COMMAND test_reach_find)
 
   # DHT, meeting, stream, records and Nostr events (R6), on a simulated network. No socket is used.
-  foreach(t test_reach_dht test_reach_stream test_reach_nostr test_reach_rank)
+  foreach(t test_reach_dht test_reach_stream test_reach_nostr test_reach_rank test_reach_turn test_reach_ways)
     add_executable(${t} tests/${t}.c)
     target_compile_definitions(${t} PRIVATE _GNU_SOURCE
-      NOSTR_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/nostr-events.json")
+      NOSTR_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/nostr-events.json"
+      TURN_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/turn.json")
     target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
     target_include_directories(${t} PRIVATE "${TR_SHARED_DIR}/third_party/monocypher")
     target_link_libraries(${t} PRIVATE lo_reach)
@@ -1310,8 +1315,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
     add_test(NAME ${t} COMMAND ${t})
   endforeach()
   add_executable(test_net tests/test_net.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
-    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+    src/net/gd_net_link.c src/net/gd_net_relay.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
     src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
     src/net/gd_masters.c src/net/gd_masters_get.c src/util/tr_curl.c
     src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
   target_include_directories(test_net PRIVATE
@@ -1323,9 +1329,25 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_compile_options(test_net PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
   target_link_libraries(test_net PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_net COMMAND test_net)
-  add_executable(test_dir tests/test_dir.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
-    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+  add_executable(test_net_relay tests/test_net_relay.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
+    src/net/gd_net_link.c src/net/gd_net_relay.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
     src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
+    src/net/gd_masters.c src/net/gd_masters_get.c src/util/tr_curl.c
+    src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
+  target_include_directories(test_net_relay PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${TR_SHARED_DIR}"
+  )
+  target_compile_definitions(test_net_relay PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_net_relay PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+  target_link_libraries(test_net_relay PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
+  add_test(NAME test_net_relay COMMAND test_net_relay)
+  add_executable(test_dir tests/test_dir.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
+    src/net/gd_net_link.c src/net/gd_net_relay.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+    src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
     src/net/gd_masters.c src/net/gd_masters_get.c src/util/tr_curl.c
     src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
   target_include_directories(test_dir PRIVATE
@@ -1338,8 +1360,9 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_link_libraries(test_dir PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_dir COMMAND test_dir)
   add_executable(test_dir_jobs tests/test_dir_jobs.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
-    src/net/gd_net_link.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+    src/net/gd_net_link.c src/net/gd_net_relay.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
     src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
     src/net/gd_masters.c src/net/gd_masters_get.c src/util/tr_curl.c
     src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
   target_include_directories(test_dir_jobs PRIVATE
@@ -1351,9 +1374,25 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   target_compile_options(test_dir_jobs PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
   target_link_libraries(test_dir_jobs PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
   add_test(NAME test_dir_jobs COMMAND test_dir_jobs)
+  add_executable(test_servers tests/test_servers.c src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c
+    src/net/gd_net_link.c src/net/gd_net_relay.c src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c
+    src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
+    src/net/gd_masters.c src/net/gd_masters_get.c src/util/tr_curl.c
+    src/nearby/tr_invite.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
+  target_include_directories(test_servers PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${TR_SHARED_DIR}"
+  )
+  target_compile_definitions(test_servers PRIVATE _GNU_SOURCE TR_NEARBY_TEST_HOOKS)
+  target_compile_options(test_servers PRIVATE -Wall -Wextra -Werror $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+  target_link_libraries(test_servers PRIVATE lo_reach tailhttp OpenSSL::SSL OpenSSL::Crypto ${CMAKE_DL_LIBS} pthread m)
+  add_test(NAME test_servers COMMAND test_servers)
   add_executable(test_masters tests/test_masters.c src/net/gd_masters.c src/net/gd_masters_get.c
     src/net/gd_dir.c src/net/gd_dir_check.c src/net/gd_dir_jobs.c src/net/gd_dir_turn.c src/net/gd_dir_list.c src/net/gd_dir_page.c
-    src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c src/net/gd_net_link.c
+    src/net/gd_login.c src/net/gd_posts.c src/net/gd_servers.c
+    src/net/gd_net.c src/net/gd_net_page.c src/net/gd_net_send.c src/net/gd_net_link.c src/net/gd_net_relay.c
     src/net/gd_net_people.c src/net/gd_net_ws.c src/net/gd_net_invite.c src/nearby/tr_invite.c
     src/util/tr_curl.c "${TR_SHARED_DIR}/MiniQr.c" ${NEARBY_SOURCES})
   target_include_directories(test_masters PRIVATE
@@ -1512,12 +1551,16 @@ bool tr_portal_token_load(char *out, size_t cap) { (void)out; (void)cap; return 
   src/net/gd_dir_turn.c
     src/net/gd_dir_list.c
     src/net/gd_dir_page.c
+    src/net/gd_login.c
+    src/net/gd_posts.c
+    src/net/gd_servers.c
     src/net/gd_masters.c
     src/net/gd_masters_get.c
     src/net/gd_net.c
     src/net/gd_net_page.c
     src/net/gd_net_send.c
     src/net/gd_net_link.c
+    src/net/gd_net_relay.c
     src/net/gd_net_people.c
     src/net/gd_net_ws.c
     src/net/gd_net_invite.c

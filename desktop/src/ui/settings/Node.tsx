@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { AppState, NodeCheckState, NodeLimit, NodeState } from '../../shared/api.ts';
+import type { AppState, NodeCheckState, NodeLimit, NodeMonth, NodeState } from '../../shared/api.ts';
 import { act } from '../act.ts';
 import { size } from '../format.ts';
 import { t } from '../i18n.ts';
@@ -16,6 +16,7 @@ import { LogRows, NodeLog } from './NodeLog.tsx';
 import { Traffic } from './Traffic.tsx';
 
 const LIMITS = ['50', '200', '1000'] as const;
+const MONTHS = ['50', '200', '500'] as const;
 
 function whyNot(check: NodeCheckState | undefined, chore: 'cache' | 'relay'): string {
   if (!check || check.state === 'none') return t('desk.nodeNeedsCheck');
@@ -58,6 +59,18 @@ function Storage({ node }: { node: NodeState }) {
   );
 }
 
+function MonthLimit({ node }: { node: NodeState }) {
+  const value = `${node.monthGb ?? 200}` as (typeof MONTHS)[number];
+  return (
+    <Card title={t('desk.nodeMonth')}>
+      <Choice<(typeof MONTHS)[number]>
+        name={t('desk.nodeMonth')} value={value} onChange={(monthGb) => void act('nodeSet', { monthGb: Number(monthGb) as NodeMonth })}
+        options={MONTHS.map((m) => ({ value: m, label: size(Number(m) * 1e9) }))}
+      />
+    </Card>
+  );
+}
+
 export function Node({ app }: { app: AppState }) {
   const { hub, system } = app;
   const { go } = useNav();
@@ -86,6 +99,7 @@ export function Node({ app }: { app: AppState }) {
         )}
       </Card>
       {chores && (keepOn || relayOn) && <Traffic />}
+      {node && (relayOn || node.monthGb !== undefined) && <MonthLimit node={node} />}
       {node?.check && <NodeCheck check={node.check} />}
       {node?.on && (
         <>

@@ -10,7 +10,7 @@
 /* Friends are people (icm/docs/reach.md, R4): the friends and the requests in both directions,
  * nearby-friends.json in the settings folder (version 2), and the service `friend` that fills
  * them. Safe from any thread. A friend may ask; it gets neither files nor control without the
- * owner's yes. */
+ * owner's yes, or control with the switch `remote`. */
 
 #define TR_NEARBY_FRIENDS_MAX 64
 #define TR_NEARBY_REQUESTS_MAX 32 /* of each direction; the oldest gives way */
@@ -31,6 +31,12 @@ typedef struct {
 } tr_nearby_friend_t;
 
 typedef struct tr_nearby_friends tr_nearby_friends_t;
+
+#define TR_NEARBY_LET_IN_MAX 64
+typedef struct {
+    size_t count;
+    char id[TR_NEARBY_LET_IN_MAX][TR_NEARBY_ID_LEN + 1];
+} tr_nearby_let_in_t;
 
 /* TR_NEARBY_ASKED: who asked us. TR_NEARBY_ASKS: whom we asked. */
 typedef enum { TR_NEARBY_FRIENDS, TR_NEARBY_ASKED, TR_NEARBY_ASKS } tr_nearby_friend_list_t;
@@ -69,6 +75,8 @@ size_t tr_nearby_friends_count(tr_nearby_friends_t *f);
 size_t tr_nearby_friends_list(tr_nearby_friends_t *f, tr_nearby_friend_t out[TR_NEARBY_FRIENDS_MAX]);
 void tr_nearby_friends_list_free(tr_nearby_friend_t *list, size_t count);
 bool tr_nearby_friends_set_remote(tr_nearby_friends_t *f, const char *key, bool remote);
+/* After any change of friends: ends the control of those let in without asking who may no longer. */
+void tr_nearby_friends_control_check(tr_nearby_t *n);
 /* The card of an entry of one of the lists. */
 bool tr_nearby_friends_card(tr_nearby_friends_t *f, tr_nearby_friend_list_t of, const char *key, tr_card_t *out);
 
@@ -108,6 +116,8 @@ void tr_nearby_friends_flush(tr_nearby_t *n);
 #ifdef TR_NEARBY_INTERNAL
 /* A friend's device, unless it was removed. */
 bool tr_nearby_is_friend(tr_nearby_t *n, const char *id);
+/* A friend's device that may control this computer without asking. */
+bool tr_nearby_lets_control(tr_nearby_t *n, const char *id);
 /* Ends the friendship of every person that has a paired device. */
 void tr_nearby_friends_prune(tr_nearby_t *n);
 /* Adds the built-in service `friend`. */

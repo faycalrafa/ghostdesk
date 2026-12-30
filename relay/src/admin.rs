@@ -29,6 +29,7 @@ pub fn admin_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/admin/", get(admin_index))
         .route("/admin/api/stats", get(admin_stats))
         .route("/admin/api/nodes", get(admin_nodes))
+        .route("/admin/api/usage", get(admin_usage))
         .route("/admin/api/logs", get(admin_logs))
         .route_layer(middleware::from_fn_with_state(state, require_admin_auth))
 }
@@ -156,6 +157,10 @@ async fn admin_nodes(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "count": nodes.len(),
         "nodes": nodes,
     }))
+}
+
+async fn admin_usage(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(state.limits.snapshot())
 }
 
 async fn admin_logs(

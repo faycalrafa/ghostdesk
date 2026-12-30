@@ -18,24 +18,6 @@
 #define SILENT_MS 30000
 #define CHUNK 8192
 
-struct lo_stream {
-  lo_net_t *net;
-  lo_stream_t *next;
-  lo_addr_t peer;
-  uint32_t conv;
-  ikcpcb *kcp;
-  lo_stream_cb_t cb;
-  void *user;
-  int64_t heard, kept; /* -1 until the first tick */
-  int64_t pace_ms, loss_ms, hold_ms, low_at; /* -1 until the first pace */
-  uint32_t una_before, nxt_before, xmit_before;
-  double rate;
-  int low_ms, window;
-  bool closed, ended;
-  char left[MTU]; /* the rest of a segment that did not fit into recv */
-  size_t left_at, left_len;
-};
-
 static void put32(uint8_t *p, uint32_t v) {
   for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); /* little endian, as KCP writes conv */
 }
@@ -45,13 +27,13 @@ static void send_extra(lo_stream_t *s, const uint8_t *data, size_t len) {
   uint8_t packet[4 + 1401];
   put32(packet, ~s->conv);
   if (len) memcpy(packet + 4, data, len);
-  s->net->ops.send(s->net->ops.user, &s->peer, packet, 4 + len);
+  lo_send(s->net, &s->way[s->on].at, packet, 4 + len);
 }
 
 static int output(const char *buf, int len, ikcpcb *kcp, void *user) {
   (void)kcp;
   lo_stream_t *s = user;
-  s->net->ops.send(s->net->ops.user, &s->peer, (const uint8_t *)buf, (size_t)len);
+  lo_send(s->net, &s->way[s->on].at, (const uint8_t *)buf, (size_t)len);
   return 0;
 }
 
@@ -60,7 +42,10 @@ lo_stream_t *lo_net_stream(lo_net_t *net, const lo_addr_t *peer, const uint8_t n
   lo_stream_t *s = calloc(1, sizeof(*s));
   if (!s) return NULL;
   s->net = net;
-  s->peer = *peer;
+  memcpy(s->n, n, 8);
+  s->way[0].at = *peer;
+  s->way[0].heard = -1;
+  s->way[0].ok = true;
   s->conv = (uint32_t)n[0] << 24 | (uint32_t)n[1] << 16 | (uint32_t)n[2] << 8 | n[3];
   s->kcp = ikcp_create(s->conv, s);
   if (!s->kcp) {
@@ -172,15 +157,54 @@ void lo_stream_close(lo_stream_t *s) {
   if (s) s->closed = true; /* freed at the next tick */
 }
 
+void lo_stream_reset_pace(lo_stream_t *s) {
+  s->kcp->rx_srtt = 0;
+  s->kcp->rx_rttval = 0;
+  s->kcp->rx_rto = s->kcp->rx_minrto;
+  s->low_ms = 0;
+  s->rate = 0;
+  s->window = WND_START;
+  s->kcp->snd_wnd = WND_START;
+  s->pace_ms = -1;
+  s->hold_ms = 0;
+  struct IKCPSEG *seg;
+  iqueue_foreach(seg, &s->kcp->snd_buf, struct IKCPSEG, node) {
+    seg->rto = s->kcp->rx_minrto;
+    seg->resendts = (IUINT32)s->net->now;
+  }
+  ikcp_flush(s->kcp);
+}
+
+bool lo_stream_has_n(const lo_net_t *net, const uint8_t n[8]) {
+  for (const lo_stream_t *s = net->streams; s; s = s->next)
+    if (!s->closed && !s->ended && memcmp(s->n, n, 8) == 0) return true;
+  return false;
+}
+
+size_t lo_stream_way(const lo_stream_t *s, lo_addr_t *at) {
+  if (!s || s->closed || s->ended || !s->way[s->on].at.port) return 0;
+  if (at) *at = s->way[s->on].at;
+  return 1;
+}
+
 bool lo_stream_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_addr_t *from) {
+  if (lo_ways_input(net, data, len, from)) return true;
   if (len < 4) return false;
   uint32_t conv = (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
   for (lo_stream_t *s = net->streams; s; s = s->next) {
     bool extra = conv == ~s->conv;
-    if (s->closed || !lo_addr_same(&s->peer, from) || !(extra || (conv == s->conv && len >= 24))) continue;
+    if (s->closed || !(extra || (conv == s->conv && len >= 24))) continue;
+    int wi = -1;
+    for (int i = 0; i < LO_WAYS_MAX; i++)
+      if (s->way[i].ok && s->way[i].at.port && lo_addr_same(&s->way[i].at, from)) {
+        wi = i;
+        break;
+      }
+    if (wi < 0) continue;
     if (s->ended) return true;
-    s->heard = net->now;
     if (extra) {
+      s->heard = s->way[wi].heard = net->now;
+      s->way[wi].bad = 0;
       if (len > 4) {
         if (s->cb.datagram) s->cb.datagram(s->user, s, data + 4, len - 4);
       } else if (net->now - s->kept >= RETRY_MS) { /* a keep-alive is answered, but never an answer */
@@ -190,6 +214,8 @@ bool lo_stream_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_ad
       return true;
     }
     if (ikcp_input(s->kcp, (const char *)data, (long)len) < 0) return true;
+    s->heard = s->way[wi].heard = net->now;
+    s->way[wi].bad = 0;
     pace(s, net->now);
     ikcp_update(s->kcp, (uint32_t)net->now);
     ikcp_flush(s->kcp); /* confirm at once and fill the window again */
@@ -204,11 +230,14 @@ int64_t lo_stream_tick(lo_net_t *net) {
   for (lo_stream_t *s = net->streams; s; s = s->next) {
     if (s->closed || s->ended) continue;
     if (s->heard < 0) s->heard = s->kept = now;
+    if (s->way[s->on].heard < 0) s->way[s->on].heard = now;
     if (now - s->heard >= SILENT_MS || s->kcp->state == (IUINT32)-1) {
       s->ended = true;
       if (s->cb.ended) s->cb.ended(s->user, s);
       continue;
     }
+    int64_t wdue = lo_ways_tick(net, s);
+    if (wdue < next) next = wdue;
     /* Every 15 s; more often once the other side has been silent for longer than that. */
     int64_t every = now - s->heard > KEEP_MS + RETRY_MS ? RETRY_MS : KEEP_MS;
     if (now - s->kept >= every) {

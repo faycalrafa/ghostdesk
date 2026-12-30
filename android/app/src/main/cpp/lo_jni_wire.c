@@ -19,7 +19,9 @@ void lo_jni_unpack(const uint8_t *p, lo_record_t *r) {
     for (int k = 0; k < 2; ++k, p += 6) r->node[i].ep[k] = addr_unpack(p);
   }
   memcpy(r->name, p, sizeof(r->name) - 1), p += sizeof(r->name);
-  memcpy(r->user, p, sizeof(r->user) - 1);
+  memcpy(r->user, p, sizeof(r->user) - 1), p += sizeof(r->user);
+  r->w = *p++ ? 1 : 0;
+  memcpy(r->l, p, 8);
 }
 
 void lo_jni_pack(const lo_record_t *r, uint8_t *p) {
@@ -38,7 +40,9 @@ void lo_jni_pack(const lo_record_t *r, uint8_t *p) {
     for (int k = 0; k < 2; ++k, p += 6) addr_pack(&r->node[i].ep[k], p);
   }
   memcpy(p, r->name, strnlen(r->name, sizeof(r->name) - 1)), p += sizeof(r->name);
-  memcpy(p, r->user, strnlen(r->user, sizeof(r->user) - 1));
+  memcpy(p, r->user, strnlen(r->user, sizeof(r->user) - 1)), p += sizeof(r->user);
+  *p++ = r->w ? 1 : 0;
+  memcpy(p, r->l, 8);
 }
 
 /* ---- Nostr events ---- */

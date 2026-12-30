@@ -136,12 +136,14 @@ export const kindKey = (device: { type: string; form?: string }) =>
 function wayOf(device: Known): string {
   if (!device.online) return '';
   if (device.through) return t('desk.through', { name: shownName(device.through) });
+  if (device.route === 'relay') return t('desk.wayRelay');
+  if (device.route === 'relay443') return t('desk.wayRelay443');
   const route = routeKey(device);
   return route && t(route);
 }
 
 /** The order in which one of a friend’s devices speaks for all of them (R10). */
-const WAYS = ['lan', 'direct', 'tailnet', 'internet', 'router', 'node', 'bluetooth'];
+const WAYS = ['lan', 'direct', 'tailnet', 'internet', 'relay', 'relay443', 'router', 'node', 'bluetooth'];
 
 export function friendWay(devices: Known[]): string {
   const rank = (device: Known) => WAYS.indexOf(device.through ? 'node' : device.route ?? '');

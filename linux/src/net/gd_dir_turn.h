@@ -12,10 +12,13 @@ typedef struct {
     char urls[128];
     char username[96];
     char credential[128];
+    char wss[256];
 } gd_turn_t;
 
 void gd_dir_turn_want(gd_dir_t *d);
 size_t gd_dir_turn(gd_dir_t *d, gd_turn_t out[2]);
+/* This credential no longer works: the next wish asks for a new one. */
+void gd_dir_turn_forget(gd_dir_t *d, const char *credential);
 
 #ifdef GD_DIR_INTERNAL
 typedef struct gd_dir_turn gd_dir_turn_t;

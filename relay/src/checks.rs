@@ -206,6 +206,8 @@ pub fn mint_turn(
     registry: &NodeRegistry,
     device: &str,
     node_id: &str,
+    own_node_id: &str,
+    own_wss: Option<&str>,
     tx: &mpsc::UnboundedSender<String>,
 ) {
     let now = Instant::now();
@@ -229,15 +231,18 @@ pub fn mint_turn(
     let dev_prefix = &device[..device.len().min(16)];
     let username = format!("{expiry}:{dev_prefix}");
     let credential = compute_turn_rest_password(&turn_secret, &username);
-    send_json(
-        tx,
-        &serde_json::json!({
-            "type": "turn",
-            "node_id": node_id.trim(),
-            "urls": format!("turn:{endpoint}?transport=udp"),
-            "username": username,
-            "credential": credential,
-            "ttl": TURN_TTL_SECS,
-        }),
-    );
+    let mut body = serde_json::json!({
+        "type": "turn",
+        "node_id": node_id.trim(),
+        "urls": format!("turn:{endpoint}?transport=udp"),
+        "username": username,
+        "credential": credential,
+        "ttl": TURN_TTL_SECS,
+    });
+    if node_id.trim() == own_node_id {
+        if let Some(wss) = own_wss {
+            body["wss"] = serde_json::Value::String(wss.to_string());
+        }
+    }
+    send_json(tx, &body);
 }

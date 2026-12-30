@@ -8,6 +8,7 @@ import com.ghostdesk.android.nearby.NearbyIdentity
 import com.ghostdesk.android.nearby.NearbyServices
 import com.ghostdesk.android.nearby.NearbySubnet
 import com.ghostdesk.android.nearby.StreamSocket
+import com.ghostdesk.android.nearby.TimedInput
 import com.ghostdesk.android.nearby.nearbySecureStream
 import com.ghostdesk.android.nearby.readFrame
 import com.ghostdesk.android.nearby.throwawayIdentity
@@ -158,7 +159,17 @@ internal class ReachStream(private val link: ReachLink, val s: Long) {
         lock.notifyAll()
     }
 
-    private val input = object : InputStream() {
+    private val input = object : InputStream(), TimedInput {
+        override fun await(ms: Long): Boolean = synchronized(lock) {
+            val end = System.nanoTime() + ms * 1_000_000
+            while (chunks.isEmpty() && !gone && !closed && !dgram) {
+                val left = (end - System.nanoTime()) / 1_000_000
+                if (left <= 0) return false
+                lock.wait(left)
+            }
+            true
+        }
+
         override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 0xFF }
 
         override fun read(buffer: ByteArray, at: Int, length: Int): Int = synchronized(lock) {

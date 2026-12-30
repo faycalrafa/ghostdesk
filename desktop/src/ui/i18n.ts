@@ -28,6 +28,15 @@ import deskKo from './words/ko.json';
 import deskPt from './words/pt.json';
 import deskHans from './words/zh-Hans.json';
 import deskHant from './words/zh-Hant.json';
+import extraDe from './words/extra/de.json';
+import extraEn from './words/extra/en.json';
+import extraEs from './words/extra/es.json';
+import extraFr from './words/extra/fr.json';
+import extraJa from './words/extra/ja.json';
+import extraKo from './words/extra/ko.json';
+import extraPt from './words/extra/pt.json';
+import extraHans from './words/extra/zh-Hans.json';
+import extraHant from './words/extra/zh-Hant.json';
 import { getLanguage, initLanguage, onLanguageChange, t as translate } from '../../../web/i18n.js';
 
 const PACKS: Record<string, object> = {
@@ -38,7 +47,9 @@ const PACKS: Record<string, object> = {
 };
 
 export const DESK: Record<string, Record<string, string>> = {
-  en: deskEn, de: deskDe, es: deskEs, fr: deskFr, ja: deskJa, ko: deskKo, pt: deskPt, 'zh-Hans': deskHans, 'zh-Hant': deskHant,
+  en: { ...deskEn, ...extraEn }, de: { ...deskDe, ...extraDe }, es: { ...deskEs, ...extraEs },
+  fr: { ...deskFr, ...extraFr }, ja: { ...deskJa, ...extraJa }, ko: { ...deskKo, ...extraKo },
+  pt: { ...deskPt, ...extraPt }, 'zh-Hans': { ...deskHans, ...extraHans }, 'zh-Hant': { ...deskHant, ...extraHant },
 };
 
 type Vars = Record<string, string | number>;

@@ -79,7 +79,9 @@ void gd_net_name_drop(gd_net_name_t *name);
 
 typedef struct gd_net_ws gd_net_ws_t;
 typedef void (*gd_net_ws_fn)(void *user, gd_net_ws_t *w, const char *text, size_t len); /* text NULL: now open */
+typedef void (*gd_net_ws_data_fn)(void *user, gd_net_ws_t *w, uint8_t opcode, const uint8_t *data, size_t len);
 gd_net_ws_t *gd_net_ws_new(const char *url, gd_net_ws_fn fn, void *user);
+gd_net_ws_t *gd_net_ws_new_data(const char *url, gd_net_ws_data_fn fn, void *user);
 void gd_net_ws_free(gd_net_ws_t *w);
 /* Fills `p` (fd -1 for none). */
 void gd_net_ws_poll(const gd_net_ws_t *w, struct pollfd *p);
@@ -88,7 +90,10 @@ void gd_net_ws_step(gd_net_ws_t *w, short revents, int64_t now_ms);
 /* The network changed: connect anew at once. */
 void gd_net_ws_again(gd_net_ws_t *w);
 bool gd_net_ws_open(const gd_net_ws_t *w);
+/* Pings now: one that broke without a word shows it, and connects again. */
+void gd_net_ws_check(gd_net_ws_t *w);
 bool gd_net_ws_send(gd_net_ws_t *w, const char *text, size_t len);
+bool gd_net_ws_send_data(gd_net_ws_t *w, const uint8_t *data, size_t len);
 size_t gd_net_ws_room(const gd_net_ws_t *w);
 
 /* ---- shared by gd_net.c and gd_net_people.c ---- */
@@ -105,7 +110,8 @@ typedef struct {
     lo_find_t keys;
     lo_addr_t ep[LO_EP_MAX];
     int ep_count;
-    int64_t lookup_ms, wanted_ms, knock_ms, delay_ms; /* monotonic; wanted_ms: until then */
+    int64_t lookup_ms, wanted_ms, knock_ms, delay_ms, relay_wait_ms; /* monotonic; wanted_ms: until then */
+    bool relay_wait;
     int found;            /* a search: 0 looking, 1 found, -1 nobody */
     int64_t answered_ms;  /* a search: when "here" came; also when it ends */
 } net_target_t;
@@ -113,17 +119,37 @@ typedef struct {
 /* A meeting with one device, and then the stream to it. */
 typedef struct {
     struct gd_net *net;
-    bool used, knocker, handed, dead;
+    bool used, knocker, handed, dead, peer_many, want_way, way_relay; /* way_relay: tell again once a relay is ready */
     int meets; /* meetings that still call back */
     uint8_t n[8];
+    lo_addr_t ep[LO_EP_MAX];
+    int ep_count;
     char id[TR_NEARBY_ID_LEN + 1], name[64], user[TR_NEARBY_USER_CAP];
     lo_stream_t *stream;
     int fd, engine_fd; /* our end of the socket pair, and the one not yet handed over */
     uint8_t out[NET_BUF], in[NET_BUF]; /* stream to socket, socket to stream */
     size_t out_at, out_len, in_at, in_len;
-    int64_t made_ms, resend_ms, close_ms;
+    int64_t made_ms, resend_ms, close_ms, way_ms;
+    int64_t here_ms; /* a knock came: answered then at the latest, or once our relay is ready; 0: done */
+    bool plain;      /* our knock had no relay's address yet */
     bool answered; /* "here" came */
 } net_link_t;
+
+enum { NET_RELAY_OFF = 0, NET_RELAY_READY = 1, NET_RELAY_LOST = 2, NET_RELAY_REFUSED = 3 };
+
+typedef struct {
+    int state, slot, tun_slot, pending_drop, pending_tunnel, pending_udp, udp_unanswered;
+    bool wanted, tunnel, need_other, hunt, tun_open; /* hunt: the same relay is tried again, another would do */
+    int fails; /* in a row */
+    int64_t last_use_ms, udp_retry_ms, cred_ask_ms, retry_ms, ready_ms, till;
+    char why[16];
+    lo_relay_t cfg[LO_RELAY_SLOTS];
+    char wss[LO_RELAY_SLOTS][NET_URL_CAP];
+    bool have[LO_RELAY_SLOTS];
+    gd_net_ws_t *tun_ws;
+    uint8_t tun_q[8][1500];
+    size_t tun_qlen[8], tun_qn;
+} net_relay_t;
 
 /* What goes to the relays, or what a relay brought for the chat. */
 typedef struct {
@@ -171,6 +197,7 @@ struct gd_net {
 
     net_target_t target[NET_TARGETS];
     net_link_t link[NET_LINKS];
+    net_relay_t relay;
     net_item_t outbox[NET_QUEUE], inbox[NET_QUEUE];
     char seen[64][65]; /* mail events taken */
     size_t seen_next;
@@ -217,9 +244,35 @@ net_link_t *gd_net_link_new(struct gd_net *net, const uint8_t n[8], const char *
 void gd_net_link_meet(struct gd_net *net, net_link_t *l, const lo_record_t *r);
 /* Moves bytes between a stream and its socket, and frees what is over. */
 void gd_net_link_pump(struct gd_net *net, net_link_t *l, int64_t now);
+void gd_net_link_want_way(void *user, lo_stream_t *s);
+/* Our address changed: a direct way may work now. */
+void gd_net_link_moved(struct gd_net *net);
 void gd_net_link_drop(net_link_t *l);
 
+/* gd_net_relay.c */
+void gd_net_relay_init(struct gd_net *net);
+void gd_net_relay_stop(struct gd_net *net);
+void gd_net_relay_need(struct gd_net *net);
+void gd_net_relay_other(struct gd_net *net);
+bool gd_net_relay_ready(const struct gd_net *net);
+bool gd_net_relay_addr(const struct gd_net *net, lo_addr_t *out);
+bool gd_net_relay_wait(struct gd_net *net);
+bool gd_net_relay_pending(const struct gd_net *net);
+void gd_net_relay_allow_eps(struct gd_net *net, const lo_addr_t *ep, size_t count);
+void gd_net_relay_net_changed(struct gd_net *net);
+void gd_net_relay_udp_out(struct gd_net *net, const lo_addr_t *to);
+void gd_net_relay_udp_in(struct gd_net *net, const lo_addr_t *from);
+void gd_net_relay_tunnel_out(void *user, int slot, const uint8_t *data, size_t len);
+void gd_net_relay_event(void *user, int slot, int event, int code);
+void gd_net_relay_poll(const struct gd_net *net, struct pollfd *p);
+void gd_net_relay_step(struct gd_net *net, short revents, int64_t now);
+void gd_net_relay_tick(struct gd_net *net, int64_t now);
+const char *gd_net_link_way(const struct gd_net *net, const net_link_t *l);
+void gd_net_relay_state(const struct gd_net *net, tr_jb_t *jb);
+
 /* gd_net_people.c, with `mu` held */
+void gd_net_send_record(struct gd_net *net, const char *what, const lo_find_t *keys, const char *id,
+                        const uint8_t n[8], const uint8_t *l_opt, bool item);
 net_target_t *gd_net_target_by_id(struct gd_net *net, const char *id);
 void gd_net_people_tick(struct gd_net *net, int64_t now);
 /* A knock or here: sealed, as it came. */

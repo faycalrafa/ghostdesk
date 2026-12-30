@@ -275,6 +275,7 @@ async fn ws_proof_ownership_32hex_and_secret_redaction() {
     let mut cfg = Config::test_default(Mode::All);
     cfg.master_id = "master-test".to_string();
     cfg.admin_token = Some("adm-tok".to_string());
+    cfg.open_nodes = true;
     let state = make_state(cfg);
     let app = build_http_router(Arc::clone(&state));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -385,8 +386,10 @@ async fn ws_proof_ownership_32hex_and_secret_redaction() {
     assert_eq!(dir_json["relays"].as_array().unwrap().len(), 1);
     assert!(!dir_text.contains(secret));
 
-    let (cand_text, _) = send_recv(&mut ws_b, serde_json::json!({ "type": "discover" })).await;
-    assert!(!cand_text.contains(secret));
+    // Removed WS discover returns invalid json message; HTTP discover route returns 404.
+    let (_, cand_err) = send_recv(&mut ws_b, serde_json::json!({ "type": "discover" })).await;
+    assert_eq!(cand_err["type"], "error");
+    assert_eq!(cand_err["error"], "invalid json message");
 
     let router = build_http_router(Arc::clone(&state));
     let disc = router
@@ -399,9 +402,7 @@ async fn ws_proof_ownership_32hex_and_secret_redaction() {
         )
         .await
         .unwrap();
-    assert_eq!(disc.status(), StatusCode::OK);
-    let disc_body = to_bytes(disc.into_body(), 64 * 1024).await.unwrap();
-    assert!(!std::str::from_utf8(&disc_body).unwrap().contains(secret));
+    assert_eq!(disc.status(), StatusCode::NOT_FOUND);
 
     let adm = router
         .oneshot(

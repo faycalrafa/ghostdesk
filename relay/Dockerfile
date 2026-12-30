@@ -44,7 +44,7 @@ LABEL org.opencontainers.image.title="lightsout-relay" \
       org.opencontainers.image.url="https://faycalrafa.github.io/ghostdesk/" \
       org.opencontainers.image.source="https://github.com/faycalrafa/ghostdesk" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      org.opencontainers.image.version="0.2.0"
+      org.opencontainers.image.version="0.3.0"
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /out/lightsout-relay /lightsout-relay

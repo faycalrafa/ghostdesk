@@ -10,7 +10,19 @@
 
 #define LO_FN(name) Java_com_ghostdesk_android_reach_ReachNative_##name
 #define LO_MAX (1 << 20)
-#define PACK_LEN 442 /* a record, as NetPeople.kt packs it */
+#define PACK_LEN 451 /* a record, as NetPeople.kt packs it (442 + w[1] + l[8]) */
+
+typedef struct {
+  lo_net_t *net;
+  jmethodID send, time, outside, dht, met, data_ended, sign, check, relay, tunnel, want_way;
+} handle_t;
+
+/* lo_jni_net.c shared thread-local JNI call context */
+extern _Thread_local JNIEnv *g_lo_env;
+extern _Thread_local jobject g_lo_cb;
+extern _Thread_local handle_t *g_lo_handle;
+handle_t *lo_jni_enter(JNIEnv *env, jlong h, jobject cb);
+void lo_jni_caught(void);
 
 /* lo_jni_wire.c */
 void lo_jni_unpack(const uint8_t *p, lo_record_t *r);

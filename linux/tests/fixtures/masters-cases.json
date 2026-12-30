@@ -1,0 +1,74 @@
+{
+  "valid": {
+    "input": "{\"version\": 1, \"updated_at\": \"2026-12-29\", \"masters\": [{\"id\": \"master-eu-1\", \"signal_url\": \"wss://eu1.lightsout.app/ws\", \"api_url\": \"https://eu1.lightsout.app:8443\", \"region\": \"eu-west\", \"lat\": 48.85, \"lon\": 2.35}, {\"id\": \"m-us\", \"signal_url\": \"wss://us.lightsout.app\", \"api_url\": \"https://us.lightsout.app\", \"region\": \"us-east\"}]}",
+    "expect_count": 2,
+    "expect_ids": [
+      "master-eu-1",
+      "m-us"
+    ],
+    "expect_placed": [
+      true,
+      false
+    ]
+  },
+  "bad_entries": {
+    "input": "{\"version\": 1, \"updated_at\": \"2026-12-29\", \"masters\": [{\"id\": \"a1\", \"signal_url\": \"wss://a.net\", \"api_url\": \"http://a.net\", \"region\": \"eu\"}, {\"id\": \"a2\", \"signal_url\": \"ws://a.net\", \"api_url\": \"https://a.net\", \"region\": \"eu\"}, {\"id\": \"a3\", \"signal_url\": \"wss://u@a.net/ws\", \"api_url\": \"https://a.net\", \"region\": \"eu\"}, {\"id\": \"a4\", \"signal_url\": \"wss://a.net/ws?k=1\", \"api_url\": \"https://a.net\", \"region\": \"eu\"}, {\"id\": \"a5\", \"signal_url\": \"wss://a.net/ws\", \"api_url\": \"https://a.net/api\", \"region\": \"eu\"}, {\"id\": \"a6\", \"signal_url\": \"wss://a.net/ws\", \"api_url\": \"https://a.net\", \"region\": \"EU_WEST\"}, {\"id\": \"a7\", \"signal_url\": \"wss://a.net/ws\", \"api_url\": \"https://a.net\", \"region\": \"eu\", \"lat\": 91, \"lon\": 0}, {\"id\": \"a8\", \"signal_url\": \"wss://a.net/ws\", \"api_url\": \"https://a.net\", \"region\": \"eu\", \"lat\": 0, \"lon\": -181}, {\"id\": \"a9\", \"signal_url\": \"wss://a.net/ws\", \"api_url\": \"https://a.net\", \"region\": \"eu\", \"lat\": 10}, {\"id\": \"a10\", \"signal_url\": \"wss://a.net/ws#f\", \"api_url\": \"https://a.net\", \"region\": \"eu\"}]}",
+    "expect_count": 0
+  },
+  "wrong_version": {
+    "input": "{\"version\": 2, \"masters\": [{\"id\": \"m1\", \"signal_url\": \"wss://a.net\", \"api_url\": \"https://a.net\", \"region\": \"eu\"}]}",
+    "expect_count": 0
+  },
+  "broken_json": {
+    "input": "{broken",
+    "expect_count": 0
+  },
+  "cap_32": {
+    "input": "{\"version\": 1, \"masters\": [{\"id\": \"m-0\", \"signal_url\": \"wss://m0.net\", \"api_url\": \"https://m0.net\", \"region\": \"r\"}, {\"id\": \"m-1\", \"signal_url\": \"wss://m1.net\", \"api_url\": \"https://m1.net\", \"region\": \"r\"}, {\"id\": \"m-2\", \"signal_url\": \"wss://m2.net\", \"api_url\": \"https://m2.net\", \"region\": \"r\"}, {\"id\": \"m-3\", \"signal_url\": \"wss://m3.net\", \"api_url\": \"https://m3.net\", \"region\": \"r\"}, {\"id\": \"m-4\", \"signal_url\": \"wss://m4.net\", \"api_url\": \"https://m4.net\", \"region\": \"r\"}, {\"id\": \"m-5\", \"signal_url\": \"wss://m5.net\", \"api_url\": \"https://m5.net\", \"region\": \"r\"}, {\"id\": \"m-6\", \"signal_url\": \"wss://m6.net\", \"api_url\": \"https://m6.net\", \"region\": \"r\"}, {\"id\": \"m-7\", \"signal_url\": \"wss://m7.net\", \"api_url\": \"https://m7.net\", \"region\": \"r\"}, {\"id\": \"m-8\", \"signal_url\": \"wss://m8.net\", \"api_url\": \"https://m8.net\", \"region\": \"r\"}, {\"id\": \"m-9\", \"signal_url\": \"wss://m9.net\", \"api_url\": \"https://m9.net\", \"region\": \"r\"}, {\"id\": \"m-10\", \"signal_url\": \"wss://m10.net\", \"api_url\": \"https://m10.net\", \"region\": \"r\"}, {\"id\": \"m-11\", \"signal_url\": \"wss://m11.net\", \"api_url\": \"https://m11.net\", \"region\": \"r\"}, {\"id\": \"m-12\", \"signal_url\": \"wss://m12.net\", \"api_url\": \"https://m12.net\", \"region\": \"r\"}, {\"id\": \"m-13\", \"signal_url\": \"wss://m13.net\", \"api_url\": \"https://m13.net\", \"region\": \"r\"}, {\"id\": \"m-14\", \"signal_url\": \"wss://m14.net\", \"api_url\": \"https://m14.net\", \"region\": \"r\"}, {\"id\": \"m-15\", \"signal_url\": \"wss://m15.net\", \"api_url\": \"https://m15.net\", \"region\": \"r\"}, {\"id\": \"m-16\", \"signal_url\": \"wss://m16.net\", \"api_url\": \"https://m16.net\", \"region\": \"r\"}, {\"id\": \"m-17\", \"signal_url\": \"wss://m17.net\", \"api_url\": \"https://m17.net\", \"region\": \"r\"}, {\"id\": \"m-18\", \"signal_url\": \"wss://m18.net\", \"api_url\": \"https://m18.net\", \"region\": \"r\"}, {\"id\": \"m-19\", \"signal_url\": \"wss://m19.net\", \"api_url\": \"https://m19.net\", \"region\": \"r\"}, {\"id\": \"m-20\", \"signal_url\": \"wss://m20.net\", \"api_url\": \"https://m20.net\", \"region\": \"r\"}, {\"id\": \"m-21\", \"signal_url\": \"wss://m21.net\", \"api_url\": \"https://m21.net\", \"region\": \"r\"}, {\"id\": \"m-22\", \"signal_url\": \"wss://m22.net\", \"api_url\": \"https://m22.net\", \"region\": \"r\"}, {\"id\": \"m-23\", \"signal_url\": \"wss://m23.net\", \"api_url\": \"https://m23.net\", \"region\": \"r\"}, {\"id\": \"m-24\", \"signal_url\": \"wss://m24.net\", \"api_url\": \"https://m24.net\", \"region\": \"r\"}, {\"id\": \"m-25\", \"signal_url\": \"wss://m25.net\", \"api_url\": \"https://m25.net\", \"region\": \"r\"}, {\"id\": \"m-26\", \"signal_url\": \"wss://m26.net\", \"api_url\": \"https://m26.net\", \"region\": \"r\"}, {\"id\": \"m-27\", \"signal_url\": \"wss://m27.net\", \"api_url\": \"https://m27.net\", \"region\": \"r\"}, {\"id\": \"m-28\", \"signal_url\": \"wss://m28.net\", \"api_url\": \"https://m28.net\", \"region\": \"r\"}, {\"id\": \"m-29\", \"signal_url\": \"wss://m29.net\", \"api_url\": \"https://m29.net\", \"region\": \"r\"}, {\"id\": \"m-30\", \"signal_url\": \"wss://m30.net\", \"api_url\": \"https://m30.net\", \"region\": \"r\"}, {\"id\": \"m-31\", \"signal_url\": \"wss://m31.net\", \"api_url\": \"https://m31.net\", \"region\": \"r\"}, {\"id\": \"m-32\", \"signal_url\": \"wss://m32.net\", \"api_url\": \"https://m32.net\", \"region\": \"r\"}, {\"id\": \"m-33\", \"signal_url\": \"wss://m33.net\", \"api_url\": \"https://m33.net\", \"region\": \"r\"}, {\"id\": \"m-34\", \"signal_url\": \"wss://m34.net\", \"api_url\": \"https://m34.net\", \"region\": \"r\"}, {\"id\": \"m-35\", \"signal_url\": \"wss://m35.net\", \"api_url\": \"https://m35.net\", \"region\": \"r\"}, {\"id\": \"m-36\", \"signal_url\": \"wss://m36.net\", \"api_url\": \"https://m36.net\", \"region\": \"r\"}, {\"id\": \"m-37\", \"signal_url\": \"wss://m37.net\", \"api_url\": \"https://m37.net\", \"region\": \"r\"}, {\"id\": \"m-38\", \"signal_url\": \"wss://m38.net\", \"api_url\": \"https://m38.net\", \"region\": \"r\"}, {\"id\": \"m-39\", \"signal_url\": \"wss://m39.net\", \"api_url\": \"https://m39.net\", \"region\": \"r\"}]}",
+    "expect_count": 32
+  },
+  "too_big_bytes": 8001,
+  "dedup_tiers": {
+    "tier1": "{\"version\": 1, \"masters\": [{\"id\": \"m1\", \"signal_url\": \"wss://m1.net\", \"api_url\": \"https://m1.net\", \"region\": \"eu\"}]}",
+    "tier2": "{\"version\": 1, \"masters\": [{\"id\": \"m1\", \"signal_url\": \"wss://other.net\", \"api_url\": \"https://other.net\", \"region\": \"eu\"}, {\"id\": \"m2\", \"signal_url\": \"wss://m1.net\", \"api_url\": \"https://m2.net\", \"region\": \"eu\"}, {\"id\": \"m3\", \"signal_url\": \"wss://m3.net\", \"api_url\": \"https://m3.net\", \"region\": \"us\"}]}",
+    "expect_ids": [
+      "m1",
+      "m3"
+    ],
+    "expect_tiers": [
+      1,
+      2
+    ]
+  },
+  "server_order": {
+    "servers": [
+      {
+        "id": "fr-srv",
+        "signal_url": "wss://fr.net",
+        "api_url": "https://fr.net",
+        "region": "eu",
+        "by": "aaaa",
+        "friends": false
+      },
+      {
+        "id": "own-srv",
+        "signal_url": "wss://own.net",
+        "api_url": "https://own.net",
+        "region": "own",
+        "by": "",
+        "friends": true
+      }
+    ],
+    "tier1": "{\"version\": 1, \"masters\": [{\"id\": \"list-1\", \"signal_url\": \"wss://l1.net\", \"api_url\": \"https://l1.net\", \"region\": \"eu\"}]}",
+    "expect_ids": [
+      "own-srv",
+      "fr-srv",
+      "list-1"
+    ],
+    "expect_tiers": [
+      0,
+      0,
+      1
+    ]
+  }
+}

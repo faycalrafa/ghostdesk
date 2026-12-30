@@ -23,6 +23,7 @@ void lo_net_free(lo_net_t *net) {
   if (!net) return;
   lo_dht_free(net);
   lo_stream_free(net);
+  lo_turn_free(net);
   free(net);
 }
 
@@ -79,6 +80,7 @@ static bool mapped_of(const uint8_t *p, size_t len, lo_addr_t *out) {
       bool masked = type == 0x0020;
       out->port = (uint16_t)((p[at + 2] ^ (masked ? COOKIE[0] : 0)) << 8 | (p[at + 3] ^ (masked ? COOKIE[1] : 0)));
       for (int i = 0; i < 4; i++) out->ip[i] = p[at + 4 + i] ^ (masked ? COOKIE[i] : 0);
+      out->via = 0;
       found = true;
       if (masked) return true;
     }
@@ -138,19 +140,22 @@ static int64_t stun_tick(lo_net_t *net) {
 void lo_net_input(lo_net_t *net, const uint8_t *data, size_t len, const lo_addr_t *from, int64_t now_ms) {
   if (!net || !data || !len || !from) return;
   net->now = now_ms;
-  if (lo_stream_input(net, data, len, from) || stun_input(net, data, len, from) ||
-      lo_meet_input(net, data, len, from)) return;
+  if (from->via == 0 && lo_turn_input(net, 0, data, len, from)) return;
+  if (lo_stream_input(net, data, len, from) || lo_meet_input(net, data, len, from)) return;
+  if (from->via != 0) return;
+  if (stun_input(net, data, len, from)) return;
   if (data[0] == 'd') lo_dht_input(net, data, len, from);
 }
 
 int64_t lo_net_tick(lo_net_t *net, int64_t now_ms) {
   net->now = now_ms;
-  int64_t next = now_ms + 1000, due[4];
+  int64_t next = now_ms + 1000, due[5];
   due[0] = lo_meet_tick(net);
   due[1] = lo_dht_tick(net);
   due[2] = stun_tick(net);
   due[3] = lo_stream_tick(net);
-  for (int i = 0; i < 4; i++)
+  due[4] = lo_turn_tick(net);
+  for (int i = 0; i < 5; i++)
     if (due[i] < next) next = due[i];
   return next > now_ms ? next : now_ms + 1;
 }

@@ -61,7 +61,7 @@ test('a friend’s page has their devices and what counts for all of them', () =
   const [karim, samira] = app.hub!.friends!;
   const page = renderToStaticMarkup(<PersonPage app={app} person={karim!} devices={devices} />);
   expect(page).toContain('Karim’s Galaxy');
-  expect(page).toContain('May control my devices without asking');
+  expect(page).toContain('Let this friend control this computer without asking');
   expect(page).not.toContain('Update the app');
   expect(renderToStaticMarkup(<PersonPage app={app} person={samira!} devices={devices} />))
     .toContain('Update the app on Samira’s laptop&#x27;s device.');

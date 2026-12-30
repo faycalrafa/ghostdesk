@@ -2,7 +2,9 @@
  * record, the events of the relays, and mail. */
 #define TR_NEARBY_INTERNAL
 #define GD_NET_INTERNAL
+#include "gd_dir.h"
 #include "gd_net.h"
+#include "gd_servers.h"
 
 #include "nearby/tr_reach.h"
 
@@ -75,10 +77,16 @@ int gd_net_endpoints(struct gd_net *net, lo_addr_t out[LO_EP_MAX]) {
         memcpy(a.ip, &net->local[i], 4);
         if (!count || memcmp(out[0].ip, a.ip, 4) != 0) out[count++] = a;
     }
+    lo_addr_t rel;
+    if (gd_net_relay_addr(net, &rel)) {
+        if (count == LO_EP_MAX) count = LO_EP_MAX - 1;
+        out[count++] = rel;
+    }
     return count;
 }
 
 void gd_net_post(struct gd_net *net, int kind, const uint8_t to[32], const uint8_t *data, size_t len) {
+    if (kind == LO_NOSTR_KNOCK && net->dir) (void)gd_dir_post(net->dir, to, data, len);
     for (size_t i = 0; i < NET_QUEUE; ++i) {
         net_item_t *it = &net->outbox[i];
         if (it->kind) continue;
@@ -90,6 +98,23 @@ void gd_net_post(struct gd_net *net, int kind, const uint8_t to[32], const uint8
         it->kind = kind;
         return;
     }
+}
+
+bool gd_net_own_key(struct gd_net *net, uint8_t out[32]) {
+    if (!net || !out) return false;
+    pthread_mutex_lock(&net->mu);
+    bool ok = net->own_user[0] != '\0';
+    if (ok) memcpy(out, net->own.nostr_public, 32);
+    pthread_mutex_unlock(&net->mu);
+    return ok;
+}
+
+void gd_net_heard_posted(struct gd_net *net, const uint8_t *data, size_t len) {
+    if (!net || !data || !len) return;
+    pthread_mutex_lock(&net->mu);
+    if (net->active && net->lo) gd_net_people_heard(net, data, len);
+    pthread_mutex_unlock(&net->mu);
+    gd_net_wake(net);
 }
 
 /* ---- relays ---- */

@@ -1,10 +1,13 @@
 package com.ghostdesk.android
 
 import com.ghostdesk.android.chat.ChatMail
+import com.ghostdesk.android.chat.ChatRelay
 import com.ghostdesk.android.chat.ChatState
+import com.ghostdesk.android.chat.PreparedPhoto
 import com.ghostdesk.android.chat.chatJobId
 import com.ghostdesk.android.chat.chatMailOpen
 import com.ghostdesk.android.chat.chatMailSeal
+import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyPacket
@@ -33,6 +36,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -238,5 +242,88 @@ class MailTest {
         val (next, more) = chatMailSeal(a.person, b.person.card.value, second, note(second, "again"), ByteArray(0))!!
         assertTrue(theirs.receive(next, more))
         assertEquals(1, b.chat.threadOf(writer).messages.size)
+    }
+
+    @Test
+    fun master_mailbox_carries_700kb_picture_both_ways_and_unknown_writer_notifies() {
+        val a = net.peer("anna")
+        val b = net.peer("ben")
+        val c = net.peer("carol")
+        a.friendIds.add(b.id)
+        b.friendIds.add(a.id)
+        a.sees(b)
+        assertNull(a.chat.send(b.id, "hi"))
+        net.until("delivered") { a.said(b).map { it.state } == listOf(ChatState.DELIVERED) }
+        b.services.closeAll()
+
+        val clock = AtomicLong(1_000L)
+        val aMail = mail(a, clock)
+        val bMail = mail(b, AtomicLong(1_000L))
+        val given = mutableListOf<Triple<String, List<String>, ByteArray>>()
+        val nostr = mutableListOf<String>()
+        aMail.relay = object : ChatRelay {
+            override fun online() = true
+            override fun nodeInReach() = false
+            override fun want(id: String) = Unit
+            override fun mail(job: String, devices: List<String>, data: ByteArray): Boolean {
+                nostr.add(job)
+                return true
+            }
+            override fun give(job: String, devices: List<String>, tillS: Long, data: ByteArray): Boolean {
+                given.add(Triple(job, devices, data))
+                return true
+            }
+        }
+
+        // Phone sends a 700 KB photo: goes to caching nodes (not Nostr), and `kept` marks it held.
+        val person = b.person.card.value.id
+        val photo = byteArrayOf(-1, -40, -1) + ByteArray(700_000 - 3) { (it and 0x7F).toByte() }
+        assertNull(a.chat.sendPhoto(person, PreparedPhoto("big.jpg", photo, 800, 600, ""), "big photo"))
+        aMail.run(clock.get())
+        assertTrue(given.isEmpty())
+        clock.addAndGet(10_000L) // no node in reach -> after 10 s
+        aMail.run(clock.get())
+        assertEquals(1, given.size)
+        assertTrue("700 KB must not go over Nostr", nostr.isEmpty())
+        val (jobOut, _, sealedOut) = given.single()
+        assertTrue(sealedOut.size > 700_000)
+        val openedByPc = chatMailOpen(b.person, sealedOut, jobOut)!!
+        assertArrayEquals(photo, openedByPc.media)
+        aMail.relayedKept(jobOut)
+        assertTrue(a.chat.threadOf(person).messages.last().held)
+
+        // Small text message goes to both caching nodes and Nostr.
+        assertNull(a.chat.send(person, "tiny"))
+        aMail.run(clock.get())
+        clock.addAndGet(10_000L)
+        aMail.run(clock.get())
+        assertEquals(2, given.size)
+        assertEquals(1, nostr.size)
+
+        // Computer sends a 700 KB photo to phone; taken twice is shown once and returns signed done.
+        val pcMsgId = "%032x".format(77)
+        val pcMsg = buildJsonObject {
+            put("t", "msg"); put("id", pcMsgId); put("kind", "file"); put("text", "from pc"); put("at", 1_000)
+            put("file", buildJsonObject {
+                put("name", "pc.jpg"); put("mime", "image/jpeg"); put("size", photo.size)
+                put("sha", java.security.MessageDigest.getInstance("SHA-256").digest(photo).joinToString("") { "%02x".format(it.toInt() and 0xFF) })
+                put("w", 800); put("h", 600)
+            })
+        }
+        val (jobIn, sealedIn) = chatMailSeal(b.person, a.person.card.value, pcMsgId, pcMsg, photo)!!
+        val res1 = aMail.receiveRelayed(jobIn, sealedIn)!!
+        val res2 = aMail.receiveRelayed(jobIn, sealedIn)!!
+        assertEquals(1, a.said(b).count { it.text == "from pc" })
+        assertTrue(res1.second.contains(""""sig":"""))
+        assertEquals(res1.first, res2.first)
+        val savedSha = a.said(b).single { it.text == "from pc" }.file!!.sha
+        assertArrayEquals(photo, a.chat.files.media.file(savedSha)!!.readBytes())
+
+        // Unknown writer goes the present way (accepted as first message, notifies).
+        val cMsgId = "%032x".format(88)
+        val (cJob, cSealed) = chatMailSeal(c.person, b.person.card.value, cMsgId, note(cMsgId, "stranger hi"), ByteArray(0))!!
+        val cRes = bMail.receiveRelayed(cJob, cSealed)!!
+        assertTrue(cRes.second.contains(""""job":"$cJob""""))
+        assertEquals(listOf("stranger hi"), b.chat.threadOf(c.person.card.value.id).messages.map { it.text })
     }
 }

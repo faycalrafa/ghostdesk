@@ -331,7 +331,7 @@ impl NodeRegistry {
         self.match_candidates_cap(lat, lon, region, None, limit)
     }
 
-    /// Return up to 16 listed candidate nodes for `/api/nodes/discover` and WS `discover`.
+    /// Return up to 16 listed candidate nodes ranked by proximity and reliability.
     pub fn match_candidates_cap(&self, lat: Option<f64>, lon: Option<f64>, region: Option<&str>, capability: Option<&str>, limit: Option<usize>) -> DiscoveryResult {
         let k = limit.unwrap_or(MAX_CANDIDATES).clamp(1, MAX_CANDIDATES);
         let now = now_ms();

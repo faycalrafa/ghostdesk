@@ -912,6 +912,9 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "internet") == 0) {
         return gd_cmd_internet(argc - 2, argv + 2);
     }
+    if (strcmp(argv[1], "server") == 0) {
+        return gd_cmd_server(argc - 2, argv + 2);
+    }
     if (strcmp(argv[1], "node") == 0) {
         return gd_cmd_node(argc - 2, argv + 2);
     }

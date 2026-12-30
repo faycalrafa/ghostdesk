@@ -1,34 +1,23 @@
-use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Extension, Query, State};
-use axum::http::HeaderMap;
+use axum::extract::{ConnectInfo, Extension, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
 use futures_util::{SinkExt, StreamExt};
-use serde::Deserialize;
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::{broadcast, mpsc};
 
+use crate::limits::IpConnGuard;
 use crate::session::Session;
 use crate::signal_msg::{ClientMsg, Outbox};
 use crate::AppState;
 
 const MAX_WS_MESSAGE_BYTES: usize = 64 * 1024;
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
-
-pub type PeerMap = RwLock<HashMap<String, Outbox>>;
-
-#[derive(Debug, Deserialize)]
-pub struct DiscoverQuery {
-    pub lat: Option<f64>,
-    pub lon: Option<f64>,
-    pub region: Option<String>,
-    pub capability: Option<String>,
-    pub limit: Option<usize>,
-}
 
 pub fn client_ip(headers: &HeaderMap, peer: Option<IpAddr>, trust_proxy: bool) -> Option<IpAddr> {
     if trust_proxy {
@@ -53,20 +42,6 @@ pub async fn healthz_handler(State(state): State<Arc<AppState>>) -> impl IntoRes
     Json(body)
 }
 
-pub async fn discover_handler(
-    State(state): State<Arc<AppState>>,
-    Query(q): Query<DiscoverQuery>,
-) -> impl IntoResponse {
-    let result = state.registry.match_candidates_cap(
-        q.lat,
-        q.lon,
-        q.region.as_deref(),
-        q.capability.as_deref(),
-        q.limit,
-    );
-    Json(result)
-}
-
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
     headers: HeaderMap,
@@ -74,12 +49,27 @@ pub async fn ws_handler(
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     let ip = client_ip(&headers, connect.map(|c| c.0 .0.ip()), state.config.trust_proxy);
+    let ip_guard = match ip {
+        Some(addr) => match state.limits.try_acquire_ip(addr) {
+            Some(g) => Some(g),
+            None => {
+                state.metrics.inc_refused();
+                return (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    Json(serde_json::json!({ "error": "too many connections" })),
+                )
+                    .into_response();
+            }
+        },
+        None => None,
+    };
     ws.max_message_size(MAX_WS_MESSAGE_BYTES)
         .max_frame_size(MAX_WS_MESSAGE_BYTES)
-        .on_upgrade(move |socket| handle_ws(socket, state, ip))
+        .on_upgrade(move |socket| handle_ws(socket, state, ip, ip_guard))
+        .into_response()
 }
 
-async fn handle_ws(socket: WebSocket, state: Arc<AppState>, peer_ip: Option<IpAddr>) {
+async fn handle_ws(socket: WebSocket, state: Arc<AppState>, peer_ip: Option<IpAddr>, _ip_guard: Option<IpConnGuard>) {
     state.metrics.ws_opened();
     state.jobs.ensure_sweeper(&state);
     let (mut sender, mut receiver) = socket.split();
@@ -102,32 +92,100 @@ async fn handle_ws(socket: WebSocket, state: Arc<AppState>, peer_ip: Option<IpAd
 
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
     let mut session = Session::new(conn_id, outbox.clone(), peer_ip);
+    let mut limit_rx = state.limits.subscribe_events();
 
-    while let Some(Ok(frame)) = receiver.next().await {
-        let text = match frame {
-            Message::Text(t) => t.to_string(),
-            Message::Close(_) => break,
-            Message::Ping(_) | Message::Pong(_) => continue,
-            Message::Binary(_) => continue,
-        };
-        if text.len() > MAX_WS_MESSAGE_BYTES {
-            outbox.send_err("message too large");
-            continue;
-        }
-        state.metrics.inc_ws_message();
-
-        let msg: ClientMsg = match serde_json::from_str(&text) {
-            Ok(m) => m,
-            Err(_) => {
-                outbox.send_err("invalid json message");
-                continue;
+    loop {
+        let prove_deadline = session.prove_deadline();
+        let prove_sleep = async {
+            match prove_deadline {
+                Some(deadline) => tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await,
+                None => std::future::pending::<()>().await,
             }
         };
-        session.handle(msg, &state).await;
+        let enter_deadline = session.enter_deadline();
+        let enter_sleep = async {
+            match enter_deadline {
+                Some(deadline) => tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await,
+                None => std::future::pending::<()>().await,
+            }
+        };
+        let (drop_rx, conn_drop_rx) = session.drop_rxs_mut();
+        let drop_wait = async {
+            match drop_rx {
+                Some(rx) => { if *rx.borrow() { return; } let _ = rx.changed().await; }
+                None => std::future::pending::<()>().await,
+            }
+        };
+        let conn_drop_wait = async {
+            match conn_drop_rx {
+                Some(rx) => { if *rx.borrow() { return; } let _ = rx.changed().await; }
+                None => std::future::pending::<()>().await,
+            }
+        };
+        tokio::select! {
+            frame = receiver.next() => {
+                let Some(Ok(frame)) = frame else { break };
+                let text = match frame {
+                    Message::Text(t) => t.to_string(),
+                    Message::Close(_) => break,
+                    Message::Ping(_) | Message::Pong(_) => continue,
+                    Message::Binary(_) => continue,
+                };
+                if text.len() > MAX_WS_MESSAGE_BYTES {
+                    outbox.send_err("message too large");
+                    continue;
+                }
+                state.metrics.inc_ws_message();
+
+                let msg: ClientMsg = match serde_json::from_str(&text) {
+                    Ok(m) => m,
+                    Err(_) => {
+                        outbox.send_err("invalid json message");
+                        continue;
+                    }
+                };
+                session.handle(msg, &state).await;
+                if session.should_close() {
+                    break;
+                }
+            }
+            _ = prove_sleep => {
+                session.on_prove_timeout();
+                if session.should_close() { break; }
+            }
+            _ = enter_sleep => {
+                session.on_enter_timeout();
+                if session.should_close() { break; }
+            }
+            _ = drop_wait => break,
+            _ = conn_drop_wait => {
+                outbox.send_json(&serde_json::json!({ "type": "limit", "what": "connections" }));
+                break;
+            }
+            ev = limit_rx.recv() => {
+                match ev {
+                    Ok(ev) => {
+                        let hit = ev.mark.is_none() || (ev.mark.as_deref() == session.mark());
+                        if hit && session.proved.is_some() {
+                            outbox.send_json(&serde_json::json!({ "type": "limit", "what": ev.what, "till": ev.till }));
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => {}
+                }
+            }
+        }
     }
 
     session.close(&state).await;
     drop(outbox);
-    writer.abort();
+    drop(session);
+    let mut writer = writer;
+    if tokio::time::timeout(Duration::from_millis(500), &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
     state.metrics.ws_closed();
 }

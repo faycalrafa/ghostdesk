@@ -14,7 +14,14 @@ import com.ghostdesk.android.call.CallPhase
 import com.ghostdesk.android.call.CallService
 import com.ghostdesk.android.call.CallSignal
 import com.ghostdesk.android.call.CallWire
+import com.ghostdesk.android.call.ICE_STUN
+import com.ghostdesk.android.call.TURN_WAIT_MS
+import com.ghostdesk.android.call.awaitTurn
+import com.ghostdesk.android.call.iceServers
+import com.ghostdesk.android.call.isUdpTurnUrl
+import com.ghostdesk.android.call.liveVideoTune
 import com.ghostdesk.android.chat.ChatTalk
+import com.ghostdesk.android.master.TurnCred
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyRelation
 import com.ghostdesk.android.nearby.NearbyRoute
@@ -47,9 +54,11 @@ class CallTest {
         var paired = setOf<String>()
         /** What every listed device is. */
         var type = "phone"
+        var routes: (String) -> List<NearbyRoute> = { listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)) }
         var contacts = HashMap<String, List<String>>()
         val lines = mutableListOf<String>()
         val taken = mutableListOf<CallDatagramBridge>()
+        val bridgesMade = mutableListOf<String>()
 
         val service = CallService(object : CallPeople {
             override fun talkOf(device: String) = device to talk
@@ -60,10 +69,7 @@ class CallTest {
             }
         }, object : CallLines {
             override fun devices() = sides.keys.filter { it != id }.map {
-                NearbyDevice(
-                    it, "Device", type, listOf(NearbyRoute(InetAddress.getLoopbackAddress(), 1)),
-                    paired = it in paired
-                )
+                NearbyDevice(it, "Device", type, routes(it), paired = it in paired)
             }
 
             override fun open(device: NearbyDevice, args: JsonObject, tag: Long, failed: (String) -> Unit): String? {
@@ -72,7 +78,14 @@ class CallTest {
             }
 
             override fun card(): PersonCard? = null
-            override fun bridge(device: String): CallDatagramBridge? = null
+            override fun bridge(device: String): CallDatagramBridge? {
+                bridgesMade.add(device)
+                return object : CallDatagramBridge {
+                    override val candidate = "candidate:lo 1 udp 1 127.0.0.1 9999 typ host"
+                    override fun give(data: ByteArray) = Unit
+                    override fun stop() = Unit
+                }
+            }
             override fun locked() = this@Side.locked
         }, { now }, { 1_000_000 + now })
 
@@ -101,7 +114,8 @@ class CallTest {
 
     private fun ask(from: Side, to: Side, args: JsonObject, tag: Long, failed: (String) -> Unit) {
         if (to.old) return failed("unavailable")
-        val ask = NearbyServiceAsk(from.id, "Device", "", "phone", "", to.relation, false, args)
+        val overReach = from.routes(to.id).firstOrNull()?.kind == com.ghostdesk.android.nearby.NearbyRouteKind.REACH
+        val ask = NearbyServiceAsk(from.id, "Device", "", "phone", "", to.relation, false, args, overReach = overReach)
         val verdict = to.service.judge(ask)
         if (verdict is NearbyVerdict.TurnAway) return failed(verdict.reason)
         val near = Wire(to.id, false, tag)
@@ -309,6 +323,67 @@ class CallTest {
         assertFalse(b.state.own)
         assertEquals(Way.ASK, way(b))
         assertEquals(Way.ASK, OwnControl.decide(false, true, true, 34, projectMedia = true))
+    }
+
+    @Test
+    fun iceServersUseUdpTurnAndOmitTurnInTunnel() {
+        val udp1 = TurnCred("n1", "turn:198.51.100.1:3478?transport=udp", "u1", "p1")
+        val udp2 = TurnCred("n2", "turn:198.51.100.2:3478", "u2", "p2")
+        val udp3 = TurnCred("n3", "turn:198.51.100.3:3478?transport=udp", "u3", "p3")
+        val tcp = TurnCred("n4", "turn:198.51.100.4:3478?transport=tcp", "u4", "p4")
+        val tls = TurnCred("n5", "turns:198.51.100.5:5349?transport=tcp", "u5", "p5")
+        assertTrue(isUdpTurnUrl(udp1.urls))
+        assertTrue(isUdpTurnUrl(udp2.urls))
+        assertFalse(isUdpTurnUrl(tcp.urls))
+        assertFalse(isUdpTurnUrl(tls.urls))
+
+        val plain = iceServers(emptyList(), tunnel = false)
+        assertEquals(ICE_STUN, plain.flatMap { it.urls })
+
+        val withTurn = iceServers(listOf(tcp, tls, udp1, udp2, udp3), tunnel = false)
+        assertEquals(4, withTurn.size)
+        assertEquals(ICE_STUN + listOf(udp1.urls, udp2.urls), withTurn.flatMap { it.urls })
+        assertEquals("u1", withTurn[2].username)
+        assertEquals("p1", withTurn[2].password)
+
+        val tunneled = iceServers(listOf(udp1, udp2), tunnel = true)
+        assertEquals(2, tunneled.size)
+        assertEquals(ICE_STUN, tunneled.flatMap { it.urls })
+    }
+
+    @Test
+    fun relayLinkUsesBridgeAndCapsVideo() {
+        val a = side(1)
+        val b = side(2)
+        a.routes = { listOf(NearbyRoute.reach(relay = "relay443")) }
+        b.routes = { listOf(NearbyRoute.reach(relay = "relay443")) }
+        a.service.start(b.id)
+        pump()
+        b.service.take()
+        pump()
+        assertEquals(listOf(b.id), a.bridgesMade)
+        assertEquals(listOf(a.id), b.bridgesMade)
+        assertTrue(a.state.signals.any { (it.second as? CallSignal.Ice)?.c?.startsWith("candidate:lo ") == true })
+        assertTrue(b.state.signals.any { (it.second as? CallSignal.Ice)?.c?.startsWith("candidate:lo ") == true })
+
+        val relayed = liveVideoTune(lan = false, relay = "relay")
+        assertEquals(3_000_000, relayed.maxBitrateBps)
+        assertEquals(30, relayed.maxFramerate)
+        assertEquals(null, relayed.maxWidth)
+
+        val tun = liveVideoTune(lan = true, relay = "relay443")
+        assertEquals(1_500_000, tun.maxBitrateBps)
+        assertEquals(15, tun.maxFramerate)
+        assertEquals(854, tun.maxWidth)
+
+        var fakeNow = 0L
+        var waited = 0L
+        val res = awaitTurn({ emptyList() }, { false }, timeoutMs = 5_000L, clockMs = { fakeNow }) {
+            waited += it
+            fakeNow += it
+        }
+        assertTrue(res.isEmpty())
+        assertEquals(TURN_WAIT_MS, waited)
     }
 
 }

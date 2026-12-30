@@ -2,6 +2,10 @@ package com.ghostdesk.android.reach
 
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
+import com.ghostdesk.android.master.MasterHub
+import com.ghostdesk.android.master.MasterState
+import com.ghostdesk.android.master.RelayLimit
+import com.ghostdesk.android.master.masterPlan
 import java.io.File
 import java.net.DatagramSocket
 import java.security.SecureRandom
@@ -46,6 +50,8 @@ internal class NetHub(
 
     val stateNow = MutableStateFlow(NetState())
     val state: StateFlow<NetState> = stateNow.asStateFlow()
+    private val _relayLimit = MutableStateFlow(RelayLimit())
+    val relayLimit: StateFlow<RelayLimit> = _relayLimit.asStateFlow()
 
     /* All that follows is the net thread's. */
     var net = 0L
@@ -61,6 +67,16 @@ internal class NetHub(
     var own: ReachNative.FindKeys? = null
         private set
     val wire = NetWire(this, host, relay)
+    val masters = MasterHub(
+        host = host,
+        postToOwner = ::post,
+        sendUdp = { to, data -> socket?.send(to, data) },
+        onPosted = { data -> post { if (net != 0L) own?.let { people.heard(data, it, clock()) } } },
+        ownKeyHex = { own?.nostrPublic?.joinToString("") { "%02x".format(it.toInt() and 0xFF) } },
+        builtinJson = host::builtinMasters,
+        zonesTable = host::zones
+    )
+    val masterState: StateFlow<MasterState> get() = masters.state
     val active: Boolean get() = net != 0L
     private var ownUser = ""
     var sinceMs = 0L
@@ -77,6 +93,22 @@ internal class NetHub(
 
     val links = NetLinks(this) { post {} }
     private val people = NetPeople(this, host)
+    internal val relay = NetRelay(object : NetRelayNative {
+        override fun relaySet(slot: Int, server: ByteArray, tunnel: Boolean, user: String, pass: String) =
+            net != 0L && ReachNative.relaySet(net, this@NetHub, slot, server, tunnel, user.toByteArray(), pass.toByteArray())
+        override fun relayDrop(slot: Int) { if (net != 0L) ReachNative.relayDrop(net, this@NetHub, slot) }
+        override fun relayAt(slot: Int) = if (net != 0L) ReachNative.relayAt(net, slot) else null
+        override fun relayAllow(peer: ByteArray) { if (net != 0L) ReachNative.relayAllow(net, peer) }
+        override fun tunnelInput(slot: Int, data: ByteArray, nowMs: Long) {
+            if (net != 0L) ReachNative.tunnelInput(net, this@NetHub, slot, data, nowMs)
+        }
+        override fun streamWaySlot(stream: Long) = if (net != 0L) ReachNative.streamWaySlot(net, stream) else -1
+    }, ::post, ::clock, pingMs = { plan.pingMs }).also {
+        masters.onLimit = { lim ->
+            _relayLimit.value = lim
+            post { if (net != 0L) it.onLimit(lim, clock()) }
+        }
+    }
 
     /* ---- the switch; any thread ---- */
 
@@ -171,6 +203,7 @@ internal class NetHub(
         ownUser = user
         wire.start()
         val now = clock()
+        masters.start(now)
         sinceMs = now
         stunMs = 0
         publishMs = now + PUBLISH_AFTER_MS
@@ -191,8 +224,10 @@ internal class NetHub(
         if (net == 0L) return
         wire.saveNodes(ReachNative.netDhtGood(net))
         people.clear()
+        relay.stop(keepRefused = false)
         links.clear(net)
         wire.stop()
+        masters.stop()
         unwatch?.invoke()
         unwatch = null
         socket?.close()
@@ -202,13 +237,22 @@ internal class NetHub(
         own?.let { ReachNative.wipe(it.f); ReachNative.wipe(it.signSeed); ReachNative.wipe(it.seal); ReachNative.wipe(it.nostrSecret) }
         own = null
         plan = NetPlan(false)
+        _relayLimit.value = RelayLimit()
         AppLog.i("Internet", "off")
     }
 
     private fun openSocket() {
         socket?.close()
         val of = net
-        socket = NetSocket(bind) { from, data -> post { if (net == of && net != 0L) ReachNative.netInput(net, this, from, data, clock()) } }
+        socket = NetSocket(bind) { from, data ->
+            post {
+                if (net == of && net != 0L) {
+                    val now = clock()
+                    relay.udpIn(from)
+                    if (!masters.onUdp(from, data, now)) ReachNative.netInput(net, this, from, data, now)
+                }
+            }
+        }
     }
 
     private fun network(wifi: Boolean, metered: Boolean, bind: (DatagramSocket) -> Unit) {
@@ -222,8 +266,14 @@ internal class NetHub(
         publishMs = now + PUBLISH_AFTER_MS
         stunAsked = false
         addressMs = 0
+        relay.networkChanged()
+        for (link in links.all.toList()) {
+            if (link.stream != 0L && link.peerMany) ReachNative.streamWays(net, this, link.stream, null, null)
+            else if (link.stream != 0L) links.drop(net, link)
+        }
         people.networkChanged()
         wire.reconnect()
+        masters.reconnect()
     }
 
     private fun replan(next: NetPlan) {
@@ -251,7 +301,9 @@ internal class NetHub(
             stunMs = now + STUN_EVERY_MS
             ReachNative.netStunAsk(net, this)
         }
-        people.tick(plan, now, sinceMs, wire.resolving == 0 && now - sinceMs > 1_000, wire.open > 0)
+        people.tick(plan, now, sinceMs, wire.resolving == 0 && now - sinceMs > 1_000, wire.open > 0, masters.connected())
+        masters.tick(masterPlan(foreground, wifi, metered, plan.on), now)
+        relay.tick(now, links.all, { masters.turnCredentials(now) }, { masters.wantTurn(now) }, people::sendWays, masters::forgetTurn)
         if (plan.publish && now >= publishMs) {
             if (!plan.dht && !stunAsked) { // in the background the address is asked for just before
                 stunAsked = true
@@ -288,7 +340,10 @@ internal class NetHub(
         return true
     }
 
-    fun post(kind: Int, to: ByteArray, data: ByteArray) = wire.post(kind, to, data, clock())
+    fun post(kind: Int, to: ByteArray, data: ByteArray) {
+        wire.post(kind, to, data, clock())
+        if (kind == NET_KNOCK) masters.post(to, data)
+    }
 
     fun heard(sealed: ByteArray, keys: ReachNative.FindKeys) = people.heard(sealed, keys, clock())
 
@@ -324,7 +379,14 @@ internal class NetHub(
 
     /* ---- the callbacks of the C side, all inside a call of the net thread ---- */
 
+    internal fun relayReady(): Boolean = relay.ready()
+    internal fun relayWaiting(): Boolean = relay.waiting(masters.hasTurnRelay())
+    internal fun relayNeed() = relay.need(clock())
+    internal fun relayAddr(): ByteArray? = relay.addr()
+    internal fun relayAllow(eps: List<ByteArray>) = relay.allowEps(eps, host.testServers != null)
+
     override fun send(to: ByteArray, data: ByteArray) {
+        relay.udpOut(to)
         socket?.send(to, data)
     }
 
@@ -332,6 +394,9 @@ internal class NetHub(
 
     override fun outside() {
         if (plan.publish && !stunAsked) publishMs = clock() + PUBLISH_AFTER_MS
+        for (link in links.all) { // a direct way may work now
+            if (!link.dead && link.stream != 0L && link.peerMany) ReachNative.streamWays(net, this, link.stream, null, null)
+        }
     }
 
     override fun dhtDone(token: Long, value: ByteArray?) {
@@ -339,9 +404,20 @@ internal class NetHub(
         else if (value != null) own?.let { people.heard(value, it, clock()) }
     }
 
-    override fun met(token: Long, found: ByteArray?) = links.met(net, token, found)
+    override fun met(token: Long, found: ByteArray?, slot: Int) = links.met(net, token, found, slot)
 
     override fun ended(token: Long) = links.ended(token)
+
+    override fun relay(slot: Int, event: Int, code: Int) {
+        relay.onEvent(slot, event, code, clock())
+        if (event == LO_RELAY_READY) people.relayReady()
+    }
+
+    override fun tunnel(slot: Int, data: ByteArray) = relay.onTunnelOut(slot, data)
+
+    override fun wantWay(token: Long) {
+        if (links.wantWay(token, clock())) relay.other(clock())
+    }
 
     override fun sign(message: ByteArray): ByteArray? = runCatching { host.sign(message) }.getOrNull()
 

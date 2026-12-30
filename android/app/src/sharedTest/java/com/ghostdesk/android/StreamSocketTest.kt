@@ -212,4 +212,19 @@ class StreamSocketTest {
             pair.server.close()
         }
     }
+
+    /** Or a request that came over the Internet never sees that the owner tapped `Accept`. */
+    @Test
+    fun aSilentTimedStreamLetsItsReaderLookUp() {
+        val source = object : java.io.InputStream(), com.ghostdesk.android.nearby.TimedInput {
+            var ready = false
+            override fun await(ms: Long) = ready
+            override fun read() = 7
+        }
+        val socket = StreamSocket(source, java.io.ByteArrayOutputStream())
+        socket.soTimeout = 50
+        org.junit.Assert.assertThrows(java.net.SocketTimeoutException::class.java) { socket.getInputStream().read() }
+        source.ready = true
+        org.junit.Assert.assertEquals(7, socket.getInputStream().read())
+    }
 }

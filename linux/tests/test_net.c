@@ -110,6 +110,9 @@ static void state_is(gd_net_t *net, bool on, const char *state) {
     tr_jv_t *v = tr_json_parse(json, len);
     assert(tr_jv_bool(tr_jv_get(v, "on"), !on) == on);
     if (state) assert(strcmp(tr_jv_str(tr_jv_get(v, "state"), ""), state) == 0);
+    const tr_jv_t *rel = tr_jv_get(v, "relay");
+    assert(tr_jv_is_obj(rel) && strcmp(tr_jv_str(tr_jv_get(rel, "state"), ""), "off") == 0);
+    assert(tr_jv_is_arr(tr_jv_get(v, "links")));
     tr_json_free(v);
     free(json);
 }

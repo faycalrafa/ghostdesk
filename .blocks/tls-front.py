@@ -37,7 +37,11 @@ async def handle(client_r, client_w, target):
             asyncio.create_task(pump(client_r, server_w)),
             asyncio.create_task(pump(server_r, client_w)),
         ]
-        await asyncio.gather(*tasks)
+        # TLS cannot close one direction alone: when either side ends, both do, as with Caddy.
+        _, rest = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in rest:
+            t.cancel()
+        await asyncio.gather(*rest, return_exceptions=True)
     except (OSError, ConnectionError, asyncio.CancelledError):
         for t in tasks:
             t.cancel()

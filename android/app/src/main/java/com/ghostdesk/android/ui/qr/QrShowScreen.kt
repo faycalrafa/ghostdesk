@@ -137,7 +137,7 @@ private fun Action(text: String, onClick: () -> Unit) = Button(
 
 /** Black on white in both themes: cameras need it. */
 @Composable
-private fun QrPicture(text: String, label: String) {
+internal fun QrPicture(text: String, label: String) {
     val matrix: ByteMatrix = remember(text) { Encoder.encode(text, ErrorCorrectionLevel.L).matrix }
     Canvas(Modifier.size(220.dp).semantics { contentDescription = label }) {
         drawRect(Color.White)

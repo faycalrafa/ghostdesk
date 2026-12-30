@@ -53,8 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.MachineStatus
@@ -102,7 +104,8 @@ fun HubScreen(
     onShowQr: () -> Unit = {},
     onAddByUsername: () -> Unit = {},
     onPasteCode: () -> Unit = {},
-    onShareLink: () -> Unit = {}
+    onShareLink: () -> Unit = {},
+    relayNotice: String? = null
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -196,6 +199,21 @@ fun HubScreen(
             item(key = "top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     castBar()
+                    if (!relayNotice.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = hairlineBorder()
+                        ) {
+                            Text(
+                                text = relayNotice,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
                     if (transferState.active) {
                         TransferProgressCard(
                             state = transferState,

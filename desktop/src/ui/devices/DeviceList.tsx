@@ -79,6 +79,11 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
       )}
       foot={hub && <OwnComputer app={app} hub={hub} who={t(`desk.who.${nearby?.who ?? 'everyone'}`)} />}
     >
+      {hub?.services.net?.relay?.why === 'month' && (
+        <section className="callout" role="status">
+          <span className="rowText">{t('desk.serverMonthNotice')}</span>
+        </section>
+      )}
       {setUp && (
         <section className="callout">
           <span className="rowTitle">{t('desk.setUpTitle')}</span>

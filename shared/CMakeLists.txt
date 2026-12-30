@@ -12,7 +12,7 @@ set(LO_UPSTREAM_SOURCES
 )
 
 set(LO_OWN_SOURCES)
-foreach(name lo_seal lo_trace lo_find lo_bencode lo_dht lo_dht_nodes lo_stun lo_meet lo_stream lo_nostr lo_record lo_rank)
+foreach(name lo_seal lo_trace lo_find lo_bencode lo_dht lo_dht_nodes lo_stun lo_meet lo_stream lo_ways lo_nostr lo_record lo_rank lo_md5 lo_turn)
   list(APPEND LO_OWN_SOURCES "${CMAKE_CURRENT_LIST_DIR}/reach/${name}.c")
 endforeach()
 

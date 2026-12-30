@@ -18,6 +18,9 @@ typedef struct {
     uint16_t port;
     uint16_t min_port;
     uint16_t max_port;
+    int mbit;
+    int month_gb;
+    uint64_t used;
 } gd_edge_conf_t;
 
 typedef void (*gd_edge_fn)(void *user, const char *type, const tr_jv_t *msg);

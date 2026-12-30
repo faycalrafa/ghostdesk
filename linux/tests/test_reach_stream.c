@@ -130,12 +130,12 @@ static void reset_sim(int64_t bps, int delay, int loss_pct) {
   delay_ms = delay;
   loss = loss_pct;
   tx_free_us[0] = tx_free_us[1] = 0;
-  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, NULL, NULL, false};
+  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, NULL, NULL, false, NULL, NULL, NULL};
   for (int i = 0; i < 2; i++) {
     memset(&sides[i], 0, sizeof(sides[i]));
     ops.user = &sides[i];
     sides[i].net = lo_net_new(&ops);
-    sides[i].addr = (lo_addr_t){{198, 51, 100, (uint8_t)(i + 1)}, (uint16_t)(5000 + i)};
+    sides[i].addr = (lo_addr_t){{198, 51, 100, (uint8_t)(i + 1)}, (uint16_t)(5000 + i), 0};
     CHECK(sides[i].net);
   }
 }
@@ -214,11 +214,11 @@ static void test_two_streams(void) {
 }
 
 int main(void) {
-  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, NULL, NULL, false};
+  lo_net_ops_t ops = {sim_send, sim_random, sim_wall, NULL, NULL, false, NULL, NULL, NULL};
   for (int i = 0; i < 2; i++) {
     ops.user = &sides[i];
     sides[i].net = lo_net_new(&ops);
-    sides[i].addr = (lo_addr_t){{198, 51, 100, (uint8_t)(i + 1)}, (uint16_t)(5000 + i)};
+    sides[i].addr = (lo_addr_t){{198, 51, 100, (uint8_t)(i + 1)}, (uint16_t)(5000 + i), 0};
     CHECK(sides[i].net);
   }
   uint8_t n[8] = {9, 8, 7, 6, 5, 4, 3, 2}, other[8] = {1};
@@ -226,7 +226,7 @@ int main(void) {
   /* Meeting: each side has a wrong address first; a lost packet does not matter. */
   loss = 30;
   for (int i = 0; i < 2; i++) {
-    lo_addr_t peers[2] = {{{10, 1, 1, 1}, 9}, sides[!i].addr};
+    lo_addr_t peers[2] = {{{10, 1, 1, 1}, 9, 0}, sides[!i].addr};
     CHECK(lo_net_meet(sides[i].net, n, peers, 2, on_meet, &sides[i]));
   }
   run(3000);

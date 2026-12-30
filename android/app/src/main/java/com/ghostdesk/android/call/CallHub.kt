@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.master.TurnCred
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
@@ -35,12 +37,12 @@ import org.webrtc.Camera2Enumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 private const val TICK_MS = 200L
-private val CALL_STUN = listOf("stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302")
 
 /** What the screens show of the call beside its [CallState]. */
 data class CallView(
@@ -91,6 +93,7 @@ class CallHub internal constructor(
     private var peer: CallPeer? = null
     private var peerCall = ""
     private var seen = 0L
+    private var turnAskedMs = 0L
     private var micSource: AudioSource? = null
     private var mic: AudioTrack? = null
     private var camSource: VideoSource? = null
@@ -102,7 +105,12 @@ class CallHub internal constructor(
     private var last = CallState()
     private val notices = CallNotices(context)
     private val screenShare: ScreenShare = ScreenShare(
-        context, { engine }, { peer?.set(SCREEN_LINE, it?.track) },
+        context, { engine },
+        { track ->
+            peer?.set(SCREEN_LINE, track?.track)
+            val relay = relayOf(state.value.device)
+            if (track != null && relay.isNotEmpty()) peer?.tune(SCREEN_LINE, live = true, relay = relay, width = track.width)
+        },
         { close -> if (peer == null) close() else main.postDelayed(close, 500) }, ::tell, ::say, {}
     )
 
@@ -141,6 +149,7 @@ class CallHub internal constructor(
     /** Calls [contact]; [wrong] gets why nothing rings. */
     fun call(contact: String, wrong: (String) -> Unit) {
         files.execute {
+            askTurn()
             val problem = service.start(contact)
             main.post { if (problem != null) wrong(problem) else CallForegroundService.start(context) }
         }
@@ -221,11 +230,25 @@ class CallHub internal constructor(
     private fun allowed(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+    private fun relayOf(device: String) = devices().find { it.id == device }?.routes?.firstOrNull()?.relay.orEmpty()
+    private fun turnCreds(): List<TurnCred> = runCatching { NearbyHub.net.masters.turnCredentials() }.getOrDefault(emptyList())
+    private fun inTunnel(): Boolean = runCatching { NearbyHub.net.relay.snapshot().tunnel }.getOrDefault(false)
+    private fun hasTurn(): Boolean = runCatching { NearbyHub.net.masters.hasTurnRelay() }.getOrDefault(false)
+    private fun askTurn() {
+        if (!internet()) return
+        turnAskedMs = SystemClock.elapsedRealtime()
+        runCatching { NearbyHub.net.masters.wantTurn() }
+    }
+
+    internal fun iceServers(): List<PeerConnection.IceServer> =
+        if (internet()) com.ghostdesk.android.call.iceServers(turnCreds(), inTunnel()) else emptyList()
+
     private fun follow(state: CallState) {
         val before = last
         last = state
         ringer.show(state)
         notices.show(state, NearbyHub.onScreen, isPhone(state.device))
+        if (state.phase == CallPhase.RINGING_IN && before.phase == CallPhase.IDLE) askTurn()
         if (state.phase != CallPhase.IDLE && before.phase == CallPhase.IDLE && !state.incoming) quiet()
         if (state.phase == CallPhase.OPEN && before.phase == CallPhase.RINGING_IN) quiet()
         if (state.live && !before.live) {
@@ -234,12 +257,7 @@ class CallHub internal constructor(
             tell()
         }
         if (state.phase == CallPhase.OPEN && peerCall != state.id) connect(state)
-        if (state.phase == CallPhase.OPEN) {
-            for ((n, signal) in state.signals) if (n > seen) {
-                seen = n
-                peer?.take(signal)
-            }
-        }
+        if (state.phase == CallPhase.OPEN && peer != null) flushSignals(state)
         if (state.live && (state.theirs != before.theirs || state.phase != before.phase)) {
             sound.route(shown.value.cam, state.theirs)
         }
@@ -249,6 +267,13 @@ class CallHub internal constructor(
             val words = callEndWords(state.why, nearbyPlain(state.name), before.incoming, false)
             if (words.isNotEmpty()) say(words)
             finish()
+        }
+    }
+
+    private fun flushSignals(state: CallState) {
+        for ((n, signal) in state.signals) if (n > seen) {
+            seen = n
+            peer?.take(signal)
         }
     }
 
@@ -263,10 +288,25 @@ class CallHub internal constructor(
 
     private fun connect(state: CallState) {
         peerCall = state.id
+        if (internet() && !inTunnel() && hasTurn() && turnCreds().isEmpty()) {
+            val askedAt = if (turnAskedMs > 0L) turnAskedMs else { askTurn(); turnAskedMs }
+            val waitMs = (TURN_WAIT_MS - (SystemClock.elapsedRealtime() - askedAt)).coerceIn(0L, TURN_WAIT_MS)
+            if (waitMs > 0L) {
+                files.execute {
+                    awaitTurn(::turnCreds, { !internet() || inTunnel() || !hasTurn() }, waitMs)
+                    main.post { if (peerCall == state.id && last.phase == CallPhase.OPEN) openPeer(last, iceServers()) }
+                }
+                return
+            }
+        }
+        openPeer(state, iceServers())
+    }
+
+    private fun openPeer(state: CallState, ice: List<PeerConnection.IceServer>) {
         var connected = false
         try {
             val made = CallPeer(
-                engine, send = { service.signal(it) }, stun = if (internet()) CALL_STUN else emptyList(),
+                engine, send = { service.signal(it) }, iceServers = ice,
                 tracks = { next -> main.post { theirs(next) } },
                 connection = { ok ->
                     main.post {
@@ -280,9 +320,14 @@ class CallHub internal constructor(
             peer = made
             mic?.let { made.set(MIC_LINE, it) }
             cam?.let { made.set(CAM_LINE, it) }
-            screenShare.current?.let { made.set(SCREEN_LINE, it.track) }
+            screenShare.current?.let {
+                made.set(SCREEN_LINE, it.track)
+                val relay = relayOf(state.device)
+                if (relay.isNotEmpty()) made.tune(SCREEN_LINE, live = true, relay = relay, width = it.width)
+            }
             // In a call the caller offers.
             if (!state.incoming) made.offer()
+            flushSignals(state)
         } catch (e: Exception) {
             AppLog.e("Call", "The connection cannot be made: $e")
             hangUp()
@@ -371,6 +416,7 @@ class CallHub internal constructor(
         val connection = peer
         peer = null
         peerCall = ""
+        turnAskedMs = 0L
         seen = last.seq
         val track = mic
         val source = micSource

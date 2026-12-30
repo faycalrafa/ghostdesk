@@ -28,13 +28,65 @@ void gd_node_gone(void *user, const gd_node_job_t *job, const char *why) {
     n->dirty = true;
 }
 
-bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit) {
+static void utc_ym(int64_t wall_ms, char out[8]) {
+    time_t secs = (time_t)(wall_ms / 1000);
+    struct tm t;
+    gmtime_r(&secs, &t);
+    snprintf(out, 8, "%04d-%02d", t.tm_year + 1900, t.tm_mon + 1);
+}
+
+void gd_node_usage_roll(gd_node_t *n) {
+    char cur[8];
+    utc_ym(gd_node_wall_ms(), cur);
+    if (strcmp(n->month_ym, cur) != 0) {
+        memcpy(n->month_ym, cur, sizeof(n->month_ym));
+        n->month_bytes = 0;
+    }
+}
+
+void gd_node_usage_save(const char *dir, const char *ym, uint64_t bytes) {
+    if (!dir || !dir[0] || !ym || !ym[0]) return;
     tr_jb_t jb;
-    tr_jb_init(&jb, 80);
+    tr_jb_init(&jb, 96);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_int(&jb, "v", 1);
+    tr_jb_kv_str(&jb, "month", ym);
+    tr_jb_kv_uint(&jb, "bytes", bytes);
+    tr_jb_obj_end(&jb);
+    size_t len = 0;
+    char *json = tr_jb_take(&jb, &len), path[1024];
+    snprintf(path, sizeof(path), "%s/usage.json", dir);
+    if (json) (void)tr_settings_write_atomic_0600(path, json, len);
+    free(json);
+}
+
+static void load_usage(gd_node_t *n) {
+    char cur[8], path[1024], text[256];
+    utc_ym(gd_node_wall_ms(), cur);
+    memcpy(n->month_ym, cur, sizeof(n->month_ym));
+    n->month_bytes = 0;
+    n->month_save_ms = tr_nearby_now_ms();
+    snprintf(path, sizeof(path), "%s/usage.json", n->dir);
+    FILE *f = fopen(path, "r");
+    size_t len = f ? fread(text, 1, sizeof(text), f) : 0;
+    if (f) fclose(f);
+    tr_jv_t *v = len ? tr_json_parse(text, len) : NULL;
+    if (tr_jv_i64(tr_jv_get(v, "v"), 0) == 1 &&
+        strcmp(tr_jv_str(tr_jv_get(v, "month"), ""), cur) == 0) {
+        int64_t b = tr_jv_i64(tr_jv_get(v, "bytes"), 0);
+        if (b > 0) n->month_bytes = (uint64_t)b;
+    }
+    tr_json_free(v);
+}
+
+bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit, int month_gb) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 112);
     tr_jb_obj_begin(&jb);
     tr_jb_kv_bool(&jb, "on", on);
     tr_jb_kv_bool(&jb, "relay", relay);
     tr_jb_kv_int(&jb, "limit", limit);
+    tr_jb_kv_int(&jb, "monthGb", month_gb);
     tr_jb_obj_end(&jb);
     size_t len = 0;
     char *json = tr_jb_take(&jb, &len), path[1024];
@@ -51,6 +103,7 @@ bool gd_node_set(gd_node_t *n, bool on, bool relay, int limit) {
     n->on = on;
     n->relay = relay;
     n->limit = limit;
+    n->month_gb = month_gb;
     n->dirty = true;
     return true;
 }
@@ -63,9 +116,11 @@ static void load_settings(gd_node_t *n) {
     if (f) fclose(f);
     tr_jv_t *v = len ? tr_json_parse(text, len) : NULL;
     int limit = (int)tr_jv_i64(tr_jv_get(v, "limit"), 200);
+    int month_gb = (int)tr_jv_i64(tr_jv_get(v, "monthGb"), 200);
     n->on = tr_jv_bool(tr_jv_get(v, "on"), false);
     n->relay = tr_jv_bool(tr_jv_get(v, "relay"), false);
     n->limit = limit == 50 || limit == 1000 ? limit : 200;
+    n->month_gb = month_gb == 50 || month_gb == 500 ? month_gb : 200;
     tr_json_free(v);
 }
 
@@ -255,6 +310,7 @@ gd_node_t *gd_node_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     gd_node_log_close(&n->log); /* what expired just now is in the file */
     gd_node_log_open(&n->log, n->dir);
     load_settings(n);
+    load_usage(n);
     n->listed_score = -1;
     n->start_ms = tr_nearby_now_ms();
     n->check_done = gd_node_check_load(n->dir, &n->check);

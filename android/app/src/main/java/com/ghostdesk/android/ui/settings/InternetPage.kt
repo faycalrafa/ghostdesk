@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +34,8 @@ import com.ghostdesk.android.reach.netRelayUrl
 import com.ghostdesk.android.theme.CodeTextStyle
 import com.ghostdesk.android.theme.ltr
 import com.ghostdesk.android.theme.tvFocus
+import com.ghostdesk.android.ui.shell.PageRow
+import com.ghostdesk.android.ui.shell.RowLine
 
 internal fun netStateLine(state: String): String = when (state) {
     "ready" -> "Ready"
@@ -44,8 +48,11 @@ internal fun netRelayLines(text: String): List<String>? =
     text.lines().map { it.trim() }.filter { it.isNotEmpty() }.takeIf { lines -> lines.size <= 8 && lines.all(::netRelayUrl) }
 
 @Composable
-internal fun InternetPage(settings: AppSettings, account: String?, ownCode: String, onUpdate: SettingsUpdate) {
+internal fun InternetPage(
+    settings: AppSettings, account: String?, ownCode: String, onUpdate: SettingsUpdate, onOpenServers: () -> Unit = {}
+) {
     val state by NearbyHub.net.state.collectAsState()
+    val masterState by NearbyHub.net.masterState.collectAsState()
     SettingsCard {
         SettingSwitchRow(
             title = "Reach me over the internet",
@@ -59,6 +66,7 @@ internal fun InternetPage(settings: AppSettings, account: String?, ownCode: Stri
             Text("Set a username and passkey first.", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
+    PageRow(Icons.Outlined.Dns, "Servers", onOpenServers) { RowLine(serversSummary(masterState.servers)) }
     if (!settings.internet) return
     if (account != null) SettingsCard {
         Text(netStateLine(state.state), Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyLarge)

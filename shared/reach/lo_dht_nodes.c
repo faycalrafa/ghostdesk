@@ -36,7 +36,7 @@ void lo_dht_sha1(const uint8_t *data, size_t n, uint8_t out[20]) {
 }
 
 bool lo_addr_same(const lo_addr_t *a, const lo_addr_t *b) {
-  return a->port == b->port && memcmp(a->ip, b->ip, 4) == 0;
+  return a->port == b->port && a->via == b->via && memcmp(a->ip, b->ip, 4) == 0;
 }
 
 /* True for an address that a node on the Internet can have. */

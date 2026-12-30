@@ -189,7 +189,7 @@ class RelayWorld(World):
         cdir.mkdir(exist_ok=True)
         self.caches[name] = cdir
         env = {"MODE": "all", "PORT": str(HTTP_PORT), "STUN_PORT": str(STUN_PORT), "MASTER_ID": mid, "NODE_ID": mid,
-               "NODE_PUBLIC_IP": ip, "NODE_REGION": reg, "OPEN_NODES": "1", "ALLOW_PRIVATE_NODES": "1",
+               "NODE_PUBLIC_IP": ip, "NODE_REGION": reg, "OPEN_NODES": "1", "ALLOW_PRIVATE_NODES": "1", "ALLOW_PRIVATE_PEERS": "1", "ACCESS": "public",
                "CHALLENGE_SECS": "10", "CACHE_DIR": str(cdir), "CACHE_LIMIT_MB": "50", **self.master_env}
         self.procs[name] = self._spawn(name, [self.relay_bin], env=env, log_name=name)
         front = subprocess.Popen(["nsenter", f"--net=/run/netns/{self.net.story}-{name}", sys.executable, "-I", str(HERE / "tls-front.py"),
@@ -208,7 +208,7 @@ class RelayWorld(World):
         cdir = self.folder / f"cache-{name}"
         cdir.mkdir(exist_ok=True); self.caches[name] = cdir
         env = {"MODE": "relay", "SIGNAL_URL": f"wss://{MASTERS[0][2]}:{TLS_PORT}/ws", "SSL_CERT_FILE": str(self.ca),
-               "ALLOW_PRIVATE_NODES": "1", "NODE_ID": rid, "NODE_PUBLIC_IP": ip, "NODE_REGION": "eu-west",
+               "ALLOW_PRIVATE_NODES": "1", "ALLOW_PRIVATE_PEERS": "1", "NODE_ID": rid, "NODE_PUBLIC_IP": ip, "NODE_REGION": "eu-west",
                "STUN_PORT": str(STUN_PORT), "CACHE_DIR": str(cdir), "CACHE_LIMIT_MB": "50", "HEARTBEAT_INTERVAL_SECS": "5"}
         self.procs[name] = self._spawn(name, [self.relay_bin], env=env, log_name=name)
 

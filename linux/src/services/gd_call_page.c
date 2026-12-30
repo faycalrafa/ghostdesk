@@ -17,6 +17,7 @@
 #pragma weak gd_net_on
 #pragma weak gd_net_want
 #pragma weak gd_net_dir
+#pragma weak gd_net_state
 #pragma weak gd_dir_turn_want
 #pragma weak gd_dir_turn
 
@@ -76,13 +77,39 @@ static void signal_json(tr_jb_t *jb, const call_signal_t *s) {
     tr_jb_obj_end(jb);
 }
 
+static bool net_tunnel(gd_net_t *net) {
+    if (!net || !gd_net_state) return false;
+    tr_jb_t nb;
+    tr_jb_init(&nb, 512);
+    tr_jb_obj_begin(&nb);
+    gd_net_state(net, &nb);
+    tr_jb_obj_end(&nb);
+    size_t len = 0;
+    char *json = tr_jb_take(&nb, &len);
+    bool tunnel = false;
+    if (json) {
+        tr_jv_t *root = tr_json_parse(json, len);
+        if (root) {
+            tunnel = tr_jv_bool(tr_jv_get(tr_jv_get(root, "relay"), "tunnel"), false);
+            tr_json_free(root);
+        }
+        free(json);
+    }
+    return tunnel;
+}
+
+static bool turn_is_udp(const char *urls) {
+    return urls && strncmp(urls, "turn:", 5) == 0 && !strstr(urls, "transport=tcp") && !strstr(urls, "transport=tls");
+}
+
 void gd_call_state(void *self, tr_jb_t *jb) {
     static const char *const states[] = {"idle", "ringing_out", "ringing_in", "open"};
     gd_call_t *c = self;
     gd_net_t *net = net_of(c);
     bool internet = net != NULL;
+    bool tunnel = internet && net_tunnel(net);
     gd_turn_t turns[2];
-    size_t tn = internet && gd_net_dir && gd_dir_turn ? gd_dir_turn(gd_net_dir(net), turns) : 0;
+    size_t tn = internet && !tunnel && gd_net_dir && gd_dir_turn ? gd_dir_turn(gd_net_dir(net), turns) : 0;
     pthread_mutex_lock(&c->mu);
     tr_jb_kv_str(jb, "state", states[c->state]);
     tr_jb_kv_bool(jb, "looking", c->looking);
@@ -109,6 +136,7 @@ void gd_call_state(void *self, tr_jb_t *jb) {
         tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "urls", servers[i]); tr_jb_obj_end(jb);
     }
     for (size_t i = 0; i < tn; ++i) {
+        if (!turn_is_udp(turns[i].urls)) continue;
         tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "urls", turns[i].urls);
         tr_jb_kv_str(jb, "username", turns[i].username); tr_jb_kv_str(jb, "credential", turns[i].credential);
         tr_jb_obj_end(jb);

@@ -13,6 +13,7 @@ import com.ghostdesk.android.av.avNeedsConsent
 import com.ghostdesk.android.call.CallDesk
 import com.ghostdesk.android.call.CallHub
 import com.ghostdesk.android.live.LiveHub
+import com.ghostdesk.android.master.ServerCards
 import com.ghostdesk.android.cast.CastService
 import com.ghostdesk.android.cast.createCastService
 import com.ghostdesk.android.cast.createFolderHost
@@ -208,7 +209,9 @@ object NearbyHub {
             calls = CallHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach) { ::live.isInitialized && live.sharing }
             live = LiveHub(this.context, services, chat.forCall(), deviceList::value, { owner.card() }, reach, { calls.engine }) { calls.view.value.screen }
             val desk = CallDesk(calls, live).also(services::register); reach.onDatagram = desk::datagram
-            net = createNet(File(this.context.noBackupFilesDir, "nearby"), AndroidNetworks(this.context), { identity }, ::ownName, repository, trust, friendStore, deviceList::value, reach, stream, mail) { NearbyService.awake(this.context) }
+            net = createNet(File(this.context.noBackupFilesDir, "nearby"), AndroidNetworks(this.context), { identity }, ::ownName, repository, trust, friendStore, deviceList::value, reach, stream, mail,
+                { name -> runCatching { this.context.assets.open(name).bufferedReader().use { it.readText() } }.getOrNull() }) { NearbyService.awake(this.context) }
+            friendService.servers = ServerCards(net.masters)
             calls.internet = net::online; calls.knock = net::want; live.internet = net::online; live.knock = net::want
             mesh = NearbyMeshCoordinator(
                 this.context, worker, { identity }, { listener.port?.takeIf { visibleNow.value } }, ::ownName,
@@ -312,6 +315,7 @@ object NearbyHub {
     /** After friends or requests changed here or on another own device. Only on the worker. */
     private fun friendsChanged() {
         pruneFriends() // a new pairing may have made a friend an own device
+        friendService.servers?.prune(friendStore.list.value)
         owner.changed() // the other own devices learn it
         mergeDevices()
     }

@@ -157,19 +157,56 @@ static const char *wait_for_owner(tr_nearby_t *n, tr_nearby_request_t *r, tr_nea
 
 static bool removed(tr_nearby_t *n, const char *id) { return n->trust && tr_nearby_trust_removed(n->trust, id); }
 
+/* Remembers a friend that gets in without asking; false when there is no place left. */
+static bool let_in_add(tr_nearby_t *n, const char *id) {
+    tr_nearby_let_in_t *l = &n->let_in;
+    pthread_mutex_lock(&n->mu);
+    size_t i = 0;
+    while (i < l->count && strcmp(l->id[i], id) != 0) ++i;
+    const bool ok = i < TR_NEARBY_LET_IN_MAX;
+    if (ok && i == l->count) snprintf(l->id[l->count++], sizeof(l->id[0]), "%s", id);
+    pthread_mutex_unlock(&n->mu);
+    return ok;
+}
+
+void tr_nearby_friends_control_check(tr_nearby_t *n) {
+    tr_nearby_let_in_t now;
+    pthread_mutex_lock(&n->mu);
+    now = n->let_in;
+    pthread_mutex_unlock(&n->mu);
+    for (size_t i = 0; i < now.count; ++i) {
+        if (tr_nearby_lets_control(n, now.id[i])) continue;
+        bool ours = false;
+        pthread_mutex_lock(&n->mu);
+        tr_nearby_let_in_t *l = &n->let_in;
+        for (size_t k = 0; k < l->count && !ours; ++k) {
+            if (strcmp(l->id[k], now.id[i]) != 0) continue;
+            memmove(l->id[k], l->id[--l->count], sizeof(l->id[0]));
+            ours = true;
+        }
+        pthread_mutex_unlock(&n->mu);
+        /* Paired by now: it keeps what it has. */
+        if (ours && !tr_nearby_trusts(n, now.id[i]) && n->on_unpaired) {
+            n->on_unpaired(n->user, now.id[i], TR_NEARBY_PARTED_ACCOUNT);
+        }
+    }
+}
+
 /* Makes the permission; the reason why not, or NULL. `unasked`: the owner was not asked, as the
- * device was paired. */
+ * device was paired or belongs to a friend that may control without asking. */
 static const char *permit(tr_nearby_t *n, const tr_nearby_request_t *r, bool unasked, tr_nearby_access_ask_t *ask,
                           tr_nearby_access_grant_t *grant) {
     /* The owner may have changed their mind until this very moment. */
     if (!tr_nearby_welcomes(n, ask->id)) return "hidden";
     ask->paired = tr_nearby_trusts(n, ask->id);
-    if (unasked && !ask->paired) return "hidden";
+    const bool friendly = unasked && !ask->paired;
+    if (friendly && (!tr_nearby_lets_control(n, ask->id) || !let_in_add(n, ask->id))) return "declined";
     bool was_removed = removed(n, ask->id);
     memcpy(ask->name, r->pub.name, sizeof(ask->name));
     if (!n->grant || !n->grant(n->user, ask, grant)) return "unavailable";
     /* Removed while it was made: the end of its permissions may have come before this one. */
-    if ((ask->paired && !tr_nearby_trusts(n, ask->id)) || (!was_removed && removed(n, ask->id))) {
+    if ((ask->paired && !tr_nearby_trusts(n, ask->id)) || (!was_removed && removed(n, ask->id)) ||
+        (friendly && !tr_nearby_lets_control(n, ask->id))) {
         if (n->on_unpaired) n->on_unpaired(n->user, ask->id, TR_NEARBY_PARTED_ACCOUNT);
         OPENSSL_cleanse(grant, sizeof(*grant));
         return "hidden";
@@ -186,11 +223,12 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
     tr_nearby_connect_t c;
     tr_nearby_request_t *r = NULL;
     bool paired = tr_nearby_trusts(n, peer_id);
+    const bool unasked = paired || tr_nearby_lets_control(n, peer_id);
     if (!refusal && tr_nearby_key_is_bluetooth(addr)) refusal = "unavailable";
     if (!refusal && !tr_nearby_connect_parse(json, len, &c)) refusal = "invalid";
     if (!refusal) {
-        /* A paired device waits for nobody, so it is never one too many. */
-        tr_nearby_access_t init = {.incoming = !paired, .state = TR_NEARBY_ACCESS_WAITING};
+        /* Who waits for nobody is never one too many. */
+        tr_nearby_access_t init = {.incoming = !unasked, .state = TR_NEARBY_ACCESS_WAITING};
         snprintf(init.peer_id, sizeof(init.peer_id), "%s", peer_id);
         memcpy(init.name, c.name, sizeof(init.name));
         memcpy(init.user, c.user, sizeof(init.user));
@@ -210,12 +248,12 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
     }
     pthread_mutex_lock(&n->mu);
     r->pub.incoming = true;
-    if (paired) r->answer = TR_NEARBY_ANSWER_LATE; /* there is nothing to answer */
+    if (unasked) r->answer = TR_NEARBY_ANSWER_LATE; /* there is nothing to answer */
     pthread_mutex_unlock(&n->mu);
     t->stop_fd[1] = r->stop_fd;
 
     const char *why = "";
-    if (!paired) {
+    if (!unasked) {
         report(n, r);
         why = wait_for_owner(n, r, t);
         if (why[0]) { /* a withdrawn request counts too */
@@ -230,7 +268,7 @@ void tr_nearby_access_asked(tr_nearby_t *n, tr_nearby_tls_t *t, const char *peer
     memcpy(ask.user, r->pub.user, sizeof(ask.user));
     memcpy(ask.type, r->pub.type, sizeof(ask.type));
     if (!why[0]) {
-        const char *problem = permit(n, r, paired, &ask, &grant);
+        const char *problem = permit(n, r, unasked, &ask, &grant);
         why = problem ? problem : "";
     }
     char *reply = why[0] ? NULL : tr_nearby_access_build(&grant);

@@ -196,6 +196,8 @@ class HubDevicesTest {
         assertEquals("Local network", badge(lan(1).copy(outer = true), lan(2)))
         assertEquals("Tailscale", badge(far(1), bluetooth))
         assertEquals("Through Bee", badge(NearbyRoute.reach(id(2), "Bee")))
+        assertEquals("Through a relay", badge(NearbyRoute.reach(wan = true, relay = "relay")))
+        assertEquals("Through a relay (port 443)", badge(NearbyRoute.reach(wan = true, relay = "relay443")))
         assertEquals("Internet", badge(NearbyRoute.reach(wan = true)))
         assertEquals("Behind the router", badge(NearbyRoute.reach()))
         assertEquals(null, hubBadge(null))
@@ -213,6 +215,18 @@ class HubDevicesTest {
         assertEquals("Online · Tailscale", personStatus(tailscale, false))
         val through = person(device(2, routes = arrayOf(NearbyRoute.reach(id(3), "Bee"))))
         assertEquals("Bee" to "Through Bee", through.through to through.way)
+        assertEquals("Through a relay", person(
+            device(1, routes = arrayOf(NearbyRoute.reach(id(3), "Bee"))),
+            device(2, routes = arrayOf(NearbyRoute.reach(wan = true, relay = "relay")))
+        ).way)
+        assertEquals("Internet", person(
+            device(1, routes = arrayOf(NearbyRoute.reach(wan = true, relay = "relay443"))),
+            device(2, routes = arrayOf(NearbyRoute.reach(wan = true)))
+        ).way)
+        assertEquals("Through a relay", person(
+            device(1, routes = arrayOf(NearbyRoute.reach(wan = true, relay = "relay443"))),
+            device(2, routes = arrayOf(NearbyRoute.reach(wan = true, relay = "relay")))
+        ).way)
         assertEquals("", person().way)
         assertEquals("Offline", personStatus(person(), false))
     }

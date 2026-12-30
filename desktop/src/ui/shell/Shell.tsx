@@ -32,6 +32,7 @@ import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { RemotePage } from '../remote/RemotePage.tsx';
 import { PicturePage } from '../screen/Picture.tsx';
+import { ServerAskDialog, isServerLink } from '../settings/Servers.tsx';
 import { SettingsList, SettingsPage, pageOf } from '../settings/Settings.tsx';
 import { WalkieList } from '../walkie/Lobby.tsx';
 import { WalkiePage } from '../walkie/Walkie.tsx';
@@ -151,7 +152,9 @@ export function Shell({ app, devices, rail }: ShellProps) {
           onAccept={(kind) => void liveView.accept(kind)} onPick={(id) => void liveView.pick(id)} onCancel={liveView.decline}
         />
       )}
-      {link && <AddPerson key={link} app={app} initial={link} onClose={() => setLink('')} />}
+      {link && (isServerLink(link)
+        ? <ServerAskDialog key={link} link={link} onClose={() => setLink('')} />
+        : <AddPerson key={link} app={app} initial={link} onClose={() => setLink('')} />)}
       {view.closing && (
         <Dialog title={t('desk.callEndWith', { name: view.name })} confirm={t('desk.callEnd')} danger onClose={view.keep} onConfirm={view.endAndClose} />
       )}

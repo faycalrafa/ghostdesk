@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.nearby.StreamSocket
+import com.ghostdesk.android.nearby.TimedInput
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -185,7 +186,17 @@ internal class NetPipe(private val wake: () -> Unit) {
         lock.notifyAll()
     }
 
-    private val input = object : InputStream() {
+    private val input = object : InputStream(), TimedInput {
+        override fun await(ms: Long): Boolean = synchronized(lock) {
+            val end = System.nanoTime() + ms * 1_000_000
+            while (arrived.isEmpty() && !over && !closed) {
+                val left = (end - System.nanoTime()) / 1_000_000
+                if (left <= 0) return false
+                lock.wait(left)
+            }
+            true
+        }
+
         override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 0xFF }
 
         override fun read(buffer: ByteArray, at: Int, length: Int): Int {
@@ -254,6 +265,11 @@ internal class NetLink(val token: Long, val nonce: ByteArray, val id: String, va
 
     /** "here" came. */
     var answered = false
+    var peerMany = false
+    var peerEps: List<ByteArray> = emptyList()
+    var wantWay = false
+    var wayRelay = false // tell again once a relay is ready
+    var wayMs = 0L
     var resendMs = 0L
     var closeMs = 0L
     var dead = false
@@ -270,19 +286,41 @@ internal class NetLinks(private val calls: NetCallbacks, private val wake: () ->
     fun add(nonce: ByteArray, id: String, knocker: Boolean, nowMs: Long): NetLink? =
         if (all.size >= LINKS_MAX) null else NetLink(++next, nonce, id, knocker, nowMs).also(all::add)
 
+    private fun packEps(peers: List<ByteArray>): ByteArray =
+        peers.take(8).fold(ByteArray(0)) { acc, one -> acc + one }
+
     fun meet(net: Long, link: NetLink, peers: List<ByteArray>) {
         if (peers.isEmpty()) return
-        val packed = peers.take(8).fold(ByteArray(0)) { all, one -> all + one }
-        if (ReachNative.netMeet(net, calls, link.nonce, packed, link.token)) link.meets++
+        if (ReachNative.netMeet(net, calls, link.nonce, packEps(peers), link.token)) link.meets++
+    }
+
+    fun meetWays(net: Long, link: NetLink, peers: List<ByteArray>) {
+        if (peers.isEmpty()) return
+        link.peerEps = peers.take(6)
+        if (link.stream != 0L && link.peerMany) {
+            ReachNative.streamWays(net, calls, link.stream, packEps(link.peerEps), null)
+        }
+    }
+
+    fun wantWay(token: Long, nowMs: Long): Boolean {
+        val link = all.find { !it.dead && it.stream != 0L && it.token == token } ?: return false
+        link.wantWay = true; link.wayRelay = true
+        link.wayMs = nowMs + 1_000L
+        return true
     }
 
     /** A meeting ended: the first that found an address gets the stream. */
-    fun met(net: Long, token: Long, found: ByteArray?) {
+    fun met(net: Long, token: Long, found: ByteArray?, slot: Int = 0) {
         val link = all.find { it.token == token } ?: return
         link.meets--
         if (link.dead || found == null || link.stream != 0L) return
-        link.stream = ReachNative.netStream(net, calls, found, link.nonce, link.token)
-        if (link.stream != 0L) link.pipe = NetPipe(wake)
+        link.stream = ReachNative.netStream(net, calls, found, slot, link.nonce, link.token)
+        if (link.stream != 0L) {
+            link.pipe = NetPipe(wake)
+            if (link.peerMany && link.peerEps.isNotEmpty()) {
+                ReachNative.streamWays(net, calls, link.stream, packEps(link.peerEps), null)
+            }
+        }
     }
 
     fun ended(token: Long) {
@@ -327,7 +365,7 @@ internal class NetLinks(private val calls: NetCallbacks, private val wake: () ->
         }
     }
 
-    private fun drop(net: Long, link: NetLink) {
+    internal fun drop(net: Long, link: NetLink) {
         if (link.stream != 0L) ReachNative.netStreamClose(net, calls, link.stream)
         link.stream = 0
         link.pipe?.end()

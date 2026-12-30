@@ -120,7 +120,7 @@ class Host:
         return sorted(ports - {self.port, self.port + 1})
 
     def key(self):
-        found = [p for p in self.config.iterdir() if "key" in p.name and p.suffix not in (".pem", ".lock")]
+        found = [p for p in self.config.iterdir() if "key" in p.name and not p.name.startswith("nearby-key") and p.suffix not in (".pem", ".lock")]
         return found[0].read_text().strip() if found else ""
 
 

@@ -278,6 +278,9 @@ static const char *admit(gd_remote_t *r, tr_nearby_channel_t *ch, const tr_nearb
     }
     memset(s, 0, sizeof(*s));
     s->ch = tr_nearby_channel_ref(ch);
+#ifdef GHOSTDESK_TEST_HOOKS
+    s->ch_id = ++r->next_ch_id;
+#endif
     s->own = own;
     s->by_call = called;
     memcpy(s->name, ask->name, sizeof(s->name));
@@ -309,7 +312,12 @@ static void on_packet(void *user, tr_nearby_channel_t *ch, uint8_t kind, const u
         gd_remote_result_t res = gd_remote_decode(kind, data, len, &e);
         pthread_mutex_lock(&r->mu);
         in_t *s = in_of(r, ch);
-        if (s && !s->over && res == GD_REMOTE_OK) act(r, s, &e);
+        if (s && !s->over && res == GD_REMOTE_OK) {
+#ifdef GHOSTDESK_TEST_HOOKS
+            ++s->rx_packets;
+#endif
+            act(r, s, &e);
+        }
         if (s && res == GD_REMOTE_INVALID) gd_remote_end(r, s);
         pthread_mutex_unlock(&r->mu);
         if (res == GD_REMOTE_INVALID) tr_nearby_channel_close(ch, "invalid");

@@ -7,14 +7,21 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** A stream that can wait for its next byte: without it nobody looks up while the other side is silent. */
+interface TimedInput {
+    /** True once a read will not block, at the end of the stream too; false after [ms] of silence. */
+    fun await(ms: Long): Boolean
+}
 
 /**
  * Adapts a pair of blocking byte streams (such as a Bluetooth L2CAP socket or an in-memory pipe)
  * to the [Socket] contract expected by [SSLSocket] and [NearbyWatchdog].
  *
- * Socket timeouts are intentionally no-ops because [NearbyWatchdog] cancels blocked reads and
- * writes by calling [close].
+ * A socket timeout holds for a source that is a [TimedInput]; for another one (Bluetooth) it does nothing, and
+ * [NearbyWatchdog] ends blocked reads and writes by calling [close].
  */
 class StreamSocket(
     private val source: InputStream,
@@ -34,7 +41,19 @@ class StreamSocket(
     private val loopback: InetAddress = InetAddress.getLoopbackAddress()
     private val loopbackAddress: SocketAddress = InetSocketAddress(loopback, 0)
 
-    override fun getInputStream(): InputStream = source
+    private val timed = if (source !is TimedInput) source else object : InputStream() {
+        override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 0xFF }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val ms = timeoutMs
+            if (length > 0 && ms > 0 && !source.await(ms.toLong())) throw SocketTimeoutException()
+            return source.read(buffer, offset, length)
+        }
+
+        override fun available(): Int = source.available()
+    }
+
+    override fun getInputStream(): InputStream = timed
 
     override fun getOutputStream(): OutputStream = sink
 

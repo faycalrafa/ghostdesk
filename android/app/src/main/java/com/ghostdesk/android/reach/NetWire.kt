@@ -229,12 +229,16 @@ private const val OFFLINE_MS = 15_000L
 internal fun NetHub.endpoints(): List<ByteArray> {
     val port = port ?: return emptyList()
     val outside = ReachNative.netOutside(net)
+    val rel = relayAddr()
     val local = addresses.filter { outside == null || !it.contentEquals(outside.copyOf(4)) }
         .map { it + byteArrayOf((port ushr 8).toByte(), port.toByte()) }
-    return (listOfNotNull(outside) + local).take(6)
+    val base = (listOfNotNull(outside) + local).take(6)
+    return if (rel == null) base else base.take(5) + listOf(rel)
 }
 
 internal fun NetHub.meet(link: NetLink, peers: List<ByteArray>) = links.meet(net, link, peers)
+
+internal fun NetHub.meetWays(link: NetLink, peers: List<ByteArray>) = links.meetWays(net, link, peers)
 
 internal fun NetHub.seal(record: NetRecord, target: String?, key: ByteArray): ByteArray? = ReachNative.netRecordSeal(
     net, this, record.pack(), target?.toByteArray(), key, ByteArray(24).also(SecureRandom()::nextBytes)

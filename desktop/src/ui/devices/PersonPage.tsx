@@ -63,7 +63,7 @@ export function PersonPage({ app, person, devices }: { app: AppState; person: Pe
           </Card>
         )}
         <Card>
-          <SwitchRow label={t('desk.friendControl')} on={person.remote} onChange={(on) => void act('friendRemote', person.key, on)} />
+          <SwitchRow label={t('hub.letControl')} on={person.remote} onChange={(on) => void act('friendRemote', person.key, on)} />
         </Card>
         {ending && (
           <Dialog

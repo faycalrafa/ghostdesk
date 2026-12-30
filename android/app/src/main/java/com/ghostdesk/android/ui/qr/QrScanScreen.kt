@@ -52,6 +52,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ghostdesk.android.data.AppLog
+import com.ghostdesk.android.master.isServerLink
 import com.ghostdesk.android.nearby.Invite
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyQr
@@ -65,6 +66,7 @@ import com.ghostdesk.android.theme.tvFocus
 import com.ghostdesk.android.theme.tvPadding
 import com.ghostdesk.android.ui.ghost.GhostMood
 import com.ghostdesk.android.ui.ghost.GhostState
+import com.ghostdesk.android.ui.settings.pendingServerLink
 import com.ghostdesk.android.ui.shell.PageBar
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.PlanarYUVLuminanceSource
@@ -103,6 +105,12 @@ internal fun QrScanScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
 
     fun read(text: String) {
         if (scan !is Scan.Looking) return
+        val trimmed = text.trim()
+        if (isServerLink(trimmed)) {
+            pendingServerLink.value = trimmed
+            onBack()
+            return
+        }
         val code = Invite.compact(text)
         if (!Invite.claims(code) && !NearbyQr.claims(code)) return run { scan = Scan.Looking(QR_NOT_OURS) }
         scan = Scan.Working(NearbyHub.qr.who(code))

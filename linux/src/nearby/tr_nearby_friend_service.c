@@ -8,12 +8,69 @@
 
 /* The service `friend` of R4: asking, the answer at once or later, the end, and the cards. */
 
+typedef size_t (*srv_get_fn)(void *user, char (*out_id)[33], char (*out_sig)[256], char (*out_api)[256],
+                             char (*out_reg)[33], size_t max);
+typedef void (*srv_got_fn)(void *user, const char *person_id, const tr_jv_t *servers);
+
+static pthread_mutex_t g_srv_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct {
+    tr_nearby_t *n;
+    srv_get_fn get;
+    srv_got_fn got;
+    void *user;
+} g_srv_hooks[16];
+
+void tr_nearby_friend_servers_hook(tr_nearby_t *n, srv_get_fn get, srv_got_fn got, void *user) {
+    if (!n) return;
+    pthread_mutex_lock(&g_srv_mu);
+    size_t free_idx = 16;
+    for (size_t i = 0; i < 16; ++i) {
+        if (g_srv_hooks[i].n == n) {
+            if (!get && !got) g_srv_hooks[i].n = NULL;
+            g_srv_hooks[i].get = get;
+            g_srv_hooks[i].got = got;
+            g_srv_hooks[i].user = user;
+            pthread_mutex_unlock(&g_srv_mu);
+            return;
+        }
+        if (!g_srv_hooks[i].n && free_idx == 16) free_idx = i;
+    }
+    if ((get || got) && free_idx < 16) {
+        g_srv_hooks[free_idx].n = n;
+        g_srv_hooks[free_idx].get = get;
+        g_srv_hooks[free_idx].got = got;
+        g_srv_hooks[free_idx].user = user;
+    }
+    pthread_mutex_unlock(&g_srv_mu);
+}
+
+static bool find_srv_hook(tr_nearby_t *n, srv_get_fn *get, srv_got_fn *got, void **user) {
+    pthread_mutex_lock(&g_srv_mu);
+    bool found = false;
+    for (size_t i = 0; i < 16; ++i) {
+        if (g_srv_hooks[i].n == n) {
+            if (get) *get = g_srv_hooks[i].get;
+            if (got) *got = g_srv_hooks[i].got;
+            if (user) *user = g_srv_hooks[i].user;
+            found = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_srv_mu);
+    return found;
+}
+
 tr_nearby_friends_t *tr_nearby_friends_of(tr_nearby_t *n) { return n->friends; }
 
 static bool removed(tr_nearby_t *n, const char *id) { return n->trust && tr_nearby_trust_removed(n->trust, id); }
 
 bool tr_nearby_is_friend(tr_nearby_t *n, const char *id) {
     return !removed(n, id) && tr_nearby_friends_find(n->friends, id, NULL);
+}
+
+bool tr_nearby_lets_control(tr_nearby_t *n, const char *id) {
+    tr_nearby_friend_t f;
+    return !removed(n, id) && tr_nearby_friends_find(n->friends, id, &f) && f.remote;
 }
 
 /* A person with a paired device is no friend but the owner. A removed device only leaves the match, see
@@ -58,6 +115,26 @@ static char *message(tr_nearby_t *n, const char *op, const char *state, const ch
     }
     if (state) tr_jb_kv_str(&jb, "state", state);
     if (token) tr_jb_kv_str(&jb, "token", token);
+    if (!op || strcmp(op, "card") == 0) {
+        srv_get_fn get = NULL;
+        void *u = NULL;
+        if (find_srv_hook(n, &get, NULL, &u) && get) {
+            char sid[2][33], ssig[2][256], sapi[2][256], sreg[2][33];
+            size_t sc = get(u, sid, ssig, sapi, sreg, 2);
+            if (sc > 0) {
+                tr_jb_kv_arr_begin(&jb, "servers");
+                for (size_t i = 0; i < sc; ++i) {
+                    tr_jb_obj_begin(&jb);
+                    tr_jb_kv_str(&jb, "id", sid[i]);
+                    tr_jb_kv_str(&jb, "signal_url", ssig[i]);
+                    tr_jb_kv_str(&jb, "api_url", sapi[i]);
+                    tr_jb_kv_str(&jb, "region", sreg[i]);
+                    tr_jb_obj_end(&jb);
+                }
+                tr_jb_arr_end(&jb);
+            }
+        }
+    }
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);
 }
@@ -171,6 +248,12 @@ static void on_open(void *user, tr_nearby_channel_t *c, const tr_nearby_service_
                 dropped = tr_nearby_friends_remove(n->friends, keys[i]) || dropped;
             }
         }
+    }
+    if (saved && !strcmp(op, "card") && have) {
+        const tr_jv_t *srvs = tr_jv_get(incoming ? ask->args : answer, "servers");
+        srv_got_fn got = NULL;
+        void *u = NULL;
+        if (srvs && find_srv_hook(n, NULL, &got, &u) && got) got(u, card.id, srvs);
     }
     tr_nearby_channel_close(c, saved ? "ended" : "unavailable"); /* before dropping, which would name another reason */
     if (dropped) tr_nearby_channel_drop_device(n, tr_nearby_channel_device(c));

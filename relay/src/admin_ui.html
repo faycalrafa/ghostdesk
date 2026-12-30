@@ -204,6 +204,20 @@
 
     <section class="card">
       <div class="section-head">
+        <h2>Devices &amp; Usage</h2>
+        <span id="usageChip" class="chip">-</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Mark</th><th>Role</th><th>This Month</th><th>Allocations</th></tr></thead>
+          <tbody id="usageBody"></tbody>
+        </table>
+      </div>
+      <div id="usageEmpty" class="empty">No relay usage recorded this month.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
         <h2>Live Logs</h2>
         <div class="controls">
           <button type="button" data-lvl="" class="lvl-btn active">ALL</button>
@@ -279,6 +293,24 @@
         }
       }
 
+      function renderUsage(u) {
+        const body = byId("usageBody");
+        const empty = byId("usageEmpty");
+        byId("usageChip").textContent = (u.month || "-") + " · " + fmtBytes(u.server_bytes) + " / " + fmtBytes(u.server_limit);
+        body.replaceChildren();
+        const marks = u.marks || [];
+        empty.style.display = marks.length ? "none" : "block";
+        for (const m of marks) {
+          const tr = document.createElement("tr");
+          for (const v of [m.mark, m.role, fmtBytes(m.bytes), String(m.allocations)]) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            tr.appendChild(td);
+          }
+          body.appendChild(tr);
+        }
+      }
+
       function renderLogs() {
         const list = byId("logList");
         list.replaceChildren();
@@ -330,9 +362,10 @@
       async function refresh() {
         try {
           const lvlQuery = levelFilter ? "&level=" + encodeURIComponent(levelFilter) : "";
-          const [stats, nodes, logs] = await Promise.all([
+          const [stats, nodes, usage, logs] = await Promise.all([
             fetchJson("/admin/api/stats"),
             fetchJson("/admin/api/nodes"),
+            fetchJson("/admin/api/usage"),
             fetchJson("/admin/api/logs?limit=250" + lvlQuery)
           ]);
           byId("authBanner").classList.remove("show");
@@ -357,6 +390,7 @@
           byId("sCacheUsed").textContent = c.enabled ? fmtBytes(c.bytes) : "off";
           byId("sCacheLimit").textContent = c.enabled ? "Limit: " + fmtBytes(c.limit) : "CACHE_DIR unset";
           renderNodes(nodes.nodes || []);
+          renderUsage(usage || {});
           cachedLogs = logs.entries || [];
           renderLogs();
           byId("lastUpdate").textContent = "Updated " + new Date().toISOString().slice(11, 19) + "Z";

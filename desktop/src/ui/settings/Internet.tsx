@@ -7,6 +7,7 @@ import { act, copy } from '../act.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { Button } from '../parts/Button.tsx';
+import { Icon } from '../parts/Icon.tsx';
 import { Card, Row } from '../parts/Row.tsx';
 import { SwitchRow } from '../parts/Switch.tsx';
 import { shownName } from '../web.ts';
@@ -60,6 +61,15 @@ export function Internet({ app: { hub, nearby } }: { app: AppState }) {
                 end={<Button icon="copy" onClick={() => void copy(`${user} ${hub.self.code}`)}>{t('desk.copy')}</Button>}
               />
             )}
+          </Card>
+          <Card>
+            <Row
+              icon="node"
+              title={t('desk.servers')}
+              text={String(net.servers?.length ?? 0)}
+              end={<Icon name="forward" size={18} />}
+              onClick={() => go({ setting: 'servers' })}
+            />
           </Card>
           {net.directory && <Directory dir={net.directory} />}
           <Relays list={net.relayList} />

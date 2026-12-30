@@ -223,7 +223,10 @@ static void test_away(void) {
     look(&g_b, g_c.who);
     meet(&g_c, &g_b);
     WAIT(said(&g_b, "later") == 1 && said(&g_b, "look") == 1);
-    assert(media(&g_b, got) == 1 && strcmp(sha, got) == 0 && !shows(&g_b, "look", NULL, "lost"));
+    WAIT(media(&g_b, got) == 1);
+    assert(media(&g_b, got) == 1);
+    assert(strcmp(sha, got) == 0);
+    assert(!shows(&g_b, "look", NULL, "lost"));
     WAIT(arrived(&g_c) == 3);
 
     /* An answer while aa is away is there when it is back, and so is `delivered`. */

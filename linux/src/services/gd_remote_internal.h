@@ -33,6 +33,10 @@ typedef struct {
     pthread_t notice;
     bool noticing;
     atomic_bool quiet; /* ends the notice */
+#ifdef GHOSTDESK_TEST_HOOKS
+    uint64_t ch_id;
+    uint64_t rx_packets;
+#endif
 } in_t;
 
 /* A device that this computer controls, or did */
@@ -45,6 +49,9 @@ typedef struct {
     bool text, pointer, nav, gamepad;
     char need[16];
     int64_t untyped;
+#ifdef GHOSTDESK_TEST_HOOKS
+    uint64_t ch_id;
+#endif
 } out_t;
 
 struct gd_remote {
@@ -61,6 +68,9 @@ struct gd_remote {
     out_t out[OUT_MAX];
     char asked[ASKED_MAX][ID_LEN + 1]; /* friends the owner was asked about */
     size_t asked_next;
+#ifdef GHOSTDESK_TEST_HOOKS
+    uint64_t next_ch_id;
+#endif
 };
 
 /* All that follows: with the lock held. */

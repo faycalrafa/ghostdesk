@@ -1,7 +1,4 @@
-use std::net::SocketAddr;
-
-use tokio::net::UdpSocket;
-
+use crate::client::Reply;
 use crate::logbuf::LogBuffer;
 use crate::metrics::Metrics;
 use crate::stun_wire::{
@@ -29,11 +26,10 @@ fn verify_any(
 
 #[allow(clippy::too_many_arguments)]
 pub async fn check_auth(
-    socket: &UdpSocket,
+    reply: &Reply,
     metrics: &Metrics,
-    logs: &LogBuffer,
+    _logs: &LogBuffer,
     nonce_key: &[u8; 32],
-    client_addr: SocketAddr,
     msg: &StunMessage,
     err_type: u16,
     secrets: &[&str],
@@ -42,47 +38,16 @@ pub async fn check_auth(
     match verify_any(msg, secrets, realm, nonce_key) {
         AuthResult::Ok(key) => Some(key),
         AuthResult::MissingAuth => {
-            send_nonce_err(
-                socket,
-                client_addr,
-                msg,
-                err_type,
-                401,
-                "Unauthorized",
-                realm,
-                nonce_key,
-            )
-            .await;
+            send_nonce_err(reply, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
             None
         }
         AuthResult::StaleNonce => {
-            send_nonce_err(
-                socket,
-                client_addr,
-                msg,
-                err_type,
-                438,
-                "Stale Nonce",
-                realm,
-                nonce_key,
-            )
-            .await;
+            send_nonce_err(reply, msg, err_type, 438, "Stale Nonce", realm, nonce_key).await;
             None
         }
         AuthResult::Unauthorized => {
             metrics.inc_auth_failure();
-            logs.warn("turn", format!("auth failed from {client_addr}"));
-            send_nonce_err(
-                socket,
-                client_addr,
-                msg,
-                err_type,
-                401,
-                "Unauthorized",
-                realm,
-                nonce_key,
-            )
-            .await;
+            send_nonce_err(reply, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
             None
         }
     }
@@ -90,10 +55,9 @@ pub async fn check_auth(
 
 #[allow(clippy::too_many_arguments)]
 pub async fn verify_or_challenge(
-    socket: &UdpSocket,
+    reply: &Reply,
     metrics: &Metrics,
     nonce_key: &[u8; 32],
-    client_addr: SocketAddr,
     msg: &StunMessage,
     err_type: u16,
     secrets: &[&str],
@@ -102,40 +66,19 @@ pub async fn verify_or_challenge(
     match verify_any(msg, secrets, realm, nonce_key) {
         AuthResult::Ok(key) => Some(key),
         AuthResult::StaleNonce => {
-            send_nonce_err(
-                socket,
-                client_addr,
-                msg,
-                err_type,
-                438,
-                "Stale Nonce",
-                realm,
-                nonce_key,
-            )
-            .await;
+            send_nonce_err(reply, msg, err_type, 438, "Stale Nonce", realm, nonce_key).await;
             None
         }
         _ => {
             metrics.inc_auth_failure();
-            send_nonce_err(
-                socket,
-                client_addr,
-                msg,
-                err_type,
-                401,
-                "Unauthorized",
-                realm,
-                nonce_key,
-            )
-            .await;
+            send_nonce_err(reply, msg, err_type, 401, "Unauthorized", realm, nonce_key).await;
             None
         }
     }
 }
 
 pub async fn send_signed_err(
-    socket: &UdpSocket,
-    client_addr: SocketAddr,
+    reply: &Reply,
     txn_id: [u8; 12],
     err_type: u16,
     code: u16,
@@ -145,13 +88,12 @@ pub async fn send_signed_err(
     let resp = StunBuilder::new(err_type, txn_id)
         .attr_error(code, reason)
         .build(Some(key), false);
-    let _ = socket.send_to(&resp, client_addr).await;
+    let _ = reply.send(&resp).await;
 }
 
 #[allow(clippy::too_many_arguments)]
 pub async fn send_nonce_err(
-    socket: &UdpSocket,
-    client_addr: SocketAddr,
+    reply: &Reply,
     msg: &StunMessage,
     err_type: u16,
     code: u16,
@@ -165,5 +107,5 @@ pub async fn send_nonce_err(
         .attr_str(ATTR_REALM, realm)
         .attr_str(ATTR_NONCE, &nonce)
         .build(None, false);
-    let _ = socket.send_to(&resp, client_addr).await;
+    let _ = reply.send(&resp).await;
 }

@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
 
+use crate::access::Role;
 use crate::config::{Config, Mode};
+use crate::limits::Limits;
 use crate::logbuf::{LogBuffer, DEFAULT_LOG_CAPACITY};
 use crate::metrics::Metrics;
 use crate::ports::PortRange;
@@ -30,6 +32,12 @@ pub enum EdgeIn {
         port: u16,
         min: u16,
         max: u16,
+        #[serde(default)]
+        mbit: Option<u64>,
+        #[serde(default)]
+        month_gb: Option<u64>,
+        #[serde(default)]
+        used: Option<u64>,
     },
     Expect {
         txn: String,
@@ -59,8 +67,20 @@ pub enum EdgeOut {
         #[serde(rename = "in")]
         bytes_in: u64,
         out: u64,
+        month: u64,
         flows: Vec<Flow>,
     },
+}
+
+struct StartParams {
+    secret: String,
+    ip: Ipv4Addr,
+    port: u16,
+    min: u16,
+    max: u16,
+    mbit: Option<u64>,
+    month_gb: Option<u64>,
+    used: Option<u64>,
 }
 
 /// Run `MODE=edge`: a STUN/TURN server driven strictly by JSON lines on stdin/stdout.
@@ -76,9 +96,8 @@ pub async fn run_edge(base_config: Config) -> i32 {
         return 2;
     };
 
-    let (secret, public_ip, port, min, max) = start;
-    let range = PortRange::from_opts(Some(min), Some(max));
-    let main_addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let range = PortRange::from_opts(Some(start.min), Some(start.max));
+    let main_addr = SocketAddr::from(([0, 0, 0, 0], start.port));
     let socket = match UdpSocket::bind(main_addr).await {
         Ok(s) => Arc::new(s),
         Err(e) => {
@@ -95,21 +114,29 @@ pub async fn run_edge(base_config: Config) -> i32 {
         }
     };
 
+    let mut limit_cfg = base_config.limit_config();
+    limit_cfg.max_mbit = start.mbit.unwrap_or(base_config.max_mbit).max(1);
+    limit_cfg.month_gb = start.month_gb.unwrap_or(200);
+    let limits = Arc::new(Limits::in_memory(limit_cfg, Role::Public));
+    limits.seed_server_bytes(start.used.unwrap_or(0));
+
     let mut cfg = base_config;
     cfg.mode = Mode::Edge;
     cfg.stun_port = bound_port;
     cfg.turn_secret = None;
-    cfg.session_secret = secret;
-    cfg.node_public_ip = Some(IpAddr::V4(public_ip));
-    cfg.relay_port_min = Some(min);
-    cfg.relay_port_max = Some(max);
-    cfg.allow_loopback_peers = allow_loopback;
+    cfg.session_secret = start.secret;
+    cfg.node_public_ip = Some(IpAddr::V4(start.ip));
+    cfg.relay_port_min = Some(start.min);
+    cfg.relay_port_max = Some(start.max);
+    cfg.allow_private_peers |= allow_loopback; // from the environment only in a test build of the host
     let config = Arc::new(cfg);
 
     let metrics = Arc::new(Metrics::new());
     let logs = Arc::new(LogBuffer::silent(DEFAULT_LOG_CAPACITY));
     let (seen_tx, mut seen_rx) = mpsc::channel::<[u8; 12]>(64);
-    let hooks = Arc::new(TurnHooks::new(seen_tx));
+    let mut hooks = TurnHooks::new(seen_tx);
+    hooks.limits = Some(Arc::clone(&limits));
+    let hooks = Arc::new(hooks);
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
     let turn_task = tokio::spawn(run_turn_server_with_hooks(
@@ -182,6 +209,7 @@ pub async fn run_edge(base_config: Config) -> i32 {
                     allocations: metrics.turn_allocations_active.load(Ordering::Relaxed) as usize,
                     bytes_in: metrics.turn_bytes_in.load(Ordering::Relaxed),
                     out: metrics.turn_bytes_out.load(Ordering::Relaxed),
+                    month: limits.server_month_used(),
                     flows: flow_list,
                 };
                 if write_out(&msg).is_err() {
@@ -202,7 +230,7 @@ pub async fn run_edge(base_config: Config) -> i32 {
 async fn read_start(
     line_rx: &mut mpsc::Receiver<io::Result<String>>,
     allow_loopback: bool,
-) -> Option<(String, Ipv4Addr, u16, u16, u16)> {
+) -> Option<StartParams> {
     let raw = line_rx.recv().await?.ok()?;
     let EdgeIn::Start {
         secret,
@@ -210,6 +238,9 @@ async fn read_start(
         port,
         min,
         max,
+        mbit,
+        month_gb,
+        used,
     } = serde_json::from_str::<EdgeIn>(raw.trim()).ok()?
     else {
         return None;
@@ -228,7 +259,16 @@ async fn read_start(
     if min < 1024 || min > max {
         return None;
     }
-    Some((secret, ipv4, port, min, max))
+    Some(StartParams {
+        secret,
+        ip: ipv4,
+        port,
+        min,
+        max,
+        mbit,
+        month_gb,
+        used,
+    })
 }
 
 fn is_allowed_edge_ip(ip: Ipv4Addr, allow_loopback: bool) -> bool {

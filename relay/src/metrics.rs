@@ -83,8 +83,11 @@ pub struct Metrics {
     pub turn_pps: AtomicU64,
     last_pkt_sample: AtomicU64,
     pub auth_failures: AtomicU64,
+    pub turn_refused: AtomicU64,
+    pub nodes_registered: AtomicU64,
     pub errors: AtomicU64,
     pub ws_connections_active: AtomicU64,
+    pub ws_connections_total: AtomicU64,
     pub ws_messages_total: AtomicU64,
 }
 
@@ -109,8 +112,11 @@ impl Metrics {
             turn_pps: AtomicU64::new(0),
             last_pkt_sample: AtomicU64::new(0),
             auth_failures: AtomicU64::new(0),
+            turn_refused: AtomicU64::new(0),
+            nodes_registered: AtomicU64::new(0),
             errors: AtomicU64::new(0),
             ws_connections_active: AtomicU64::new(0),
+            ws_connections_total: AtomicU64::new(0),
             ws_messages_total: AtomicU64::new(0),
         }
     }
@@ -121,6 +127,14 @@ impl Metrics {
 
     pub fn inc_auth_failure(&self) {
         self.auth_failures.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_refused(&self) {
+        self.turn_refused.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn inc_node_registered(&self) {
+        self.nodes_registered.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn inc_error(&self) {
@@ -146,6 +160,7 @@ impl Metrics {
 
     pub fn ws_opened(&self) {
         self.ws_connections_active.fetch_add(1, Ordering::Relaxed);
+        self.ws_connections_total.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn ws_closed(&self) {
@@ -177,6 +192,20 @@ impl Metrics {
         let pkt_prev = self.last_pkt_sample.swap(pkt_now, Ordering::Relaxed);
         self.turn_pps
             .store(pkt_now.saturating_sub(pkt_prev), Ordering::Relaxed);
+    }
+
+    pub fn hourly_summary(&self) -> serde_json::Value {
+        let bytes = self
+            .turn_bytes_in
+            .load(Ordering::Relaxed)
+            .saturating_add(self.turn_bytes_out.load(Ordering::Relaxed));
+        serde_json::json!({
+            "allocations": self.turn_allocations_total.load(Ordering::Relaxed),
+            "refused": self.turn_refused.load(Ordering::Relaxed),
+            "auth_failures": self.auth_failures.load(Ordering::Relaxed),
+            "connections": self.ws_connections_total.load(Ordering::Relaxed),
+            "bytes": bytes,
+        })
     }
 
     pub fn snapshot(&self) -> MetricsSnapshot {

@@ -5,6 +5,7 @@
 
 #include "gd_masters_list.h"
 #include "gd_net.h"
+#include "gd_servers.h"
 #include "tr_json.h"
 #include "tr_settings.h"
 
@@ -128,6 +129,19 @@ static size_t read_bounded(const char *path, char buf[GD_MASTERS_FILE_MAX + 1]) 
 void gd_masters_load(gd_masters_t *out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
+    gd_server_entry_t srv[GD_SERVERS_MAX];
+    size_t sc = gd_servers_read_file(srv);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (size_t i = 0; i < sc && out->count < GD_MASTERS_MAX; ++i) {
+            if ((pass == 0) != (srv[i].by[0] == '\0')) continue;
+            gd_master_t e = {.tier = 0};
+            snprintf(e.id, sizeof(e.id), "%s", srv[i].id);
+            snprintf(e.signal_url, sizeof(e.signal_url), "%s", srv[i].signal_url);
+            snprintf(e.api_url, sizeof(e.api_url), "%s", srv[i].api_url);
+            snprintf(e.region, sizeof(e.region), "%s", srv[i].region);
+            if (!already_present(out, &e)) out->m[out->count++] = e;
+        }
+    }
     char buf[GD_MASTERS_FILE_MAX + 1], path[1024];
 #if defined(GHOSTDESK_TEST_HOOKS) || defined(TR_NEARBY_TEST_HOOKS)
     const char *env = getenv("GHOSTDESK_TEST_MASTERS");

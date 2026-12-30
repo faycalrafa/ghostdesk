@@ -436,3 +436,48 @@ int gd_cmd_session(int argc, char **argv) {
     printf("Session mode switched to %s.\n", gd_session_mode_str(mode));
     return 0;
 }
+
+int gd_cmd_server(int argc, char **argv) {
+    uint16_t port = parse_port_opt(argc, argv, 7442);
+    const char *verb = argc > 0 ? argv[0] : "list";
+    if (strcmp(verb, "list") == 0) {
+        char *body = gd_local_http_req(port, "GET", "/api/hub/state", NULL);
+        if (!body) { fprintf(stderr, "Lightsout is not running on port %u.\n", (unsigned)port); return 1; }
+        tr_jv_t *root = tr_json_parse(body, strlen(body)); free(body);
+        const tr_jv_t *arr = tr_jv_get(tr_jv_get(tr_jv_get(root, "services"), "net"), "servers");
+        if (!tr_jv_len(arr)) puts("No servers added.");
+        for (size_t i = 0; i < tr_jv_len(arr); ++i) {
+            const tr_jv_t *s = tr_jv_at(arr, i);
+            printf("%s  %s  %s  %s%s\n", tr_jv_str(tr_jv_get(s, "id"), ""), tr_jv_str(tr_jv_get(s, "region"), ""),
+                   tr_jv_str(tr_jv_get(s, "state"), ""), tr_jv_str(tr_jv_get(s, "role"), ""),
+                   tr_jv_str(tr_jv_get(s, "by"), "")[0] ? " (friend)" : "");
+        }
+        tr_json_free(root); return 0;
+    }
+    tr_jb_t jb; tr_jb_init(&jb, 256); tr_jb_obj_begin(&jb);
+    const char *path = NULL;
+    if (strcmp(verb, "add") == 0 && argc >= 2) { path = "/api/hub/net/server-add"; tr_jb_kv_str(&jb, "link", argv[1]); }
+    else if (strcmp(verb, "remove") == 0 && argc >= 2) { path = "/api/hub/net/server-remove"; tr_jb_kv_str(&jb, "id", argv[1]); }
+    else if (strcmp(verb, "people") == 0 && argc >= 2) { path = "/api/hub/net/server-people"; tr_jb_kv_str(&jb, "id", argv[1]); }
+    else if (strcmp(verb, "invite") == 0 && argc >= 2) {
+        int uses = 1, days = 7;
+        for (int i = 2; i + 1 < argc; ++i) {
+            if (strcmp(argv[i], "--uses") == 0) uses = atoi(argv[++i]);
+            else if (strcmp(argv[i], "--days") == 0) days = atoi(argv[++i]);
+        }
+        path = "/api/hub/net/server-invite";
+        tr_jb_kv_str(&jb, "id", argv[1]); tr_jb_kv_int(&jb, "uses", uses); tr_jb_kv_int(&jb, "days", days);
+    } else {
+        tr_jb_free(&jb);
+        fprintf(stderr, "Usage: ghostdesk server <add <link>|list|remove <id>|invite <id>|people <id>> [--port N]\n");
+        return 1;
+    }
+    tr_jb_obj_end(&jb);
+    char *req = tr_jb_take(&jb, NULL), *res = req ? gd_local_http_req_wait(port, "POST", path, req, 10) : NULL;
+    free(req);
+    if (!res) { fprintf(stderr, "Lightsout is not running on port %u.\n", (unsigned)port); return 1; }
+    tr_jv_t *root = tr_json_parse(res, strlen(res));
+    const char *err = tr_jv_str(tr_jv_get(root, "error"), NULL);
+    if (err) fprintf(stderr, "%s\n", err); else puts(res);
+    tr_json_free(root); free(res); return err ? 1 : 0;
+}

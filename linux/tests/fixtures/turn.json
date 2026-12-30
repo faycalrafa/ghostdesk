@@ -1,0 +1,10 @@
+{
+  "rfc": "RFC 5769 section 2.4 Sample IPv4 Response",
+  "password": "VOkJxbRl1RmTxUk/WvJxBt",
+  "txid": "b7e7a701bc34d686fa87dfae",
+  "mapped_ip": "192.0.2.1",
+  "mapped_port": 32853,
+  "message_integrity_offset": 48,
+  "message_integrity": "5d6b58bead94e07eef0dfc1282a2bd0843141028",
+  "message_hex": "0101003c2112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7200002000080001a147e112a643000800145d6b58bead94e07eef0dfc1282a2bd08431410288028000425167a15"
+}

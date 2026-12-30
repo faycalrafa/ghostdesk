@@ -20,6 +20,7 @@ function need(ok: boolean): asserts ok {
 }
 
 const ID = /^[0-9a-f]{16,32}$/;
+const SERVER_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/i;
 const SESSION = /^[0-9A-Za-z_-]{1,63}$/;
 const BASE64 = /^[A-Za-z0-9+/]{4,2048}={0,2}$/;
 const THUMB = /^\/9j\/[A-Za-z0-9+/]*={0,2}$/;
@@ -32,6 +33,11 @@ const FACE_BASE64 = 65_536;
 
 function id(value: unknown): string {
   need(typeof value === 'string' && ID.test(value));
+  return value;
+}
+
+function serverId(value: unknown): string {
+  need(typeof value === 'string' && SERVER_ID.test(value));
   return value;
 }
 
@@ -294,13 +300,15 @@ const BUILDERS: Builders = {
 
   nodeSet: (change) => {
     need(typeof change === 'object' && change !== null);
-    const { on, relay, limit } = change;
-    need(on !== undefined || relay !== undefined || limit !== undefined);
+    const { on, relay, limit, monthGb } = change;
+    need(on !== undefined || relay !== undefined || limit !== undefined || monthGb !== undefined);
     need(limit === undefined || [50, 200, 1000].includes(limit));
+    need(monthGb === undefined || [50, 200, 500].includes(monthGb));
     return hub('node/set', {
       ...(on === undefined ? {} : { on: flag(on) }),
       ...(relay === undefined ? {} : { relay: flag(relay) }),
       ...(limit === undefined ? {} : { limit }),
+      ...(monthGb === undefined ? {} : { monthGb }),
     });
   },
   nodeCheck: () => hub('node/check'),
@@ -321,6 +329,20 @@ const BUILDERS: Builders = {
   netCode: () => post('/api/hub/net/code', {}, 20_000),
   netOpen: (code) => post('/api/hub/net/open', { text: text(code, 1024) }, 20_000),
 
+  serverAdd: (link) => {
+    const value = text(link, 1024).trim();
+    need(value.startsWith('lightsout://server?'));
+    return hub('net/server-add', { link: value });
+  },
+  serverRemove: (server) => hub('net/server-remove', { id: serverId(server) }),
+  serverFriends: (server, on) => hub('net/server-friends', { id: serverId(server), on: flag(on) }),
+  serverPeople: (server) => hub('net/server-people', { id: serverId(server) }),
+  serverInvite: (server, uses, days) => hub('net/server-invite', {
+    id: serverId(server), uses: whole(uses, 1, 50), days: whole(days, 1, 90),
+  }),
+  serverUninvite: (server, code) => hub('net/server-uninvite', { id: serverId(server), code: text(code, 64) }),
+  serverDrop: (server, device) => hub('net/server-drop', { id: serverId(server), device: id(device) }),
+
   directOn: (on) => post('/api/direct', { enabled: flag(on) }),
   directPort: (port) => post('/api/direct', { port: whole(port, 1024, 65535) }),
   directCode: () => post('/api/direct', { rotate: true }),
@@ -335,7 +357,10 @@ const BUILDERS: Builders = {
 };
 
 /** The calls whose whole answer the page reads. */
-const ANSWERED: readonly string[] = ['qrShow', 'netFind', 'netCode', 'netOpen', 'nodeLog', 'nodeTraffic'];
+const ANSWERED: readonly string[] = [
+  'qrShow', 'netFind', 'netCode', 'netOpen', 'nodeLog', 'nodeTraffic',
+  'serverAdd', 'serverPeople', 'serverInvite',
+];
 
 /** What of an answer goes to the page: the new session code and the like come with the status. */
 export function shownAnswer(name: string, result: unknown): unknown {

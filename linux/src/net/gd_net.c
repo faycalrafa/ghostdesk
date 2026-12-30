@@ -50,6 +50,7 @@ void gd_net_wake(struct gd_net *net) { (void)eventfd_write(net->wake_fd, 1); }
 
 static void op_send(void *user, const lo_addr_t *to, const uint8_t *data, size_t len) {
     struct gd_net *net = user;
+    if (to->via == 0) gd_net_relay_udp_out(net, to);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(to->port)};
     memcpy(&a.sin_addr, to->ip, 4);
     if (net->udp >= 0) (void)sendto(net->udp, data, len, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&a, sizeof(a));
@@ -70,6 +71,8 @@ static void op_outside(void *user, const lo_addr_t *addr) {
     (void)addr;
     net->publish_ms = tr_nearby_now_ms() + PUBLISH_AFTER_MS;
     net->news = true;
+    gd_net_link_moved(net);
+    for (size_t i = 0; i < net->ws_count; ++i) gd_net_ws_check(net->ws[i]); /* a router that starts anew forgets them */
 }
 
 static bool open_udp(struct gd_net *net) {
@@ -110,6 +113,7 @@ void gd_net_deactivate(struct gd_net *net) {
     if (!net->active) return;
     gd_net_save_nodes(net);
     gd_net_people_clear(net);
+    gd_net_relay_stop(net);
     for (size_t i = 0; i < net->ws_count; ++i) gd_net_ws_free(net->ws[i]);
     net->ws_count = 0;
     for (size_t i = 0; i < NET_SERVERS; ++i) {
@@ -132,7 +136,8 @@ void gd_net_deactivate(struct gd_net *net) {
 static void activate(struct gd_net *net) {
     const char *test = gd_net_test_servers();
     const lo_net_ops_t ops = {.send = op_send, .random = gd_net_random, .unix_time = op_time, .outside = op_outside,
-                              .user = net, .local_ok = test != NULL};
+                              .user = net, .local_ok = test != NULL, .relay = gd_net_relay_event,
+                              .tunnel = gd_net_relay_tunnel_out, .want_way = gd_net_link_want_way};
     if (!open_udp(net) || !(net->lo = lo_net_new(&ops))) {
         if (net->udp >= 0) close(net->udp);
         net->udp = -1;
@@ -195,6 +200,7 @@ static void addresses(struct gd_net *net) {
     net->publish_ms = tr_nearby_now_ms() + PUBLISH_AFTER_MS;
     for (size_t i = 0; i < NET_TARGETS; ++i) net->target[i].lookup_ms = net->target[i].knock_ms = 0;
     for (size_t i = 0; i < net->ws_count; ++i) gd_net_ws_again(net->ws[i]);
+    gd_net_relay_net_changed(net);
     gd_dir_network_changed(net->dir);
 }
 
@@ -253,6 +259,7 @@ static void tick(struct gd_net *net, int64_t now) {
         gd_net_save_nodes(net);
     }
     gd_net_send_outbox(net, now);
+    gd_net_relay_tick(net, now);
 }
 
 /* ---- what leaves the lock ---- */
@@ -350,8 +357,8 @@ void *gd_net_main(void *arg) {
     tr_nearby_t *engine = net->n;
     uint8_t *packet = malloc(2048);
     while (packet) {
-        struct pollfd p[3 + NET_RELAYS + NET_LINKS] = {{.fd = engine->stop_fd, .events = POLLIN},
-                                                       {.fd = net->wake_fd, .events = POLLIN}};
+        struct pollfd p[4 + NET_RELAYS + NET_LINKS] = {{.fd = engine->stop_fd, .events = POLLIN},
+                                                        {.fd = net->wake_fd, .events = POLLIN}};
         int timeout = -1; /* off: only the switch wakes it */
         pthread_mutex_lock(&net->mu);
         settle(net);
@@ -360,18 +367,19 @@ void *gd_net_main(void *arg) {
             tick(net, now);
             for (size_t i = 0; i < NET_LINKS; ++i) gd_net_link_pump(net, &net->link[i], now);
             int64_t next = lo_net_tick(net->lo, now);
-            timeout = next - now > 200 ? 200 : (int)(next - now);
+            timeout = gd_net_relay_pending(net) ? 0 : next - now > 200 ? 200 : (int)(next - now);
         } else if (net->on) {
             timeout = 2000; /* waits for an account */
         }
         p[2] = (struct pollfd){.fd = net->udp, .events = POLLIN};
+        gd_net_relay_poll(net, &p[3]);
         for (size_t i = 0; i < NET_RELAYS; ++i) {
-            if (i < net->ws_count) gd_net_ws_poll(net->ws[i], &p[3 + i]);
-            else p[3 + i].fd = -1;
+            if (i < net->ws_count) gd_net_ws_poll(net->ws[i], &p[4 + i]);
+            else p[4 + i].fd = -1;
         }
         for (size_t i = 0; i < NET_LINKS; ++i) {
             const net_link_t *l = &net->link[i];
-            struct pollfd *q = &p[3 + NET_RELAYS + i];
+            struct pollfd *q = &p[4 + NET_RELAYS + i];
             *q = (struct pollfd){.fd = l->used && l->stream && !l->close_ms ? l->fd : -1};
             if (q->fd < 0) continue;
             if (!l->in_len && lo_stream_want_write(l->stream)) q->events |= POLLIN;
@@ -383,7 +391,7 @@ void *gd_net_main(void *arg) {
         net->state = state;
         pthread_mutex_unlock(&net->mu);
         deferred(net);
-        (void)poll(p, 3 + NET_RELAYS + NET_LINKS, timeout);
+        (void)poll(p, 4 + NET_RELAYS + NET_LINKS, timeout);
         if (p[0].revents) break;
         if (p[1].revents) {
             eventfd_t drained;
@@ -398,10 +406,12 @@ void *gd_net_main(void *arg) {
             if (n <= 0) break;
             lo_addr_t from = {.port = ntohs(a.sin_port)};
             memcpy(from.ip, &a.sin_addr, 4);
+            gd_net_relay_udp_in(net, &from);
             lo_net_input(net->lo, packet, (size_t)n, &from, now);
         }
+        if (net->active && net->on) gd_net_relay_step(net, p[3].revents, now);
         for (size_t i = 0; net->active && net->on && i < net->ws_count; ++i) {
-            gd_net_ws_step(net->ws[i], p[3 + i].revents, now);
+            gd_net_ws_step(net->ws[i], p[4 + i].revents, now);
         }
         pthread_mutex_unlock(&net->mu);
     }

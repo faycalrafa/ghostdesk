@@ -16,8 +16,8 @@ android {
         applicationId = "com.ghostdesk.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "3.4.0"
+        versionCode = 30
+        versionName = "3.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -92,6 +92,8 @@ android {
         getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/castAssets").get().asFile)
         // The viewer's own gamepad, shown by the remote.
         getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/padAssets").get().asFile)
+        // The compiled master list (R16), shared with relay/.
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/mastersAssets").get().asFile)
     }
 
     testOptions {
@@ -115,7 +117,11 @@ val padAssets by tasks.registering(Sync::class) {
     }
     into(layout.buildDirectory.dir("generated/padAssets/padroot"))
 }
-tasks.named("preBuild") { dependsOn(castAssets, padAssets) }
+val mastersAssets by tasks.registering(Copy::class) {
+    from("../../relay/masters.json")
+    into(layout.buildDirectory.dir("generated/mastersAssets"))
+}
+tasks.named("preBuild") { dependsOn(castAssets, padAssets, mastersAssets) }
 
 kotlin {
     jvmToolchain(17)

@@ -229,19 +229,27 @@ private fun wayName(route: NearbyRoute): String = when (route.kind) {
     NearbyRouteKind.TAILNET -> "Tailscale"
     NearbyRouteKind.REACH -> when {
         route.via.isNotEmpty() -> "Through ${nearbyPlain(route.through)}"
+        route.relay == "relay443" -> "Through a relay (port 443)"
+        route.relay == "relay" -> "Through a relay"
         route.wan -> "Internet"
         else -> "Behind the router"
     }
     NearbyRouteKind.BLUETOOTH -> "Bluetooth"
 }
 
-/** The order of a person's ways: network, direct, Tailscale, Internet, router, through another, Bluetooth. */
+/** The order of a person's ways: network, direct, Tailscale, Internet, router, relay, relay443, through another, Bluetooth. */
 private fun wayRank(route: NearbyRoute): Int = when (route.kind) {
     NearbyRouteKind.LAN -> if (route.outer) 4 else 0
     NearbyRouteKind.DIRECT -> 1
     NearbyRouteKind.TAILNET -> 2
-    NearbyRouteKind.REACH -> if (route.via.isNotEmpty()) 5 else if (route.wan) 3 else 4
-    NearbyRouteKind.BLUETOOTH -> 6
+    NearbyRouteKind.REACH -> when {
+        route.via.isNotEmpty() -> 7
+        route.relay == "relay443" -> 6
+        route.relay == "relay" -> 5
+        route.wan -> 3
+        else -> 4
+    }
+    NearbyRouteKind.BLUETOOTH -> 8
 }
 
 /** The way to [device], for its card; null when it is not in reach. */

@@ -200,6 +200,12 @@ static void edge_cb(void *user, const char *type, const tr_jv_t *msg) {
         n->edge_ready = n->edge_port > 0; n->edge_delay_ms = 0; n->wan_reg_dirty = true;
     } else if (strcmp(type, "stats") == 0) {
         n->edge_allocs = (int)tr_jv_i64(tr_jv_get(msg, "allocations"), 0);
+        const tr_jv_t *mv = tr_jv_get(msg, "month");
+        if (mv) {
+            gd_node_usage_roll(n);
+            int64_t m = tr_jv_i64(mv, -1);
+            if (m >= 0) n->month_bytes = (uint64_t)m;
+        }
         gd_node_traffic_stats(n, msg);
     } else if (strcmp(type, "seen") == 0) {
         if (n->chal_active && strcmp(tr_jv_str(tr_jv_get(msg, "txn"), ""), n->chal_txn) == 0) {
@@ -270,7 +276,7 @@ void gd_node_wan_apply_check(gd_node_t *n) {
     } else if (n->relay && !gd_node_chore_allowed(&n->check, true)) {
         gd_node_log(&n->log, "unfit", NULL, NULL, gd_node_chore_fail_id(&n->check, true), -1); next_relay = false;
     }
-    if (next_on != n->on || next_relay != n->relay) (void)gd_node_set(n, next_on, next_relay, n->limit);
+    if (next_on != n->on || next_relay != n->relay) (void)gd_node_set(n, next_on, next_relay, n->limit, n->month_gb);
     n->wan_reg_dirty = true;
 }
 
@@ -287,7 +293,7 @@ static void record_edge_death(gd_node_t *n, int64_t now) {
     for (int i = 0; i < 3; ++i)
         if (n->edge_deaths[i] > 0 && now - n->edge_deaths[i] <= EDGE_DEATH_WINDOW_MS) ++recent;
     if (recent >= 3) {
-        gd_node_log(&n->log, "unfit", NULL, NULL, "program", -1); (void)gd_node_set(n, n->on, false, n->limit);
+        gd_node_log(&n->log, "unfit", NULL, NULL, "program", -1); (void)gd_node_set(n, n->on, false, n->limit, n->month_gb);
     } else {
         n->edge_delay_ms = n->edge_delay_ms ? n->edge_delay_ms * 2 : 5000;
         if (n->edge_delay_ms > 300000) n->edge_delay_ms = 300000;
@@ -308,7 +314,13 @@ static void manage_edge(gd_node_t *n, const char *cur_ip, bool has_ip, int64_t n
     if (n->relay && !n->edge && has_ip && now >= n->edge_retry_ms) {
         const char *prog = gd_edge_program(); uint8_t rnd[32];
         if (prog && RAND_bytes(rnd, sizeof(rnd)) == 1) {
-            conf = (gd_edge_conf_t){.program = prog, .port = EDGE_PORT_DEFAULT, .min_port = EDGE_PORT_MIN, .max_port = EDGE_PORT_MAX};
+            int mbit = (n->check_done && n->check.mbit > 0) ? (int)(n->check.mbit + 0.5) : 200;
+            if (mbit < 1) mbit = 1;
+            gd_node_usage_roll(n);
+            conf = (gd_edge_conf_t){
+                .program = prog, .port = EDGE_PORT_DEFAULT, .min_port = EDGE_PORT_MIN, .max_port = EDGE_PORT_MAX,
+                .mbit = mbit, .month_gb = n->month_gb > 0 ? n->month_gb : 200, .used = n->month_bytes,
+            };
             snprintf(conf.ip, sizeof(conf.ip), "%s", cur_ip);
             for (size_t i = 0; i < 32; ++i) snprintf(conf.secret + i * 2, 3, "%02x", rnd[i]);
             memcpy(n->edge_secret, conf.secret, sizeof(n->edge_secret));
@@ -330,6 +342,8 @@ static void manage_edge(gd_node_t *n, const char *cur_ip, bool has_ip, int64_t n
 void gd_node_wan_stop(gd_node_t *n) {
     gd_edge_t *edge = n->edge; n->edge = NULL; explicit_bzero(n->edge_secret, sizeof(n->edge_secret));
     if (edge) gd_edge_stop(edge);
+    gd_node_usage_roll(n);
+    gd_node_usage_save(n->dir, n->month_ym, n->month_bytes);
     free(n->chal_block); n->chal_block = NULL; free_wan_rx(n); gd_node_fetch_clear(n); gd_node_traffic_free(n);
 }
 
@@ -341,9 +355,15 @@ void gd_node_wan_tick(gd_node_t *n) {
     char cur_ip[64] = "", chal_id[17] = "", chal_sha[65] = "";
     if (has_ip) (void)inet_ntop(AF_INET, ip4, cur_ip, sizeof(cur_ip));
     int64_t now = tr_nearby_now_ms(), wall = gd_node_wall_ms();
-    bool run_check = false, chal_timeout = false, chal_has_sha = false, send_out = false;
+    bool run_check = false, chal_timeout = false, chal_has_sha = false, send_out = false, save_usage = false;
+    char save_ym[8] = ""; uint64_t save_bytes = 0;
     tr_jb_t out; tr_jb_init(&out, 256);
     pthread_mutex_lock(&n->mu);
+    gd_node_usage_roll(n);
+    if (now - n->month_save_ms >= 60000) {
+        n->month_save_ms = now; save_usage = true;
+        memcpy(save_ym, n->month_ym, sizeof(save_ym)); save_bytes = n->month_bytes;
+    }
     if (n->check_done && n->check.at_ms != n->wan_applied_check_at) gd_node_wan_apply_check(n);
     if (n->check_auto_pending && !n->check_done && !n->check_running && now - n->start_ms >= WAN_LEGACY_CHECK_MS) {
         n->check_auto_pending = false; run_check = true;
@@ -360,6 +380,7 @@ void gd_node_wan_tick(gd_node_t *n) {
     }
     if (n->wan_rx && now - n->wan_rx_ms >= WAN_RX_TIMEOUT_MS) free_wan_rx(n);
     pthread_mutex_unlock(&n->mu);
+    if (save_usage) gd_node_usage_save(n->dir, save_ym, save_bytes);
     if (run_check) (void)gd_node_check_run(n);
     if (chal_timeout) send_chal_ok(d, chal_id, false, chal_has_sha, chal_sha);
     manage_edge(n, cur_ip, has_ip, now);

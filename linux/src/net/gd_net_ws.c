@@ -22,6 +22,8 @@
 #define IN_CAP (LO_NOSTR_MSG_MAX + 16)
 #define OUT_CAP (512 * 1024)
 #define FIRST_RETRY_MS 5000
+#define STEADY_MS 10000
+#define AT_ONCE_MS 250
 #define LONGEST_RETRY_MS (10 * 60 * 1000)
 #define OPEN_MS 15000
 #define PING_MS 60000
@@ -122,23 +124,26 @@ struct gd_net_ws {
     uint16_t port;
     const char *path; /* into url */
     gd_net_ws_fn fn;
+    gd_net_ws_data_fn data_fn;
     void *user;
     int state, fd;
     gd_net_name_t *name;
     SSL_CTX *ctx;
     SSL *ssl;
     bool want_write; /* of the handshake */
+    uint8_t message_op;
     int64_t retry_ms, delay_ms, began_ms, heard_ms, ping_ms;
     char accept[32];
     uint8_t *in, *out, *message;
     size_t in_len, out_len, message_len;
 };
 
-gd_net_ws_t *gd_net_ws_new(const char *url, gd_net_ws_fn fn, void *user) {
+static gd_net_ws_t *ws_alloc(const char *url, gd_net_ws_fn fn, gd_net_ws_data_fn data_fn, void *user) {
     gd_net_ws_t *w = calloc(1, sizeof(*w));
     if (!w) return NULL;
     snprintf(w->url, sizeof(w->url), "%s", url);
     w->fn = fn;
+    w->data_fn = data_fn;
     w->user = user;
     w->fd = -1;
     w->in = malloc(IN_CAP);
@@ -156,6 +161,12 @@ gd_net_ws_t *gd_net_ws_new(const char *url, gd_net_ws_fn fn, void *user) {
     return w;
 }
 
+gd_net_ws_t *gd_net_ws_new(const char *url, gd_net_ws_fn fn, void *user) { return ws_alloc(url, fn, NULL, user); }
+
+gd_net_ws_t *gd_net_ws_new_data(const char *url, gd_net_ws_data_fn fn, void *user) {
+    return ws_alloc(url, NULL, fn, user);
+}
+
 static void close_now(gd_net_ws_t *w) {
     if (w->ssl) SSL_free(w->ssl);
     w->ssl = NULL;
@@ -164,12 +175,19 @@ static void close_now(gd_net_ws_t *w) {
     gd_net_name_drop(w->name);
     w->name = NULL;
     w->in_len = w->out_len = w->message_len = 0;
+    w->message_op = 0;
     w->state = WS_WAIT;
     ERR_clear_error();
 }
 
 static void failed(gd_net_ws_t *w, int64_t now_ms) {
+    /* One that worked is tried again at once: a router that lost its table breaks it, not the relay. */
+    const bool worked = w->state == WS_OPEN && now_ms - w->began_ms >= STEADY_MS;
     close_now(w);
+    if (worked) {
+        w->retry_ms = now_ms + AT_ONCE_MS + now_ms % AT_ONCE_MS; /* not all of them together */
+        return;
+    }
     w->delay_ms = w->delay_ms ? w->delay_ms * 2 : FIRST_RETRY_MS;
     if (w->delay_ms > LONGEST_RETRY_MS) w->delay_ms = LONGEST_RETRY_MS;
     w->retry_ms = now_ms + w->delay_ms;
@@ -190,6 +208,8 @@ void gd_net_ws_again(gd_net_ws_t *w) {
     w->delay_ms = 0;
     w->retry_ms = 0;
 }
+
+void gd_net_ws_check(gd_net_ws_t *w) { w->ping_ms = INT64_MIN / 2; }
 
 bool gd_net_ws_open(const gd_net_ws_t *w) { return w->state == WS_OPEN; }
 
@@ -225,6 +245,10 @@ static bool put_frame(gd_net_ws_t *w, uint8_t opcode, const uint8_t *data, size_
 
 bool gd_net_ws_send(gd_net_ws_t *w, const char *text, size_t len) {
     return w->state == WS_OPEN && put_frame(w, 1, (const uint8_t *)text, len);
+}
+
+bool gd_net_ws_send_data(gd_net_ws_t *w, const uint8_t *data, size_t len) {
+    return w && w->state == WS_OPEN && put_frame(w, 2, data, len);
 }
 
 size_t gd_net_ws_room(const gd_net_ws_t *w) {
@@ -288,14 +312,19 @@ static bool take_frames(gd_net_ws_t *w) {
         if (opcode == 8) return false;
         if (opcode == 9) {
             if (len > 125 || !put_frame(w, 10, body, (size_t)len)) return false;
-        } else if (opcode <= 1) {
+        } else if (opcode <= 2) {
+            if (opcode == 2 && !w->data_fn) return false;
+            if (opcode == 0 ? !w->message_op : w->message_op != 0) return false;
+            if (opcode) w->message_op = opcode;
             if (w->message_len + len > LO_NOSTR_MSG_MAX) return false;
             memcpy(w->message + w->message_len, body, (size_t)len);
             w->message_len += (size_t)len;
             if (p[0] & 0x80) {
-                w->message[w->message_len] = '\0';
-                w->fn(w->user, w, (const char *)w->message, w->message_len);
+                if (w->message_op == 1) w->message[w->message_len] = '\0';
+                if (w->data_fn) w->data_fn(w->user, w, w->message_op, w->message, w->message_len);
+                else w->fn(w->user, w, (const char *)w->message, w->message_len);
                 w->message_len = 0;
+                w->message_op = 0;
             }
         }
         at += head + (size_t)len;
@@ -350,7 +379,8 @@ static bool move_bytes(gd_net_ws_t *w, int64_t now_ms) {
             w->state = WS_OPEN;
             w->delay_ms = 0;
             w->ping_ms = now_ms;
-            w->fn(w->user, w, NULL, 0);
+            if (w->data_fn) w->data_fn(w->user, w, 0, NULL, 0);
+            else w->fn(w->user, w, NULL, 0);
         }
         if (w->state == WS_OPEN && !take_frames(w)) return false;
     }

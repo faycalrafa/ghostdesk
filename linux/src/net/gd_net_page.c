@@ -4,7 +4,9 @@
 #define GD_NET_INTERNAL
 #include "gd_dir.h"
 #include "gd_net.h"
+#include "gd_servers.h"
 
+#include "MiniQr.h"
 #include "tr_settings.h"
 
 #include <errno.h>
@@ -139,8 +141,10 @@ void gd_net_state(void *self, tr_jb_t *jb) {
     size_t count = net->relay_count ? net->relay_count : sizeof(k_relays) / sizeof(k_relays[0]);
     for (size_t i = 0; i < count; ++i) tr_jb_str(jb, gd_net_relay(net, i));
     tr_jb_arr_end(jb);
+    gd_net_relay_state(net, jb);
     pthread_mutex_unlock(&net->mu);
     gd_dir_state(net->dir, jb);
+    gd_servers_state(gd_dir_servers(net->dir), jb);
 }
 
 static int fail(int status, const char *why, char *err, size_t cap) {
@@ -224,12 +228,97 @@ static int find(struct gd_net *net, const tr_jv_t *body, tr_jb_t *out, char *err
     return status;
 }
 
+static bool send_to_server(void *user, const char *url, const char *json, size_t len) {
+    return gd_dir_send_to(user, url, json, len);
+}
+
+static size_t pct_encode(const char *in, char *out, size_t cap) {
+    static const char hex[] = "0123456789ABCDEF";
+    size_t o = 0;
+    for (const unsigned char *p = (const unsigned char *)in; *p; ++p) {
+        unsigned char c = *p;
+        bool safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                    c == '-' || c == '_' || c == '.' || c == '~';
+        if (safe) {
+            if (o + 1 >= cap) return 0;
+            out[o++] = (char)c;
+        } else {
+            if (o + 3 >= cap) return 0;
+            out[o++] = '%';
+            out[o++] = hex[c >> 4];
+            out[o++] = hex[c & 0xf];
+        }
+    }
+    if (cap) out[o] = '\0';
+    return o;
+}
+
+static void add_invite_link_qr(gd_servers_t *srv, const char *id, tr_jb_t *out) {
+    char url[256] = "", enc[768] = "", link[1024] = "";
+    if (!out->buf || !out->len || !gd_servers_find_url(srv, id, url)) return;
+    tr_jv_t *v = tr_json_parse(out->buf, out->len);
+    const char *code = tr_jv_str(tr_jv_get(v, "code"), "");
+    int64_t till = tr_jv_i64(tr_jv_get(v, "till"), 0);
+    if (!code[0] || !pct_encode(url, enc, sizeof(enc))) {
+        tr_json_free(v);
+        return;
+    }
+    int n = snprintf(link, sizeof(link), "lightsout://server?v=1&u=%s&c=%s", enc, code);
+    uint8_t qr[MINIQR_BUF_LEN];
+    if (n <= 0 || (size_t)n >= sizeof(link) || !miniqr_encode((const uint8_t *)link, (size_t)n, qr)) {
+        tr_json_free(v);
+        return;
+    }
+    tr_jb_t next;
+    tr_jb_init(&next, 1024);
+    tr_jb_obj_begin(&next);
+    tr_jb_kv_str(&next, "type", "invite");
+    tr_jb_kv_str(&next, "code", code);
+    tr_jb_kv_int(&next, "till", till);
+    tr_jb_kv_str(&next, "link", link);
+    tr_jb_kv_arr_begin(&next, "rows");
+    const int size = miniqr_getSize(qr);
+    for (int y = 0; y < size; ++y) {
+        char row[MINIQR_MAX_SIZE + 1] = "";
+        for (int x = 0; x < size; ++x) row[x] = miniqr_getModule(qr, x, y) ? '1' : '0';
+        tr_jb_str(&next, row);
+    }
+    tr_jb_arr_end(&next);
+    tr_jb_obj_end(&next);
+    tr_json_free(v);
+    tr_jb_free(out);
+    *out = next;
+}
+
 int gd_net_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap) {
     struct gd_net *net = self;
     if (strcmp(action, "set") == 0) return set(net, body, err, cap);
     if (strcmp(action, "find") == 0) return find(net, body, out, err, cap);
     if (strcmp(action, "code") == 0) return gd_net_code(net, out, err, cap);
     if (strcmp(action, "open") == 0) return gd_net_open(net, body, out, err, cap);
+    gd_servers_t *srv = gd_dir_servers(net->dir);
+    if (srv && strcmp(action, "server-add") == 0) {
+        int rc = gd_servers_add(srv, tr_jv_str(tr_jv_get(body, "link"), ""), out, err, cap);
+        if (rc == 200) gd_dir_reload_masters(net->dir);
+        return rc;
+    }
+    if (srv && strcmp(action, "server-remove") == 0) {
+        int rc = gd_servers_remove(srv, tr_jv_str(tr_jv_get(body, "id"), ""), err, cap);
+        if (rc == 200) gd_dir_reload_masters(net->dir);
+        return rc;
+    }
+    if (srv && strcmp(action, "server-friends") == 0) {
+        const tr_jv_t *on = tr_jv_get(body, "on");
+        if (!tr_jv_is_bool(on)) return fail(400, "Invalid request.", err, cap);
+        return gd_servers_set_friends(srv, tr_jv_str(tr_jv_get(body, "id"), ""), tr_jv_bool(on, false), err, cap);
+    }
+    if (srv && (strncmp(action, "server-", 7) == 0)) {
+        int rc = gd_servers_cmd(srv, action, body, out, err, cap, send_to_server, net->dir);
+        if (rc == 200 && strcmp(action, "server-invite") == 0) {
+            add_invite_link_qr(srv, tr_jv_str(tr_jv_get(body, "id"), ""), out);
+        }
+        return rc;
+    }
     return fail(404, "Endpoint not implemented", err, cap);
 }
 /* ---- life ---- */
@@ -253,6 +342,7 @@ gd_net_t *gd_net_new(tr_nearby_t *n, tr_nearby_trust_t *trust, void (*changed)(v
     pthread_condattr_destroy(&attr);
     load(net);
     net->dir = gd_dir_new(net, n, changed, user);
+    gd_net_relay_init(net);
     if (!tr_nearby_spawn(n, gd_net_main, net)) fprintf(stderr, "Internet: no thread\n");
     return net;
 }
@@ -290,6 +380,7 @@ bool gd_net_on(gd_net_t *net) {
 }
 
 gd_dir_t *gd_net_dir(gd_net_t *net) { return net ? net->dir : NULL; }
+tr_nearby_trust_t *gd_net_trust(struct gd_net *net) { return net ? net->trust : NULL; }
 
 bool gd_net_outside(gd_net_t *net, uint8_t ip[4], uint16_t *port) {
     if (!net) return false;

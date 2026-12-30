@@ -404,7 +404,7 @@ async fn stun_binding_and_turn_blind_relay_udp() {
 }
 
 #[tokio::test]
-async fn websocket_register_discover_and_signal() {
+async fn websocket_register_works_and_removed_messages_rejected() {
     let state = make_state(Config::test_default(Mode::Signal));
     let app = build_http_router(Arc::clone(&state));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -436,41 +436,21 @@ async fn websocket_register_discover_and_signal() {
     let ack: serde_json::Value =
         serde_json::from_str(&ws_a.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
     assert_eq!(ack["type"], "registered");
-    state.registry.set_listed("edge-eu-1", "relay", true, 100);
+    assert_eq!(state.metrics.nodes_registered.load(std::sync::atomic::Ordering::Relaxed), 1);
 
-    // Discover from ws_b
-    ws_b.send(Message::Text(
-        serde_json::json!({ "type": "discover", "region": "eu-west", "limit": 3 })
-            .to_string()
-            .into(),
-    ))
-    .await
-    .unwrap();
-    let cand: serde_json::Value =
-        serde_json::from_str(&ws_b.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
-    assert_eq!(cand["type"], "candidates");
-    assert_eq!(cand["endpoints"][0], "198.51.100.7:3478");
-
-    // Join & blind signal forwarding
-    ws_a.send(Message::Text(r#"{"type":"join","peer_id":"host"}"#.into()))
-        .await
-        .unwrap();
-    ws_b.send(Message::Text(r#"{"type":"join","peer_id":"client"}"#.into()))
-        .await
-        .unwrap();
-    let _ = ws_a.next().await;
-    let _ = ws_b.next().await;
-
-    ws_b.send(Message::Text(
-        r#"{"type":"signal","to":"host","payload":{"opaque":"sdp-offer"}}"#.into(),
-    ))
-    .await
-    .unwrap();
-    let fwd: serde_json::Value =
-        serde_json::from_str(&ws_a.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
-    assert_eq!(fwd["type"], "signal");
-    assert_eq!(fwd["from"], "client");
-    assert_eq!(fwd["payload"]["opaque"], "sdp-offer");
+    // Removed legacy messages return "invalid json message"
+    for removed in [
+        r#"{"type":"discover","region":"eu-west","limit":3}"#,
+        r#"{"type":"join","peer_id":"host"}"#,
+        r#"{"type":"signal","to":"host","payload":{"opaque":"sdp-offer"}}"#,
+        r#"{"type":"unknown_future_msg"}"#,
+    ] {
+        ws_b.send(Message::Text(removed.into())).await.unwrap();
+        let err: serde_json::Value =
+            serde_json::from_str(&ws_b.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+        assert_eq!(err["type"], "error");
+        assert_eq!(err["error"], "invalid json message");
+    }
 
     server.abort();
 }

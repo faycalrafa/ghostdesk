@@ -28,6 +28,9 @@ void gd_call_test_advance(int64_t ms) { atomic_fetch_add(&g_ahead_ms, ms); }
 
 bool gd_call_can_ring(void) {
 #ifdef GHOSTDESK_HEADLESS_ONLY
+#if defined(GHOSTDESK_TEST_HOOKS) || defined(TR_NEARBY_TEST_HOOKS)
+    if (getenv("GHOSTDESK_TEST_CALL")) return true;
+#endif
     return false;
 #else
     return access(g_program, X_OK) == 0;

@@ -31,14 +31,15 @@ net_link_t *gd_net_link_new(struct gd_net *net, const uint8_t n[8], const char *
         l->net = net;
         l->used = true;
         l->knocker = knocker;
-        l->handed = l->dead = l->answered = false;
-        l->meets = 0;
+        l->handed = l->dead = l->answered = l->peer_many = l->want_way = l->way_relay = false;
+        l->meets = l->ep_count = 0;
         l->stream = NULL;
         l->fd = l->engine_fd = -1;
         l->out_at = l->out_len = l->in_at = l->in_len = 0;
         l->made_ms = tr_nearby_now_ms();
         l->resend_ms = l->made_ms + NET_RESEND_MS;
-        l->close_ms = 0;
+        l->close_ms = l->way_ms = l->here_ms = 0;
+        l->plain = false;
         memcpy(l->n, n, 8);
         snprintf(l->id, sizeof(l->id), "%s", id);
         l->name[0] = l->user[0] = '\0';
@@ -73,10 +74,36 @@ static void met(void *user, const lo_addr_t *found) {
     l->fd = pair[0];
     l->engine_fd = pair[1];
     l->handed = true;
+    if (l->peer_many) lo_stream_ways(l->stream, l->ep, (size_t)l->ep_count);
     fprintf(stderr, "Internet: a device was met\n");
 }
 
+void gd_net_link_want_way(void *user, lo_stream_t *s) {
+    struct gd_net *net = user;
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        net_link_t *l = &net->link[i];
+        if (!l->used || l->dead || l->stream != s) continue;
+        l->want_way = l->way_relay = true;
+        l->way_ms = tr_nearby_now_ms() + 1000;
+        gd_net_relay_other(net);
+        return;
+    }
+}
+
+void gd_net_link_moved(struct gd_net *net) {
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        const net_link_t *l = &net->link[i];
+        if (l->used && l->stream && !l->dead && l->peer_many) lo_stream_ways(l->stream, NULL, 0);
+    }
+}
+
 void gd_net_link_meet(struct gd_net *net, net_link_t *l, const lo_record_t *r) {
+    gd_net_relay_allow_eps(net, r->ep, (size_t)r->ep_count);
+    if (r->ep_count > 0) {
+        l->ep_count = r->ep_count <= LO_EP_MAX ? r->ep_count : LO_EP_MAX;
+        memcpy(l->ep, r->ep, (size_t)l->ep_count * sizeof(l->ep[0]));
+    }
+    if (l->stream && l->peer_many) lo_stream_ways(l->stream, l->ep, (size_t)l->ep_count);
     if (lo_net_meet(net->lo, l->n, r->ep, (size_t)r->ep_count, met, l)) l->meets++;
 }
 
@@ -84,7 +111,7 @@ void gd_net_link_pump(struct gd_net *net, net_link_t *l, int64_t now) {
     (void)net;
     if (!l->used) return;
     if (!l->stream) {
-        if (l->dead || (!l->meets && now - l->made_ms > MEETING_MS)) gd_net_link_drop(l);
+        if (l->dead || (!l->meets && !l->here_ms && now - l->made_ms > MEETING_MS)) gd_net_link_drop(l);
         return;
     }
     if (l->dead || (l->close_ms && now >= l->close_ms)) {

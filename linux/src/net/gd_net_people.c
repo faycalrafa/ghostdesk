@@ -3,6 +3,7 @@
 
 #define TR_NEARBY_INTERNAL
 #define GD_NET_INTERNAL
+#include "gd_dir.h"
 #include "gd_net.h"
 
 #include "nearby/tr_nearby_text.h"
@@ -23,6 +24,8 @@
 #define WANTED_MS 60000
 #define SEARCH_MS 120000
 #define KNOCK_FIRST_MS 30000
+#define RELAY_FIRST_MS 1000
+#define DIRECT_FIRST_MS 4000 /* so long a meeting without a relay is left alone when ours comes later */
 #define KNOCK_LONGEST_MS (5 * 60 * 1000)
 #define MEETING_MS 13000
 #define HERE_WAIT_MS 5000
@@ -176,11 +179,17 @@ static void looked_up(void *user, const lo_dht_result_t *result) {
 
 /* A knock or a here for the device `id`, sealed with its keys: to its relays key and, for a knock
  * or an answer, to its DHT item. */
-static void send_record(struct gd_net *net, const char *what, const lo_find_t *keys, const char *id,
-                        const uint8_t n[8], bool item) {
+void gd_net_send_record(struct gd_net *net, const char *what, const lo_find_t *keys, const char *id,
+                        const uint8_t n[8], const uint8_t *l_opt, bool item) {
     lo_record_t r = {.at = (int64_t)time(NULL)};
     snprintf(r.t, sizeof(r.t), "%s", what);
     memcpy(r.n, n, 8);
+    if (strcmp(what, "ways") == 0 && l_opt) {
+        memcpy(r.l, l_opt, 8);
+        r.w = 0;
+    } else {
+        r.w = 1;
+    }
     snprintf(r.id, sizeof(r.id), "%s", net->n->identity.id);
     uint8_t *der = NULL;
     int len = i2d_PUBKEY(net->n->identity.key, &der);
@@ -210,7 +219,8 @@ static void knock(struct gd_net *net, net_target_t *t, int64_t now) {
         memcpy(r.ep, t->ep, sizeof(r.ep));
         gd_net_link_meet(net, l, &r);
     }
-    send_record(net, "knock", &t->keys, t->id, n, true);
+    l->plain = !gd_net_relay_ready(net);
+    gd_net_send_record(net, "knock", &t->keys, t->id, n, NULL, true);
     t->delay_ms = t->delay_ms ? t->delay_ms * 2 : KNOCK_FIRST_MS;
     if (t->delay_ms > KNOCK_LONGEST_MS) t->delay_ms = KNOCK_LONGEST_MS;
     t->knock_ms = now + t->delay_ms;
@@ -224,11 +234,43 @@ static bool answers(struct gd_net *net, const char *id) {
     return who == TR_NEARBY_WHO_EVERYONE || t || tr_nearby_trusts(net->n, id) || tr_nearby_is_friend(net->n, id);
 }
 
+static bool ep_public_v4(const lo_addr_t *a) {
+    if (!a || !a->port) return false;
+    const uint8_t *p = a->ip;
+    if (p[0] == 0 || p[0] == 10 || p[0] == 127 || p[0] >= 224) return false;
+    if ((p[0] == 172 && (p[1] & 0xf0) == 16) || (p[0] == 192 && p[1] == 168)) return false;
+    return !(p[0] == 169 && p[1] == 254) && !(p[0] == 100 && (p[1] & 0xc0) == 64);
+}
+
 static net_link_t *link_of(struct gd_net *net, const uint8_t n[8]) {
     for (size_t i = 0; i < NET_LINKS; ++i) {
         if (net->link[i].used && !net->link[i].dead && memcmp(net->link[i].n, n, 8) == 0) return &net->link[i];
     }
     return NULL;
+}
+
+/* Answers the knocks whose time has come, and knocks again where the first one came before our relay. */
+static void answer_due(struct gd_net *net, int64_t now) {
+    const bool ready = gd_net_relay_ready(net);
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        net_link_t *l = &net->link[i];
+        if (!l->used || l->dead) continue;
+        if (l->here_ms && (ready || now >= l->here_ms)) {
+            l->here_ms = 0;
+            lo_find_t keys;
+            lo_record_t r = {.ep_count = l->ep_count};
+            memcpy(r.ep, l->ep, sizeof(r.ep));
+            if (!gd_net_keys(l->user, l->id, &keys)) continue;
+            gd_net_link_meet(net, l, &r);
+            gd_net_send_record(net, "here", &keys, l->id, l->n, NULL, true);
+            lo_wipe(&keys, sizeof(keys));
+        } else if (l->plain && ready && !l->stream && now - l->made_ms >= DIRECT_FIRST_MS) {
+            net_target_t *t = gd_net_target_by_id(net, l->id);
+            gd_net_link_drop(l);
+            if (t) t->knock_ms = t->delay_ms = 0;
+            net->people_ms = 0;
+        }
+    }
 }
 
 void gd_net_people_heard(struct gd_net *net, const uint8_t *sealed, size_t len) {
@@ -241,15 +283,41 @@ void gd_net_people_heard(struct gd_net *net, const uint8_t *sealed, size_t len) 
     char name[64], user[TR_NEARBY_USER_CAP];
     tr_nearby_display_name(r.name, name, sizeof(name));
     if (!tr_nearby_user_clean(r.user, user) || strcmp(r.id, net->n->identity.id) == 0) return;
+    gd_net_relay_allow_eps(net, r.ep, (size_t)r.ep_count);
+    if (strcmp(r.t, "ways") == 0) {
+        net_link_t *wl = link_of(net, r.l);
+        if (wl && wl->stream && !wl->dead && strcmp(wl->id, r.id) == 0) {
+            lo_addr_t ways[LO_EP_MAX * 2];
+            size_t wn = 0;
+            bool local_ok = gd_net_test_servers() != NULL;
+            for (int i = 0; i < r.ep_count && wn < LO_EP_MAX * 2; ++i) ways[wn++] = r.ep[i];
+            if (net->relay.slot > 0) {
+                for (int i = 0; i < r.ep_count && wn < LO_EP_MAX * 2; ++i) {
+                    if (r.ep[i].via != 0 || !r.ep[i].port) continue;
+                    if (!local_ok && !ep_public_v4(&r.ep[i])) continue;
+                    lo_addr_t via_r = r.ep[i];
+                    via_r.via = (uint8_t)net->relay.slot;
+                    ways[wn++] = via_r;
+                }
+            }
+            lo_stream_ways(wl->stream, ways, wn);
+        }
+        return;
+    }
     net_link_t *l = link_of(net, r.n);
     if (strcmp(r.t, "knock") == 0) {
         lo_find_t keys;
         if (l || !answers(net, r.id) || !gd_net_keys(user, r.id, &keys)) return;
+        gd_net_relay_need(net);
         if ((l = gd_net_link_new(net, r.n, r.id, false))) {
             snprintf(l->name, sizeof(l->name), "%s", name);
             snprintf(l->user, sizeof(l->user), "%s", user);
-            gd_net_link_meet(net, l, &r);
-            send_record(net, "here", &keys, r.id, r.n, true);
+            l->peer_many = r.w != 0;
+            l->ep_count = r.ep_count <= LO_EP_MAX ? r.ep_count : LO_EP_MAX;
+            memcpy(l->ep, r.ep, (size_t)l->ep_count * sizeof(l->ep[0]));
+            /* Our relay's address belongs into the answer: it gets a moment to come. */
+            l->here_ms = tr_nearby_now_ms() + (gd_net_relay_wait(net) ? RELAY_FIRST_MS : 0);
+            answer_due(net, tr_nearby_now_ms());
         }
         lo_wipe(&keys, sizeof(keys));
         return;
@@ -258,7 +326,10 @@ void gd_net_people_heard(struct gd_net *net, const uint8_t *sealed, size_t len) 
     snprintf(l->name, sizeof(l->name), "%s", name);
     snprintf(l->user, sizeof(l->user), "%s", user);
     l->answered = true;
-    if (!l->stream) gd_net_link_meet(net, l, &r);
+    if (!l->stream) {
+        l->peer_many = r.w != 0;
+        gd_net_link_meet(net, l, &r);
+    }
     for (size_t i = 0; i < NET_TARGETS; ++i) {
         net_target_t *t = &net->target[i];
         if (!t->used || strcmp(t->id, r.id) != 0) continue;
@@ -322,11 +393,22 @@ static void look(struct gd_net *net, int64_t now) {
             }
         }
         bool wanted = t->wanted_ms > now || t->node;
+        if (wanted && !d && !linking(net, t->id)) gd_net_relay_need(net);
         bool known = t->id[0] && (t->kind != NET_FIND || t->has_record);
-        /* The record says where to send; without one we wait for its lookup to end. */
-        bool looked = t->has_record || (ready && !t->looking);
+        bool srv_open = gd_dir_any_server_open(net->dir);
+        /* The record says where to send; without one we wait for its lookup unless a server is connected (R23). */
+        bool looked = t->has_record || srv_open || (ready && !t->looking);
         if (wanted && known && looked && now >= t->knock_ms && !linking(net, t->id) &&
-            (relays || now - net->since_ms > 5000)) {
+            (relays || srv_open || now - net->since_ms > 5000)) {
+            if (gd_net_relay_wait(net)) {
+                if (!t->relay_wait) {
+                    t->relay_wait = true;
+                    t->relay_wait_ms = now + 1000;
+                    gd_net_relay_need(net);
+                }
+                if (now < t->relay_wait_ms) continue;
+            }
+            t->relay_wait = false;
             knock(net, t, now);
         }
     }
@@ -338,6 +420,7 @@ void gd_net_people_tick(struct gd_net *net, int64_t now) {
         net->sources_ms = now + SOURCES_MS;
         sources(net, now);
     }
+    answer_due(net, now);
     for (size_t i = 0; i < NET_LINKS; ++i) {
         net_link_t *l = &net->link[i];
         if (!l->used || l->dead || !l->knocker || l->stream || l->answered || now < l->resend_ms ||
@@ -348,7 +431,7 @@ void gd_net_people_tick(struct gd_net *net, int64_t now) {
         for (size_t k = 0; k < NET_TARGETS; ++k) {
             net_target_t *t = &net->target[k];
             if (!t->used || strcmp(t->id, l->id) != 0) continue;
-            send_record(net, "knock", &t->keys, t->id, l->n, false);
+            gd_net_send_record(net, "knock", &t->keys, t->id, l->n, NULL, false);
             break;
         }
     }

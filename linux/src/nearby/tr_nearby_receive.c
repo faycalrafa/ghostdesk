@@ -108,8 +108,9 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
 
     bool trusted = tr_nearby_trusts(n, init.peer_id);
     bool hidden = !tr_nearby_welcomes(n, init.peer_id);
+    const bool lets_in = tr_nearby_message_type(json, len) == TR_NEARBY_MESSAGE_CONNECT && tr_nearby_lets_control(n, init.peer_id);
     pthread_mutex_lock(&n->mu);
-    bool blocked = !trusted && tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
+    bool blocked = !trusted && !lets_in && tr_nearby_guard_blocked(&n->guard, c->addr, tr_nearby_now_ms());
     pthread_mutex_unlock(&n->mu);
 
     tr_nearby_message_t type = tr_nearby_message_type(json, len);

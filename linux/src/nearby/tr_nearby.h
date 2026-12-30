@@ -359,9 +359,9 @@ struct tr_nearby {
     tr_nearby_pause_t passkey_pause;
     tr_nearby_request_t requests[TR_NEARBY_ACCESS_MAX];
     tr_nearby_candidate_t candidates[TR_NEARBY_DEVICES_MAX];
-    size_t candidate_count;
+    size_t candidate_count, service_count;
     tr_nearby_service_t services[TR_NEARBY_SERVICES_MAX]; /* never changed once added */
-    size_t service_count;
+    tr_nearby_let_in_t let_in; /* friends that were not asked about */
     tr_nearby_channel_t *channels[TR_NEARBY_CHANNELS_MAX];
     tr_nearby_waiting_t prompts[TR_NEARBY_PROMPTS_MAX];
     struct tr_ble_bridge *ble;

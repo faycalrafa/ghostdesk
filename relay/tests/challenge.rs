@@ -76,6 +76,7 @@ async fn spawn_master() -> (SocketAddr, Arc<AppState>) {
     let mut cfg = Config::test_default(Mode::Signal);
     cfg.master_id = "master-ch".to_string();
     cfg.challenge_secs = 10;
+    cfg.open_nodes = true;
     let state = AppState::new(Arc::new(cfg), Arc::new(Metrics::new()), Arc::new(LogBuffer::silent(64)));
     let app = build_http_router(Arc::clone(&state));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -51,6 +51,12 @@ size_t gd_dir_queue_room(gd_dir_t *d); /* how many messages gd_dir_send() takes 
 bool gd_dir_listen(gd_dir_t *d, gd_dir_msg_fn fn, void *user);
 bool gd_dir_source(gd_dir_t *d, char id[33], char region[33]);
 bool gd_dir_masters_known(const gd_dir_t *d);
+struct gd_servers *gd_dir_servers(gd_dir_t *d);
+struct gd_posts *gd_dir_posts(gd_dir_t *d);
+bool gd_dir_any_server_open(gd_dir_t *d);
+bool gd_dir_post(gd_dir_t *d, const uint8_t to[32], const uint8_t *data, size_t len);
+bool gd_dir_send_to(gd_dir_t *d, const char *signal_url, const char *json, size_t len);
+void gd_dir_reload_masters(gd_dir_t *d);
 
 #ifdef TR_NEARBY_TEST_HOOKS
 void gd_dir_test_enable(gd_dir_t *d);
@@ -59,7 +65,10 @@ size_t gd_dir_test_sent(gd_dir_t *d, char *out, size_t cap);
 #endif
 
 #ifdef GD_DIR_INTERNAL
+#include "gd_login.h"
 #include "gd_masters.h"
+#include "gd_posts.h"
+#include "gd_servers.h"
 #include "lo_reach.h"
 #include "nearby/tr_nearby_identity.h"
 
@@ -151,6 +160,10 @@ struct gd_dir {
     struct gd_dir_jobs *jobs;
     struct gd_dir_check *check;
     struct gd_dir_turn *turn;
+    gd_servers_t *servers;
+    gd_posts_t *posts;
+    gd_login_t login;
+    bool listen_sent;
 };
 
 /* gd_dir.c */

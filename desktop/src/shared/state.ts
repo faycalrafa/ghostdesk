@@ -34,11 +34,46 @@ export interface DirState {
   caches: DirNode[];
   at: number;
 }
+/** One user-added or friend-named server (R22/R23). */
+export interface ServerState {
+  id: string;
+  url: string;
+  apiUrl: string;
+  region: string;
+  by: string;
+  friends: boolean;
+  role: '' | 'owner' | 'own' | 'friend' | 'guest' | 'public';
+  state: 'up' | 'off' | 'private' | 'month';
+  retryAt: number;
+  limitTill?: number;
+}
+/** Relay state from `services.net.relay`. */
+export interface NetRelayState {
+  state: 'off' | 'ready' | 'lost' | 'refused';
+  tunnel: boolean;
+  why: '' | 'month' | 'allocations' | 'server';
+  till: number;
+}
+export interface ServerPerson { device: string; bytes: number; seen: number | string }
+export interface ServerInvite { code: string; left: number; till: number }
+export interface ServerPeopleState {
+  own: ServerPerson[];
+  friends: ServerPerson[];
+  guests: ServerPerson[];
+  invites: ServerInvite[];
+  month: string;
+  bytes: number;
+  limit: number;
+}
+export interface ServerInviteAnswer { code: string; till: number; link?: string; rows?: string[] }
 /** Reached over the Internet. `nat` "": not known. */
 export interface NetState {
   on: boolean; state: 'off' | 'starting' | 'ready' | 'offline'; relays: number; dht: boolean;
   nat: '' | 'open' | 'steady' | 'changing'; relayList: string[];
   directory?: DirState;
+  relay?: NetRelayState;
+  links?: { id: string; way: 'direct' | 'relay' | 'relay443' }[];
+  servers?: ServerState[];
 }
 export interface Prompt {
   id: string; service: string; device: string; code: string; name: string; user: string; type: string;
@@ -162,6 +197,7 @@ export interface Shot {
 /** One event of the node; `device` is a device code. */
 export interface NodeLine { at: number; ev: string; job?: string; device?: string; why?: string; size?: number }
 export type NodeLimit = 50 | 200 | 1000;
+export type NodeMonth = 50 | 200 | 500;
 /** One item of the self-test of this computer as a relay or message node. */
 export interface CheckItem { id: string; ok: boolean; value: string }
 /** The last self-test of this computer, or the one that runs now. */
@@ -194,6 +230,8 @@ export interface NodeState {
   chores?: { cache: { on: boolean; allowed: boolean }; relay: { on: boolean; allowed: boolean } };
   check?: NodeCheckState;
   listed?: { relay: boolean; cache: boolean; score: number | null };
+  monthGb?: NodeMonth;
+  monthUsed?: number;
 }
 /** A send to the clipboard of an own device; finished ones stay for 10 s. */
 export interface ClipSend { id: string; device: string; state: 'sending' | 'done' | 'failed'; why: string }

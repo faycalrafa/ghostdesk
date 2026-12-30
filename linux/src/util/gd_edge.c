@@ -158,6 +158,9 @@ static bool send_start_line(int fd, const gd_edge_conf_t *conf) {
     tr_jb_kv_uint(&jb, "port", conf->port);
     tr_jb_kv_uint(&jb, "min", conf->min_port);
     tr_jb_kv_uint(&jb, "max", conf->max_port);
+    if (conf->mbit > 0) tr_jb_kv_int(&jb, "mbit", conf->mbit);
+    if (conf->month_gb > 0) tr_jb_kv_int(&jb, "month_gb", conf->month_gb);
+    tr_jb_kv_uint(&jb, "used", conf->used);
     tr_jb_obj_end(&jb);
     size_t len = 0;
     char *json = tr_jb_take(&jb, &len);
@@ -220,7 +223,12 @@ gd_edge_t *gd_edge_start(const gd_edge_conf_t *conf, gd_edge_fn fn, void *user) 
         if (out_p[0] > 2) close(out_p[0]);
         if (out_p[1] > 2) close(out_p[1]);
         char *const argv[] = {(char *)prog, NULL};
+#ifdef GHOSTDESK_TEST_HOOKS
+        /* The isolated networks of the tests use addresses that a relay refuses. */
+        char *const envp[] = {"MODE=edge", "ALLOW_PRIVATE_PEERS=1", NULL};
+#else
         char *const envp[] = {"MODE=edge", NULL};
+#endif
         execve(prog, argv, envp);
         _exit(127);
     }

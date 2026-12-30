@@ -2,12 +2,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::net::{TcpListener, UdpSocket};
+use tokio::net::{TcpSocket, UdpSocket};
 use tokio::sync::{mpsc, watch};
 
+use lightsout_relay::access::{AccessMode, AccessStore, Role};
 use lightsout_relay::cache::CacheStore;
 use lightsout_relay::cache_node::CacheNode;
 use lightsout_relay::config::{Config, Mode};
+use lightsout_relay::limits::Limits;
 use lightsout_relay::logbuf::{now_secs, LogBuffer, DEFAULT_LOG_CAPACITY};
 use lightsout_relay::metrics::Metrics;
 use lightsout_relay::relay_client::run_relay_client;
@@ -33,9 +35,32 @@ async fn main() {
         }
     };
 
+    if config.allow_private_peers
+        && config
+            .node_public_ip
+            .is_some_and(lightsout_relay::peer_rules::is_public_ip)
+    {
+        eprintln!("ALLOW_PRIVATE_PEERS is for isolated tests only");
+        std::process::exit(2);
+    }
+
     if config.mode == Mode::Edge {
         let code = lightsout_relay::edge::run_edge(config).await;
         std::process::exit(code);
+    }
+
+    if config.mode.runs_signal()
+        && config.access != AccessMode::Public
+        && config.cache_dir.is_none()
+    {
+        let msg = format!(
+            "ACCESS={} needs CACHE_DIR to remember who is let in",
+            config.access.as_str()
+        );
+        let logs = LogBuffer::new(DEFAULT_LOG_CAPACITY);
+        logs.error("config", &msg);
+        eprintln!("{msg}");
+        std::process::exit(2);
     }
 
     let logs = Arc::new(LogBuffer::new(DEFAULT_LOG_CAPACITY));
@@ -64,8 +89,59 @@ async fn main() {
         None
     };
 
+    let access_store = if let Some(dir) = config.cache_dir.as_deref() {
+        match AccessStore::open(dir, config.access, config.setup_code.clone()) {
+            Ok(store) => {
+                if store.is_damaged() {
+                    logs.error(
+                        "access",
+                        "access.json could not be read and was moved to access.json.damaged; nobody is let in until it is repaired or removed",
+                    );
+                }
+                Arc::new(store)
+            }
+            Err(err) => {
+                logs.error("access", &err);
+                eprintln!("{err}");
+                std::process::exit(2);
+            }
+        }
+    } else {
+        Arc::new(AccessStore::in_memory(
+            config.access,
+            config.setup_code.clone(),
+        ))
+    };
+
+    let access_env_unset = std::env::var("ACCESS")
+        .ok()
+        .is_none_or(|v| v.trim().is_empty());
+    if config.open_nodes && access_env_unset {
+        logs.warn(
+            "access",
+            "OPEN_NODES=1 no longer lets everybody in. Set ACCESS=public if you want that.",
+        );
+    }
+
+    let default_role = if config.mode == Mode::Relay || config.access == AccessMode::Public { Role::Public } else { Role::Own };
+    let limits_store = if let Some(dir) = config.cache_dir.as_deref() {
+        let (store, corrupt) = Limits::open(dir, config.limit_config(), default_role);
+        if corrupt {
+            logs.warn("limits", "usage.json could not be read; starting with empty counters");
+        }
+        Arc::new(store)
+    } else {
+        Arc::new(Limits::in_memory(config.limit_config(), default_role))
+    };
+
     let metrics = Arc::new(Metrics::new());
-    let state = AppState::new(Arc::clone(&config), Arc::clone(&metrics), Arc::clone(&logs));
+    let state = AppState::new_with_stores(
+        Arc::clone(&config),
+        Arc::clone(&metrics),
+        Arc::clone(&logs),
+        access_store,
+        Arc::clone(&limits_store),
+    );
     if let Some(node) = cache_node.as_ref() {
         state.set_cache(Arc::clone(node));
     }
@@ -73,10 +149,9 @@ async fn main() {
     logs.info(
         "main",
         format!(
-            "starting lightsout-relay v{} mode={} node_id={} region={}",
+            "starting lightsout-relay v{} mode={} region={}",
             env!("CARGO_PKG_VERSION"),
             config.mode.as_str(),
-            config.node_id,
             config.node_region
         ),
     );
@@ -105,6 +180,7 @@ async fn main() {
     let tick_metrics = Arc::clone(&metrics);
     let tick_state = Arc::clone(&state);
     let tick_cache = cache_node.clone();
+    let tick_logs = Arc::clone(&logs);
     let mut tick_shutdown = shutdown_rx.clone();
     let ticker = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -124,6 +200,12 @@ async fn main() {
                         if let Some(c) = tick_cache.as_ref() {
                             c.sweep(now_secs());
                         }
+                        if let Err(err) = tick_state.limits.save_usage() {
+                            tick_logs.warn("limits", err);
+                        }
+                    }
+                    if secs % 3600 == 0 {
+                        tick_logs.info("stats", tick_metrics.hourly_summary().to_string());
                     }
                 }
                 _ = tick_shutdown.changed() => break,
@@ -144,14 +226,23 @@ async fn main() {
     }
 
     let (seen_tx, seen_rx) = mpsc::channel(64);
-    let turn_hooks = Arc::new(TurnHooks::new(seen_tx));
+    let mut turn_hooks = TurnHooks::new(seen_tx);
+    turn_hooks.limits = Some(Arc::clone(&limits_store));
+    if config.access != AccessMode::Public || config.mode.runs_signal() {
+        turn_hooks.evictions = Some(state.access.eviction_sender());
+    }
+    let turn_hooks = Arc::new(turn_hooks);
+    state.set_turn(Arc::clone(&turn_hooks));
 
     if config.mode.runs_relay() {
         let bind_addr = SocketAddr::from(([0, 0, 0, 0], config.stun_port));
         let udp = match UdpSocket::bind(bind_addr).await {
             Ok(s) => Arc::new(s),
             Err(e) => {
-                logs.error("turn", format!("failed binding UDP {bind_addr}: {e}"));
+                logs.error(
+                    "turn",
+                    format!("failed binding UDP port {}: {:?}", config.stun_port, e.kind()),
+                );
                 std::process::exit(1);
             }
         };
@@ -184,14 +275,25 @@ async fn main() {
             shutdown_rx.clone(),
         )));
         let http_addr = SocketAddr::from(([0, 0, 0, 0], config.port));
-        let listener = match TcpListener::bind(http_addr).await {
+        let listener = match TcpSocket::new_v4().and_then(|sock| {
+            sock.set_reuseaddr(true)?;
+            sock.set_nodelay(true)?;
+            sock.bind(http_addr)?;
+            sock.listen(1024)
+        }) {
             Ok(l) => l,
             Err(e) => {
-                logs.error("signal", format!("failed binding TCP {http_addr}: {e}"));
+                logs.error(
+                    "signal",
+                    format!("failed binding TCP port {}: {:?}", config.port, e.kind()),
+                );
                 std::process::exit(1);
             }
         };
-        logs.info("signal", format!("HTTP/WS control plane listening on {http_addr}"));
+        logs.info(
+            "signal",
+            format!("HTTP/WS control plane listening on port {}", config.port),
+        );
         let router = build_http_router(Arc::clone(&state));
         let mut http_shutdown = shutdown_rx.clone();
         tasks.push(tokio::spawn(async move {
@@ -212,6 +314,9 @@ async fn main() {
     ticker.abort();
     for task in tasks {
         let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+    }
+    if let Err(err) = limits_store.save_usage() {
+        logs.warn("limits", err);
     }
     logs.info("main", "lightsout-relay stopped cleanly");
 }

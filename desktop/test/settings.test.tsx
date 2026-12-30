@@ -20,7 +20,12 @@ import { cut, moved, withoutMetadata } from '../src/ui/settings/FaceDialog.tsx';
 import { QrCode } from '../src/ui/parts/QrCode.tsx';
 import { codeReady, groupedCode } from '../src/ui/devices/FindPerson.tsx';
 import { relayLines } from '../src/ui/settings/Internet.tsx';
-import { PAGES, SettingsPage } from '../src/ui/settings/Settings.tsx';
+import { ServerAskDialog, Servers, isServerLink, serverHost, serverStatusText } from '../src/ui/settings/Servers.tsx';
+import { ServerSheet } from '../src/ui/settings/ServerPeople.tsx';
+import { DeviceList } from '../src/ui/devices/DeviceList.tsx';
+import { stateLine } from '../src/ui/devices/deviceModel.ts';
+import type { ServerState } from '../src/shared/api.ts';
+import { PAGES, SettingsPage, pageOf } from '../src/ui/settings/Settings.tsx';
 import { updateLine } from '../src/ui/settings/Updates.tsx';
 import sample from './sample-state.json';
 
@@ -182,10 +187,11 @@ test('the calls of the node are checked', () => {
   expect(buildCall('nodeSet', [{ on: true }])).toEqual({ path: '/api/hub/node/set', method: 'POST', body: { on: true } });
   expect(buildCall('nodeSet', [{ relay: true }])).toEqual({ path: '/api/hub/node/set', method: 'POST', body: { relay: true } });
   expect(buildCall('nodeSet', [{ limit: 1000 }]).body).toEqual({ limit: 1000 });
+  expect(buildCall('nodeSet', [{ monthGb: 500 }]).body).toEqual({ monthGb: 500 });
   expect(buildCall('nodeCheck', [])).toEqual({ path: '/api/hub/node/check', method: 'POST', body: {} });
   expect(buildCall('nodeClear', []).path).toBe('/api/hub/node/clear');
   expect(buildCall('nodeLog', [5]).body).toEqual({ before: 5 });
-  for (const bad of [{}, { limit: 100 }, { on: 'yes' }, { relay: 'yes' }, { relay: 1 }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
+  for (const bad of [{}, { limit: 100 }, { monthGb: 100 }, { on: 'yes' }, { relay: 'yes' }, { relay: 1 }]) expect(() => buildCall('nodeSet', [bad])).toThrow();
   expect(shownAnswer('nodeCheck', { ok: true, extra: 1 })).toEqual({ channel: undefined, transfer: undefined, pairing: undefined, ok: true });
   expect(buildCall('nodeTraffic', [])).toEqual({ path: '/api/hub/node/traffic', method: 'POST', body: {} });
   const traffic = { rows: [], rate: { in: 12, out: 34 } };
@@ -261,6 +267,19 @@ test('the traffic card handles empty, 9 rows, ended dim, and hides when chores a
   expect(renderToStaticMarkup(<SettingsPage app={app} page={page} />)).toContain('Traffic now');
 });
 
+test('the node page shows monthly relay limit picker when relay is on or monthGb is present', () => {
+  const page = PAGES.find((one) => one.id === 'node')!;
+  const withMonth = {
+    ...app,
+    hub: { ...app.hub!, services: { ...app.hub!.services, node: { ...app.hub!.services.node!, monthGb: 500 as const, monthUsed: 1000 } } },
+  };
+  const html = renderToStaticMarkup(<SettingsPage app={withMonth} page={page} />);
+  expect(html).toContain('At most each month');
+  expect(html).toContain('500');
+  expect(html).toContain('200');
+  expect(html).toContain('50');
+});
+
 test('the Internet page follows the switch, shows the directory, and handles no master', () => {
   const page = PAGES.find((one) => one.id === 'internet')!;
   const net = { on: true, state: 'ready', relays: 4, dht: true, nat: 'open', relayList: ['wss://relay.example'] } as const;
@@ -269,11 +288,12 @@ test('the Internet page follows the switch, shows the directory, and handles no 
   expect(html).toContain('Reach me over the internet');
   expect(html).toContain('Ready');
   expect(html).toContain(old.hub.self.code);
-  expect(html).not.toContain('Relays and message nodes');
+  expect(html).not.toContain('What this computer uses now');
   expect(page.text(old)).toBe('On');
   const withDir = { ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...net, relayList: [...net.relayList], directory: app.hub!.services.net!.directory! } } } };
   const dirHtml = renderToStaticMarkup(<SettingsPage app={withDir} page={page} />);
-  expect(dirHtml).toContain('Relays and message nodes');
+  expect(dirHtml).toContain('Servers');
+  expect(dirHtml).toContain('What this computer uses now');
   expect(dirHtml).toContain('master-eu-1 · eu-west');
   expect(dirHtml).toContain('203.0.113.7:3478');
   expect(dirHtml).toContain('12 ms');
@@ -349,4 +369,84 @@ test('200 changes of a picture and more leave at most 200 object URLs', async ()
     Object.assign(URL, { createObjectURL, revokeObjectURL });
     Object.assign(globalThis, { window: before });
   }
+});
+
+test('server calls, links, status lines, sheet, notice and relay route words', () => {
+  const link = 'lightsout://server?v=1&u=wss%3A%2F%2Frelay.example.com%3A8443%2Fws&c=CODE1234';
+  expect(isServerLink(link)).toBe(true);
+  expect(isServerLink('lightsout://me/AQ')).toBe(false);
+  expect(serverHost(link)).toBe('relay.example.com:8443');
+  expect(serverHost('lightsout://server?v=1&u=ws%3A%2F%2Frelay.example.com')).toBe('');
+
+  expect(buildCall('serverAdd', [link])).toEqual({ path: '/api/hub/net/server-add', method: 'POST', body: { link } });
+  expect(buildCall('serverRemove', ['home-1'])).toEqual({ path: '/api/hub/net/server-remove', method: 'POST', body: { id: 'home-1' } });
+  expect(buildCall('serverFriends', ['home-1', true])).toEqual({ path: '/api/hub/net/server-friends', method: 'POST', body: { id: 'home-1', on: true } });
+  expect(buildCall('serverPeople', ['home-1'])).toEqual({ path: '/api/hub/net/server-people', method: 'POST', body: { id: 'home-1' } });
+  expect(buildCall('serverInvite', ['home-1', 3, 14])).toEqual({ path: '/api/hub/net/server-invite', method: 'POST', body: { id: 'home-1', uses: 3, days: 14 } });
+  expect(buildCall('serverUninvite', ['home-1', 'abcd1234'])).toEqual({ path: '/api/hub/net/server-uninvite', method: 'POST', body: { id: 'home-1', code: 'abcd1234' } });
+  const dev = 'a'.repeat(32);
+  expect(buildCall('serverDrop', ['home-1', dev])).toEqual({ path: '/api/hub/net/server-drop', method: 'POST', body: { id: 'home-1', device: dev } });
+  for (const bad of ['lightsout://me/AQ', '']) expect(() => buildCall('serverAdd', [bad])).toThrow();
+  expect(() => buildCall('serverInvite', ['home-1', 51, 7])).toThrow();
+  expect(() => buildCall('serverInvite', ['home-1', 1, 91])).toThrow();
+  expect(() => buildCall('serverDrop', ['home-1', 'short'])).toThrow();
+  expect(shownAnswer('serverInvite', { code: 'x', till: 1, link, rows: ['1'] })).toEqual({ code: 'x', till: 1, link, rows: ['1'] });
+
+  const srv: ServerState = {
+    id: 'home-1', url: 'wss://relay.example.com/ws', apiUrl: 'https://relay.example.com',
+    region: 'eu', by: '', friends: true, role: 'owner', state: 'up', retryAt: 0,
+  };
+  const emptyHtml = renderToStaticMarkup(<Servers app={{ ...app, hub: { ...app.hub!, services: { ...app.hub!.services, net: { ...app.hub!.services.net!, servers: [] } } } }} />);
+  expect(emptyHtml).toContain('No server yet');
+  expect(emptyHtml).toContain('What a server sees');
+  expect(pageOf('servers').title).toBe('desk.servers');
+
+  const relayMonth = { state: 'refused' as const, tunnel: false, why: 'month' as const, till: 1798761600 };
+  expect(serverStatusText({ ...srv, state: 'private' }, undefined, '')).toBe('Private');
+  expect(serverStatusText({ ...srv, state: 'up' }, undefined, '')).toBe('Connected');
+  expect(serverStatusText({ ...srv, state: 'off' }, undefined, '')).toBe('Not reachable');
+  expect(serverStatusText({ ...srv, id: 'master-eu-1' }, relayMonth, 'master-eu-1')).toContain('Month used up until');
+
+  const withServers = {
+    ...app,
+    hub: {
+      ...app.hub!,
+      services: {
+        ...app.hub!.services,
+        net: {
+          ...app.hub!.services.net!,
+          relay: relayMonth,
+          servers: [
+            srv,
+            { ...srv, id: 'friend-srv', region: 'eu-west', by: 'f'.repeat(32), role: 'friend' as const, state: 'private' as const },
+          ],
+        },
+      },
+    },
+  };
+  const listHtml = renderToStaticMarkup(<Servers app={withServers} />);
+  expect(listHtml).toContain('home-1 · eu');
+  expect(listHtml).toContain('Connected');
+  expect(listHtml).toContain('Private');
+  expect(listHtml).toContain('From ');
+  expect(listHtml).toContain('Add a server');
+
+  const sheetHtml = renderToStaticMarkup(<ServerSheet app={withServers} server={srv} onClose={() => {}} onRemove={() => {}} />);
+  expect(sheetHtml).toContain('My friends may use it');
+  expect(sheetHtml).toContain('Invite somebody');
+  expect(sheetHtml).toContain('Remove home-1');
+
+  const askHtml = renderToStaticMarkup(<ServerAskDialog link={link} onClose={() => {}} />);
+  expect(askHtml).toContain('Add relay.example.com:8443?');
+  expect(askHtml).toContain('It cannot read anything.');
+
+  const noticeHtml = renderToStaticMarkup(<DeviceList app={withServers} devices={[]} chosen="" />);
+  expect(noticeHtml).toContain('Your server&#x27;s traffic for this month is used up. Direct connections still work.');
+
+  const baseDev = {
+    id: '1'.repeat(32), code: '1111', name: 'Phone', type: 'phone', form: 'phone', relation: 'own' as const,
+    online: true, remote: false, route: 'relay', removed: false, mismatch: false, lookalike: false, user: '',
+  };
+  expect(stateLine(baseDev)).toContain('Through a relay');
+  expect(stateLine({ ...baseDev, route: 'relay443' })).toContain('Through a relay (port 443)');
 });

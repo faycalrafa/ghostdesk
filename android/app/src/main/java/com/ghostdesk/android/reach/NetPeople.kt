@@ -31,12 +31,14 @@ private const val RESEND_MS = 4_000L
 private const val MEETING_MS = 13_000L
 private const val HERE_WAIT_MS = 5_000L
 private const val STUN_WAIT_MS = 1_500L
-private const val PACK = 442
+private const val RELAY_WAIT_MS = 1_000L
+private const val PACK = 451
 
-/** An endpoint record (t empty), a knock or a here, laid out as lo_jni_wire.c reads it. */
+/** An endpoint record (t empty), a knock, a here or a ways, laid out as lo_jni_wire.c reads it. */
 internal class NetRecord(
     val t: String, val nonce: ByteArray, val id: String, val key: ByteArray, val at: Long,
-    val endpoints: List<ByteArray>, val nodes: List<String>, val name: String, val user: String
+    val endpoints: List<ByteArray>, val nodes: List<String>, val name: String, val user: String,
+    val w: Int = 0, val l: ByteArray = ByteArray(8)
 ) {
     fun pack(): ByteArray {
         val out = ByteBuffer.allocate(PACK)
@@ -64,6 +66,8 @@ internal class NetRecord(
         }
         text(name, 64)
         text(user, 128)
+        out.put(if (w != 0) 1.toByte() else 0.toByte())
+        out.put(l.copyOf(8))
         return out.array()
     }
 
@@ -82,7 +86,11 @@ internal class NetRecord(
             val endpoints = List(6) { bytes(6) }.take(count.coerceIn(0, 6))
             val nodeCount = buffer.get().toInt()
             val nodes = List(2) { text(33).also { bytes(13) } }.take(nodeCount.coerceIn(0, 2))
-            return NetRecord(t, nonce, id, key, at, endpoints, nodes, text(64), text(128))
+            val name = text(64)
+            val user = text(128)
+            val w = buffer.get().toInt() and 0xFF
+            val l = bytes(8)
+            return NetRecord(t, nonce, id, key, at, endpoints, nodes, name, user, w, l)
         }
     }
 }
@@ -129,6 +137,8 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         var lookupMs = 0L
         var wantedMs = 0L
         var knockMs = 0L
+        var knockWaitMs = 0L
+        var knockWaiting = false
         var delayMs = 0L
         var answeredMs = 0L
         /** A search by hand waits for this. */
@@ -180,11 +190,14 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         targets.removeAll { if (it.kind == NetKind.FIND) now >= it.wantedMs else !it.present }
     }
 
+    fun relayReady() { lookMs = 0 }
+
     /** Something waits for this device or person. False when it cannot be looked for. */
     fun want(id: String, now: Long): Boolean {
         sources(now)
         val found = targets.filter { it.kind != NetKind.FIND && (it.id == id || it.person == id) }
         found.forEach { it.wantedMs = now + WANTED_MS }
+        if (found.isNotEmpty()) hub.relayNeed()
         lookMs = 0
         return found.isNotEmpty()
     }
@@ -241,23 +254,46 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         lookMs = 0
     }
 
-    private fun send(what: String, keys: ReachNative.FindKeys, id: String, nonce: ByteArray, item: Boolean) {
+    private fun send(
+        what: String, keys: ReachNative.FindKeys, id: String, nonce: ByteArray, item: Boolean,
+        linkNonce: ByteArray = ByteArray(8)
+    ) {
+        val w = if (what == "knock" || what == "here") 1 else 0
         val record = NetRecord(
             what, nonce, host.id(), host.publicKey().takeLast(65).toByteArray(), hub.unixTime(), hub.endpoints(),
-            emptyList(), host.name(), host.user()
+            emptyList(), host.name(), host.user(), w, if (what == "ways") linkNonce else ByteArray(8)
         )
         val sealed = hub.seal(record, id, keys.seal) ?: return
         hub.post(NET_KNOCK, keys.nostrPublic, sealed)
         if (item) hub.put(keys.signSeed, "knock", sealed, record.at)
     }
 
+    fun sendWays(link: NetLink) {
+        val keys = netKeys(link.user, link.id) ?: return
+        send("ways", keys, link.id, ByteArray(8).also(random::nextBytes), false, link.nonce)
+    }
+
     private fun knock(t: Target, now: Long) {
+        hub.relayNeed()
+        if (!hub.relayReady() && hub.relayWaiting()) {
+            if (!t.knockWaiting) {
+                t.knockWaiting = true
+                t.knockWaitMs = now + RELAY_WAIT_MS
+                return
+            }
+            if (now < t.knockWaitMs) return
+        }
+        t.knockWaiting = false
         val nonce = ByteArray(8).also(random::nextBytes)
         val link = hub.links.add(nonce, t.id, true, now) ?: return
         link.name = t.name
         link.user = t.user
         link.resendMs = now + RESEND_MS
-        t.record?.let { hub.meet(link, it.endpoints) }
+        t.record?.let {
+            hub.relayAllow(it.endpoints)
+            hub.meetWays(link, it.endpoints)
+            hub.meet(link, it.endpoints)
+        }
         send("knock", t.keys, t.id, nonce, true)
         t.delayMs = if (t.delayMs == 0L) KNOCK_FIRST_MS else minOf(t.delayMs * 2, KNOCK_LONGEST_MS)
         t.knockMs = now + t.delayMs
@@ -270,32 +306,48 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         return who == NearbyWho.EVERYONE || byId(id) != null || host.friendly(id)
     }
 
-    /** A knock or a here: sealed, as it came. */
+    /** A knock, a here or a ways: sealed, as it came. */
     fun heard(sealed: ByteArray, own: ReachNative.FindKeys, now: Long) {
         val r = hub.open(sealed, own.seal, host.id(), true) ?: return
         val name = nearbyName(r.name)
         val user = nearbyUser(r.user) ?: return
         if (user.isEmpty() || r.id == host.id()) return
+        hub.relayAllow(r.endpoints)
+        if (r.t == "ways") {
+            val wLink = hub.links.of(r.l) ?: return
+            if (wLink.id != r.id || wLink.stream == 0L || !wLink.peerMany) return
+            hub.meetWays(wLink, r.endpoints)
+            return
+        }
         val link = hub.links.of(r.nonce)
         if (r.t == "knock") {
             if (link != null || !answers(r.id)) return
             val keys = netKeys(user, r.id) ?: return
             host.awake()
+            hub.relayNeed()
             val made = hub.links.add(r.nonce, r.id, false, now) ?: return
             made.name = name
             made.user = user
+            made.peerMany = r.w == 1
             val answer = {
+                hub.meetWays(made, r.endpoints)
                 hub.meet(made, r.endpoints)
                 send("here", keys, r.id, r.nonce, true)
             }
-            // In the background our outside address is asked for only now.
-            if (hub.askOutside()) hub.later(STUN_WAIT_MS, answer) else answer()
+            // In the background our outside address (and relay) is asked for only now.
+            val waitMs = maxOf(
+                if (hub.askOutside()) STUN_WAIT_MS else 0L,
+                if (!hub.relayReady() && hub.relayWaiting()) RELAY_WAIT_MS else 0L
+            )
+            if (waitMs > 0L) hub.later(waitMs, answer) else answer()
             return
         }
         if (link == null || !link.knocker || link.id != r.id) return
         link.name = name
         link.user = user
         link.answered = true
+        if (r.w == 1) link.peerMany = true
+        hub.meetWays(link, r.endpoints)
         if (link.stream == 0L) hub.meet(link, r.endpoints)
         targets.filter { it.id == r.id }.forEach {
             it.name = name
@@ -303,7 +355,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         }
     }
 
-    private fun look(plan: NetPlan, now: Long, sinceMs: Long, ready: Boolean, relays: Boolean) {
+    private fun look(plan: NetPlan, now: Long, sinceMs: Long, ready: Boolean, relays: Boolean, servers: Boolean) {
         val listed = host.listed().associateBy { it.id }
         host.nodes().forEach { byId(it)?.node = true }
         var looking = targets.count { it.looking != 0L }
@@ -330,15 +382,17 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
             }
             val wanted = t.wantedMs > now || t.node
             val known = t.id.isNotEmpty() && (t.kind != NetKind.FIND || t.record != null)
-            // The record says where to send; without one we wait for its lookup to end.
-            val looked = t.record != null || !plan.dht || ready && t.looking == 0L
-            if (wanted && known && looked && now >= t.knockMs && !hub.links.linking(t.id) && (relays || now - sinceMs > 5_000)) {
+            // The record says where to send; without one wait for DHT unless a server is connected (R23).
+            val looked = t.record != null || !plan.dht || servers || ready && t.looking == 0L
+            if (wanted && known && looked && (t.knockWaiting || now >= t.knockMs) && !hub.links.linking(t.id) &&
+                (relays || servers || now - sinceMs > 5_000)
+            ) {
                 knock(t, now)
             }
         }
     }
 
-    fun tick(plan: NetPlan, now: Long, sinceMs: Long, ready: Boolean, relays: Boolean) {
+    fun tick(plan: NetPlan, now: Long, sinceMs: Long, ready: Boolean, relays: Boolean, servers: Boolean = false) {
         if (now >= sourcesMs) {
             sourcesMs = now + SOURCES_MS
             sources(now)
@@ -352,7 +406,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         }
         if (now >= lookMs) {
             lookMs = now + TICK_MS
-            look(plan, now, sinceMs, ready, relays)
+            look(plan, now, sinceMs, ready, relays, servers)
         }
     }
 }

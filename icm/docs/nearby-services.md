@@ -32,7 +32,7 @@ Numbers are big-endian unless stated. "Asker" opens the connection, "host" is th
 |---|---|---|---|
 | `chat` | turned away (`invalid`) | let in | ask once, then remembered for the person |
 | `sync` | let in | `unpaired` | `unpaired` |
-| `remote` | let in | ask, or let in when `remote` is on for this friend; or allowed in a call (R9 of `reach.md`) | `unpaired`, or allowed in a call |
+| `remote`, and the `connect` message that opens a computer's screen | let in | ask, or let in when `remote` is on for this friend; or allowed in a call (R9 of `reach.md`) | `unpaired`, or allowed in a call |
 | `walkie` status | let in | let in | let in while `who` is `everyone` |
 | `walkie` join | let in, or ask when locked or removed | the same | the same, while `who` is `everyone` |
 | `walkie` invite | ask | ask | `unpaired` |

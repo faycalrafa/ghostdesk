@@ -5,7 +5,7 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 ### P2P Desktop & Audio Streaming
 
 - **Area / Module:** `tailrtc/`, `shared/`, `linux/`, `windows/`, `web/`
-- **Purpose:** Stream video, remote audio (Opus), mouse/touch/keyboard input, and binary control data directly between peers over WebRTC DTLS/SRTP/SCTP with zero relay account or telemetry.
+- **Purpose:** Stream video, remote audio (Opus), mouse/touch/keyboard input, and binary control data directly between peers over WebRTC DTLS/SRTP/SCTP without an account with anybody or telemetry; a relay carries it only when no direct way exists, and cannot read it.
 - **Entry points:** Web viewer canvas, `POST /api/offer`, WebRTC data channel.
 - **Owning files:** `tailrtc/src/tailrtc.c`, `shared/TailOpus.c`, `linux/src/host/tr_host_media.c`, `web/session.js`, `web/codec.js`.
 - **Status:** `active`

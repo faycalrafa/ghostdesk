@@ -1,5 +1,9 @@
 # lightsout-relay
 
+**To run your own server, follow [`DEPLOY.md`](DEPLOY.md).** This page is the reference.
+
+> **Do not put version 0.2.0 or older on a public address.** It passes packets to private addresses beside the server, lets in every device that proves a key, and has no limit for a device.
+
 Ultra-minimal, fully static Rust STUN/TURN relay and WebSocket signaling micro-server for [Lightsout](https://faycalrafa.github.io/ghostdesk/), packaged in a `FROM scratch` container image running as non-root UID/GID `10001:10001`.
 
 **Docker Hub:** [`fayalrafa/lightsout-relay`](https://hub.docker.com/r/fayalrafa/lightsout-relay)  
@@ -33,36 +37,6 @@ docker run -d --name lightsout-relay \
 - WebSocket signaling: `ws://<host>:8080/ws` (alias: `/signal`)
 - Candidate discovery API: `GET /api/nodes/discover?lat=48.85&lon=2.35&region=eu-west&limit=5`
 - Admin dashboard (fail closed if neither `ADMIN_TOKEN` nor `ADMIN_USER`+`ADMIN_PASS` is set): `http://<host>:8080/admin`
-
-### Public master (`MODE=all` with open nodes & caching)
-
-```bash
-docker run -d --name lightsout-master \
-  --restart unless-stopped \
-  -e MODE=all \
-  -e MASTER_ID="eu-west-1" \
-  -e OPEN_NODES=1 \
-  -e TRUST_PROXY=1 \
-  -e CACHE_DIR=/data \
-  -e CACHE_LIMIT_MB=200 \
-  -e TURN_SECRET="replace-with-long-random-secret" \
-  -e NODE_PUBLIC_IP="203.0.113.10" \
-  -e NODE_REGION="eu-west" \
-  -e ADMIN_TOKEN="replace-with-strong-admin-token" \
-  -v lightsout-cache:/data \
-  -e RELAY_PORT_MIN=49160 \
-  -e RELAY_PORT_MAX=49415 \
-  -p 127.0.0.1:8080:8080 \
-  -p 3478:3478/udp \
-  -p 49160-49415:49160-49415/udp \
-  fayalrafa/lightsout-relay:0.2.0
-```
-
-Port 8080 is bound to the server itself: with `TRUST_PROXY=1` only the TLS proxy may reach it. Open TCP 80 and 443 for the proxy, and UDP 3478 and 49160 to 49415 (one port for each of the 256 allocations).
-
-Operators see cached job count, cache storage usage, active job index entries, node capabilities, and per-node challenge reliability inside `/admin` (`/admin/api/stats` and `/admin/api/nodes`). Job files stored under `CACHE_DIR` are opaque encrypted blobs kept up to 48 hours and deleted on delivery receipts (`drop`).
-
-To list a public master in [`masters.json`](masters.json), open a pull request adding an entry with `id`, `signal_url` (`wss://...`), `api_url` (`https://...`), `region`, and optional `lat`/`lon` (at most 32 entries, validated by R16).
 
 ### `MODE=relay` — Blind STUN/TURN edge node registering to `SIGNAL_URL`
 
@@ -108,6 +82,16 @@ docker run -d --name lightsout-signal \
 | `RELAY_PORT_MIN` / `RELAY_PORT_MAX` | unset | Optional UDP allocation port range (both or neither, `1024 <= min <= max`) |
 | `SIGNAL_URL` | unset | Required in `MODE=relay` (`ws://` or `wss://` endpoint; `turn` capability and `turn_secret` are advertised only over `wss://`) |
 | `SIGNAL_AUTH_TOKEN` | unset | Optional shared secret required for operator node `register`/`heartbeat`/`unregister` |
+| `ACCESS` | `owner` | Who is let in: `owner` (the owner's devices and friends), `invite` (also whoever has an invitation), `public` (every device) |
+| `SETUP_CODE` | unset | The first device that enters with it owns the server; works once |
+| `PUBLIC_URL` | unset | `https://host[:port]` as devices reach it; turns on the relay over port 443 (`/relay`) |
+| `ALLOW_PRIVATE_PEERS` | unset | Test-only: `1` lets the relay send to private addresses and low ports; refuses to start with a public `NODE_PUBLIC_IP` |
+| `DEVICE_MBIT` / `PUBLIC_DEVICE_MBIT` | `20` / `4` | Speed of a device in each direction; the second for `ACCESS=public` |
+| `DEVICE_MONTH_GB` / `PUBLIC_DEVICE_MONTH_GB` | `50` / `5` | Traffic of a device in a month (UTC) |
+| `DEVICE_ALLOCATIONS` / `PUBLIC_DEVICE_ALLOCATIONS` | `8` / `4` | Relay connections of a device at once |
+| `DEVICE_CONNECTIONS` / `PUBLIC_DEVICE_CONNECTIONS` | `3` / `2` | Connections of a device to `/ws` and `/relay` at once |
+| `MONTH_GB` | `500` | Traffic of the whole server in a month |
+| `MAX_MBIT` | `200` | Speed of the whole server |
 | `MASTER_ID` | `NODE_ID` | Master identifier signed in R16 device proof handshakes |
 | `OPEN_NODES` | unset | Set to `1` to allow proved devices to register as relay/cache nodes when `SIGNAL_AUTH_TOKEN` is set |
 | `TRUST_PROXY` | unset | Set to `1` to read the client IP from the last entry of `X-Forwarded-For` |
@@ -124,29 +108,16 @@ docker run -d --name lightsout-signal \
 | `ADMIN_TOKEN` | unset | Bearer / `X-Admin-Token` secret for `/admin` (`MODE=all` only) |
 | `ADMIN_USER` / `ADMIN_PASS` | unset | Optional HTTP Basic Auth credentials for `/admin` (`MODE=all` only) |
 
-## Reverse Proxy (Caddy) & Firewall Note
+## Certificate and firewall
 
-Keep **TCP `8080`** behind Caddy for TLS termination (`wss://signal.yourdomain.com`), and expose **UDP `3478`** (plus your ephemeral relay UDP range) directly on the bare server IP for lowest-latency STUN/TURN forwarding:
-
-```caddyfile
-signal.yourdomain.com {
-    # Optional: restrict /admin to your VPN or allowlisted IPs
-    @admin path /admin /admin/*
-    handle @admin {
-        @blocked not remote_ip 100.64.0.0/10 127.0.0.1
-        respond @blocked 403
-        reverse_proxy 127.0.0.1:8080
-    }
-    reverse_proxy 127.0.0.1:8080
-}
-```
+The program speaks plain HTTP on TCP `8080`: only a web server on the same machine may reach it. [`docker-compose.yml`](docker-compose.yml) and [`Caddyfile`](Caddyfile) do that with Caddy, and [`DEPLOY.md`](DEPLOY.md) lists the ports.
 
 ## Security Model
 
 - **Blind data plane:** pure UDP packet forwarding with zero payload inspection.
 - **Fail-closed TURN & Admin:** TURN `ALLOCATE` returns `403` without `TURN_SECRET`, except on a public master (`OPEN_NODES=1` with `NODE_PUBLIC_IP`), which gives proven devices one-hour credentials for its own relay; `/admin` is completely unmounted (`404`) when no admin credentials are configured or when `MODE!=all`.
 - **Constant-time auth:** `ADMIN_TOKEN`, `ADMIN_USER`/`ADMIN_PASS`, `SIGNAL_AUTH_TOKEN`, TURN nonces, and `MESSAGE-INTEGRITY` use SHA-256/HMAC constant-time comparisons (`subtle::ConstantTimeEq`).
-- **SSRF / pivot guard:** loopback, unspecified, multicast, and link-local peer addresses are rejected (`403`) in production.
+- **SSRF / pivot guard:** private, loopback, link-local, CGNAT, documentation, multicast and reserved peer addresses, ports below 1024 and the server's own address (except living allocations) are refused (`403`).
 - **Minimal attack surface:** `FROM scratch` image, static musl binary, no shell, no package manager, non-root `USER 10001:10001`, zero external CDN assets in `/admin`.
 
 ## Build, Test & Publish
@@ -159,7 +130,7 @@ docker login
 docker build --target test -f relay/Dockerfile relay
 
 # Build local image and inspect size
-docker build -t fayalrafa/lightsout-relay:0.2.0 -t fayalrafa/lightsout-relay:latest -f relay/Dockerfile relay
+docker build -t fayalrafa/lightsout-relay:0.3.0 -t fayalrafa/lightsout-relay:latest -f relay/Dockerfile relay
 docker images fayalrafa/lightsout-relay
 
 # Smoke test MODE=all locally
@@ -170,11 +141,11 @@ curl -i http://127.0.0.1:8080/admin                                      # 401
 curl -i -H "Authorization: Bearer devsecret" http://127.0.0.1:8080/admin # 200
 
 # Push public tags
-docker push fayalrafa/lightsout-relay:0.2.0
+docker push fayalrafa/lightsout-relay:0.3.0
 docker push fayalrafa/lightsout-relay:latest
 
 # Optional multi-arch build & push (requires QEMU / arm64 builder)
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t fayalrafa/lightsout-relay:0.2.0 -t fayalrafa/lightsout-relay:latest \
+  -t fayalrafa/lightsout-relay:0.3.0 -t fayalrafa/lightsout-relay:latest \
   -f relay/Dockerfile --push relay
 ```

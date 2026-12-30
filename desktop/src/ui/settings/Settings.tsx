@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { AppState } from '../../shared/api.ts';
 import { t } from '../i18n.ts';
-import { useNav } from '../nav.ts';
+import { useNav, SETTING_PARENTS } from '../nav.ts';
 import type { IconName } from '../parts/Icon.tsx';
 import { Row } from '../parts/Row.tsx';
 import { ListPane, PageTitle } from '../shell/Layout.tsx';
@@ -14,6 +14,7 @@ import { DirectLink } from './DirectLink.tsx';
 import { Internet } from './Internet.tsx';
 import { Node, nodeLine } from './Node.tsx';
 import { Privacy } from './Privacy.tsx';
+import { Servers } from './Servers.tsx';
 import { Startup } from './Startup.tsx';
 import { Updates, updateLine } from './Updates.tsx';
 
@@ -43,15 +44,20 @@ export const PAGES: Page[] = [
   { id: 'about', icon: 'info', title: 'desk.about', body: (app) => <About app={app} />, text: () => 'AGPL-3.0' },
 ];
 
-export const pageOf = (id: string): Page => PAGES.find((page) => page.id === id) ?? PAGES[0]!;
+const SERVERS_PAGE: Page = {
+  id: 'servers', icon: 'node', title: 'desk.servers', body: (app) => <Servers app={app} />, text: () => '',
+};
+
+export const pageOf = (id: string): Page => (id === 'servers' ? SERVERS_PAGE : PAGES.find((page) => page.id === id) ?? PAGES[0]!);
 
 export function SettingsList({ app, chosen }: { app: AppState; chosen: string }) {
   const { go } = useNav();
+  const active = SETTING_PARENTS[chosen] ?? chosen;
   return (
     <ListPane title={t('desk.settings')}>
       <div>
         {PAGES.map((page) => (
-          <Row key={page.id} icon={page.icon} title={t(page.title)} text={page.text(app)} current={page.id === chosen} onClick={() => go({ setting: page.id })} />
+          <Row key={page.id} icon={page.icon} title={t(page.title)} text={page.text(app)} current={page.id === active} onClick={() => go({ setting: page.id })} />
         ))}
       </div>
     </ListPane>
@@ -59,9 +65,11 @@ export function SettingsList({ app, chosen }: { app: AppState; chosen: string })
 }
 
 export function SettingsPage({ app, page }: { app: AppState; page: Page }) {
+  const { go } = useNav();
+  const parent = SETTING_PARENTS[page.id];
   return (
     <div className="page">
-      <PageTitle title={t(page.title)} />
+      <PageTitle title={t(page.title)} {...(parent ? { onBack: () => go({ setting: parent }) } : {})} />
       <div className="pageBody">{page.body(app)}</div>
     </div>
   );

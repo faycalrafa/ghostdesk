@@ -174,7 +174,7 @@ static size_t knock(const char *t, uint8_t first, const char *target, int64_t at
   memcpy(r.key, device, 65);
   id_of(device, r.id);
   r.at = at;
-  r.ep[0] = (lo_addr_t){{203, 0, 113, 9}, 7445};
+  r.ep[0] = (lo_addr_t){{203, 0, 113, 9}, 7445, 0};
   r.ep_count = 1;
   snprintf(r.name, sizeof(r.name), "A \"name\"\n");
   snprintf(r.user, sizeof(r.user), "\xc3\xbc\\user");
@@ -191,7 +191,7 @@ static void records(void) {
   memcpy(r.key, device, 65);
   id_of(device, r.id);
   r.at = 1800000000;
-  for (int i = 0; i < LO_EP_MAX; i++) r.ep[i] = (lo_addr_t){{255, 255, 255, (uint8_t)(200 + i)}, 65535};
+  for (int i = 0; i < LO_EP_MAX; i++) r.ep[i] = (lo_addr_t){{255, 255, 255, (uint8_t)(200 + i)}, 65535, 0};
   r.ep_count = LO_EP_MAX;
   for (int i = 0; i < 2; i++) {
     memcpy(r.node[i].id, r.id, sizeof(r.id));
@@ -210,7 +210,7 @@ static void records(void) {
   CHECK(n && !lo_record_open(out, n, seal, NULL, r.at, &signer, &got));
 
   const char *me = "00112233445566778899aabbccddeeff", *other = "ffeeddccbbaa99887766554433221100";
-  lo_net_ops_t ops = {nothing, seven, wall, NULL, NULL, false};
+  lo_net_ops_t ops = {nothing, seven, wall, NULL, NULL, false, NULL, NULL, NULL};
   lo_net_t *net = lo_net_new(&ops);
   CHECK(net);
   n = knock("knock", 1, me, 1800000000, out, seal);

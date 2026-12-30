@@ -12,6 +12,7 @@
 #pragma weak tr_nearby_notify_start
 #pragma weak tr_nearby_notify_stop
 #pragma weak tr_nearby_notify_prompts
+#pragma weak tr_nearby_friends_control_check
 /* Weak: tests of the registry link it without the pictures. */
 #pragma weak gd_face_sha
 #pragma weak gd_face_read
@@ -50,6 +51,7 @@ static bool key_in(const gd_friends_t *f, tr_nearby_friend_list_t of, const char
 
 static void changed(void *user) {
     gd_friends_t *f = user;
+    if (tr_nearby_friends_control_check) tr_nearby_friends_control_check(f->n);
     gd_services_changed(f->s);
 }
 

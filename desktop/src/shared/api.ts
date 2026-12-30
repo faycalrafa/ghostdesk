@@ -1,7 +1,7 @@
 // The only way between the window and the main process. The window names one of these functions and
 // sends plain values; the path, the key and the address of the host never reach it.
 
-import type { AppState, AvMode, CallWhat, Level, LiveWant, NodeLimit, NodeLine, ShareKind, Talk, TrafficRow, Who } from './state.ts';
+import type { AppState, AvMode, CallWhat, Level, LiveWant, NodeLimit, NodeLine, NodeMonth, ServerInviteAnswer, ServerPeopleState, ShareKind, Talk, TrafficRow, Who } from './state.ts';
 
 export type * from './state.ts';
 
@@ -141,7 +141,7 @@ export interface HostCalls {
   qrShow: (kind: QrKind) => { text: string; until: number; rows: string[] };
   qrHide: (kind: QrKind) => Done;
 
-  nodeSet: (change: { on?: boolean; relay?: boolean; limit?: NodeLimit }) => Done;
+  nodeSet: (change: { on?: boolean; relay?: boolean; limit?: NodeLimit; monthGb?: NodeMonth }) => Done;
   /** Runs the self-test of this computer for relaying and keeping messages. */
   nodeCheck: () => Done;
   /** Deletes the jobs of strangers. */
@@ -158,6 +158,14 @@ export interface HostCalls {
   netCode: () => { text: string; rows: string[] };
   /** Finds whom a code names; a friend code of a phone also asks them. Takes up to 18 s. */
   netOpen: (text: string) => { found: { id: string; name: string; user: string; relation: 'friend' | 'stranger' }; friends?: boolean };
+
+  serverAdd: (link: string) => { id: string };
+  serverRemove: (id: string) => Done;
+  serverFriends: (id: string, on: boolean) => Done;
+  serverPeople: (id: string) => ServerPeopleState;
+  serverInvite: (id: string, uses: number, days: number) => ServerInviteAnswer;
+  serverUninvite: (id: string, code: string) => Done;
+  serverDrop: (id: string, device: string) => Done;
 
   /** The own picture: a JPEG of 256 × 256 in base64, at most 48 KB. */
   faceSet: (data: string) => Done;

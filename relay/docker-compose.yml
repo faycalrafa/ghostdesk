@@ -1,0 +1,49 @@
+# A Lightsout server with a certificate. Settings: `.env` (see DEPLOY.md).
+services:
+  relay:
+    image: ${RELAY_IMAGE:-fayalrafa/lightsout-relay:0.3.0}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MODE: all
+      MASTER_ID: ${MASTER_ID:?}
+      NODE_ID: ${MASTER_ID:?}
+      NODE_PUBLIC_IP: ${NODE_PUBLIC_IP:?}
+      NODE_REGION: ${NODE_REGION:-default}
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      ACCESS: ${ACCESS:-owner}
+      SETUP_CODE: ${SETUP_CODE:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      DEVICE_MBIT: ${DEVICE_MBIT:-}
+      DEVICE_MONTH_GB: ${DEVICE_MONTH_GB:-}
+      DEVICE_ALLOCATIONS: ${DEVICE_ALLOCATIONS:-}
+      MONTH_GB: ${MONTH_GB:-}
+      MAX_MBIT: ${MAX_MBIT:-}
+      TRUST_PROXY: "1"
+      CACHE_DIR: /data
+      RELAY_PORT_MIN: "49160"
+      RELAY_PORT_MAX: "49415"
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "3478:3478/udp"
+      - "49160-49415:49160-49415/udp"
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?}
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  data:
+  caddy-data:
+  caddy-config:

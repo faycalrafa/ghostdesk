@@ -6,12 +6,15 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, watch, RwLock};
+use tokio::sync::{broadcast, mpsc, watch, RwLock};
 use tokio::task::JoinHandle;
 
+use crate::client::{ClientId, Reply};
 use crate::config::Config;
+use crate::limits::{AllocPermit, Limits, MarkState};
 use crate::logbuf::LogBuffer;
 use crate::metrics::Metrics;
+use crate::peer_rules::PeerRules;
 use crate::stun_wire::{
     parse_channel_data, StunBuilder, StunMessage, ATTR_XOR_MAPPED_ADDRESS, MSG_ALLOCATE_REQUEST,
     MSG_BINDING_REQUEST, MSG_BINDING_RESPONSE, MSG_CHANNEL_BIND_REQUEST,
@@ -57,6 +60,10 @@ pub struct Flow {
 pub struct Allocation {
     pub id: u64,
     pub user: String,
+    pub mark: String,
+    pub mark_state: Option<Arc<MarkState>>,
+    pub _permit: Option<AllocPermit>,
+    pub reply: Reply,
     pub relay_socket: Arc<UdpSocket>,
     pub relayed_addr: SocketAddr,
     pub last_peer: Mutex<Option<SocketAddr>>,
@@ -72,21 +79,54 @@ pub struct Allocation {
     pub task: JoinHandle<()>,
 }
 
-pub type AllocMap = Arc<RwLock<HashMap<SocketAddr, Allocation>>>;
+#[derive(Default)]
+pub struct AllocTable {
+    pub by_client: HashMap<ClientId, Allocation>,
+    pub by_relay_port: HashMap<u16, ClientId>,
+}
+
+pub type AllocMap = Arc<RwLock<AllocTable>>;
 
 pub struct TurnHooks {
     pub expected: Mutex<HashMap<[u8; 12], Instant>>,
     pub seen: mpsc::Sender<[u8; 12]>,
     pub allocs: AllocMap,
+    pub evictions: Option<broadcast::Sender<String>>,
+    pub limits: Option<Arc<Limits>>,
+    pub nonce_key: [u8; 32],
+    local_ip: Mutex<Option<IpAddr>>,
 }
 
 impl TurnHooks {
     pub fn new(seen: mpsc::Sender<[u8; 12]>) -> Self {
+        let mut nonce_key = [0u8; 32];
+        let _ = getrandom::getrandom(&mut nonce_key);
         Self {
             expected: Mutex::new(HashMap::new()),
             seen,
-            allocs: Arc::new(RwLock::new(HashMap::new())),
+            allocs: Arc::new(RwLock::new(AllocTable::default())),
+            evictions: None,
+            limits: None,
+            nonce_key,
+            local_ip: Mutex::new(None),
         }
+    }
+
+    pub fn set_local_ip(&self, ip: IpAddr) {
+        if let Ok(mut slot) = self.local_ip.lock() {
+            *slot = Some(ip);
+        }
+    }
+
+    pub fn local_ip(&self) -> Option<IpAddr> {
+        self.local_ip.lock().ok().and_then(|slot| *slot)
+    }
+
+    pub fn rules_for(&self, config: &Config) -> PeerRules {
+        PeerRules::new(
+            config.node_public_ip.or_else(|| self.local_ip()),
+            config.allow_private_peers,
+        )
     }
 
     pub fn noop() -> Self {
@@ -127,6 +167,7 @@ pub async fn flows(allocs: &AllocMap, max: usize) -> Vec<Flow> {
     let now_m = mono_ms();
     let map = allocs.read().await;
     let mut items: Vec<(u64, Flow)> = map
+        .by_client
         .iter()
         .map(|(client, a)| {
             let last_used = a.last_used.load(Ordering::Relaxed);
@@ -175,19 +216,22 @@ pub async fn run_turn_server_with_hooks(
     hooks: Arc<TurnHooks>,
     mut shutdown: watch::Receiver<bool>,
 ) {
-    let mut nonce_key = [0u8; 32];
-    let _ = getrandom::getrandom(&mut nonce_key);
+    let nonce_key = hooks.nonce_key;
     let allocs = Arc::clone(&hooks.allocs);
 
     let local_addr = socket.local_addr().ok();
+    if let Some(ip) = local_addr.map(|a| a.ip()).filter(|ip| !ip.is_unspecified()) {
+        hooks.set_local_ip(ip);
+    }
+    let rules = hooks.rules_for(&config);
     let turn_enabled = !config.turn_secrets().is_empty();
     logs.info(
         "turn",
         format!(
-            "STUN/TURN UDP listening on {} (turn_auth={})",
+            "STUN/TURN UDP listening on port {} (turn_auth={})",
             local_addr
-                .map(|a| a.to_string())
-                .unwrap_or_else(|| format!("0.0.0.0:{}", config.stun_port)),
+                .map(|a| a.port())
+                .unwrap_or(config.stun_port),
             if turn_enabled {
                 "enabled"
             } else {
@@ -197,6 +241,8 @@ pub async fn run_turn_server_with_hooks(
     );
 
     let reaper = spawn_reaper(Arc::clone(&allocs), Arc::clone(&metrics), shutdown.clone());
+    let mut evict_rx = hooks.evictions.as_ref().map(|tx| tx.subscribe());
+    let mut limit_rx = hooks.limits.as_ref().map(|l| l.subscribe_events());
     let mut buf = vec![0u8; MAX_UDP_PACKET];
 
     loop {
@@ -204,20 +250,43 @@ pub async fn run_turn_server_with_hooks(
             recv = socket.recv_from(&mut buf) => {
                 match recv {
                     Ok((len, client_addr)) => {
-                        let pkt = &buf[..len];
-                        if let Some((channel, data)) = parse_channel_data(pkt) {
-                            handle_channel_data(&allocs, &metrics, client_addr, channel, data).await;
-                        } else if let Some(msg) = StunMessage::parse(pkt) {
-                            dispatch_stun(
-                                &socket, &allocs, &config, &metrics, &logs, &hooks,
-                                &nonce_key, client_addr, msg,
-                            ).await;
-                        }
+                        let reply = Reply::Udp(Arc::clone(&socket), client_addr);
+                        dispatch_packet(
+                            &reply, &allocs, &config, &metrics, &logs, &hooks, &rules,
+                            &nonce_key, ClientId::Udp(client_addr), &buf[..len],
+                        ).await;
                     }
                     Err(e) => {
                         metrics.inc_error();
-                        logs.warn("turn", format!("udp recv error: {e}"));
+                        logs.warn("turn", format!("udp recv error: {:?}", e.kind()));
                     }
+                }
+            }
+            evicted = async {
+                match evict_rx.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                match evicted {
+                    Ok(mark) => evict_mark(&allocs, &metrics, &mark).await,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => evict_rx = None,
+                }
+            }
+            lim = async {
+                match limit_rx.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                match lim {
+                    Ok(ev) => match ev.mark {
+                        Some(m) => evict_mark(&allocs, &metrics, &m).await,
+                        None => evict_all(&allocs, &metrics).await,
+                    },
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => limit_rx = None,
                 }
             }
             _ = shutdown.changed() => break,
@@ -226,11 +295,45 @@ pub async fn run_turn_server_with_hooks(
 
     reaper.abort();
     let mut map = allocs.write().await;
-    for (_, a) in map.drain() {
+    map.by_relay_port.clear();
+    for (_, a) in map.by_client.drain() {
         a.task.abort();
         metrics.alloc_removed();
     }
     logs.info("turn", "STUN/TURN server stopped");
+}
+
+pub async fn remove_client(allocs: &AllocMap, metrics: &Metrics, client_id: ClientId) {
+    let mut map = allocs.write().await;
+    if let Some(a) = map.by_client.remove(&client_id) {
+        map.by_relay_port.remove(&a.relayed_addr.port());
+        a.task.abort();
+        metrics.alloc_removed();
+    }
+}
+
+async fn evict_mark(allocs: &AllocMap, metrics: &Metrics, mark: &str) {
+    if mark.is_empty() { return; }
+    let mut map = allocs.write().await;
+    let doomed: Vec<ClientId> = map.by_client.iter()
+        .filter(|(_, a)| a.mark == mark || a.user == mark || a.user.split_once(':').is_some_and(|(_, m)| m == mark))
+        .map(|(k, _)| *k).collect();
+    for client in doomed {
+        if let Some(a) = map.by_client.remove(&client) {
+            map.by_relay_port.remove(&a.relayed_addr.port());
+            a.task.abort();
+            metrics.alloc_removed();
+        }
+    }
+}
+
+async fn evict_all(allocs: &AllocMap, metrics: &Metrics) {
+    let mut map = allocs.write().await;
+    map.by_relay_port.clear();
+    for (_, a) in map.by_client.drain() {
+        a.task.abort();
+        metrics.alloc_removed();
+    }
 }
 
 fn spawn_reaper(
@@ -245,18 +348,20 @@ fn spawn_reaper(
                 _ = tick.tick() => {
                     let now = Instant::now();
                     let mut map = allocs.write().await;
-                    let expired: Vec<SocketAddr> = map
+                    let expired: Vec<ClientId> = map
+                        .by_client
                         .iter()
                         .filter(|(_, a)| a.expires_at <= now)
                         .map(|(k, _)| *k)
                         .collect();
                     for client in expired {
-                        if let Some(a) = map.remove(&client) {
+                        if let Some(a) = map.by_client.remove(&client) {
+                            map.by_relay_port.remove(&a.relayed_addr.port());
                             a.task.abort();
                             metrics.alloc_removed();
                         }
                     }
-                    for a in map.values_mut() {
+                    for a in map.by_client.values_mut() {
                         a.permissions.retain(|_, exp| *exp > now);
                         a.channels.retain(|_, (_, exp)| *exp > now);
                         a.peer_to_channel.retain(|_, ch| a.channels.contains_key(ch));
@@ -269,15 +374,36 @@ fn spawn_reaper(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn dispatch_stun(
-    socket: &Arc<UdpSocket>,
+pub async fn dispatch_packet(
+    reply: &Reply,
     allocs: &AllocMap,
     config: &Arc<Config>,
     metrics: &Arc<Metrics>,
     logs: &Arc<LogBuffer>,
     hooks: &TurnHooks,
+    rules: &PeerRules,
     nonce_key: &[u8; 32],
-    client_addr: SocketAddr,
+    client_id: ClientId,
+    pkt: &[u8],
+) {
+    if let Some((channel, data)) = parse_channel_data(pkt) {
+        handle_channel_data(allocs, metrics, rules, hooks.limits.as_deref(), client_id, channel, data).await;
+    } else if let Some(msg) = StunMessage::parse(pkt) {
+        dispatch_stun(reply, allocs, config, metrics, logs, hooks, rules, nonce_key, client_id, msg).await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dispatch_stun(
+    reply: &Reply,
+    allocs: &AllocMap,
+    config: &Arc<Config>,
+    metrics: &Arc<Metrics>,
+    logs: &Arc<LogBuffer>,
+    hooks: &TurnHooks,
+    rules: &PeerRules,
+    nonce_key: &[u8; 32],
+    client_id: ClientId,
     msg: StunMessage,
 ) {
     match msg.msg_type {
@@ -287,61 +413,57 @@ async fn dispatch_stun(
                 let _ = hooks.seen.try_send(msg.txn_id);
             }
             let resp = StunBuilder::new(MSG_BINDING_RESPONSE, msg.txn_id)
-                .attr_xor_addr(ATTR_XOR_MAPPED_ADDRESS, client_addr)
+                .attr_xor_addr(ATTR_XOR_MAPPED_ADDRESS, reply.mapped_addr())
                 .build(None, true);
-            let _ = socket.send_to(&resp, client_addr).await;
+            let _ = reply.send(&resp).await;
         }
         MSG_ALLOCATE_REQUEST => {
             handle_allocate(
-                socket,
-                allocs,
-                config,
-                metrics,
-                logs,
-                nonce_key,
-                client_addr,
-                msg,
+                reply, allocs, config, metrics, logs, hooks.limits.as_ref(),
+                hooks.local_ip(), nonce_key, client_id, msg,
             )
             .await;
         }
         MSG_REFRESH_REQUEST => {
             handle_refresh(
-                socket,
+                reply,
                 allocs,
                 config,
                 metrics,
                 nonce_key,
-                client_addr,
+                client_id,
                 msg,
             )
             .await;
         }
         MSG_CREATE_PERMISSION_REQUEST => {
             handle_create_permission(
-                socket,
+                reply,
                 allocs,
                 config,
                 metrics,
+                rules,
                 nonce_key,
-                client_addr,
+                client_id,
                 msg,
             )
             .await;
         }
         MSG_CHANNEL_BIND_REQUEST => {
             handle_channel_bind(
-                socket,
+                reply,
                 allocs,
                 config,
                 metrics,
+                rules,
                 nonce_key,
-                client_addr,
+                client_id,
                 msg,
             )
             .await;
         }
         MSG_SEND_INDICATION => {
-            handle_send_indication(allocs, metrics, client_addr, msg).await;
+            handle_send_indication(allocs, metrics, rules, hooks.limits.as_deref(), client_id, msg).await;
         }
         _ => {}
     }

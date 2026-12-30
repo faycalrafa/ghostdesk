@@ -76,8 +76,11 @@ void gd_node_state(void *self, tr_jb_t *jb) {
     gd_node_done_t *done;
     bool cache_ok = n->check_done && gd_node_chore_allowed(&n->check, false);
     bool relay_ok = n->check_done && gd_node_chore_allowed(&n->check, true);
+    gd_node_usage_roll(n);
     tr_jb_kv_bool(jb, "on", n->on);
     tr_jb_kv_int(jb, "limit", n->limit);
+    tr_jb_kv_int(jb, "monthGb", n->month_gb);
+    tr_jb_kv_uint(jb, "monthUsed", n->month_bytes);
     tr_jb_kv_uint(jb, "used", gd_node_store_used(n->store));
     tr_jb_kv_uint(jb, "jobs", count);
     tr_jb_kv_uint(jb, "mine", mine);
@@ -167,10 +170,12 @@ int gd_node_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t 
     }
     if (strcmp(action, "set") == 0) {
         const tr_jv_t *on = tr_jv_get(body, "on"), *relay = tr_jv_get(body, "relay"),
-                      *limit = tr_jv_get(body, "limit");
+                      *limit = tr_jv_get(body, "limit"), *month_gb = tr_jv_get(body, "monthGb");
         int64_t mib = tr_jv_i64(limit, 0);
-        if ((!on && !relay && !limit) || (on && !tr_jv_is_bool(on)) || (relay && !tr_jv_is_bool(relay)) ||
-            (limit && mib != 50 && mib != 200 && mib != 1000)) {
+        int64_t mgb = tr_jv_i64(month_gb, 0);
+        if ((!on && !relay && !limit && !month_gb) || (on && !tr_jv_is_bool(on)) || (relay && !tr_jv_is_bool(relay)) ||
+            (limit && mib != 50 && mib != 200 && mib != 1000) ||
+            (month_gb && mgb != 50 && mgb != 200 && mgb != 500)) {
             return fail(400, "Invalid request.", err, cap);
         }
         pthread_mutex_lock(&n->mu);
@@ -183,7 +188,7 @@ int gd_node_action(void *self, const char *action, const tr_jv_t *body, tr_jb_t 
             pthread_mutex_unlock(&n->mu);
             return gate;
         }
-        bool ok = gd_node_set(n, next_on, next_relay, limit ? (int)mib : n->limit);
+        bool ok = gd_node_set(n, next_on, next_relay, limit ? (int)mib : n->limit, month_gb ? (int)mgb : n->month_gb);
         pthread_mutex_unlock(&n->mu);
         if (!ok) return fail(503, "This setting could not be saved.", err, cap);
     } else if (strcmp(action, "clear") == 0) {

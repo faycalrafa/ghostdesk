@@ -28,7 +28,9 @@ private const val AFTER_MS = 10_000L // it waits this long for the person's own 
 private const val AGAIN_MS = 6 * 60 * 60 * 1000L // given once more, in case the nodes lost it
 private const val RETRY_MS = 60_000L
 private const val MAIL_RELAY_MAX = 45 * 1024 - 41 - 65 // as NET_MAIL_MAX
+private const val MAIL_JOB_MAX = 1_200_000 // as R19 DATA_MAX
 private const val KEEP_S = 7 * 24 * 3600L
+private const val JOB_KEEP_S = 48 * 3600L // as R19 / GD_NODE_KEEP_S
 private const val PER_RUN = 4
 private const val RELAY_AFTER_MS = 30_000L // without a `kept` it goes through a relay (R8)
 private const val RELAY_RETRY_MS = 60_000L
@@ -41,6 +43,8 @@ interface ChatRelay {
     fun want(id: String)
     /** False when no relay can be written to now. */
     fun mail(job: String, devices: List<String>, data: ByteArray): Boolean
+    /** Gives a sealed job (up to 1 200 000 bytes) to the nearest caching nodes (R19). */
+    fun give(job: String, devices: List<String>, tillS: Long, data: ByteArray): Boolean = false
 }
 
 class ChatMail(
@@ -50,9 +54,14 @@ class ChatMail(
     private class Watch(val since: Long, var given: Long? = null) {
         /** When to try the relays again. */
         var relayAt = 0L
+        /** When to try the master's caching nodes again (R19). */
+        var jobAt = 0L
     }
 
-    private class Far(val watch: Watch, val job: String, val to: List<String>, val data: ByteArray)
+    private class Far(
+        val watch: Watch, val job: String, val to: List<String>, val data: ByteArray,
+        val wantRelay: Boolean, val wantJob: Boolean
+    )
 
     var relay: ChatRelay? = null
 
@@ -98,7 +107,7 @@ class ChatMail(
     fun run(now: Long): Boolean {
         val relay = relay
         val online = relay?.online() == true
-        val noNode = online && relay?.nodeInReach() == false
+        val noNode = online && !relay.nodeInReach()
         val far = ArrayList<Far>()
         val wanted = LinkedHashSet<String>()
         val more = synchronized(chat) {
@@ -115,12 +124,18 @@ class ChatMail(
                     val w = watched.getOrPut(job) { Watch(now) }
                     if (online) wanted.add(card.id)
                     val age = now - w.since
-                    if (online && far.size < PER_RUN && !m.held && now >= w.relayAt &&
-                        (age >= RELAY_AFTER_MS || noNode && age >= AFTER_MS)
-                    ) {
-                        val to = card.devices.filter { !chat.own(it) }
-                        val made = if (to.isEmpty()) null else seal(writer, card, m)
-                        if (made != null) far.add(Far(w, made.first, to, made.second)) else w.relayAt = now + RELAY_RETRY_MS
+                    if (online && far.size < PER_RUN && !m.held && (age >= RELAY_AFTER_MS || noNode && age >= AFTER_MS)) {
+                        val wantRelay = now >= w.relayAt
+                        val wantJob = now >= w.jobAt
+                        if (wantRelay || wantJob) {
+                            val to = card.devices.filter { !chat.own(it) }
+                            val made = if (to.isEmpty()) null else seal(writer, card, m)
+                            if (made != null) far.add(Far(w, made.first, to, made.second, wantRelay, wantJob))
+                            else {
+                                if (wantRelay) w.relayAt = now + RELAY_RETRY_MS
+                                if (wantJob) w.jobAt = now + RELAY_RETRY_MS
+                            }
+                        }
                     }
                     val given = w.given
                     if (sealed >= PER_RUN || age < AFTER_MS || given != null && now - given < AGAIN_MS) continue
@@ -137,9 +152,16 @@ class ChatMail(
         // Outside the chat's lock: the net thread may wait for it.
         wanted.forEach { relay?.want(it) }
         for (one in far) {
-            // Once for each message; one too large for a relay is not tried again.
-            val gone = one.data.size > MAIL_RELAY_MAX || relay?.mail(one.job, one.to, one.data) == true
-            synchronized(chat) { one.watch.relayAt = if (gone) Long.MAX_VALUE else now + RELAY_RETRY_MS }
+            // Once for each message; one too large for a path is not tried again there.
+            if (one.wantJob) {
+                val tillS = System.currentTimeMillis() / 1000 + JOB_KEEP_S
+                val jobGone = one.data.size > MAIL_JOB_MAX || relay?.give(one.job, one.to, tillS, one.data) == true
+                synchronized(chat) { one.watch.jobAt = if (jobGone) Long.MAX_VALUE else now + RELAY_RETRY_MS }
+            }
+            if (one.wantRelay) {
+                val gone = one.data.size > MAIL_RELAY_MAX || relay?.mail(one.job, one.to, one.data) == true
+                synchronized(chat) { one.watch.relayAt = if (gone) Long.MAX_VALUE else now + RELAY_RETRY_MS }
+            }
         }
         return more
     }
@@ -196,6 +218,9 @@ class ChatMail(
         val (job, by) = nodeDoneBy(done) ?: return
         changed(job, done = true, by = by)
     }
+
+    /** A job given through a master was kept by a caching node (R19). */
+    fun relayedKept(job: String) = changed(job, done = false)
 
     /** True: the job is taken, and `done` is given. False: it does not open, or could not be stored. */
     fun receive(job: String, data: ByteArray): Boolean {

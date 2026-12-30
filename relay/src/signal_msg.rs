@@ -162,25 +162,6 @@ pub enum ClientMsg {
         #[serde(default)]
         auth_token: Option<String>,
     },
-    Discover {
-        #[serde(default)]
-        lat: Option<f64>,
-        #[serde(default)]
-        lon: Option<f64>,
-        #[serde(default)]
-        region: Option<String>,
-        #[serde(default)]
-        capability: Option<String>,
-        #[serde(default)]
-        limit: Option<usize>,
-    },
-    Join {
-        peer_id: String,
-    },
-    Signal {
-        to: String,
-        payload: serde_json::Value,
-    },
     ChallengeOk {
         id: String,
         #[serde(default)]
@@ -253,6 +234,33 @@ pub enum ClientMsg {
         last: bool,
         #[serde(default)]
         gone: bool,
+    },
+    Enter {
+        code: String,
+    },
+    PeopleSet {
+        #[serde(default)]
+        own: Vec<String>,
+        #[serde(default)]
+        friends: Vec<String>,
+    },
+    Invite {
+        uses: u32,
+        days: u32,
+    },
+    Uninvite {
+        code: String,
+    },
+    Remove {
+        device: String,
+    },
+    People,
+    Listen {
+        keys: Vec<String>,
+    },
+    Post {
+        to: String,
+        data: String,
     },
     Ping,
 }

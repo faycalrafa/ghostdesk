@@ -1,6 +1,8 @@
 package com.ghostdesk.android.nearby
 
+import com.ghostdesk.android.master.ServerCards
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -18,7 +20,7 @@ private const val TELL = "tell"
 
 /** `{"op":op,"v":2,"person":card,"state":state}`; without a card as an older version. */
 internal fun nearbyFriendArgs(
-    op: String?, card: PersonCard? = null, state: String? = null, token: String? = null
+    op: String?, card: PersonCard? = null, state: String? = null, token: String? = null, servers: JsonArray? = null
 ): JsonObject = buildJsonObject {
     op?.let { put("op", it) }
     if (card != null) {
@@ -27,6 +29,7 @@ internal fun nearbyFriendArgs(
     }
     state?.let { put("state", it) }
     token?.let { put("token", it) }
+    servers?.let { put("servers", it) }
 }
 
 private fun JsonObject.word(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
@@ -51,6 +54,9 @@ class NearbyFriendService(
 ) : NearbyServiceHandler {
     override val name = NEARBY_FRIEND
 
+    /** Set once the servers are there; before, no card names one. */
+    @Volatile internal var servers: ServerCards? = null
+
     private fun known(of: NearbyRequests?, device: String, theirs: PersonCard?): Boolean {
         fun has(key: String) = if (of == null) friends.find(key) != null else friends.request(of, key) != null
         return has(device) || theirs != null && has(theirs.id)
@@ -72,7 +78,7 @@ class NearbyFriendService(
             // "yes" only from whom an own device asked, "card" only between friends.
             val of = if (op == "yes") NearbyRequests.ASKS else null
             if (theirs == null || mine == null || !(known(of, ask.id, theirs) || known(null, ask.id, theirs))) return away("invalid")
-            return NearbyVerdict.LetIn(nearbyFriendArgs(null, mine))
+            return NearbyVerdict.LetIn(nearbyFriendArgs(null, mine, servers = if (op == "card") servers?.mine() else null))
         }
         val friend = ask.relation == NearbyRelation.FRIEND
         return when {
@@ -114,6 +120,9 @@ class NearbyFriendService(
                     dropped = friends.remove(key) || dropped
                 }
             }
+        }
+        if (saved && op == "card" && theirs != null) {
+            ((if (channel.incoming) ask.args else ask.accepted)["servers"] as? JsonArray)?.let { servers?.named(theirs.id, it) }
         }
         channel.close(if (saved) "ended" else "unavailable") // before dropping, which would name another reason
         if (dropped) services.dropDevice(channel.peer)
@@ -183,7 +192,7 @@ class NearbyFriendService(
     }
 
     private fun say(device: NearbyDevice, op: String, tag: Any?) {
-        services.open(device, NEARBY_FRIEND, nearbyFriendArgs(op, card()), tag) { channel, why ->
+        services.open(device, NEARBY_FRIEND, nearbyFriendArgs(op, card(), servers = if (op == "card") servers?.mine() else null), tag) { channel, why ->
             // A device that will not take what we have to tell is not told again.
             if (channel == null && tag == TELL && (why == "invalid" || why == "unavailable")) friends.told(device.id)
         }

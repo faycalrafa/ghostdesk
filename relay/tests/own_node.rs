@@ -42,7 +42,9 @@ fn msg(v: Value) -> ClientMsg {
 
 #[tokio::test]
 async fn probe_goes_to_the_node_and_back_once() {
-    let state = state_of(Config::test_default(Mode::Signal));
+    let mut cfg = Config::test_default(Mode::Signal);
+    cfg.open_nodes = true;
+    let state = state_of(cfg);
     let (node_id, other_id) = ("a".repeat(32), "b".repeat(32));
     let (mut client, mut client_rx) = session(1, &"c".repeat(32));
     let (mut node, mut node_rx) = session(2, &node_id);

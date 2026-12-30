@@ -32,6 +32,30 @@ export function preferred<T extends Codec>(codecs: readonly T[]): T[] {
   return codecs.filter((codec) => rank(codec) >= 0).sort((a, b) => rank(a) - rank(b));
 }
 
+export interface VideoCap { maxBitrate: number; maxFramerate?: number; scaleResolutionDownBy?: number }
+
+/** Video sender cap for links over a relay (3 Mbit/s) or port 443 tunnel (1.5 Mbit/s, 15 fps, 854 px wide). */
+export function relayVideoCap(way: string, width = 0): VideoCap | null {
+  if (way === 'relay443') {
+    return { maxBitrate: 1_500_000, maxFramerate: 15, ...(width > 854 ? { scaleResolutionDownBy: width / 854 } : {}) };
+  }
+  if (way === 'relay') return { maxBitrate: 3_000_000 };
+  return null;
+}
+
+/** Applies relay bitrate, framerate, and width caps to an RTP video sender. */
+export async function applyVideoCap(sender: RTCRtpSender | undefined, way: string, width = 0): Promise<void> {
+  const cap = relayVideoCap(way, width);
+  if (!sender || !cap) return;
+  const params = sender.getParameters();
+  const encoding = params.encodings?.[0];
+  if (!encoding) return;
+  encoding.maxBitrate = cap.maxBitrate;
+  if (cap.maxFramerate !== undefined) encoding.maxFramerate = cap.maxFramerate;
+  encoding.scaleResolutionDownBy = cap.scaleResolutionDownBy ?? 1;
+  await sender.setParameters(params).catch(() => {});
+}
+
 export interface LowLatencyReceiver { jitterBufferTarget?: number | null; playoutDelayHint?: number }
 
 /** Sets the lowest playout delay supported by the viewer's receiver. */
@@ -118,6 +142,11 @@ export class CallPeer {
   async set(slot: Slot, track: MediaStreamTrack | null): Promise<void> {
     this.local[slot] = track;
     if (!this.closed) await this.pc.getTransceivers()[slot]?.sender.replaceTrack(track).catch(() => {});
+  }
+
+  /** Applies relay video caps on [slot] when the link runs over a relay or port 443 tunnel. */
+  async tune(slot: Slot, way: string, width = 0): Promise<void> {
+    if (!this.closed) await applyVideoCap(this.pc.getTransceivers()[slot]?.sender, way, width);
   }
 
   /** Requests minimal receiver jitter buffer delay on [slot]. */

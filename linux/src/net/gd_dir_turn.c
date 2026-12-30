@@ -2,6 +2,7 @@
 #define TR_NEARBY_INTERNAL
 #define GD_DIR_INTERNAL
 #include "gd_dir_turn.h"
+#include "gd_net.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,8 +11,10 @@
 #define TURN_SLOTS 2
 #define TURN_REFRESH_MS (50LL * 60 * 1000)
 #define TURN_MAX_TTL_MS (60LL * 60 * 1000)
-#define TURN_ASK_WAIT_MS 10000
+#define TURN_ASK_WAIT_MS 4000
 #define TURN_RATE_MAX 10
+#define TURN_LIST_MS 5000 /* a list that is older is asked for again */
+#define TURN_LIST_EVERY_MS 60000 /* as gd_dir.c asks by itself */
 #define TURN_RATE_WIN_MS 60000
 
 typedef struct {
@@ -76,6 +79,16 @@ size_t gd_dir_turn(gd_dir_t *d, gd_turn_t out[TURN_SLOTS]) {
     return count;
 }
 
+void gd_dir_turn_forget(gd_dir_t *d, const char *credential) {
+    if (!d || !credential || !credential[0]) return;
+    pthread_mutex_lock(&d->mu);
+    gd_dir_turn_t *t = d->turn;
+    for (size_t i = 0; t && i < TURN_SLOTS; ++i) {
+        if (t->slots[i].valid && strcmp(t->slots[i].info.credential, credential) == 0) memset(&t->slots[i], 0, sizeof(t->slots[i]));
+    }
+    pthread_mutex_unlock(&d->mu);
+}
+
 static bool rate_allow(gd_dir_turn_t *t, int64_t now_ms) {
     if (t->sent_n == TURN_RATE_MAX && now_ms - t->sent_ms[t->sent_idx] < TURN_RATE_WIN_MS) return false;
     t->sent_ms[t->sent_idx] = now_ms;
@@ -92,6 +105,7 @@ void gd_dir_turn_tick(gd_dir_t *d, int64_t now_ms) {
     t->want = false;
     pthread_mutex_unlock(&d->mu);
     if (!want) return;
+    if (d->dir_req_ms - now_ms < TURN_LIST_EVERY_MS - TURN_LIST_MS) d->dir_req_ms = now_ms; /* who is there now? */
     gd_dir_node_t relays[GD_DIR_MAX_NODES];
     size_t all = gd_dir_relays(d, relays), rn = 0;
     for (size_t i = 0; i < all; ++i) {
@@ -141,6 +155,7 @@ bool gd_dir_turn_msg(gd_dir_t *d, const char *type, const tr_jv_t *msg, int64_t 
     const char *urls = tr_jv_str(tr_jv_get(msg, "urls"), "");
     const char *user = tr_jv_str(tr_jv_get(msg, "username"), "");
     const char *cred = tr_jv_str(tr_jv_get(msg, "credential"), "");
+    const char *wss = tr_jv_str(tr_jv_get(msg, "wss"), "");
     int64_t ttl = tr_jv_i64(tr_jv_get(msg, "ttl"), 3600);
     int asked = -1;
     for (int i = 0; i < TURN_SLOTS; ++i) {
@@ -168,6 +183,11 @@ bool gd_dir_turn_msg(gd_dir_t *d, const char *type, const tr_jv_t *msg, int64_t 
     snprintf(s->info.urls, sizeof(s->info.urls), "%s", urls);
     snprintf(s->info.username, sizeof(s->info.username), "%s", user);
     snprintf(s->info.credential, sizeof(s->info.credential), "%s", cred);
+    if (wss[0] && gd_net_relay_url(wss) && strlen(wss) < sizeof(s->info.wss)) {
+        snprintf(s->info.wss, sizeof(s->info.wss), "%s", wss);
+    } else {
+        s->info.wss[0] = '\0';
+    }
     s->at_ms = now_ms;
     s->ttl_ms = ttl_ms;
     pthread_mutex_unlock(&d->mu);

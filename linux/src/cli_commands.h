@@ -35,6 +35,7 @@ int gd_cmd_nearby(int argc, char **argv);
 /* This computer as a node: on | off | status | log. */
 int gd_cmd_node(int argc, char **argv);
 int gd_cmd_internet(int argc, char **argv);
+int gd_cmd_server(int argc, char **argv);
 /* `ghostdesk nearby find <username> <code>` */
 int gd_cmd_find(uint16_t port, const char *user, const char *code);
 /* The code that finds this person (R13): printed, or opened. */

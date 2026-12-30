@@ -44,12 +44,22 @@ def main():
         if len(desk) < len(data):
             raise ValueError("desk.* keys need a file of their own")
         for lang in ("en", *locales):
-            path = ROOT / "desktop" / "src" / "ui" / "words" / f"{lang}.json"
-            pack = json.loads(path.read_text(encoding="utf-8"))
-            order = placed(list(pack), desk)
-            pack.update({k: data[k][lang] for k in desk})
-            out = json.dumps({k: pack[k] for k in order}, ensure_ascii=False, indent=2)
-            path.write_text(out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")
+            base = ROOT / "desktop" / "src" / "ui" / "words" / f"{lang}.json"
+            extra = ROOT / "desktop" / "src" / "ui" / "words" / "extra" / f"{lang}.json"
+            pack = json.loads(base.read_text(encoding="utf-8"))
+            epack = json.loads(extra.read_text(encoding="utf-8")) if extra.exists() else {}
+            for k in desk:
+                if k in epack or (k not in pack and len(pack) >= 478):
+                    epack[k] = data[k][lang]
+                else:
+                    pack[k] = data[k][lang]
+            order = placed([k for k in pack if k not in desk] + [k for k in desk if k in pack], [k for k in desk if k in pack])
+            base_out = json.dumps({k: pack[k] for k in order}, ensure_ascii=False, indent=2)
+            base.write_text(base_out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")
+            if epack:
+                extra.parent.mkdir(exist_ok=True)
+                extra_out = json.dumps(epack, ensure_ascii=False, indent=2)
+                extra.write_text(extra_out.replace("\u00a0", "\\u00a0") + "\n", encoding="utf-8")
         print(json.dumps({"keys": len(data)}))
         return
 
