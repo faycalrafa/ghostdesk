@@ -207,7 +207,8 @@ def s_stranger(net, world):
     # A whole host that is not let in still has Nostr, and the others go on.
     c = world.home("carol")
     account(c, "carol"); internet(c, world)
-    e2e.need("carol is online", net_e2e.net_state(c)["state"] == "ready" and lw.dir_state(c).get("state") != "ready", net_e2e.net_state(c))
+    e2e.wait("carol is connected", lambda: net_e2e.net_state(c)["state"] == "ready", 30)
+    e2e.need("carol is online without a server", lw.dir_state(c).get("state") != "ready", net_e2e.net_state(c))
     le.run_chat(pc, far, "after-the-stranger")
 
 
