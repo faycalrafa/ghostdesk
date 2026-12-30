@@ -48,20 +48,20 @@ Automated tests only. Still to try on real devices:
 - [ ] A control link with real relays, a phone, Firefox and Chrome.
 - [ ] The desktop app following a real update.
 
-## Built, not released — 3.5.0: a relay that carries everything
+## Released — 3.5.0: a relay that carries everything
 
 Automated tests only. The gated steps, each with the owner's yes:
 
 - [ ] Publish `fayalrafa/lightsout-relay:0.3.0` and `latest`, then start it by `relay/DEPLOY.md` with `ACCESS=owner`.
 - [ ] On real networks: the Pixel on mobile data and this computer at home, then with UDP blocked: chat, 200 MB, folder, control, call, live screen; Wi-Fi to mobile data in the middle of a file; the friend's phone.
 - [ ] From outside: a stranger's key and private peers are refused, only the four ports answer.
-- [ ] Release 3.5.0 (the site's `#next` moves into `#latest`), then update this computer and the Pixel.
+- [x] Release 3.5.0, and update this computer and the Pixel.
 - [ ] A file from somebody else over Bluetooth to the phone: `Accept` may not be seen there either (`StreamSocket` over a Bluetooth stream has no timeout). Not checked.
 - [ ] Only if the owner wants it for others: an entry in `relay/masters.json`.
 
 ## Planned — 3.6.0
 
-- 3.6.0: connection details, dimmed actions, transfers, folders, the phone's screen ([`master-plan.md`](plans/3.6.0-details-transfers-folders/master-plan.md)). It starts when 3.5.0 is released.
+- 3.6.0: connection details, dimmed actions, transfers, folders, the phone's screen ([`master-plan.md`](plans/3.6.0-details-transfers-folders/master-plan.md)). It can start.
 
 ## Later — Streaming speed
 
