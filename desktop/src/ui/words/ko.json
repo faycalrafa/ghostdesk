@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "응답 없음",
   "desk.you": "나:",
   "desk.showDevice": "이 기기 보기",
-  "desk.fromDevices": "내 기기에서",
-  "desk.sharesText": "다른 기기에서 열 수 있는 이 컴퓨터의 폴더",
   "desk.noSharesText": "폴더를 고른 다음 누가 열 수 있는지 선택하세요.",
   "desk.noneShared": "{name}에서 이 컴퓨터와 폴더를 공유하세요.",
   "desk.stopShareAsk": "“{name}” 공유를 중지할까요?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout이 {version}(으)로 업데이트되었습니다. 사용하려면 앱을 다시 시작하세요.",
   "desk.versionRestartDo": "앱 다시 시작",
   "desk.versionOld": "이 앱은 Lightsout {version}보다 오래되어 일부가 맞지 않습니다.",
-  "desk.versionGet": "업데이트 받기"
+  "desk.versionGet": "업데이트 받기",
+  "desk.sharesText": "다른 사람이 열 수 있는 이 컴퓨터의 폴더입니다. 폴더마다 볼 사람을 선택하세요.",
+  "desk.fromDevices": "나와 공유됨"
 }

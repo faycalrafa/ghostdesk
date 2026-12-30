@@ -11,7 +11,7 @@
 /* The features on top of nearby channels, and what the local hub page sees of them
  * (icm/docs/nearby-services.md, C3). Safe from any thread. */
 
-#define GD_SERVICES_MAX 16
+#define GD_SERVICES_MAX 20
 #define GD_SERVICES_WAITING_MAX 8
 
 typedef struct {
@@ -62,6 +62,9 @@ bool gd_services_add(gd_services_t *s, const gd_service_ops_t *ops, void *self);
 tr_nearby_t *gd_services_nearby(const gd_services_t *s);
 /* The cast service, or NULL. */
 struct gd_cast *gd_services_cast(gd_services_t *s);
+struct gd_can *gd_services_can(gd_services_t *s);
+/* The list of transfers (gd_transfer_log.h); NULL without one. */
+struct gd_transfer_log *gd_services_transfers(gd_services_t *s);
 /* Tells whether somebody looks at this computer's screen: that keeps a direct network up. */
 void gd_services_screen_probe(gd_services_t *s, bool (*fn)(void *user), void *user);
 /* Takes one picture of this computer's screen for the service "screen": a PNG that the caller wipes

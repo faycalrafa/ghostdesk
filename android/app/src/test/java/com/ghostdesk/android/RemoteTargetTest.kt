@@ -160,6 +160,23 @@ class RemoteTargetTest {
     }
 
     @Test
+    fun aFriendsPressThatSlidesOntoGhostDeskIsLiftedWithin250Ms() {
+        val s = session(false)
+        s.send(RemoteWire.point(1, 1, 1))
+        guarded = true // the finger is over our own window now
+        now += 249
+        s.send(RemoteWire.point(0, 2, 2))
+        now += 1
+        s.send(RemoteWire.point(0, 3, 3))
+        assertEquals(listOf("point 1 1 1", "point 0 2 2", "cancel"), did)
+        now += 10
+        s.send(RemoteWire.point(0, 4, 4)) // and it stays so
+        guarded = false
+        s.send(RemoteWire.point(1, 5, 5)) // a press is always looked at
+        assertEquals(listOf("cancel", "point 1 5 5"), did.takeLast(2))
+    }
+
+    @Test
     fun aLockedPhoneObeysOnlyItsOwnersDevices() {
         locked = true
         session(false).send(RemoteWire.action(RemoteAction.OK, true))

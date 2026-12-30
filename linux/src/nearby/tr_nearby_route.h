@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Route kinds in B6 priority order: LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH. */
@@ -63,3 +64,15 @@ static inline bool tr_nearby_routes_bt_only(const tr_nearby_route_t routes[TR_NE
     }
     return true;
 }
+
+typedef struct {
+    int kind;
+    char ip[46];
+    uint16_t port;
+    char via[33];
+    char through[64];
+    int64_t seen_ms;
+} tr_nearby_way_t;
+
+typedef struct tr_nearby tr_nearby_t;
+size_t tr_nearby_ways(tr_nearby_t *n, const char *id, tr_nearby_way_t out[TR_NEARBY_ROUTES]);

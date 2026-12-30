@@ -20,7 +20,8 @@
 .button { min-width: 44px; padding: 0 14px; }
 .button .icon { margin-left: -2px; }
 .button:active:not(:disabled), .iconButton:active:not(:disabled) { transform: scale(0.97); }
-.button:disabled, .iconButton:disabled { opacity: 0.4; }
+.button:disabled, .iconButton:disabled, .button[aria-disabled='true'], .iconButton[aria-disabled='true'] { opacity: 0.4; }
+.button[aria-disabled='true']:hover, .button[aria-disabled='true']:active, .iconButton[aria-disabled='true']:hover, .iconButton[aria-disabled='true']:active { transform: none; }
 .button.large { height: 44px; padding: 0 20px; font-size: var(--text-md); }
 .button.large::after { inset: 0; }
 .button.plain { border-color: var(--border-hairline); background: var(--bg-active); }

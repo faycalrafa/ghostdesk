@@ -4,6 +4,7 @@ import type { AppState, HubState } from '../../shared/api.ts';
 import { act, copy, say } from '../act.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
+import { runningCount } from '../transfers/transfersModel.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { Empty } from '../parts/Empty.tsx';
 import { Row } from '../parts/Row.tsx';
@@ -58,6 +59,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
   const [finding, setFinding] = useState(false);
   const { hub, nearby, status } = app;
   const people = peopleGroups(app);
+  const moves = hub?.services.transfers?.list ?? [];
   const tsPeers = tailscalePeers(app.peers, devices, nearby);
   const shownIds = new Set([...devices.map((d) => d.id.toLowerCase()), ...tsPeers.map((p) => p.id.toLowerCase())]);
   const shownNames = new Set([...devices.map((d) => d.name.toLowerCase()), ...tsPeers.map((p) => p.name.toLowerCase())]);
@@ -73,6 +75,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
       title={t('hub.devices')}
       actions={(
         <>
+          <IconButton icon="swap" label={runningCount(moves) ? `${t('desk.transfers')} (${runningCount(moves)})` : t('desk.transfers')} className={runningCount(moves) ? 'marked' : ''} onClick={() => go({ device: '', person: '', view: 'transfers' })} />
           <IconButton icon="personAdd" label={t('desk.addPerson')} onClick={() => setFinding(true)} />
           <IconButton icon="qr" label={t('desk.addByCode')} onClick={() => go({ tab: 'settings', setting: 'code' })} />
         </>
@@ -102,7 +105,7 @@ export function DeviceList({ app, devices, chosen }: { app: AppState; devices: K
           {people.own.map((device) => {
             const activity = activityOf(device, app);
             return (
-              <div key={device.id} className="personLine">
+              <div key={device.id} className="personLine" onContextMenu={(e) => { e.preventDefault(); go({ device: device.id, view: 'connection' }); }}>
                 <Row
                   icon={deviceIcon(device)} presence={presenceOf(device, Boolean(activity))} title={shownName(device.name)}
                   text={activity || stateLine(device)} current={device.id === chosen} dim={!device.online}

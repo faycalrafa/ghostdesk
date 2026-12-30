@@ -260,6 +260,7 @@ internal class NetLink(val token: Long, val nonce: ByteArray, val id: String, va
     var user = ""
     var meets = 0
     var stream = 0L
+    var found: ByteArray? = null
     var pipe: NetPipe? = null
     var handed = false
 
@@ -316,6 +317,7 @@ internal class NetLinks(private val calls: NetCallbacks, private val wake: () ->
         if (link.dead || found == null || link.stream != 0L) return
         link.stream = ReachNative.netStream(net, calls, found, slot, link.nonce, link.token)
         if (link.stream != 0L) {
+            link.found = found.copyOf()
             link.pipe = NetPipe(wake)
             if (link.peerMany && link.peerEps.isNotEmpty()) {
                 ReachNative.streamWays(net, calls, link.stream, packEps(link.peerEps), null)

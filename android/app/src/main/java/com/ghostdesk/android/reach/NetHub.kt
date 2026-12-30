@@ -32,6 +32,7 @@ private const val PUBLISH_AFTER_MS = 5_000L
 private const val NODES_SAVE_MS = 5 * 60_000L
 private const val KNOCK_ITEM_MS = 60_000L
 private const val KNOCK_ITEM = -1L
+private const val KNOCKED_MS = 120_000L
 
 
 internal class NetHub(
@@ -52,6 +53,16 @@ internal class NetHub(
     val state: StateFlow<NetState> = stateNow.asStateFlow()
     private val _relayLimit = MutableStateFlow(RelayLimit())
     val relayLimit: StateFlow<RelayLimit> = _relayLimit.asStateFlow()
+    private val knockedAt = HashMap<String, Long>() // the net thread's
+    private val knockedNow = MutableStateFlow(emptySet<String>())
+
+    /** Devices that answered a knock in the last two minutes although no way to them was found. */
+    val knocked: StateFlow<Set<String>> = knockedNow.asStateFlow()
+    internal fun answered(id: String) { knockedAt[id] = clock() }
+    private fun seeKnocked() {
+        knockedAt.values.removeAll { clock() - it > KNOCKED_MS }
+        knockedNow.value = knockedAt.keys.filter { id -> links.all.none { !it.dead && it.stream != 0L && it.id == id } }.toSet()
+    }
 
     /* All that follows is the net thread's. */
     var net = 0L
@@ -129,6 +140,14 @@ internal class NetHub(
     }
 
     fun online(): Boolean = wanted()
+
+    /** The met address ("ip:port") and creation time of a living link with [id], if any. */
+    fun way(id: String): Pair<String, Long>? = onThread {
+        links.all.firstOrNull { !it.dead && it.stream != 0L && it.id == id && it.found != null }?.let { l ->
+            val at = netSocketAddress(l.found!!)
+            "${at.address.hostAddress}:${at.port}" to l.madeMs
+        }
+    }
 
     fun post(task: () -> Unit) {
         queue.add(Runnable(task))
@@ -302,6 +321,7 @@ internal class NetHub(
             ReachNative.netStunAsk(net, this)
         }
         people.tick(plan, now, sinceMs, wire.resolving == 0 && now - sinceMs > 1_000, wire.open > 0, masters.connected())
+        seeKnocked()
         masters.tick(masterPlan(foreground, wifi, metered, plan.on), now)
         relay.tick(now, links.all, { masters.turnCredentials(now) }, { masters.wantTurn(now) }, people::sendWays, masters::forgetTurn)
         if (plan.publish && now >= publishMs) {

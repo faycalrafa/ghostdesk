@@ -19,12 +19,15 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,10 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.MachineStatus
 import com.ghostdesk.android.data.TransferUiState
@@ -91,6 +96,7 @@ fun HubScreen(
     onCancelNearby: (String) -> Unit,
     onDismissNearby: (String) -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenTransfers: () -> Unit = {},
     onOpenBluetooth: () -> Unit = {},
     onScanNearby: () -> Unit = {},
     walkie: WalkieState = WalkieState(),
@@ -152,6 +158,12 @@ fun HubScreen(
                     }
                 },
                 actions = {
+                    val moving = nearbyTransfers.count { !it.finished }
+                    IconButton(onOpenTransfers, Modifier.semantics { if (moving > 0) stateDescription = "$moving running" }) {
+                        BadgedBox({ if (moving > 0) Badge { Text("$moving", Modifier.clearAndSetSemantics {}) } }) {
+                            Icon(Icons.Outlined.SwapVert, contentDescription = "Transfers", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     ActionMenu(
                         Icons.Outlined.Add, "Add", listOf(
                             Triple("Scan or load a QR code", Icons.Outlined.QrCodeScanner, onScanQr),
@@ -224,6 +236,7 @@ fun HubScreen(
                         key(transfer.id) {
                             NearbyTransferCard(
                                 transfer = transfer,
+                                onOpen = onOpenTransfers,
                                 onCancel = { onCancelNearby(transfer.id) },
                                 onDismiss = { onDismissNearby(transfer.id) },
                                 onOpenDownloads = onOpenDownloads

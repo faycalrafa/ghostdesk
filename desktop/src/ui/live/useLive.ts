@@ -6,11 +6,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppState, CallWhat, Live, ShareKind, ShareSource } from '../../shared/api.ts';
 import { act, quietly, say } from '../act.ts';
 import { bridge } from '../bridge.ts';
+import { followMedia } from '../call/mediaNow.ts';
 import { CallPeer, SCREEN, liveStats } from '../call/peer.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { shownName } from '../web.ts';
 
+const SLOW_FPS = 5;
 const SCREEN_ASK = { video: { frameRate: 30 }, audio: false };
 
 /** What is said when a live screen session ends, or nothing when there is nothing to tell. */
@@ -48,6 +50,8 @@ export interface LiveView {
   name: string;
   screen: boolean;
   stats: { fps: number; ms: number } | null;
+  /** Under 5 pictures a second for 3 s. */
+  slow: boolean;
   asking: boolean;
   sources: ShareSource[] | null;
   theirs: { screen: MediaStreamTrack | null };
@@ -80,6 +84,7 @@ export function useLive(app: AppState): LiveView {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [theirs, setTheirs] = useState<MediaStreamTrack | null>(null);
   const [stats, setStats] = useState<{ fps: number; ms: number } | null>(null);
+  const [slow, setSlow] = useState(false);
   const [sources, setSources] = useState<ShareSource[] | null>(null);
   const [choosing, setChoosing] = useState<ShareKind>('screen');
   const [closing, setClosing] = useState(false);
@@ -166,7 +171,8 @@ export function useLive(app: AppState): LiveView {
   }, [open]);
 
   useEffect(() => {
-    if (!open || !theirs) { setStats(null); return undefined; }
+    if (!open || !theirs) { setStats(null); setSlow(false); return undefined; }
+    let few = 0;
     let prev: { delay: number; emitted: number } | undefined;
     const timer = setInterval(() => {
       void peer.current?.stats().then((report) => {
@@ -175,10 +181,14 @@ export function useLive(app: AppState): LiveView {
         if (!sample) return;
         prev = { delay: sample.delay, emitted: sample.emitted };
         setStats({ fps: sample.fps, ms: sample.ms });
+        few = sample.fps < SLOW_FPS ? few + 1 : 0;
+        setSlow(few >= 3);
       });
     }, 1000);
     return () => { clearInterval(timer); setStats(null); };
   }, [open, theirs]);
+
+  useEffect(() => (open && live?.device ? followMedia(live.device, () => peer.current) : undefined), [open, live?.device]);
 
   useEffect(() => {
     if (!open || !peer.current) return;
@@ -279,7 +289,7 @@ export function useLive(app: AppState): LiveView {
   }, [active]);
 
   return {
-    live, name, screen, stats, asking: (state === 'ringing_in' && !ownDevice) || sources !== null, sources,
+    live, name, screen, stats, slow, asking: (state === 'ringing_in' && !ownDevice) || sources !== null, sources,
     theirs: { screen: theirs }, accept, pick: (id) => finishPick(choosing, id), decline,
     askControl: (on) => quietly(on ? 'liveAsk' : 'liveStop', 'control'), end: () => quietly('liveEnd'),
     closing, keep: () => setClosing(false),

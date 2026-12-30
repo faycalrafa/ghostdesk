@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "Pas de réponse",
   "desk.you": "Vous :",
   "desk.showDevice": "Afficher cet appareil",
-  "desk.fromDevices": "Depuis mes appareils",
-  "desk.sharesText": "Dossiers de cet ordinateur ouverts aux autres",
   "desk.noSharesText": "Choisissez un dossier, puis cochez qui peut l’ouvrir.",
   "desk.noneShared": "Sur {name}, partagez un dossier avec cet ordinateur.",
   "desk.stopShareAsk": "Ne plus partager « {name} » ?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout a été mis à jour vers la version {version}. Redémarrez l’application pour l’utiliser.",
   "desk.versionRestartDo": "Redémarrer l’application",
   "desk.versionOld": "Cette application est plus ancienne que Lightsout {version}, certaines choses ne correspondent donc pas.",
-  "desk.versionGet": "Obtenir la mise à jour"
+  "desk.versionGet": "Obtenir la mise à jour",
+  "desk.sharesText": "Dossiers de cet ordinateur que d’autres peuvent ouvrir. Choisissez qui voit chacun d’eux.",
+  "desk.fromDevices": "Partagés avec moi"
 }

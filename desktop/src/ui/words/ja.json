@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "応答なし",
   "desk.you": "あなた:",
   "desk.showDevice": "このデバイスを表示",
-  "desk.fromDevices": "デバイスのフォルダー",
-  "desk.sharesText": "他のデバイスから開けるこのコンピューターのフォルダー",
   "desk.noSharesText": "フォルダーを選び、開けるデバイスにチェックを入れます。",
   "desk.noneShared": "{name} でこのコンピューターにフォルダーを共有してください。",
   "desk.stopShareAsk": "「{name}」の共有を停止しますか?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout が {version} に更新されました。使うにはアプリを再起動してください。",
   "desk.versionRestartDo": "アプリを再起動",
   "desk.versionOld": "このアプリは Lightsout {version} より古いため、一部が一致しません。",
-  "desk.versionGet": "更新を入手"
+  "desk.versionGet": "更新を入手",
+  "desk.sharesText": "ほかの人が開けるこのコンピューターのフォルダー。それぞれ誰に見せるかを選んでください。",
+  "desk.fromDevices": "自分と共有"
 }

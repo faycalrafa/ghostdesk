@@ -21,13 +21,17 @@ export interface PeerEvents {
 
 export interface Codec { mimeType: string; sdpFmtpLine?: string | undefined; clockRate: number }
 
-/** H.264 constrained baseline first, then VP8, then what only repairs; nothing else. */
-export function preferred<T extends Codec>(codecs: readonly T[]): T[] {
+/** H.264 (High 640c before constrained baseline 42e0 on screen line), then VP8, then repair codecs. */
+export function preferred<T extends Codec>(codecs: readonly T[], screen = false): T[] {
   const rank = (codec: T) => {
     const mime = codec.mimeType.toLowerCase();
-    if (mime === 'video/h264') return /profile-level-id=42e0/i.test(codec.sdpFmtpLine ?? '') ? 0 : -1;
-    if (mime === 'video/vp8') return 1;
-    return /\/(rtx|red|ulpfec|flexfec-03)$/.test(mime) ? 2 : -1;
+    const fmtp = codec.sdpFmtpLine ?? '';
+    if (mime === 'video/h264') {
+      if (screen && /profile-level-id=640c/i.test(fmtp)) return 0;
+      return /profile-level-id=42e0/i.test(fmtp) ? 1 : -1;
+    }
+    if (mime === 'video/vp8') return 2;
+    return /\/(rtx|red|ulpfec|flexfec-03)$/.test(mime) ? 3 : -1;
   };
   return codecs.filter((codec) => rank(codec) >= 0).sort((a, b) => rank(a) - rank(b));
 }
@@ -65,7 +69,29 @@ export function applyLowLatency(receiver: LowLatencyReceiver | undefined): void 
   else receiver.playoutDelayHint = 0;
 }
 
-export interface StatsSample { fps: number; ms: number; delay: number; emitted: number }
+export interface StatsSample { fps: number; ms: number; delay: number; emitted: number; dropped?: number; width?: number; height?: number; rtt?: number }
+
+/** Reads selected candidate pair relay address or 'direct' from a getStats() report. */
+export function mediaPath(report: Iterable<Record<string, unknown>>): { relay: string } | 'direct' | null {
+  const byId = new Map<string, Record<string, unknown>>();
+  let pairId = '';
+  for (const stat of report) {
+    if (typeof stat.id === 'string') byId.set(stat.id, stat);
+    if (stat.type === 'transport' && typeof stat.selectedCandidatePairId === 'string') pairId = stat.selectedCandidatePairId;
+  }
+  const pair = pairId ? byId.get(pairId) : [...byId.values()].find((s) => s.type === 'candidate-pair' && s.state === 'succeeded' && s.nominated);
+  if (!pair) return null;
+  const local = typeof pair.localCandidateId === 'string' ? byId.get(pair.localCandidateId) : undefined;
+  const remote = typeof pair.remoteCandidateId === 'string' ? byId.get(pair.remoteCandidateId) : undefined;
+  for (const cand of [local, remote]) {
+    if (cand?.candidateType === 'relay') {
+      const ip = String(cand.address ?? cand.ip ?? '');
+      const port = cand.port ? `:${cand.port}` : '';
+      return { relay: `${ip}${port}` };
+    }
+  }
+  return 'direct';
+}
 
 /** Reads framesPerSecond and jitter/RTT delay (ms) from a viewer getStats() report. */
 export function liveStats(report: Iterable<Record<string, unknown>>, prev?: { delay: number; emitted: number }): StatsSample | null {
@@ -169,9 +195,10 @@ export class CallPeer {
   }
 
   private async prepare() {
-    const codecs = preferred(globalThis.RTCRtpReceiver?.getCapabilities('video')?.codecs ?? []);
+    const all = globalThis.RTCRtpReceiver?.getCapabilities('video')?.codecs ?? [];
     const lines = this.pc.getTransceivers();
     for (const slot of [CAM, SCREEN]) {
+      const codecs = preferred(all, slot === SCREEN);
       if (codecs.length) lines[slot]?.setCodecPreferences?.(codecs);
     }
     await Promise.all(lines.map((line, slot) => line.sender.replaceTrack(this.local[slot] ?? null)));

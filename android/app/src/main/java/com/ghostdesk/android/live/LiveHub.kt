@@ -75,8 +75,17 @@ internal fun shouldAskVideo(way: Way, unlocked: Boolean, screenOn: Boolean, alre
 data class LiveView(
     val theirScreen: VideoTrack? = null,
     /** This phone's screen is shared. */
-    val screen: Boolean = false
+    val screen: Boolean = false,
+    /** Pictures a second and their delay, once a second while this phone looks. */
+    val fps: Int = 0, val ms: Int = 0,
+    /** Under 5 pictures a second for 3 s. */
+    val slow: Boolean = false,
+    /** As [LiveNumbers.relay]. */
+    val relay: String? = null
 )
+
+private const val SLOW_FPS = 5
+private const val SLOW_AFTER = 3
 
 /**
  * The live screen session of this phone, once per process: [CallService] in `screen` mode beside [com.ghostdesk.android.call.CallHub].
@@ -164,6 +173,22 @@ class LiveHub internal constructor(
             while (true) {
                 delay(TICK_MS)
                 if (service.state.value.phase != CallPhase.IDLE) service.tick()
+            }
+        }
+        scope.launch {
+            var few = 0
+            while (true) {
+                delay(1_000)
+                val looked = peer.takeIf { state.value.phase == CallPhase.OPEN }
+                if (looked == null) few = 0
+                looked?.stats { now ->
+                    if (now != null) main.post {
+                        if (peer !== looked) return@post
+                        val looking = shown.value.theirScreen != null && !state.value.incoming
+                        few = if (looking && now.fps < SLOW_FPS) few + 1 else 0
+                        shown.value = shown.value.copy(fps = if (looking) now.fps else 0, ms = now.ms, slow = few >= SLOW_AFTER, relay = now.relay)
+                    }
+                }
             }
         }
     }
@@ -387,6 +412,7 @@ class LiveHub internal constructor(
     )
 
     private fun finish() {
+        if (shown.value.screen) peer?.sent { AppLog.i("Live", "Screen sent: $it") }
         val shared = screenShare.release()
         notices.controlled(null)
         LiveForegroundService.stop()

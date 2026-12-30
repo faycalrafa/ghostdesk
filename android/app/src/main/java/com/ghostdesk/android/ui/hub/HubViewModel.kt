@@ -135,13 +135,13 @@ class HubViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sendFiles(target: ShareTarget, uris: List<Uri>) {
+    fun sendFiles(target: ShareTarget, uris: List<Uri>, own: Boolean = false) {
         when (target) {
-            is ShareTarget.Nearby -> NearbyHub.send(getApplication(), target.device, uris)?.let(::postMessage)
+            is ShareTarget.Nearby -> NearbyHub.send(getApplication(), target.device, uris, own)?.let(::postMessage)
             is ShareTarget.Computer -> {
                 val name = target.machine.name
                 AppLog.i("Transfer", "Starting upload of ${uris.size} file(s) to $name")
-                FileTransferService.startUpload(getApplication(), target.machine, uris)
+                FileTransferService.startUpload(getApplication(), target.machine, uris, own)
                 postMessage(if (uris.size == 1) "Uploading file to $name…" else "Uploading ${uris.size} files to $name…")
             }
         }

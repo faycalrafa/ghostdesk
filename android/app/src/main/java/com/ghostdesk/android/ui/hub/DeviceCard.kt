@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,7 +71,9 @@ data class HubActions(
     /** Its screen as it is now (`view`). */
     val onLive: (() -> Unit)? = null,
     /** Its screen with control (`control`); phones only. */
-    val onLiveControl: (() -> Unit)? = null
+    val onLiveControl: (() -> Unit)? = null,
+    /** Connection details page. */
+    val onConnection: (() -> Unit)? = null
 )
 
 /** For a device of which only its [type] is known. */
@@ -131,7 +135,7 @@ fun DeviceCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .cardClicks(actions.onOpen) { options = true },
+            .cardClicks(actions.onOpen, actions.onConnection ?: { options = true }),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = hairlineBorder()
@@ -185,16 +189,17 @@ internal fun StatusLine(item: HubItem, status: MachineStatus?, waiting: Boolean)
         status is MachineStatus.Offline -> tokens.danger
         else -> dim
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = hubStatus(item, status, waiting), style = MaterialTheme.typography.labelSmall, color = dim,
-            maxLines = 3, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
+    // Where the two do not fit side by side, the badge goes below.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = hubStatus(item, status, waiting), style = MaterialTheme.typography.labelSmall, color = dim,
+                maxLines = 3, overflow = TextOverflow.Ellipsis
+            )
+        }
         hubBadge(item.device)?.let { badge ->
-            Spacer(Modifier.width(8.dp))
             Surface(shape = MaterialTheme.shapes.small, color = tokens.codeBackground) {
                 Text(
                     badge, style = MaterialTheme.typography.labelSmall, color = dim, maxLines = 1,
@@ -220,4 +225,4 @@ internal fun CardMenu(name: String, onOpen: () -> Unit) = IconButton(onClick = o
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.cardClicks(onOpen: () -> Unit, onOptions: () -> Unit): Modifier =
-    combinedClickable(onLongClickLabel = "Options", onLongClick = onOptions, onClick = onOpen)
+    combinedClickable(onLongClickLabel = "Connection", onLongClick = onOptions, onClick = onOpen)

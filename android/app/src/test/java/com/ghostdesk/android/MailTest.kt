@@ -254,6 +254,7 @@ class MailTest {
         a.sees(b)
         assertNull(a.chat.send(b.id, "hi"))
         net.until("delivered") { a.said(b).map { it.state } == listOf(ChatState.DELIVERED) }
+        a.sees() // or it connects to them again, and the picture goes there
         b.services.closeAll()
 
         val clock = AtomicLong(1_000L)

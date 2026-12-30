@@ -403,7 +403,7 @@ static bool files_start(gd_chat_t *c) {
     gd_media_sweep(c->files.media);
     pthread_cond_init(&c->files.idle, NULL);
     pthread_cond_init(&c->files.tick, NULL);
-    c->files.transfer = tr_transfer_create();
+    if ((c->files.transfer = tr_transfer_create())) gd_chat_fetch_load(c);
     c->files.watching = c->files.transfer && pthread_create(&c->files.watcher, NULL, gd_chat_watch, c) == 0;
     return c->files.watching;
 }

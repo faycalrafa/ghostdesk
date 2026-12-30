@@ -21,6 +21,8 @@ import { ThreadPage } from '../chat/Thread.tsx';
 import { AddPerson } from '../devices/AddPerson.tsx';
 import { DeviceList } from '../devices/DeviceList.tsx';
 import { DevicePage, PeerPage } from '../devices/DevicePage.tsx';
+import { ConnectionPage } from '../devices/Connection.tsx';
+import { TransfersPage } from '../transfers/Transfers.tsx';
 import { PersonPage } from '../devices/PersonPage.tsx';
 import type { Known } from '../devices/deviceModel.ts';
 import { Browse } from '../folders/Browse.tsx';
@@ -49,6 +51,7 @@ const nothing = (text: string) => <div className="whole"><Empty mood="calm" titl
 
 function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const { place, wide } = useNav();
+  if (place.view === 'transfers') return { list: <DeviceList app={app} devices={devices} chosen="" />, page: <TransfersPage app={app} /> };
   if (place.device.startsWith('ts:')) {
     const peerId = place.device.slice(3);
     const peer = app.peers.find((entry) => entry.id === peerId);
@@ -69,7 +72,8 @@ function DevicesPart({ app, devices }: Omit<ShellProps, 'rail'>): Part {
   const props = { app, device, key: device.id };
   const { key, ...rest } = props;
   const pages = {
-    home: <DevicePage key={key} {...rest} />, remote: <RemotePage key={key} {...rest} />, screen: <PicturePage key={key} {...rest} />,
+    home: <DevicePage key={key} {...rest} />, connection: <ConnectionPage key={key} {...rest} />,
+    remote: <RemotePage key={key} {...rest} />, screen: <PicturePage key={key} {...rest} />,
     av: <SoundPage key={key} {...rest} />, cast: <CastPage key={key} {...rest} devices={devices} />,
   };
   return { list, page: pages[place.view] };

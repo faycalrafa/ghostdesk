@@ -329,11 +329,11 @@ class NearbyServices(
 
     private fun run(
         link: NearbyLink, slot: Slot, handler: NearbyServiceHandler, ask: NearbyServiceAsk, tag: Any?,
-        wasRemoved: Boolean, hooked: Boolean = false, opened: (NearbyChannel) -> Unit
+        wasRemoved: Boolean, hooked: Boolean = false, route: NearbyRoute? = null, opened: (NearbyChannel) -> Unit
     ) {
         val own = ask.relation == NearbyRelation.OWN
         val channel = NearbyChannel(
-            link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock, handler.quietMs, slot.overBluetooth
+            link, ask.id, slot.ticket, slot.incoming, tag, idleMs, clock, handler.quietMs, slot.overBluetooth, route
         ) {
             when {
                 own && paired(ask.id) == null || !wasRemoved && removed(ask.id) -> "unpaired"
@@ -401,7 +401,9 @@ class NearbyServices(
                 }
                 var tailnet = false
                 var overBt = btOnly && target === device
+                var chosen: NearbyRoute? = null
                 val reached = connect(target, ticket) {
+                    chosen = it
                     tailnet = it.tailnet
                     overBt = it.bluetooth
                 }
@@ -420,7 +422,7 @@ class NearbyServices(
                 answered = true
                 run(
                     reached, slot, handler, ask.copy(overTailnet = tailnet, overBluetooth = overBt, accepted = accepted),
-                    tag, wasRemoved
+                    tag, wasRemoved, route = chosen
                 ) { onResult(it, "") }
             } catch (e: Exception) {
                 if (!answered) {

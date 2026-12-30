@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.ghostdesk.android.chat.ChatFetchState
 import com.ghostdesk.android.chat.ChatKind
 import com.ghostdesk.android.chat.ChatMessage
+import com.ghostdesk.android.chat.ChatSendState
 import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.VoiceState
 import com.ghostdesk.android.chat.askText
@@ -198,14 +199,16 @@ internal fun Quote(message: ChatMessage?, name: String, modifier: Modifier = Mod
 internal class BubbleActions(
     val more: (ChatMessage) -> Unit = {}, val reply: (ChatMessage) -> Unit = {}, val photo: (ChatMessage) -> Unit = {},
     val fetch: (ChatMessage) -> Unit = {}, val stopFetch: (ChatMessage) -> Unit = {}, val save: (ChatMessage) -> Unit = {},
-    val play: (ChatMessage) -> Unit = {}, val stop: (ChatMessage) -> Unit = {}
+    val play: (ChatMessage) -> Unit = {}, val stop: (ChatMessage) -> Unit = {},
+    /** A download of this phone, or one of the other device from here: paused, or on again. */
+    val pause: (ChatMessage, Boolean) -> Unit = { _, _ -> }
 )
 
 /** What a bubble needs from around it. */
 internal class BubbleContext(
     val name: String, val answerable: Boolean, val fetches: List<ChatFetchState>, val voice: VoiceState, val canPlay: Boolean,
     /** Counts what was saved, so that a row looks again. */
-    val saves: Int, val actions: BubbleActions
+    val saves: Int, val actions: BubbleActions, val sends: List<ChatSendState> = emptyList()
 )
 
 /** One message, drawn by its kind. A swipe to the right answers it. */

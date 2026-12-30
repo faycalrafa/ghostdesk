@@ -37,7 +37,9 @@ class NearbyException(val reason: String, cause: Throwable? = null) : Exception(
 private val json = Json { ignoreUnknownKeys = true }
 private val reasons =
     setOf("declined", "timeout", "busy", "limit", "space", "hidden", "invalid", "size", "storage", "nopasskey", "passkey", "unavailable",
-        "unpaired", "off", "full", "permission", "slow", "radio", "missing")
+        "unpaired", "off", "full", "permission", "slow", "radio", "missing", "paused", "changed")
+
+private val TID_HEX = Regex("^[0-9a-f]{16}$")
 
 /** Only digits: kotlinx alone would also take `"5"` and `5e0`, which other devices refuse. */
 private object WholeNumber : KSerializer<Long> {
@@ -62,7 +64,9 @@ data class NearbyOffer(
     @EncodeDefault @Serializable(WholeNumber::class) val v: Long = 1,
     @EncodeDefault val type: String = "offer",
     /** Left out when there is no account. */
-    val user: String = ""
+    val user: String = "",
+    /** 16 hex digits for R27 resumable transfers, or empty. */
+    val tid: String = ""
 ) {
     val total: Long get() = files.sumOf { it.size }
 
@@ -75,6 +79,7 @@ data class NearbyOffer(
 
     private fun checked(): NearbyOffer {
         if (v != 1L || type != "offer" || files.size !in 1..NEARBY_FILES_MAX) throw NearbyException("invalid")
+        if (tid.isNotEmpty() && !TID_HEX.matches(tid)) throw NearbyException("invalid")
         var sum = 0L
         for (file in files) {
             if (file.size !in 0..NEARBY_SIZE_MAX - sum) throw NearbyException("invalid")
@@ -92,7 +97,8 @@ data class NearbyOffer(
             // Neither may be left out, though both have a default here.
             val offer = decode(Fields.serializer(), text)
             val user = (offer.user as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.let(::nearbyUser).orEmpty()
-            return NearbyOffer(offer.name, offer.device, offer.files, offer.v, offer.type, user).checked()
+            val tid = (offer.tid as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content.orEmpty()
+            return NearbyOffer(offer.name, offer.device, offer.files, offer.v, offer.type, user, tid).checked()
         }
     }
 
@@ -103,7 +109,8 @@ data class NearbyOffer(
         val name: String,
         val device: String,
         val files: List<NearbyFile>,
-        val user: JsonElement? = null
+        val user: JsonElement? = null,
+        val tid: JsonElement? = null
     )
 }
 
@@ -112,12 +119,15 @@ data class NearbyOffer(
 data class NearbyReply(
     val type: String,
     val reason: String? = null,
-    @Serializable(WholeNumber::class) val saved: Long? = null
+    @Serializable(WholeNumber::class) val saved: Long? = null,
+    @Serializable(WholeNumber::class) val file: Long? = null,
+    @Serializable(WholeNumber::class) val at: Long? = null
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 
     companion object {
         val accept = NearbyReply("accept")
+        fun acceptAt(file: Int, at: Long) = NearbyReply("accept", file = file.toLong(), at = at)
         fun refuse(reason: String) = NearbyReply("refuse", reason)
         fun error(reason: String) = NearbyReply("error", reason)
         fun done(saved: Int) = NearbyReply("done", saved = saved.toLong())
@@ -125,7 +135,12 @@ data class NearbyReply(
         fun parse(text: String): NearbyReply {
             val reply = decode(serializer(), text)
             return when (reply.type) {
-                "accept" -> accept
+                "accept" -> if (reply.file != null || reply.at != null) {
+                    val f = reply.file ?: throw NearbyException("invalid")
+                    val a = reply.at ?: throw NearbyException("invalid")
+                    if (f < 0 || a < 0) throw NearbyException("invalid")
+                    NearbyReply("accept", file = f, at = a)
+                } else accept
                 "refuse", "error" -> NearbyReply(reply.type, reply.reason.takeIf { it in reasons }.orEmpty())
                 "done" -> NearbyReply("done", saved = reply.saved ?: throw NearbyException("invalid"))
                 else -> throw NearbyException("invalid")

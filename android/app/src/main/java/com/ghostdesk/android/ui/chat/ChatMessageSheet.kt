@@ -1,5 +1,6 @@
 package com.ghostdesk.android.ui.chat
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -93,8 +95,9 @@ internal fun MessageSheet(choices: MessageChoices, onDismiss: () -> Unit) = AppS
 
 @Composable
 internal fun AttachSheet(
-    onPhotos: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, asks: List<String>, onAsk: (String) -> Unit, onDismiss: () -> Unit
+    onPhotos: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, asks: List<String>, onAsk: (String) -> Unit, why: Map<String, String> = emptyMap(), onDismiss: () -> Unit
 ) = AppSheet(onDismiss) {
+    val context = LocalContext.current
     Text("Attach", Modifier.padding(bottom = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     val tiles = listOf(
         SheetAction("Photos", Icons.Outlined.Image, run = onPhotos), SheetAction("Camera", Icons.Outlined.PhotoCamera, run = onCamera),
@@ -104,14 +107,17 @@ internal fun AttachSheet(
         for (action in tiles) ActionTile(action, Modifier.weight(1f).fillMaxHeight()) { onDismiss(); action.run() }
     }
     val rows = listOf(
-        "control" to SheetAction("Ask to control their computer", Icons.Outlined.DesktopWindows) { onAsk("control") },
-        "screen" to SheetAction("Ask to see their screen", Icons.Outlined.Screenshot) { onAsk("screen") },
-        "folders" to SheetAction("Open their shared folders", Icons.Outlined.FolderShared) { onAsk("folders") }
+        "control" to SheetAction("Ask to control their computer", Icons.Outlined.DesktopWindows, blocked = why["control"]) { onAsk("control") },
+        "screen" to SheetAction("Ask to see their screen", Icons.Outlined.Screenshot, blocked = why["screen"]) { onAsk("screen") },
+        "folders" to SheetAction("Open their shared folders", Icons.Outlined.FolderShared, blocked = why["folders"]) { onAsk("folders") }
     ).filter { it.first in asks }.map { it.second }
     if (rows.isNotEmpty()) HorizontalDivider(Modifier.padding(top = 16.dp, bottom = 8.dp), color = LocalAppTokens.current.hairline)
     for (action in rows) ActionRow(action) {
-        onDismiss()
-        action.run()
+        if (action.blocked != null) Toast.makeText(context, action.blocked, Toast.LENGTH_SHORT).show()
+        else {
+            onDismiss()
+            action.run()
+        }
     }
 }
 

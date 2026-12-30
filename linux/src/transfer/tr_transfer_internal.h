@@ -39,3 +39,6 @@ bool tr_transfer_publish_file(const char *temp_path, const char *dir, const char
                               char *out_leaf, size_t out_leaf_cap);
 void tr_transfer_ensure_staging_dir(char *out, size_t cap);
 void tr_transfer_prune_staging(const char *drops_dir, time_t max_age_sec, const char *skip_name);
+void tr_transfer_keep_upload(tr_upload_handle_t *h);
+bool tr_transfer_reopen_upload(tr_transfer_t *t, const char *temp_path, const char *leaf, uint64_t at,
+                               tr_upload_handle_t *out);

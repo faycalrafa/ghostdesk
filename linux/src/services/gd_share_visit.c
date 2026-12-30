@@ -1,4 +1,5 @@
 #include "gd_share_internal.h"
+#include "gd_transfer_log.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -6,10 +7,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <time.h>
 #include <unistd.h>
 
 /* The folders of another device, as this computer looks into them. Nothing it says is taken
  * unless it answers what was asked here. */
+
+#pragma weak gd_transfer_log_put
+#pragma weak gd_services_transfers
+
+#define SPEED_MS 500
 
 static int64_t next_r(visit_t *v) { return v->next_r = v->next_r >= R_MAX ? 1 : v->next_r + 1; }
 
@@ -34,13 +41,43 @@ static void release(gd_folder_t *f) {
     v->r = 0;
 }
 
+void gd_share_visit_log(gd_folder_t *f) {
+    static const char *const states[] = {"", "running", "done", "failed", "cancelled"};
+    const visit_t *v = &f->visit;
+    gd_transfer_log_t *log = gd_transfer_log_put && gd_services_transfers ? gd_services_transfers(f->services) : NULL;
+    const gd_transfer_t e = {.id = v->log_id, .kind = "folder", .out = v->put, .peer = v->device, .name = v->name,
+                             .count = v->put && v->queued ? v->queued : 1, .size = v->size, .done = v->done,
+                             .speed = v->speed, .state = states[v->move], .why = v->move_why, .where = v->saved,
+                             .ref = v->ref};
+    if (log && v->move != MOVE_NONE) gd_transfer_log_put(log, &e);
+}
+
+/* A new transfer in the list, or the one there when it begins again. `ref`: the direction, the share, the
+ * path and the local files, one in each line. */
+static void enter(visit_t *v, const char *share, const char *path) {
+    size_t len = strlen(share) + strlen(path) + 8;
+    for (size_t i = 0; i < v->queued; ++i) len += strlen(v->queue[i]) + 1;
+    free(v->ref);
+    v->ref = malloc(len);
+    size_t at = v->ref ? (size_t)snprintf(v->ref, len, "%s\n%s\n%s", v->put ? "put" : "get", share, path) : 0;
+    for (size_t i = 0; v->ref && i < v->queued; ++i) at += (size_t)snprintf(v->ref + at, len - at, "\n%s", v->queue[i]);
+    if (!v->log_id[0]) (void)snprintf(v->log_id, sizeof(v->log_id), "dir:%lld%u", (long long)time(NULL), (unsigned)rand() % 1000);
+    v->saved[0] = '\0';
+    v->speed = 0;
+    v->told = 0;
+    v->told_ms = gd_share_now_ms();
+}
+
 static void finish(gd_folder_t *f, move_state_t state, const char *why) {
     visit_t *v = &f->visit;
     release(f);
-    free_queue(v);
     v->move = state;
     take_why(v->move_why, why);
     if (!why) v->move_why[0] = '\0';
+    v->speed = 0;
+    gd_share_visit_log(f);
+    v->log_id[0] = '\0';
+    free_queue(v);
     f->progress = true;
 }
 
@@ -66,9 +103,12 @@ static void clear_folder(visit_t *v) {
 
 void gd_share_visit_reset(gd_folder_t *f) {
     visit_t *v = &f->visit;
+    if (v->move == MOVE_RUNNING) finish(f, MOVE_CANCELLED, NULL);
     release(f);
     free_queue(v);
     clear_folder(v);
+    free(v->pending);
+    free(v->ref);
     if (v->ch) {
         tr_nearby_channel_close(v->ch, "ended");
         tr_nearby_channel_unref(v->ch);
@@ -105,6 +145,61 @@ static void take_shares(gd_folder_t *f, const tr_jv_t *root) {
     if (v->share[0] && !offered(v, v->share)) clear_folder(v);
 }
 
+/* What `ref` says, on the open visit. False when the folder is not shared any more. */
+static bool begin_again(gd_folder_t *f, const char *ref) {
+    char *copy = strdup(ref), *files[PUTS_MAX], *rest = copy;
+    const char *op = copy ? strsep(&rest, "\n") : NULL, *share = op ? strsep(&rest, "\n") : NULL,
+               *path = share ? strsep(&rest, "\n") : NULL;
+    bool ok = path && offered(&f->visit, share) && gd_share_path_ok(path, strlen(path));
+    if (ok && strcmp(op, "get") == 0) {
+        ok = gd_share_visit_get(f, share, path);
+    } else if (ok) {
+        size_t n = 0;
+        for (const char *one; n < PUTS_MAX && (one = strsep(&rest, "\n"));) {
+            if (one[0] == '/' && (files[n] = strdup(one))) n++;
+        }
+        ok = n > 0 && gd_share_visit_put(f, share, path, files, n);
+    }
+    free(copy);
+    return ok;
+}
+
+int gd_share_transfer(void *user, const char *what, const gd_transfer_t *t, char *err, size_t cap) {
+    gd_folder_t *f = user;
+    visit_t *v = &f->visit;
+    int status = 200;
+    pthread_mutex_lock(&f->mu);
+    if (!strcmp(what, "cancel")) {
+        if (strcmp(v->log_id, t->id) == 0) gd_share_visit_cancel(f);
+    } else if (strcmp(what, "again") != 0 || !t->ref || !t->ref[0]) {
+        status = 409;
+        snprintf(err, cap, "Transfers of shared folders cannot be paused.");
+    } else if (v->move == MOVE_RUNNING) {
+        status = 409;
+        snprintf(err, cap, "A transfer is running.");
+    } else if (v->state == VISIT_OPEN && v->ch && strcmp(v->device, t->peer) == 0) {
+        snprintf(v->log_id, sizeof(v->log_id), "%s", t->id);
+        if (!begin_again(f, t->ref)) {
+            v->log_id[0] = '\0';
+            status = 404;
+            snprintf(err, cap, "That folder is not shared with this computer.");
+        }
+    } else {
+        gd_share_visit_reset(f);
+        if (tr_nearby_channel_open(f->n, t->peer, SERVICE, "{}", NULL, v->channel, err, cap)) {
+            snprintf(v->device, sizeof(v->device), "%s", t->peer);
+            snprintf(v->log_id, sizeof(v->log_id), "%s", t->id);
+            v->pending = strdup(t->ref);
+            v->state = VISIT_OPENING;
+        } else {
+            status = 409;
+        }
+    }
+    pthread_cond_signal(&f->cond);
+    pthread_mutex_unlock(&f->mu);
+    return status;
+}
+
 void gd_share_visit_open(gd_folder_t *f, tr_nearby_channel_t *ch, const tr_jv_t *args) {
     visit_t *v = &f->visit;
     if (v->state != VISIT_OPENING || strcmp(v->channel, tr_nearby_channel_id(ch)) != 0) {
@@ -114,6 +209,10 @@ void gd_share_visit_open(gd_folder_t *f, tr_nearby_channel_t *ch, const tr_jv_t 
     v->ch = tr_nearby_channel_ref(ch);
     v->state = VISIT_OPEN;
     take_shares(f, args);
+    char *ref = v->pending;
+    v->pending = NULL;
+    if (ref && !begin_again(f, ref)) snprintf(v->note, sizeof(v->note), "missing");
+    free(ref);
 }
 
 void gd_share_visit_closed(gd_folder_t *f, const char *reason) {
@@ -205,7 +304,9 @@ static void send_next(gd_folder_t *f) {
     v->done = 0;
     v->size = v->out.size;
     v->r = next_r(v);
-    v->moved_ms = gd_share_now_ms();
+    v->moved_ms = v->told_ms = gd_share_now_ms();
+    v->told = 0;
+    gd_share_visit_log(f);
     tr_jb_t jb;
     gd_share_begin(&jb, "put", v->r);
     tr_jb_kv_str(&jb, "share", v->move_share);
@@ -229,6 +330,7 @@ bool gd_share_visit_put(gd_folder_t *f, const char *share, const char *path, cha
     v->move = MOVE_RUNNING;
     v->put = true;
     v->move_why[0] = '\0';
+    enter(v, share, path);
     send_next(f);
     return true;
 }
@@ -244,6 +346,8 @@ bool gd_share_visit_get(gd_folder_t *f, const char *share, const char *path) {
     v->done = v->size = 0;
     v->r = next_r(v);
     v->moved_ms = gd_share_now_ms();
+    enter(v, share, path);
+    gd_share_visit_log(f);
     tr_jb_t jb;
     gd_share_begin(&jb, "get", v->r);
     tr_jb_kv_str(&jb, "share", share);
@@ -343,6 +447,7 @@ void gd_share_visit_packet(gd_folder_t *f, uint8_t kind, const uint8_t *data, si
         if (!v->started || v->done != v->size || tr_transfer_finish_upload(f->transfer, &v->down) != 0) {
             finish(f, MOVE_FAILED, "storage");
         } else {
+            snprintf(v->saved, sizeof(v->saved), "%s", v->down.full_path);
             finish(f, MOVE_DONE, NULL);
         }
     } else if (!strcmp(t, "ready") && moving && v->put) {
@@ -370,6 +475,13 @@ void gd_share_visit_tick(gd_folder_t *f) {
         v->done = v->out.done;
         v->moved_ms = now;
         f->progress = true;
+    }
+    if (now - v->told_ms >= SPEED_MS) {
+        const double cur = v->done > v->told ? (double)(v->done - v->told) * 1000.0 / (double)(now - v->told_ms) : 0;
+        v->speed = v->speed > 0 ? 0.5 * v->speed + 0.5 * cur : cur;
+        v->told = v->done;
+        v->told_ms = now;
+        gd_share_visit_log(f);
     }
     if (why || now - v->moved_ms >= IDLE_MS) {
         abandon(f, MOVE_FAILED, why ? why : "storage");

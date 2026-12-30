@@ -28,10 +28,14 @@ docker run -d --name lightsout-relay \
   -e NODE_PUBLIC_IP="203.0.113.10" \
   -e NODE_REGION="eu-west" \
   -e ADMIN_TOKEN="replace-with-strong-admin-token" \
+  -e SETUP_CODE="replace-with-16-or-more-characters" \
+  -e CACHE_DIR=/data -v lightsout-relay:/data \
   -p 8080:8080 \
   -p 3478:3478/udp \
   fayalrafa/lightsout-relay:latest
 ```
+
+`CACHE_DIR` is needed since 0.3.0 with `ACCESS=owner` or `invite`: the server remembers there who is let in. Without it, it does not start.
 
 - Health check: `GET /healthz`
 - WebSocket signaling: `ws://<host>:8080/ws` (alias: `/signal`)
@@ -63,6 +67,7 @@ docker run -d --name lightsout-relay-edge \
 docker run -d --name lightsout-signal \
   --restart unless-stopped \
   -e MODE=signal \
+  -e CACHE_DIR=/data -v lightsout-relay:/data \
   -e SIGNAL_AUTH_TOKEN="optional-shared-signal-token" \
   -p 8080:8080 \
   fayalrafa/lightsout-relay:latest
@@ -97,7 +102,7 @@ docker run -d --name lightsout-signal \
 | `TRUST_PROXY` | unset | Set to `1` to read the client IP from the last entry of `X-Forwarded-For` |
 | `ALLOW_PRIVATE_NODES` | unset | Test-only: set to `1` to accept private or RFC 5737 (`203.0.113.0/24`) node endpoints in isolated test networks |
 | `CHALLENGE_SECS` | `60` | Base interval in seconds between R17 node challenges (`10..600`, jittered ±20 %) |
-| `CACHE_DIR` | unset | Directory for on-disk sealed-job cache (`jobs/<job>`, `0600`). Unset disables caching; unwritable exits with code `2` |
+| `CACHE_DIR` | unset | Directory for on-disk sealed-job cache (`jobs/<job>`, `0600`). Needed with `ACCESS=owner` and `invite`; unset disables caching; unwritable exits with code `2` |
 | `CACHE_LIMIT_MB` | `200` | Total disk cap for `CACHE_DIR` in MiB (`50..10000`) |
 | `NODE_ID` | random `lo-<hex>` | Identifier announced in node registry |
 | `NODE_PUBLIC_IP` | unset | Public IPv4/IPv6 advertised in `XOR-RELAYED-ADDRESS` and registry |
@@ -135,6 +140,7 @@ docker images fayalrafa/lightsout-relay
 
 # Smoke test MODE=all locally
 docker run --rm -e ADMIN_TOKEN=devsecret -e TURN_SECRET=devturn \
+  -e CACHE_DIR=/data --tmpfs /data:uid=10001,gid=10001 \
   -p 8080:8080 -p 3478:3478/udp fayalrafa/lightsout-relay:latest
 
 curl -i http://127.0.0.1:8080/admin                                      # 401

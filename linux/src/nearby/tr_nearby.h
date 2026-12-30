@@ -6,6 +6,8 @@
 #include "tr_nearby_friends.h"
 #include "tr_nearby_guard.h"
 #include "tr_nearby_mesh.h"
+#include "tr_nearby_outbox.h"
+#include "tr_nearby_parts.h"
 #include "tr_nearby_qr.h"
 #include "tr_nearby_route.h"
 #include "tr_nearby_scan.h"
@@ -145,6 +147,7 @@ bool tr_nearby_send(tr_nearby_t *n, const char *device_id, const char *const *pa
 bool tr_nearby_answer(tr_nearby_t *n, const char *transfer_id, bool accept);
 /* False when the transfer is unknown or already over. */
 bool tr_nearby_cancel(tr_nearby_t *n, const char *transfer_id);
+#include "tr_nearby_resume.h" /* transfers that pause and go on */
 
 /* False when the pairing is unknown or already over. */
 bool tr_nearby_pair_cancel(tr_nearby_t *n, const char *pairing_id);
@@ -186,20 +189,7 @@ bool tr_nearby_access_cancel(tr_nearby_t *n, const char *access_id);
 size_t tr_nearby_accesses(tr_nearby_t *n, tr_nearby_access_t *out, size_t cap);
 
 #ifdef TR_NEARBY_TEST_HOOKS
-void tr_nearby_test_add_device(tr_nearby_t *n, const char *id, const char *name, const char *ip,
-                               uint16_t port);
-/* The device with this id says goodbye from `ip`. */
-void tr_nearby_test_goodbye(tr_nearby_t *n, const char *id, const char *ip);
-/* Checks devices that another address said something about. */
-void tr_nearby_test_check(tr_nearby_t *n);
-/* Treats every device as unseen for a minute and checks them all. */
-void tr_nearby_test_expire(tr_nearby_t *n);
-/* Milliseconds in which a sender must bring 1 KiB, and its first message. */
-void tr_nearby_test_idle(tr_nearby_t *n, int ms), tr_nearby_test_offer_wait(tr_nearby_t *n, int ms);
-/* The port asked on Tailscale. Only while no instance runs. */
-void tr_nearby_test_ask_port(uint16_t port);
-/* Moves the clock of the Tailscale search and of the pauses in pairing forward. */
-void tr_nearby_test_advance(tr_nearby_t *n, int64_t ms);
+#include "tr_nearby_test.h"
 #endif
 
 #ifdef TR_NEARBY_INTERNAL
@@ -237,7 +227,9 @@ typedef struct {
     int stop_fd;   /* readable once cancelled */
     int answer_fd; /* readable once answered */
     uint32_t addr; /* of an incoming request */
-    int64_t last_change_ms; /* worker only */
+    int64_t last_change_ms, told_ms; /* these and `told`: worker only */
+    uint64_t told;
+    bool replaced; /* the other device came again on a new connection */
 } tr_nearby_entry_t;
 
 /* Listed while it has a route. */
@@ -314,6 +306,8 @@ struct tr_nearby {
     bool (*tailnet)(void *, tr_nearby_tailnet_t *, const atomic_bool *);
     tr_nearby_trust_t *trust; /* has its own lock, which is not taken while holding `mu` */
     tr_nearby_friends_t *friends; /* likewise */
+    tr_nearby_outbox_t *outbox; /* these two as well */
+    tr_nearby_parts_t *parts;
     void (*on_pairing)(void *, const tr_nearby_pairing_t *);
     void (*on_passkey_pause)(void *);
     void (*on_unpaired)(void *, const char *, tr_nearby_parted_t);
@@ -371,6 +365,7 @@ struct tr_nearby {
     struct tr_nearby_search *search;
     struct tr_reach *reach;
     bool (*welcome_hook)(void *, const char *); void *welcome_user;
+    bool (*resume_hook)(void *, const char *); void *resume_user;
     tr_nearby_qr_t qr; /* has its own lock */
 };
 
@@ -497,4 +492,6 @@ void tr_nearby_ble_heard(tr_nearby_t *n, const char *id, const tr_nearby_hello_t
 bool tr_nearby_ble_start(tr_nearby_t *n);
 void tr_nearby_ble_destroy(tr_nearby_t *n);
 void tr_nearby_ble_wake(tr_nearby_t *n);
+#define TR_NEARBY_RESUME_INTERNAL
+#include "tr_nearby_resume.h"
 #endif

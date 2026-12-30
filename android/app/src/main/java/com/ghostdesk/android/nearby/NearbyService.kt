@@ -215,6 +215,10 @@ class NearbyActionReceiver : BroadcastReceiver() {
             }
             REPLY -> reply(context, id, RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NEARBY_REPLY_TEXT))
             CANCEL -> NearbyHub.cancel(id)
+            PAUSE -> {
+                NearbyHub.settings(context)
+                NearbyHub.sends.pause(id)
+            }
             UNPAIR -> {
                 NearbyHub.settings(context)
                 NearbyHub.unpair(id)
@@ -240,6 +244,7 @@ class NearbyActionReceiver : BroadcastReceiver() {
         const val FRIEND_ACCEPT = "com.ghostdesk.android.nearby.FRIEND_ACCEPT"
         const val FRIEND_REFUSE = "com.ghostdesk.android.nearby.FRIEND_REFUSE"
         const val CANCEL = "com.ghostdesk.android.nearby.CANCEL"
+        const val PAUSE = "com.ghostdesk.android.nearby.PAUSE"
         const val UNPAIR = "com.ghostdesk.android.nearby.UNPAIR"
         const val WALKIE_REPLY = "com.ghostdesk.android.nearby.WALKIE_REPLY"
         const val WALKIE_LEAVE = "com.ghostdesk.android.nearby.WALKIE_LEAVE"

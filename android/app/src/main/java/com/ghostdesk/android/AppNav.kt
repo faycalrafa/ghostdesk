@@ -42,9 +42,9 @@ import com.ghostdesk.android.ui.cast.CastBar
 import com.ghostdesk.android.ui.chat.ChatListScreen
 import com.ghostdesk.android.ui.chat.LocalAsk
 import com.ghostdesk.android.ui.folders.FoldersTab
+import com.ghostdesk.android.ui.hub.FindPersonSheet
 import com.ghostdesk.android.ui.hub.HubActions
 import com.ghostdesk.android.ui.hub.HubItem
-import com.ghostdesk.android.ui.hub.FindPersonSheet
 import com.ghostdesk.android.ui.hub.HubPerson
 import com.ghostdesk.android.ui.hub.HubPurpose
 import com.ghostdesk.android.ui.hub.HubScreen
@@ -63,6 +63,7 @@ import com.ghostdesk.android.ui.settings.ServerLinkQuestion
 import com.ghostdesk.android.ui.settings.SettingsPage
 import com.ghostdesk.android.ui.settings.SettingsPageScreen
 import com.ghostdesk.android.ui.settings.SettingsTab
+import com.ghostdesk.android.ui.share.PendingShare
 import com.ghostdesk.android.ui.share.ShareTarget
 import com.ghostdesk.android.ui.shell.MainShell
 import com.ghostdesk.android.ui.tv.TvHome
@@ -178,7 +179,8 @@ fun AppNav(
                     else -> absent()
                 }
             },
-            onSendFiles = sendFiles,
+            // Kept for a device that is away, where it is dimmed and says why.
+            onSendFiles = sendFiles ?: item.takeIf { it.own || it.friend }?.let { { absent() } },
             onPaste = when {
                 item.own && device != null -> {
                     val older: (() -> Unit)? = if (item.computer) ({ viewModel.connect.start(item, HubPurpose.Paste) }) else null
@@ -221,6 +223,9 @@ fun AppNav(
                 { stack.add(AppRoute.Feature(FeatureRoutes.SCREEN, it.key.removePrefix("d:"))) }
             },
             onChat = chatOf(item),
+            onConnection = item.takeIf { it.key.startsWith("d:") }?.let {
+                { stack.add(AppRoute.Feature(FeatureRoutes.CONNECTION, it.key.removePrefix("d:"))) }
+            },
             onCopyUrl = when {
                 !item.computer || item.removed -> null
                 device != null && (item.own || machine == null) -> { { viewModel.connect.start(item, HubPurpose.CopyUrl) } }
@@ -355,7 +360,7 @@ fun AppNav(
                                     onNotify = { stack.add(AppRoute.Settings(SettingsPage.NOTIFY)) }
                                 )
                             }
-                            MainTab.FOLDERS -> FoldersTab { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
+                            MainTab.FOLDERS -> FoldersTab({ viewModel.share.value = PendingShare(it, own = true) }) { stack.add(AppRoute.Feature(FeatureRoutes.FOLDERS, it)) }
                             MainTab.SETTINGS -> SettingsTab(settings, account, paired.size) { stack.add(AppRoute.Settings(it)) }
                             MainTab.DEVICES -> HubScreen(
                                 groups = groups,
@@ -394,6 +399,7 @@ fun AppNav(
                                     runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
                                         .onFailure { viewModel.postMessage("No app can show the Downloads folder") }
                                 },
+                                onOpenTransfers = { stack.add(AppRoute.Feature(FeatureRoutes.TRANSFERS)) },
                                 onOpenBluetooth = { stack.add(AppRoute.Feature(FeatureRoutes.REMOTE)) },
                                 onScanNearby = scanNearby,
                                 walkie = walkie,

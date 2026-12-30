@@ -138,6 +138,34 @@ size_t tr_nearby_devices(tr_nearby_t *n, tr_nearby_device_t *out, size_t cap) {
     return count;
 }
 
+size_t tr_nearby_ways(tr_nearby_t *n, const char *id, tr_nearby_way_t out[TR_NEARBY_ROUTES]) {
+    if (!n || !id || !out) return 0;
+    size_t got = 0;
+    pthread_mutex_lock(&n->mu);
+    size_t i = device_index_locked(n, id);
+    if (i < n->device_count) {
+        const tr_nearby_route_t *r = n->devices[i].routes;
+        for (int k = 0; k < TR_NEARBY_ROUTES; ++k) {
+            if (!tr_nearby_route_present(&r[k], k)) continue;
+            tr_nearby_way_t *w = &out[got++];
+            memset(w, 0, sizeof(*w));
+            w->kind = k;
+            if (k != TR_NEARBY_BLUETOOTH) {
+                snprintf(w->ip, sizeof(w->ip), "%s", r[k].ip);
+                w->port = r[k].port;
+            }
+            if (k == TR_NEARBY_REACH) {
+                snprintf(w->via, sizeof(w->via), "%s", r[k].via);
+                const tr_nearby_seen_t *by = r[k].via[0] ? tr_nearby_listed_locked(n, r[k].via) : NULL;
+                snprintf(w->through, sizeof(w->through), "%s", by ? by->found.name : "");
+            }
+            w->seen_ms = r[k].seen_ms;
+        }
+    }
+    pthread_mutex_unlock(&n->mu);
+    return got;
+}
+
 /* Pairing and removal are reported on their own. */
 static bool same_device(const tr_nearby_device_t *a, const tr_nearby_device_t *b) {
     return strcmp(a->id, b->id) == 0 && strcmp(a->name, b->name) == 0 && strcmp(a->type, b->type) == 0 &&

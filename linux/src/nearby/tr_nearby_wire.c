@@ -126,9 +126,14 @@ bool tr_nearby_offer_parse(const char *json, size_t len, tr_nearby_offer_t *out)
         snprintf(out->device, sizeof(out->device), "%s",
                  tr_nearby_wire_is(device, "phone") ? "phone" : "desktop");
         tr_nearby_wire_user(root, out->user);
-    } else {
-        tr_nearby_offer_free(out);
+        const tr_jv_t *tid = tr_jv_get(root, "tid");
+        if (tid) {
+            const char *ts = tr_jv_str(tid, "");
+            if (strlen(ts) != 16 || strspn(ts, "0123456789abcdef") != 16) ok = false;
+            else snprintf(out->tid, sizeof(out->tid), "%s", ts);
+        }
     }
+    if (!ok) tr_nearby_offer_free(out);
     tr_json_free(root);
     return ok;
 }
@@ -156,6 +161,7 @@ char *tr_nearby_offer_build(const tr_nearby_offer_t *offer) {
     tr_jb_kv_str(&jb, "name", text);
     tr_jb_kv_str(&jb, "device", strcmp(offer->device, "phone") == 0 ? "phone" : "desktop");
     if (offer->user[0]) tr_jb_kv_str(&jb, "user", offer->user);
+    if (offer->tid[0]) tr_jb_kv_str(&jb, "tid", offer->tid);
     tr_jb_kv_arr_begin(&jb, "files");
     uint64_t total = 0;
     for (size_t i = 0; i < offer->count; ++i) {
@@ -350,7 +356,8 @@ static const char *known_reason(const char *reason) {
     static const char *const reasons[] = {"declined", "timeout", "busy", "limit", "space",
                                           "hidden", "invalid", "size", "storage",
                                           "nopasskey", "passkey", "unavailable",
-                                          "unpaired", "off", "full", "permission", "slow", "radio", "missing"};
+                                          "unpaired", "off", "full", "permission", "slow", "radio", "missing",
+                                          "paused", "changed"};
     for (size_t i = 0; reason && i < sizeof(reasons) / sizeof(reasons[0]); ++i) {
         if (strcmp(reason, reasons[i]) == 0) return reasons[i];
     }
@@ -360,6 +367,8 @@ static const char *known_reason(const char *reason) {
 bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
+    out->file = -1;
+    out->at = -1;
     tr_jv_t *root = tr_nearby_wire_parse(json, len);
     if (!root) return false;
 
@@ -373,6 +382,13 @@ bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out)
         const tr_jv_t *saved = tr_jv_get(root, "saved");
         ok = tr_jv_is_int(saved) && saved->u.num.i >= 0;
         if (ok) out->saved = saved->u.num.i;
+    } else if (strcmp(out->type, "accept") == 0) {
+        const tr_jv_t *fv = tr_jv_get(root, "file");
+        const tr_jv_t *av = tr_jv_get(root, "at");
+        if (fv || av) {
+            ok = tr_jv_is_int(fv) && tr_jv_is_int(av) && fv->u.num.i >= 0 && av->u.num.i >= 0;
+            if (ok) { out->file = fv->u.num.i; out->at = av->u.num.i; }
+        }
     } else if (strcmp(out->type, "refuse") == 0 || strcmp(out->type, "error") == 0) {
         const char *reason = known_reason(tr_jv_str(tr_jv_get(root, "reason"), NULL));
         if (reason) snprintf(out->reason, sizeof(out->reason), "%s", reason);
@@ -395,6 +411,17 @@ char *tr_nearby_reply_build(const char *type, const char *reason, int64_t saved)
     tr_jb_kv_str(&jb, "type", type);
     if (negative) tr_jb_kv_str(&jb, "reason", reason);
     if (done) tr_jb_kv_int(&jb, "saved", saved);
+    tr_jb_obj_end(&jb);
+    return tr_jb_take(&jb, NULL);
+}
+
+char *tr_nearby_accept_build(size_t file, uint64_t at) {
+    tr_jb_t jb;
+    tr_jb_init(&jb, 64);
+    tr_jb_obj_begin(&jb);
+    tr_jb_kv_str(&jb, "type", "accept");
+    tr_jb_kv_uint(&jb, "file", file);
+    tr_jb_kv_uint(&jb, "at", at);
     tr_jb_obj_end(&jb);
     return tr_jb_take(&jb, NULL);
 }

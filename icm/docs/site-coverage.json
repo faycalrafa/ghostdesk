@@ -163,5 +163,11 @@
   },
   "Desktop App": {
     "site": "desktop-app"
+  },
+  "Connection Details": {
+    "site": "nearby"
+  },
+  "Transfers": {
+    "site": "chat"
   }
 }

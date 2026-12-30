@@ -19,8 +19,11 @@ export function LivePage({ app, view }: { app: AppState; view: LiveView }) {
   const phone = device?.type === 'phone';
   const shared = live.theirs.screen ? view.theirs.screen : null;
   const windowOnly = live.theirs.what === 'window';
-  const stateLine = view.stats
-    ? t('desk.liveNumbers', { fps: view.stats.fps, ms: view.stats.ms })
+  const numbers = view.stats
+    ? t('desk.liveNumbers', { fps: view.stats.fps, ms: view.stats.ms }) : '';
+  const slow = t('desk.liveSlow', { name: view.name });
+  const stateLine = numbers
+    ? (view.slow ? `${numbers} · ${slow}` : numbers)
     : live.looking ? t('desk.finding', { name: view.name })
       : live.state === 'ringing_out' ? t('desk.askingName', { name: view.name })
         : live.state === 'open' && !shared && !live.incoming ? t('desk.liveSlow', { name: view.name })

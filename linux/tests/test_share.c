@@ -7,6 +7,7 @@
 
 #include "services/gd_services.h"
 #include "services/gd_share_fs.h"
+#include "services/gd_transfer_log.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -441,6 +442,63 @@ static void test_removed(const char *id) {
     assert(clean_downloads() == 0); /* the cancelled one left nothing */
 }
 
+/* Who shares with this computer: asked while the page looks, and kept. */
+static void test_look(const char *id) {
+    IS(&g_b, "from", NULL, "0"); /* nobody asked for it yet */
+    assert(act(&g_b, "look", "{}") == 200);
+    IS(&g_b, "from", NULL, "1");
+    tr_jv_t *root = state(&g_b);
+    const tr_jv_t *one = tr_jv_at(tr_jv_get(tr_jv_get(tr_jv_get(root, "services"), "folder"), "from"), 0);
+    assert(!strcmp(tr_jv_str(tr_jv_get(one, "id"), ""), tr_nearby_id(g_a.n)) && tr_jv_bool(tr_jv_get(one, "online"), false));
+    assert(!strcmp(tr_jv_str(tr_jv_at(tr_jv_get(one, "folders"), 0), ""), "Stuff"));
+    tr_json_free(root);
+    IS(&g_b, "visit", "state", "open"); /* the folder that is open is not disturbed */
+    assert(act(&g_c, "look", "{}") == 200);
+    usleep(1500 * 1000);
+    assert(!strcmp(peek(&g_c, "from", NULL), "0")); /* a stranger is not asked */
+    (void)id;
+}
+
+/* What the list of transfers knows of a download, and getting it once more from there. */
+static void test_again(const char *id) {
+    char err[128] = "", tid[64] = "", where[1024];
+    (void)clean_downloads();
+    assert(act(&g_b, "get", "{\"share\":\"%s\",\"path\":\"hello.txt\"}", id) == 200);
+    IS(&g_b, "transfer", "state", "done");
+    assert(clean_downloads() == 1);
+    gd_transfer_log_t *log = gd_services_transfers(atomic_load(&g_b.services));
+    tr_jv_t *root = state(&g_b);
+    const tr_jv_t *list = tr_jv_get(tr_jv_get(tr_jv_get(root, "services"), "transfers"), "list");
+    for (size_t i = 0; i < tr_jv_len(list); ++i) {
+        const tr_jv_t *t = tr_jv_at(list, i);
+        assert(!strcmp(tr_jv_str(tr_jv_get(t, "kind"), ""), "folder"));
+        if (!strcmp(tr_jv_str(tr_jv_get(t, "state"), ""), "done") && !tr_jv_bool(tr_jv_get(t, "out"), true)) {
+            snprintf(tid, sizeof(tid), "%s", tr_jv_str(tr_jv_get(t, "id"), ""));
+        }
+    }
+    const size_t before = tr_jv_len(list);
+    tr_json_free(root);
+    assert(tid[0] && gd_transfer_log_where(log, tid, where) && strstr(where, "/hello.txt"));
+    char text[128];
+    snprintf(text, sizeof(text), "{\"id\":\"%s\"}", tid);
+    for (int open = 1; open >= 0; --open) { /* with the folder open, and from nothing */
+        if (!open) {
+            assert(act(&g_b, "browse", "{\"device\":\"%s\"}", tr_nearby_id(g_d.n)) != 0);
+        }
+        tr_jv_t *body = tr_json_parse(text, strlen(text));
+        tr_jb_t out;
+        tr_jb_init(&out, 16);
+        assert(gd_services_action(g_b.services, "transfers", "again", body, &out, err, sizeof(err)) == 200);
+        tr_json_free(body), tr_jb_free(&out);
+        WAIT(access(where, F_OK) == 0);
+        IS(&g_b, "transfer", "state", "done");
+        if (open) assert(clean_downloads() == 1); /* the last one stays, for the tests that follow */
+    }
+    root = state(&g_b); /* the same entry, not two more */
+    assert(tr_jv_len(tr_jv_get(tr_jv_get(tr_jv_get(root, "services"), "transfers"), "list")) == before);
+    tr_json_free(root);
+}
+
 /* ---- a slow disk ---- */
 
 static atomic_bool g_block;
@@ -633,6 +691,8 @@ int main(void) {
     share_id(id);
 
     test_looking(id);
+    test_look(id);
+    test_again(id);
     test_levels(id);
     test_hostile(id);
     test_slow_disk(id);

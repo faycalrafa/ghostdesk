@@ -167,11 +167,11 @@ test('device list shows tailscale peers and deduplicates asleep entries', () => 
   expect(list).not.toContain('Asleep');
 });
 
-test('computer device page has a three-dots menu and phone device page does not', () => {
+test('computer and phone device pages both have a three-dots menu for Connection', () => {
   const desktopHtml = renderToStaticMarkup(<DevicePage app={app} device={named('ThinkPad X1')} />);
   const phoneHtml = renderToStaticMarkup(<DevicePage app={app} device={named('Pixel 8')} />);
   expect(desktopHtml).toContain('aria-haspopup="menu"');
-  expect(phoneHtml).not.toContain('aria-haspopup="menu"');
+  expect(phoneHtml).toContain('aria-haspopup="menu"');
 });
 
 test('peer page renders peer metadata, control button, and three-dots menu', () => {

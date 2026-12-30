@@ -76,8 +76,19 @@ internal class ChatBlobs(private val chat: ChatService) {
 
     /** A receipt (0x71) from the reader of a paced fetch. */
     fun got(channel: NearbyChannel, total: Long) {
-        val job = synchronized(chat) { jobs.find { it.channel === channel && it.fetch && it.paced } } ?: return
-        job.acked.updateAndGet { if (total > it && total <= job.size) total else it }
+        synchronized(chat) {
+            val job = jobs.find { it.channel === channel && it.fetch && it.paced } ?: return
+            job.acked.updateAndGet { if (total > it && total <= job.size) total else it }
+            chat.fetching.sent(job)
+        }
+    }
+
+    /** Holder pauses sending [message]: closes its channel with `paused`. */
+    fun pause(message: String) {
+        jobs.filter { it.fetch && it.message == message }.forEach {
+            it.stop = true
+            it.channel.close("paused")
+        }
     }
 
     private fun skipTo(stream: InputStream, from: Long): Boolean {
@@ -229,6 +240,7 @@ internal class ChatBlobs(private val chat: ChatService) {
 
     fun closed(channel: NearbyChannel, reason: String) {
         jobs.filter { it.channel === channel }.forEach { it.stop = true }
+        chat.fetching.sendClosed(channel, reason)
         val want = wants[channel] ?: return
         // Closed for being quiet: nothing came for as long as a channel lives without packets.
         if (reason == "quiet") return finish(want, lost = true, answer = false)

@@ -18,6 +18,12 @@ import com.ghostdesk.android.chat.save
 import com.ghostdesk.android.chat.sendFile
 import com.ghostdesk.android.chat.sendPhoto
 import com.ghostdesk.android.chat.sendVoice
+import com.ghostdesk.android.chat.chatTransfer
+import com.ghostdesk.android.chat.loadFetches
+import com.ghostdesk.android.chat.pauseFetch
+import com.ghostdesk.android.chat.pauseSend
+import com.ghostdesk.android.chat.resumeFetch
+import com.ghostdesk.android.chat.sends
 import com.ghostdesk.android.nearby.NearbyChannel
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyGuard
@@ -403,5 +409,64 @@ class ChatMediaTest {
         assertTrue("chat.send blocked for ${tookMs}ms", tookMs < 500L)
         release.countDown()
         net.until("saved after unblock") { b.chat.fetches.value.isEmpty() }
+    }
+
+    /** R27: paused at either end, and stopped with its app, a download goes on from the bytes it has. */
+    @Test
+    fun aDownloadPausesAndSurvivesARestart() {
+        val data = file("goes.bin", 24 shl 20, 5)
+        assertNull(a.chat.sendFile(b.id, data.path))
+        arrived(1)
+        val id = b.said(a).single().id
+        val store = PartStore(b.downloads).apply { onWrite = { Thread.sleep(2) } } // slow enough to be stopped
+        val told = java.util.concurrent.CopyOnWriteArrayList<String>()
+        chatTransfer = { told.add("${it.id.substringBefore(':')} ${it.state}") }
+        fun reader() = ChatService(
+            File(folder, "b/chat"), b.services, { "" }, b.owner, ChatFiles(File(folder, "b/chat"), object : ChatSources { override fun source(uri: String) = null }, store)
+        ).also { b.chat = it; it.loadFetches(); it.devicesChanged(listOf(a.device)) }
+        fun now() = b.chat.fetches.value.single()
+        fun moves(past: Long) = net.until("past $past") { now().done > past }
+        reader()
+        assertNull(b.chat.fetch(a.id, id))
+        moves(2L shl 20)
+        b.chat.pauseFetch(id)
+        assertEquals("paused" to "me", now().state to now().by)
+        net.until("the holder hears it") { a.chat.sends.value.single().let { it.state == "paused" && it.by == "them" } }
+        val kept = now().done
+        Thread.sleep(300)
+        assertEquals(kept, now().done)
+        b.services.closeAll()
+        reader() // as after a restart: paused by its owner, it stays so
+        assertEquals("paused" to kept, now().state to now().done)
+        b.chat.resumeFetch(id)
+        moves(kept + (2 shl 20))
+        assertTrue(a.chat.pauseSend(id, true))
+        net.until("paused by the holder") { now().let { it.state == "paused" && it.by == "them" } }
+        b.chat.resumeFetch(id) // asked again, the holder still says no
+        net.until("still paused") { now().state == "paused" }
+        assertTrue(a.chat.pauseSend(id, false))
+        b.chat.resumeFetch(id)
+        val before = now().done
+        moves(before + (2 shl 20))
+        assertEquals(1, store.parts().size)
+        store.onWrite = {}
+        net.until("saved") { b.chat.fetches.value.isEmpty() }
+        assertArrayEquals(data.readBytes(), File(b.chat.files.savedAt(id)).readBytes())
+        assertTrue(store.parts().isEmpty())
+        net.until("both lists hear the end") { "chat done" in told && "sent done" in told }
+        assertFalse(a.chat.pauseSend("f".repeat(32), true))
+        chatTransfer = {}
+    }
+
+    @Test
+    fun aPartThatIsGoneStartsAgainAndAnOldOneIsRemoved() {
+        val part = File(folder, "old.part").apply { writeText("12345") }
+        val dropped = mutableListOf<String>()
+        val store = com.ghostdesk.android.chat.ChatFetchStore(File(folder, "f.json"))
+        val now = System.currentTimeMillis()
+        fun saved(message: String, at: Long) = com.ghostdesk.android.chat.SavedFetch(message, "c", "h", "n", 100, 5, part.path, "", at)
+        store.save(listOf(saved("new", now), saved("old", now - com.ghostdesk.android.chat.FETCH_KEEP_MS - 1)))
+        assertEquals(listOf("new"), store.load(now) { dropped += it }.map { it.message })
+        assertEquals(listOf(part.path), dropped.toList())
     }
 }

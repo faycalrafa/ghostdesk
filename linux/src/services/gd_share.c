@@ -1,5 +1,6 @@
 #include "gd_share_internal.h"
 
+#include "gd_transfer_log.h"
 #include "tr_settings.h"
 
 #include <stdio.h>
@@ -8,6 +9,9 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+#pragma weak gd_transfer_log_handler
+#pragma weak gd_services_transfers
 
 #define CHUNK (64u << 10)
 #define BACKLOG (256u << 10) /* little, so that a share taken away stops soon */
@@ -87,7 +91,9 @@ static void on_open(void *user, tr_nearby_channel_t *ch, const tr_nearby_service
                     const tr_jv_t *answer_args) {
     gd_folder_t *f = user;
     pthread_mutex_lock(&f->mu);
-    if (!tr_nearby_channel_incoming(ch)) {
+    if (!tr_nearby_channel_incoming(ch) && tr_nearby_channel_tag(ch) == f->seen) {
+        gd_share_look_open(f, ch, answer_args);
+    } else if (!tr_nearby_channel_incoming(ch)) {
         gd_share_visit_open(f, ch, answer_args);
     } else {
         link_t *l = link_of(f, NULL);
@@ -162,7 +168,8 @@ static void on_close(void *user, tr_nearby_channel_t *ch, const char *reason) {
         pthread_mutex_unlock(&l->io);
     } else if (!tr_nearby_channel_incoming(ch)) {
         pthread_mutex_lock(&f->mu);
-        if (strcmp(f->visit.channel, tr_nearby_channel_id(ch)) == 0) gd_share_visit_closed(f, reason);
+        if (tr_nearby_channel_tag(ch) == f->seen) gd_share_look_closed(f, ch, reason);
+        else if (strcmp(f->visit.channel, tr_nearby_channel_id(ch)) == 0) gd_share_visit_closed(f, reason);
         pthread_mutex_unlock(&f->mu);
     }
     gd_services_changed(f->services);
@@ -182,6 +189,7 @@ static void *tick_main(void *arg) {
         }
         const uint64_t now = gd_share_now_ms();
         gd_share_visit_tick(f);
+        gd_share_look_tick(f);
         sending = sending || (f->visit.out.fd >= 0 && f->visit.out.ready && !f->visit.out.ended);
         bool changed = f->progress && now - told_at >= 250;
         if (changed) {
@@ -231,6 +239,8 @@ static void destroy(gd_folder_t *f) {
         pthread_mutex_destroy(&f->links[i].io);
     }
     gd_share_visit_reset(f);
+    free(f->visit.ref);
+    free(f->seen);
     tr_transfer_destroy(f->transfer);
     pthread_cond_destroy(&f->cond);
     pthread_mutex_destroy(&f->mu);
@@ -253,7 +263,9 @@ static void stop(void *self) {
 gd_folder_t *gd_share_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     gd_folder_t *f = calloc(1, sizeof(*f));
     char config[PATH_MAX - 32], file[PATH_MAX];
-    if (!f || !tr_settings_config_dir(config, sizeof(config)) || !(f->transfer = tr_transfer_create())) {
+    if (!f || !tr_settings_config_dir(config, sizeof(config)) ||
+        !(f->seen = calloc(TR_NEARBY_DEVICES_MAX, sizeof(*f->seen))) || !(f->transfer = tr_transfer_create())) {
+        if (f) free(f->seen);
         free(f);
         return NULL;
     }
@@ -274,6 +286,11 @@ gd_folder_t *gd_share_new(gd_services_t *s, tr_nearby_trust_t *trust) {
     (void)mkdir(config, 0700);
     snprintf(file, sizeof(file), "%s/shares.json", config);
     gd_share_store_load(&f->store, file);
+    snprintf(file, sizeof(file), "%s/shared-with-me.json", config);
+    gd_share_look_load(f, file);
+    if (gd_transfer_log_handler && gd_services_transfers) {
+        gd_transfer_log_handler(gd_services_transfers(s), "folder", gd_share_transfer, f);
+    }
     if (pthread_create(&f->tick, NULL, tick_main, f) != 0) {
         destroy(f);
         return NULL;

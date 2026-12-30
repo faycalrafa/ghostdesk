@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.data.TransferStateStore
 import com.ghostdesk.android.folders.FolderEntry
 import com.ghostdesk.android.folders.ShareLevel
+import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.theme.LocalAppTokens
 import com.ghostdesk.android.theme.appSwitchColors
 import com.ghostdesk.android.theme.dialogHairline
@@ -54,9 +55,13 @@ import java.util.Date
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Folder work asks Android and writes files, and outlives the screen that began it. */
 internal val folderIo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+internal fun CoroutineScope.launchWork(action: () -> Unit) { launch { action() } }
+internal fun CoroutineScope.launchRefresh() = launchWork { NearbyHub.folders.refresh() }
 
 /** A name from another device, without what could reorder or hide text. */
 internal fun shownText(name: String): String =
@@ -101,12 +106,14 @@ internal fun nameOk(name: String) =
 @Composable
 internal fun EntryRow(
     entry: FolderEntry, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)?,
-    onDownload: (() -> Unit)?, onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onPlay: (() -> Unit)? = null
+    onDownload: (() -> Unit)?, onRename: (() -> Unit)?, onDelete: (() -> Unit)?, onPlay: (() -> Unit)? = null,
+    /** Beside its size and date. */
+    note: String? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     val about = listOfNotNull(
         if (entry.dir) "Folder" else TransferStateStore.formatBytes(entry.size),
-        entry.mtime.takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it * 1000)) }
+        entry.mtime.takeIf { it > 0 }?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it * 1000)) }, note
     ).joinToString(" · ")
     ListItem(
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")

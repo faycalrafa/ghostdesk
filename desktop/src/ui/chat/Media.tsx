@@ -10,6 +10,7 @@ import { size } from '../format.ts';
 import { t } from '../i18n.ts';
 import { IconButton } from '../parts/Button.tsx';
 import { Frame } from '../parts/Dialog.tsx';
+import { Menu } from '../parts/Menu.tsx';
 import { Icon } from '../parts/Icon.tsx';
 import { FIT, bounded, fitted, zoomedAt } from '../screen/zoom.ts';
 import type { Size, View } from '../screen/zoom.ts';
@@ -61,19 +62,37 @@ function Ring({ done, total }: { done: number; total: number }) {
 export function FileRow({ contact, message, chat, name }: { contact: string; message: ChatMessage; chat: Chat; name: string }) {
   const file = message.file!;
   const fetch = chat.fetches.find((entry) => entry.message === message.id);
+  const sent = message.out ? chat.sends?.find((entry) => entry.message === message.id) : undefined;
   const lost = message.lost || (fetch?.state === 'failed' && fetch.why === 'missing');
   let line = size(file.size);
   if (lost) line = t('desk.lostMedia');
   else if (fetch?.state === 'failed' && fetch.why === 'space') line = t('desk.fetchSpace');
   else if (fetch?.state === 'failed' && fetch.why === 'storage') line = t('desk.fetchStorage');
+  else if (fetch?.again && fetch.done === 0) line = t('desk.startedAgain');
+  else if (fetch?.state === 'paused') line = fetch.by === 'them' ? t('desk.pausedByThem', { name }) : t('desk.pausedAt', { done: size(fetch.done) });
   else if (fetch?.state === 'waiting') line = fetch.done > 0 ? t('desk.fetchPaused', { done: size(fetch.done), name }) : t('desk.waitingDevice', { name });
   else if (fetch?.state === 'running') line = `${size(fetch.done)} / ${size(fetch.total)}${fetch.speed ? ` · ${size(fetch.speed)}/s` : ''}`;
+  else if (sent?.state === 'paused') line = sent.by === 'them' ? t('desk.pausedByThem', { name }) : t('desk.pausedAt', { done: size(sent.done) });
+  else if (sent) line = `${size(sent.done)} / ${size(sent.total)}${sent.speed ? ` · ${size(sent.speed)}/s` : ''}`;
   let end = null;
+  let more = null;
   if (fetch && fetch.state !== 'failed') {
     end = (
       <span className="fileRing">
         <Ring done={fetch.done} total={fetch.total} />
-        <IconButton icon="stop" size={16} label={t('hub.cast.stop')} onClick={() => void act('chatFetchStop', contact, message.id)} />
+        {fetch.state === 'paused'
+          ? <IconButton icon="play" size={16} label={t('desk.goOn')} onClick={() => void act('chatFetchGo', contact, message.id)} />
+          : <IconButton icon="pause" size={16} label={t('desk.pause')} onClick={() => void act('chatFetchPause', contact, message.id)} />}
+      </span>
+    );
+    more = <Menu label={t('hub.chat.more')} items={[{ label: t('desk.cancelDownload'), icon: 'close', danger: true, onClick: () => void act('chatFetchStop', contact, message.id) }]} />;
+  } else if (sent && !lost) {
+    end = (
+      <span className="fileRing">
+        <Ring done={sent.done} total={sent.total} />
+        {sent.by === 'me'
+          ? <IconButton icon="play" size={16} label={t('desk.goOn')} onClick={() => void act('chatSendGo', contact, message.id)} />
+          : <IconButton icon="pause" size={16} label={t('desk.pause')} onClick={() => void act('chatSendPause', contact, message.id)} />}
       </span>
     );
   } else if (fetch && !lost) {
@@ -93,6 +112,7 @@ export function FileRow({ contact, message, chat, name }: { contact: string; mes
         <span className="rowText">{line}</span>
       </span>
       {end}
+      {more}
     </div>
   );
 }

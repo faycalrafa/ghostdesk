@@ -24,6 +24,8 @@
 #define SEEN_MAX 200 /* ids in one `seen` */
 #define ASKED_MAX TR_NEARBY_PROMPTS_MAX
 #define GD_CHAT_JOBS 64    /* threads that send bytes */
+#define GD_CHAT_SENDS 32
+#define GD_CHAT_FETCH_KEEP_MS (7LL * 24 * 60 * 60 * 1000)
 #define GD_CHAT_FETCHES 32 /* large files running, waiting or failed */
 
 typedef struct {
@@ -74,9 +76,23 @@ typedef struct {
     uint64_t told;
     double speed;
     const char *failed; /* "missing", "space" or "storage" */
-    bool writing, busy, gone, paced;
+    bool writing, busy, gone, paced, again;
+    char by[8];
+    int64_t saved_at;
     tr_upload_handle_t upload;
 } gd_chat_fetch_t;
+
+/* A large file that another device fetches from here, for the page. */
+typedef struct {
+    char message[GD_CHAT_ID_LEN + 1]; /* "": free */
+    char contact[GD_CHAT_ID_LEN + 1], device[GD_CHAT_ID_LEN + 1], name[256];
+    uint64_t size, done, told;
+    int64_t told_ms;
+    double speed;
+    char channel[17];
+    bool running;
+    char by[8]; /* "me" or "them": who paused */
+} gd_chat_send_t;
 
 typedef struct {
     char media[PATH_MAX - 32];
@@ -85,6 +101,8 @@ typedef struct {
     size_t running;
     gd_chat_want_t want[TR_NEARBY_CHANNELS_MAX];
     gd_chat_fetch_t fetch[GD_CHAT_FETCHES];
+    gd_chat_send_t sends[GD_CHAT_SENDS];
+    int64_t saved_ms;
     pthread_cond_t idle, tick;
     pthread_t watcher;
     bool watching, quit;
@@ -184,6 +202,9 @@ void gd_chat_seen(gd_chat_t *c, thread_t *t, const link_t *l, const tr_jv_t *roo
  * lock. */
 void gd_chat_state(void *self, tr_jb_t *jb);
 gd_talk_t gd_chat_talk_of(gd_chat_t *c, const char *device_id, char contact[GD_CHAT_ID_LEN + 1]);
+/* A gd_transfer_act_fn (gd_transfer_log.h), without the lock. */
+struct gd_transfer;
+int gd_chat_transfer(void *user, const char *what, const struct gd_transfer *t, char *err, size_t cap);
 int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *out, char *err, size_t cap);
 
 /* Closes the channels of this contact. */
@@ -207,6 +228,8 @@ int gd_chat_record(gd_chat_t *c, const char *given, const char *id, const tr_jv_
 /* gd_chat_media.c. offers.json and saved.json: */
 /* The file offered with this message, if it is still the same; -1 else. */
 int gd_chat_offer_open(const gd_chat_t *c, const char *id, uint64_t size);
+bool gd_chat_offer_paused(const gd_chat_t *c, const char *id);
+bool gd_chat_offer_pause(const gd_chat_t *c, const char *id, bool pause);
 void gd_chat_saved_put(const gd_chat_t *c, const char *id, const char *path);
 /* {message id: path}; NULL without one. The caller frees it. */
 tr_jv_t *gd_chat_saved_read(const gd_chat_t *c);
@@ -232,7 +255,17 @@ bool gd_chat_blob_packet(gd_chat_t *c, const link_t *l, uint8_t kind, const uint
 void gd_chat_blob_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason, char name[64],
                          char **notice);
 
+/* gd_chat_fetch_serve.c */
+bool gd_chat_sends_tick(gd_chat_t *c);
+/* The thread of this job leaves: how far it came. */
+void gd_chat_sends_job(gd_chat_t *c, const gd_chat_job_t *j);
+void gd_chat_sends_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason);
+int gd_chat_send_pause(gd_chat_t *c, const char *message, bool pause, char *err, size_t cap);
+void gd_chat_sends_json(const gd_chat_t *c, tr_jb_t *jb);
 /* gd_chat_fetch.c */
+const char *gd_chat_fetch_state(const gd_chat_fetch_t *f);
+/* Tells the list of transfers. `state` NULL: as it is now. `where`: saved there. */
+void gd_chat_fetch_log(gd_chat_t *c, const gd_chat_fetch_t *f, const char *state, const char *where);
 const char *gd_chat_fetch_refusal(gd_chat_t *c, const tr_nearby_service_ask_t *ask, const tr_card_t *card);
 void gd_chat_fetch_serve(gd_chat_t *c, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
                          const tr_card_t *card);
@@ -247,6 +280,9 @@ void gd_chat_fetch_tick(gd_chat_t *c);
 void gd_chat_fetch_test_clock(int64_t (*fn)(void));
 #endif
 int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bool start, char *err, size_t cap);
+int gd_chat_fetch_pause(gd_chat_t *c, const char *message, bool pause, char *err, size_t cap);
+void gd_chat_fetch_save(gd_chat_t *c);
+void gd_chat_fetch_load(gd_chat_t *c);
 void gd_chat_files_recheck(gd_chat_t *c);
 void gd_chat_fetch_free(gd_chat_t *c);
 

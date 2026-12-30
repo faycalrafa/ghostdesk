@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "No answer",
   "desk.you": "You:",
   "desk.showDevice": "Show this device",
-  "desk.fromDevices": "From my devices",
-  "desk.sharesText": "Folders of this computer that others can open",
   "desk.noSharesText": "Choose a folder, then tick who may open it.",
   "desk.noneShared": "On {name}, share a folder with this computer.",
   "desk.stopShareAsk": "Stop sharing “{name}”?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout was updated to {version}. Restart the app to use it.",
   "desk.versionRestartDo": "Restart app",
   "desk.versionOld": "This app is older than Lightsout {version}, so some things do not match.",
-  "desk.versionGet": "Get the update"
+  "desk.versionGet": "Get the update",
+  "desk.sharesText": "Folders of this computer that others may open. Choose who sees each one.",
+  "desk.fromDevices": "Shared with me"
 }

@@ -480,4 +480,14 @@ void gd_net_relay_state(const struct gd_net *net, tr_jb_t *jb) {
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
+    tr_jb_kv_arr_begin(jb, "knocked");
+    for (size_t i = 0; i < NET_KNOCKED; ++i) {
+        bool met = !net->knocked[i].id[0] || tr_nearby_now_ms() - net->knocked[i].ms > NET_KNOCKED_MS;
+        for (size_t k = 0; k < NET_LINKS && !met; ++k) {
+            const net_link_t *l = &net->link[k];
+            met = l->used && l->stream && !l->dead && strcmp(l->id, net->knocked[i].id) == 0;
+        }
+        if (!met) tr_jb_str(jb, net->knocked[i].id);
+    }
+    tr_jb_arr_end(jb);
 }

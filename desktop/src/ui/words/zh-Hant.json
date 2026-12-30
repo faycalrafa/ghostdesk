@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "無人接聽",
   "desk.you": "你:",
   "desk.showDevice": "顯示此裝置",
-  "desk.fromDevices": "來自我的裝置",
-  "desk.sharesText": "其他人可以開啟的本機資料夾",
   "desk.noSharesText": "選擇一個資料夾,然後勾選誰可以開啟。",
   "desk.noneShared": "請在 {name} 上與這部電腦共享一個資料夾。",
   "desk.stopShareAsk": "停止共享「{name}」?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout 已更新至 {version}。重新啟動應用程式即可使用。",
   "desk.versionRestartDo": "重新啟動應用程式",
   "desk.versionOld": "此應用程式比 Lightsout {version} 舊，因此有些內容不相符。",
-  "desk.versionGet": "取得更新"
+  "desk.versionGet": "取得更新",
+  "desk.sharesText": "此電腦上其他人可以開啟的資料夾。請為每個資料夾選擇誰能看到。",
+  "desk.fromDevices": "與我共享"
 }

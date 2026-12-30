@@ -193,7 +193,7 @@ fun FolderScreen(id: String, onBack: () -> Unit) {
         message = ""
         work {
             // Only to the device they were chosen for.
-            val files = runCatching { nearbySources(context, uris) }.getOrNull()
+            val files = runCatching { nearbySources(context, uris).map { it.first } }.getOrNull()
             val now = visit.state.value
             if (files == null) message = "A chosen file cannot be read."
             else if (now.device != id || now.state != FolderVisitState.OPEN) message = "The connection ended."

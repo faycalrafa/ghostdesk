@@ -47,6 +47,8 @@ export interface HostCalls {
   chatRemove: (id: string, message: string) => Done;
   chatFetch: (id: string, message: string) => Done;
   chatFetchStop: (id: string, message: string) => Done;
+  chatFetchPause: (id: string, message: string) => Done;
+  chatFetchGo: (id: string, message: string) => Done;
   chatSave: (id: string, message: string) => Done;
   chatRecord: (id: string, on: boolean, send: boolean) => Done;
   chatPlay: (id: string, message: string, on: boolean) => Done;
@@ -117,6 +119,11 @@ export interface HostCalls {
   liveSignal: (signal: CallSignalOut) => Done;
   liveMedia: (media: CallMediaOut) => Done;
 
+  canLook: (id: string) => Done;
+  transferAction: (action: 'pause' | 'resume' | 'cancel' | 'again' | 'remove' | 'clear', id?: string) => Done;
+  folderLook: () => Done;
+  chatSendPause: (id: string, message: string) => Done;
+  chatSendGo: (id: string, message: string) => Done;
   linkCancel: () => Done;
   bluetooth: (on: boolean) => Done;
   bluetoothPower: () => Done;
@@ -196,6 +203,8 @@ export interface SystemCalls {
   openPeer: (id: string) => void;
   copyPeerUrl: (id: string) => void;
   revealDownloads: () => void;
+  /** Shows the file of a finished transfer in the file manager. */
+  transferShow: (id: string) => Done;
   /** Puts what is in this clipboard into that of an own device; `why`: nothing was sent. */
   clipSend: (id: string) => { send?: string; why?: 'empty' | 'large' };
   /** Starts the app again, so that it runs what an update brought. Not while in a call. */

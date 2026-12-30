@@ -97,3 +97,27 @@ fun <T> background(block: () -> T): CompletableFuture<T> = CompletableFuture<T>(
 }
 
 fun <T> CompletableFuture<T>.soon(): T = get(20, TimeUnit.SECONDS)
+
+/** Files in [folder], written under a name of their own until they are complete, as NearbyStorage does. */
+class PartStore(val folder: java.io.File) : NearbyStore {
+    @Volatile var onWrite: () -> Unit = {}
+    override fun freeBytes() = Long.MAX_VALUE
+    fun parts(): List<String> = folder.list().orEmpty().filter { it.endsWith(".part") }
+    override fun drop(location: String) { java.io.File(location).takeIf { it.name.endsWith(".part") }?.delete() }
+    override fun create(name: String) = Part(name, java.io.File(folder.apply { mkdirs() }, "${System.nanoTime()}.part"), 0)
+    override fun reopen(location: String, at: Long, name: String) =
+        java.io.File(location).takeIf { it.isFile && it.length() >= at }?.let { Part(name, it, at) }
+
+    inner class Part(private val name: String, private val part: java.io.File, at: Long) : NearbyStore.Saver {
+        private val out = java.io.RandomAccessFile(part, "rw").apply { setLength(at); seek(at) }
+        private var target: java.io.File? = null
+        override fun write(buffer: ByteArray, count: Int) { onWrite(); out.write(buffer, 0, count) }
+        override fun commit() {
+            out.close()
+            target = java.io.File(folder, name).also { check(part.renameTo(it)) }
+        }
+        override fun discard() { out.close(); part.delete() }
+        override fun keep(): String { out.close(); return part.path }
+        override val location: String get() = (target ?: part).path
+    }
+}

@@ -122,6 +122,7 @@ static void *send_bytes(void *arg) {
         }
     }
     pthread_mutex_lock(&c->mu);
+    gd_chat_sends_job(c, j);
     for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
         if (c->files.jobs[i] == j) c->files.jobs[i] = NULL;
     }
@@ -290,6 +291,7 @@ bool gd_chat_blob_packet(gd_chat_t *c, const link_t *l, uint8_t kind, const uint
 
 void gd_chat_blob_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const char *reason, char name[64],
                          char **notice) {
+    gd_chat_sends_closed(c, ch, reason);
     for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
         if (c->files.jobs[i] && c->files.jobs[i]->ch == ch) atomic_store(&c->files.jobs[i]->stop, true);
     }
@@ -329,7 +331,7 @@ void *gd_chat_watch(void *arg) {
         if (c->files.quit) break;
         gd_chat_fetch_tick(c);
         char name[64] = "", *notice = NULL;
-        bool changed = false;
+        bool changed = gd_chat_sends_tick(c);
         for (size_t i = 0; !c->files.quit && !notice && i < TR_NEARBY_CHANNELS_MAX; ++i) {
             gd_chat_want_t *w = &c->files.want[i];
             if (!w->ch || gd_chat_clock_ms(CLOCK_MONOTONIC) < w->deadline) continue;

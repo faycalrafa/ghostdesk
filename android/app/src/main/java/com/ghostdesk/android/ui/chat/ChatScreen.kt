@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,20 +43,28 @@ import com.ghostdesk.android.chat.ChatPhotos
 import com.ghostdesk.android.chat.ChatService
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.chat.chatClean
+import com.ghostdesk.android.chat.pauseFetch
+import com.ghostdesk.android.chat.pauseSend
+import com.ghostdesk.android.chat.resumeFetch
 import com.ghostdesk.android.chat.save
 import com.ghostdesk.android.chat.sendFile
 import com.ghostdesk.android.chat.sendPhoto
+import com.ghostdesk.android.chat.sends
 import com.ghostdesk.android.nearby.NearbyDevice
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
-import com.ghostdesk.android.ui.hub.ActionRow
 import com.ghostdesk.android.ui.call.askThen
+import com.ghostdesk.android.ui.hub.ActionRow
+import com.ghostdesk.android.ui.hub.Feature
+import com.ghostdesk.android.ui.hub.Reach
 import com.ghostdesk.android.ui.hub.SheetAction
+import com.ghostdesk.android.ui.hub.blockedWhy
+import com.ghostdesk.android.ui.hub.standOf
 import com.ghostdesk.android.ui.shell.AppSheet
 import com.ghostdesk.android.walkie.WalkieMic
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private const val FILES_MAX = 10
 private const val NO_MIC = "The microphone is not allowed."
@@ -68,7 +77,8 @@ private val quotes = mutableMapOf<String, ChatMessage>()
  * A picture goes as a photo, a GIF and everything else as it is; with [asFile] a picture too. Reads the file: on the
  * chat's worker.
  */
-internal fun ChatService.attach(context: Context, id: String, uri: Uri, asFile: Boolean = false): String? {
+internal fun ChatService.attach(context: Context, id: String, uri: Uri, asFile: Boolean = false, own: Boolean = false): String? {
+    if (uri.scheme == "file") return if (own) sendFile(id, uri.toString()) else "This cannot be sent."
     val type = context.contentResolver.getType(uri).orEmpty()
     val photos = ChatPhotos(context)
     val photo = if (!asFile && type.startsWith("image/") && type != "image/gif") photos.prepare(uri) else null
@@ -85,11 +95,12 @@ internal fun askDevices(what: String, near: List<NearbyDevice>, friends: Set<Str
 
 /** The conversation with [id], a contact or one of its devices. */
 @Composable
-fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
+fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit, onInfo: (String) -> Unit = {}) {
     val context = LocalContext.current
     val threads by NearbyHub.chat.threads.collectAsState()
     val devices by NearbyHub.devices.collectAsState()
     val fetches by NearbyHub.chat.fetches.collectAsState()
+    val sends by NearbyHub.chat.sends.collectAsState()
     val voice by NearbyHub.voice.state.collectAsState()
     val thread = threads.find { it.id == id } ?: threads.find { id in it.ids } // opened from one of their devices
     val contact = thread?.id ?: id
@@ -103,6 +114,18 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
     val near = devices.filter { it.id in (thread?.devices ?: listOf(id)) }
     val asks = listOf("control", "screen", "folders").associateWith { askDevices(it, near, friends.map { f -> f.id }.toSet()) }
         .filterValues { it.isNotEmpty() }
+    // A friend can be asked for all three; what cannot work now says why.
+    val friend = friends.filter { it.id == id || it.key == contact || it.id in thread?.ids.orEmpty() }
+    val answers by NearbyHub.can.answers.collectAsState()
+    LaunchedEffect(near.map { it.id }) { near.forEach { NearbyHub.can.look(it) } }
+    val target = near.firstOrNull() ?: devices.find { it.id == id }
+    val stand = standOf(friend.firstOrNull()?.id ?: id)
+    fun why(feature: Feature) = blockedWhy(
+        feature, title, target?.type == "desktop", target, target?.let { answers[it.id] }, reach = stand.reach, date = stand.date
+    )
+    val asked = mapOf("control" to Feature.CONTROL, "screen" to Feature.LIVE, "folders" to Feature.FOLDERS).takeIf { friend.isNotEmpty() || asks.isNotEmpty() }.orEmpty()
+    val askWhy = asked.mapNotNull { (what, feature) -> why(feature)?.let { what to it } }.toMap()
+    val internet by NearbyHub.net.state.collectAsState()
     var choosing by remember(id) { mutableStateOf("") }
     val request = LocalAsk.current
     val canRecord by produceState(false) { value = withContext(Dispatchers.Default) { NearbyHub.voice.canRecord } }
@@ -224,6 +247,12 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
         bubble = BubbleActions(
             photo = { onPhoto("$contact:${it.id}") },
             fetch = { message -> act { fetch(id, message.id) } },
+            pause = { message, on ->
+                act {
+                    if (message.out) pauseSend(message.id, on) else if (on) pauseFetch(message.id) else resumeFetch(message.id)
+                    null
+                }
+            },
             stopFetch = { message -> act { stopFetch(message.id); null } },
             save = { message ->
                 NearbyHub.inChat {
@@ -256,15 +285,18 @@ fun ChatScreen(id: String, onBack: () -> Unit, onPhoto: (String) -> Unit) {
         ask = { what ->
             val able = asks[what].orEmpty()
             if (able.size > 1) choosing = what else able.firstOrNull()?.let { askFor(what, it) }
-        }
+        },
+        info = { onInfo(contact) }
     )
     ConversationView(
         Conversation(
             title, online, thread?.blocked == true, thread == null || thread.v2,
             thread?.talk ?: ChatTalk.ASK.takeIf { friends.any { it.id == id } }, // a friend can be called before the first message
             thread?.messages.orEmpty().filter { it.kind != ChatKind.REACT && !it.gone }, thread?.reactions.orEmpty(),
-            draft, quote, problem, fetches, voice, recording, canRecord, saves, asks.keys.toList(),
-            thread?.id ?: friends.find { it.id == id }?.key ?: id
+            draft, quote, problem, fetches, voice, recording, canRecord, saves, asked.keys.toList(),
+            thread?.id ?: friends.find { it.id == id }?.key ?: id, sends,
+            // Somebody who is not listed may still be found through the Internet.
+            if (target == null && internet.state == "ready" && stand.reach == Reach.NORMAL) null else why(Feature.CALL), askWhy
         ),
         actions
     )

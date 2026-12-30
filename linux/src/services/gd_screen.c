@@ -298,3 +298,11 @@ void gd_screen_source(gd_screen_t *g, gd_still_fn fn, void *user) {
     g->still_user = user;
     pthread_mutex_unlock(&g->mu);
 }
+
+bool gd_screen_has_source(gd_screen_t *g) {
+    if (!g) return false;
+    pthread_mutex_lock(&g->mu);
+    bool has = g->still != NULL;
+    pthread_mutex_unlock(&g->mu);
+    return has;
+}

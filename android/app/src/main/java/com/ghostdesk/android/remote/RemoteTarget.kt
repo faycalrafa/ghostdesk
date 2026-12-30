@@ -38,6 +38,7 @@ import kotlinx.serialization.json.put
 private const val HOLD_MS = 1000L
 private const val SWEEP_MS = 250L
 private const val CONTROLLERS_MAX = 4
+private const val GUARD_EVERY_MS = 250L
 
 private val watcher = ScheduledThreadPoolExecutor(1) { Thread(it, "remote-grant").apply { isDaemon = true } }.apply {
     removeOnCancelPolicy = true
@@ -206,6 +207,22 @@ class RemoteSession(
         }
     }
 
+    private var guardedAtMs: Long? = null
+    private var guardedThen = false
+
+    /**
+     * Reading every window of the phone takes long, so within one movement of the finger it is done once in 250 ms.
+     * Each press is looked at anew: a press that slides onto something guarded is lifted by then.
+     */
+    private fun guardedNow(event: RemoteEvent, hands: RemoteHands): Boolean {
+        val now = clock()
+        val moving = event is RemoteEvent.Point && event.phase == 0
+        if (moving && guardedAtMs?.let { now - it < GUARD_EVERY_MS } == true) return guardedThen
+        guardedThen = hands.guarded()
+        guardedAtMs = now
+        return guardedThen
+    }
+
     /**
      * Only the owner's own devices may touch a locked phone, or a friend could try its code, and only they may work
      * GhostDesk itself, or a friend could answer its prompts. Consent for the microphone or camera takes a touch here.
@@ -213,7 +230,7 @@ class RemoteSession(
     private fun withHands(event: RemoteEvent, use: (RemoteHands) -> Unit) {
         val now = hands() ?: return need("accessibility")
         if (!own && locked()) return
-        if (!remoteMayDo(event, own, now.consenting()) { now.guarded() }) {
+        if (!remoteMayDo(event, own, now.consenting()) { guardedNow(event, now) }) {
             if (event is RemoteEvent.Text) untyped(event.text.codePointCount(0, event.text.length))
             // A button pressed outside must not end in a gesture here.
             if (event is RemoteEvent.Button && !event.down || event is RemoteEvent.Point) now.cancel()

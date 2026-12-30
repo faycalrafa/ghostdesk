@@ -8,6 +8,7 @@ import { bridge } from '../bridge.ts';
 import { t } from '../i18n.ts';
 import { useNav } from '../nav.ts';
 import { shownName } from '../web.ts';
+import { followMedia } from './mediaNow.ts';
 import { CAM, CallPeer, MIC, SCREEN } from './peer.ts';
 import type { Slot, Tracks } from './peer.ts';
 
@@ -118,6 +119,8 @@ export function useCall(app: AppState): CallView {
     if (!incoming) void made.offer();
     return () => { made.close(); peer.current = null; sound.srcObject = null; setTheirs([null, null, null]); };
   }, [open]);
+
+  useEffect(() => (open && call?.device ? followMedia(call.device, () => peer.current) : undefined), [open, call?.device]);
 
   useEffect(() => {
     if (!open || !peer.current) return;

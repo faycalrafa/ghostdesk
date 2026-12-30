@@ -26,10 +26,14 @@ import com.ghostdesk.android.chat.createChat
 import com.ghostdesk.android.chat.createMail
 import com.ghostdesk.android.chat.forCall
 import com.ghostdesk.android.chat.forWalkie
+import com.ghostdesk.android.chat.loadFetches
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.SettingsRepository
+import com.ghostdesk.android.folders.FOLDER_SERVICE
 import com.ghostdesk.android.folders.FolderHost
+import com.ghostdesk.android.folders.FolderLook
+import com.ghostdesk.android.folders.LocalFiles
 import com.ghostdesk.android.reach.AndroidNetworks
 import com.ghostdesk.android.reach.NetHub
 import com.ghostdesk.android.reach.createNet
@@ -39,12 +43,14 @@ import com.ghostdesk.android.remote.RemoteLinks
 import com.ghostdesk.android.remote.remoteTarget
 import com.ghostdesk.android.screen.ScreenService
 import com.ghostdesk.android.screen.createScreenService
+import com.ghostdesk.android.transfers.FolderEntries
+import com.ghostdesk.android.transfers.TransferLog
+import com.ghostdesk.android.transfers.entryOf
 import com.ghostdesk.android.walkie.AndroidWalkieCodec
 import com.ghostdesk.android.walkie.AndroidWalkieSound
 import com.ghostdesk.android.walkie.WalkieService
 import java.io.File
 import java.net.Socket
-import java.util.UUID
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -73,7 +79,7 @@ object NearbyHub {
         allowCoreThreadTimeOut(true)
     }
     private val guard = NearbyGuard({ ownTailnetAddress(context) }) { nearbySubnets(context) + DirectNetwork.subnets }
-    private val kept = NearbyTransfers { notifications.show(it) }
+    private val kept = NearbyTransfers { transfer -> notifications.show(transfer); entryOf(transfer)?.let { log.put(it) } }
     private val accesses = NearbyAccesses()
     private val listener = NearbyListener({ socket -> socket.inetAddress?.let { guard.enter(it, socket.localAddress, socket::closeQuietly) } }, ::serve)
 
@@ -102,6 +108,10 @@ object NearbyHub {
 
     lateinit var voice: ChatVoice private set; lateinit var walkie: WalkieService private set // only after [settings]
     lateinit var calls: CallHub private set; lateinit var live: LiveHub private set // only after [settings]
+    /** Every transfer, running and past. Only after [settings]. */
+    lateinit var log: TransferLog private set
+    internal lateinit var sends: NearbySends; private set
+    internal lateinit var folderEntries: FolderEntries; private set
     lateinit var folders: FolderHost private set // shared folders, both directions; only after [settings]
     lateinit var av: AvService private set // speaker, microphone, webcam and sound; only after [settings]
     lateinit var cast: CastService private set // casting; only after [settings]
@@ -111,9 +121,8 @@ object NearbyHub {
     lateinit var screen: ScreenService
         private set
 
-    /** The temporary direct network. */
-    lateinit var link: LinkService
-        private set
+    internal lateinit var can: CanService; private set
+    lateinit var link: LinkService; private set
     /** Also the absent ones. Only after [settings]. */
     val friends: StateFlow<List<NearbyFriend>> get() = friendStore.list
 
@@ -141,7 +150,7 @@ object NearbyHub {
     private lateinit var friendStore: NearbyFriends
     private lateinit var friendService: NearbyFriendService
     internal lateinit var qr: NearbyQrDesk; private set // only after [settings]
-    private lateinit var avAsks: AvAsks
+    private lateinit var avAsks: AvAsks; private lateinit var parts: NearbyParts
     internal lateinit var net: NetHub; private set // over the Internet; only after [settings]
     private lateinit var owner: ChatOwner; private lateinit var mail: ChatMail
     val person: Person? get() = owner.person() // null when none can be made; reads files the first time
@@ -160,6 +169,10 @@ object NearbyHub {
             this.context = context.applicationContext
             repository = SettingsRepository(this.context)
             notifications = NearbyNotifications(this.context)
+            val own = File(this.context.noBackupFilesDir, "nearby")
+            log = TransferLog(File(own, "transfers.json")); folderEntries = FolderEntries(log)
+            parts = NearbyParts(File(own, "parts.json"), drop = NearbyStorage(this.context)::drop)
+            sends = NearbySends(this.context, NearbyOutbox(File(own, "outbox.json")), parts, kept, desk)
             trust = NearbyTrust(File(this.context.noBackupFilesDir, "nearby"))
             if (trust.accountLost) repository.update { it.copy(setupDone = false) }
             pairer = NearbyPairer({ identity }, trust, { repository.settings.value.who }, ::ownName, { d, t -> dial(d, t) },
@@ -183,6 +196,7 @@ object NearbyHub {
                 notifications::showChat, notifications::removeChat, ::forget) { repository.settings.value.who }.also(services::register)
             mail = createMail(services, chat, { identity }, { owner.person() }) { repository.settings.value.who }.also { services.register(it.node) }
             RemoteLinks.target = remoteTarget(this.context, { trust.find(it) != null }, friendStore::find) { (::calls.isInitialized && calls.controls(it)) || (::live.isInitialized && live.controls(it)) }
+            can = CanService({ d, svc, args, tag, cb -> if (trust.find(d.id) == null && !isFriend(d.id)) "unpaired" else services.open(d, svc, args, tag, onResult = cb) }, { com.ghostdesk.android.remote.RemoteAccessibilityService.hands() != null }, { (::calls.isInitialized && calls.view.value.screen) || (::live.isInitialized && live.sharing) }, com.ghostdesk.android.data.ApkUpdater.currentAppVersion(this.context)).also(services::register)
             services.register(RemoteLinks)
             walkie = WalkieService(
                 services, AndroidWalkieSound(this.context), AndroidWalkieCodec(), { repository.settings.value }, repository::update, ::ownName,
@@ -192,7 +206,8 @@ object NearbyHub {
             voice = ChatVoice(chat, AndroidWalkieSound(this.context), ::AndroidWalkieCodec, walkie.state::value)
             folders = createFolderHost(this.context, services, { trust.find(it) != null || isFriend(it) },
                 { if (link.ensureFast(it)) current(it) else null }) { cast }
-            services.register(folders)
+            folders.look = FolderLook(File(this.context.noBackupFilesDir, "folders/shared-with-me.json")) { device, tag, failed -> services.open(device, FOLDER_SERVICE, tag = tag) { ch, why -> if (ch == null) failed(why) } }
+            services.register(folders); LocalFiles.volumes(this.context)
             avAsks = AvAsks(this.context)
             av = AvService(
                 { device, args, tag, failed -> services.open(device, AV_SERVICE, args, tag) { ch, _ -> if (ch == null) failed("") } },
@@ -223,6 +238,7 @@ object NearbyHub {
             ble = NearbyBle(this.context, worker, guard, { identity }, { trust.account()?.secret }, listener::track, { mergeDevices() })
             friendStore.onChange = { worker.execute(::friendsChanged) }
             val scope = CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher())
+            scope.launch { folders.visit.state.collect(folderEntries::follow) }; sends.restore(); chat.loadFetches()
             scope.launch { repository.settings.collect { change() } }; scope.launch { trust.user.collect { owner.refresh(); change() } }
             scope.launch { trust.devices.collect { owner.refresh(); pruneFriends(); mesh.prune(); mergeDevices() } }
             scope.launch { trust.removedDevices.collect { pruneFriends(); mesh.prune(); mergeDevices() } }
@@ -334,7 +350,7 @@ object NearbyHub {
 
     private fun mergeDevices() {
         val merged = mesh.merge(trust.devices.value, trust.removedDevices.value, pairer::mismatched, link.direct, ble.devices.value)
-        deviceList.value = merged; chat.devicesChanged(merged); mail.devicesChanged(merged); look()
+        deviceList.value = merged; chat.devicesChanged(merged); mail.devicesChanged(merged); look(); sends.wake()
         friendService.flush(); notifications.showRequests(friendStore.asked.value, trust.user.value)
     }
 
@@ -367,37 +383,21 @@ object NearbyHub {
         receiveFiles(
             socket, visit, identity, visibleNow::value, NearbyStorage(context), tracker(from = socket),
             SystemClock::elapsedRealtime, ticket = ticket, name = ::ownName, pairing = pairer, services = services,
-            answerIps = mesh::ownIps, answerPeers = mesh::peerHints, join = qr::serveJoin
+            answerIps = mesh::ownIps, answerPeers = mesh::peerHints, join = qr::serveJoin, parts = parts
         )
     }
 
-    /** Sends the files behind [uris] to [device]. Returns what is wrong when nothing can be started. */
-    fun send(context: Context, device: NearbyDevice, uris: List<Uri>): String? {
-        if (uris.isEmpty()) return "There is nothing to send."
-        if (uris.size > NEARBY_FILES_MAX) return "At most $NEARBY_FILES_MAX files can be sent at once."
+    /** Sends the files behind [uris] to [device]; [own]: chosen in `My files`. Returns what is wrong when nothing can be started. */
+    fun send(context: Context, device: NearbyDevice, uris: List<Uri>, own: Boolean = false): String? {
         settings(context)
-        val ticket = NearbyTicket()
-        val transfer = NearbyTransfer(UUID.randomUUID().toString(), false, device.id, device.name, peerUser = device.user)
-        val id = kept.add(transfer, ticket)
-        NearbyService.lend(this.context, uris)
-        change()
-        thread(name = "nearby-send", isDaemon = true) {
-            val events = tracker(id)
-            try {
-                val sources = nearbySources(this.context, uris)
-                kept.edit(id) { it.copy(files = sources.map { file -> NearbyFile(file.name, file.size) }) }
-                sendFiles(device, { ownTailnetAddress(this.context) }, identity, ownName(), sources, ticket, events,
-                    SystemClock::elapsedRealtime, user = pairer.user(), dialBluetooth = ble::connectBluetooth,
-                    ensureFast = link::ensureFast, current = ::current)
-            } catch (e: Exception) {
-                AppLog.w(TAG, "Sending failed: $e")
-                // "identity" would blame the other device for this phone's own key.
-                val reason = if (e is NearbyException && e.reason == "identity") "" else "storage"
-                if (kept.ticket(id) != null) events.onEnd(NearbyResult(NearbyState.FAILED, reason))
-            }
-        }
-        return null
+        return sends.send(device, uris, own)
     }
+
+    private val desk = SendDesk(::current, { can.resumes(it) }, { tracker(it) }, { change() }, { needs.run }) { device, sources, ticket, events, tid, settle ->
+        sendFiles(device, { ownTailnetAddress(context) }, identity, ownName(), sources, ticket, events, SystemClock::elapsedRealtime, user = pairer.user(),
+            dialBluetooth = ble::connectBluetooth, ensureFast = link::ensureFast, current = ::current, tid = tid, settle = settle)
+    }
+
     /** Of a transfer or of a service. False when the request has already ended or been answered. */
     fun answer(id: String, accept: Boolean): Boolean {
         if (kept.ticket(id)?.answer(accept) == true) return true
@@ -419,7 +419,7 @@ object NearbyHub {
     }
 
     /** Closing a socket may block for a moment, and this is called from the screen. */
-    fun cancel(id: String): Unit = kept.ticket(id)?.let { worker.execute { it.cancel() } } ?: Unit
+    fun cancel(id: String): Unit = worker.execute { if (::sends.isInitialized) sends.cancel(id) else kept.ticket(id)?.cancel() }
     /** Takes a finished transfer off the list. */
     fun dismiss(id: String) = kept.dismiss(id)
     /* ---- the account and pairing ---- */

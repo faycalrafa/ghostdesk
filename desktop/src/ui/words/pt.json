@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "Sem resposta",
   "desk.you": "Você:",
   "desk.showDevice": "Mostrar este dispositivo",
-  "desk.fromDevices": "Dos meus dispositivos",
-  "desk.sharesText": "Pastas deste computador que outros podem abrir",
   "desk.noSharesText": "Escolha uma pasta e marque quem a pode abrir.",
   "desk.noneShared": "Em {name}, partilhe uma pasta com este computador.",
   "desk.stopShareAsk": "Deixar de partilhar “{name}”?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "O Lightsout foi atualizado para a versão {version}. Reinicie o aplicativo para usá-la.",
   "desk.versionRestartDo": "Reiniciar aplicativo",
   "desk.versionOld": "Este aplicativo é mais antigo que o Lightsout {version}, por isso algumas coisas não correspondem.",
-  "desk.versionGet": "Obter a atualização"
+  "desk.versionGet": "Obter a atualização",
+  "desk.sharesText": "Pastas deste computador que outros podem abrir. Escolha quem vê cada uma.",
+  "desk.fromDevices": "Partilhado comigo"
 }

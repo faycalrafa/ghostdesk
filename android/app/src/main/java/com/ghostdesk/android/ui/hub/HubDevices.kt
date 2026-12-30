@@ -223,7 +223,7 @@ private fun folded(user: String): String = buildString { user.forEach { append(i
 private fun hubRoute(device: NearbyDevice?): NearbyRoute? =
     device?.routes?.minWithOrNull(compareBy<NearbyRoute> { it.kind.ordinal }.thenBy { it.outer })
 
-private fun wayName(route: NearbyRoute): String = when (route.kind) {
+internal fun wayName(route: NearbyRoute): String = when (route.kind) {
     NearbyRouteKind.LAN -> if (route.outer) "Behind the router" else "Local network"
     NearbyRouteKind.DIRECT -> "Direct Wi-Fi"
     NearbyRouteKind.TAILNET -> "Tailscale"

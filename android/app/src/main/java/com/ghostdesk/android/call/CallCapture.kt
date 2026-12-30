@@ -22,10 +22,10 @@ import org.webrtc.VideoTrack
 private const val LONGEST = 1280
 private const val FPS = 30
 
-/** The shared size of a screen of [width] by [height]: the longest side at most 1280, both even. */
-internal fun captureSize(width: Int, height: Int): Pair<Int, Int> {
-    val longest = maxOf(width, height)
-    fun side(value: Int) = (if (longest > LONGEST) value * LONGEST / longest else value) and 1.inv()
+/** The shared size of a screen of [width] by [height]: the longest side at most [longest], both even. */
+internal fun captureSize(width: Int, height: Int, longest: Int = LONGEST): Pair<Int, Int> {
+    val maxSide = maxOf(width, height)
+    fun side(value: Int) = (if (maxSide > longest) value * longest / maxSide else value) and 1.inv()
     return side(width) to side(height)
 }
 

@@ -43,8 +43,18 @@ import com.ghostdesk.android.ui.av.Speaker
 import com.ghostdesk.android.ui.call.CallBar
 import com.ghostdesk.android.ui.cast.CastChoice
 import com.ghostdesk.android.ui.cast.Casting
-import com.ghostdesk.android.ui.folders.DeviceFolders
-import com.ghostdesk.android.ui.folders.FolderDevice
+import com.ghostdesk.android.folders.LocalEntry
+import com.ghostdesk.android.folders.SharedBy
+import com.ghostdesk.android.transfers.TransferEntry
+import com.ghostdesk.android.ui.folders.MyFilesActions
+import com.ghostdesk.android.ui.folders.MyFilesState
+import com.ghostdesk.android.ui.folders.MyFilesView
+import com.ghostdesk.android.ui.folders.SharedWithMe
+import com.ghostdesk.android.ui.hub.ConnectionView
+import com.ghostdesk.android.ui.hub.ConnectionFacts
+import com.ghostdesk.android.ui.hub.ConnectionLine
+import com.ghostdesk.android.ui.transfers.TransfersView
+import com.ghostdesk.android.ui.transfers.transferActs
 import com.ghostdesk.android.ui.folders.FoldersFrame
 import com.ghostdesk.android.ui.folders.ShareSheet
 import com.ghostdesk.android.ui.folders.SharesView
@@ -76,6 +86,7 @@ import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -145,9 +156,10 @@ class MainScreensTest {
         hub(one)
         screens.await("Living room PC")
         screens.picture("hub-1")
-        screens.assertUsable("Devices", "Chats", "Folders", "Settings", "Add by link", "More", "Control, Living room PC", "Remote, Living room PC")
+        screens.assertUsable("Devices", "Chats", "Folders", "Settings", "Transfers", "Add", "More", "Control, Living room PC", "Remote, Living room PC")
         assertNull("nobody writes to an own device", screens.find("Chat, Living room PC"))
         for (name in listOf("Control", "Remote")) screens.tap(screens.control("$name, Living room PC"))
+        screens.tap(screens.control("Add"))
         screens.tap(screens.control("Add by link"))
         assertEquals(listOf("open Living room PC", "remote Living room PC", "add"), log.toList())
         log.clear()
@@ -207,26 +219,49 @@ class MainScreensTest {
             FolderShare(Share("b", "Holiday pictures", storage + "primary%3ADCIM%2FHoliday%20pictures", ShareLevel.FULL, emptyList()), true),
             FolderShare(Share("c", "Music", storage + "1A2B-3C4D%3AMusic", ShareLevel.ADD, listOf("4")), false)
         )
-        val devices = listOf(
-            FolderDevice("1", "Living room PC", "desktop", true), FolderDevice("2", "Pixel 8", "phone", true),
-            FolderDevice("4", "Karim's laptop", "laptop", false)
+        val shared = listOf(
+            SharedBy("1", "Living room PC", "desktop", listOf("Films", "Holiday pictures"), true), SharedBy("4", "Laptop", "desktop", listOf("Music"), false)
         )
+        val none = MyFilesState(allowed = false)
         parts(MainTab.FOLDERS) {
-            FoldersFrame({ SharesView(shares, names, null, { log += "share" }, { log += "open $it" }) }) { DeviceFolders(devices) { log += "visit $it" } }
+            FoldersFrame(false, {}, {
+                MyFilesView(none, MyFilesActions(allow = { log += "allow" })) { SharesView(shares, names, null, { log += "share" }, { log += "open $it" }, head = it) }
+            }) { SharedWithMe(shared, mapOf("4" to "Karim"), false) { log += "visit $it" } }
         }
-        screens.await("Phone storage › Download › Quick Share")
-        screens.assertUsable("Shared by me", "From my devices", "Share a folder", "Quick Share")
-        screens.picture("folders-mine")
-        screens.tap(screens.control("Quick Share"))
-        screens.tap(screens.control("Share a folder"))
-        screens.tap(screens.control("From my devices"))
+        screens.assertUsable("My files", "Shared with me", "Show my files")
+        screens.picture("my-files-no-permission")
+        screens.tap(screens.control("Show my files"))
+        screens.tap(screens.control("Shared with me"))
         screens.await("Offline")
         screens.picture("folders-theirs")
-        for (name in listOf("Karim's laptop", "Pixel 8")) screens.tap(screens.control(name))
-        assertEquals(listOf("open a", "share", "visit 2"), log.toList())
-        parts(MainTab.FOLDERS) { FoldersFrame({ SharesView(emptyList(), names, null, {}, {}) }) {} }
-        screens.assertUsable("Share a folder")
-        screens.picture("folders-none")
+        for (name in listOf("Laptop · Karim", "Living room PC")) screens.tap(screens.control(name))
+        assertEquals(listOf("allow", "visit 1"), log.toList()) // one that is away cannot be opened
+        log.clear()
+        val phone = "This phone" to "/storage/emulated/0"
+        val entries = listOf(
+            LocalEntry("${phone.second}/DCIM/Holiday", "Holiday", true, 0, 1_790_000_000_000), LocalEntry("${phone.second}/DCIM/beach.jpg", "beach.jpg", false, 3_400_000, 1_790_000_000_000)
+        )
+        val start = MyFilesState(volumes = listOf(phone), shortcuts = listOf("Downloads" to "${phone.second}/Download", "Pictures" to "${phone.second}/Pictures"), shared = mapOf("${phone.second}/Pictures" to 2))
+        val inside = start.copy(path = "${phone.second}/DCIM", root = phone, entries = entries, shared = mapOf(entries[0].path to 1))
+        val actions = MyFilesActions(open = { log += "open ${it.substringAfterLast('/')}" }, send = { log += "send" }, share = { log += "share" })
+        fun mine(state: MyFilesState) = parts(MainTab.FOLDERS) { FoldersFrame(false, {}, { MyFilesView(state, actions) { SharesView(emptyList(), names, null, {}, {}, head = it) } }) {} }
+        mine(start)
+        screens.await("Shared with 2 devices")
+        screens.picture("my-files-start")
+        screens.tap(screens.control("Pictures"))
+        mine(inside)
+        screens.await("beach.jpg")
+        screens.picture("my-files-folder")
+        screens.tap(screens.control("Holiday"))
+        mine(inside.copy(selected = setOf(entries[1].path)))
+        screens.picture("my-files-selected")
+        screens.tap(screens.control("Send"))
+        mine(inside.copy(selected = setOf(entries[0].path)))
+        screens.tap(screens.control("Share folder"))
+        assertEquals(listOf("open Pictures", "open Holiday", "send", "share"), log.toList())
+        parts(MainTab.FOLDERS) { FoldersFrame(false, {}, { SharesView(shares, names, null, { log += "share" }, { log += "open $it" }) }) {} }
+        screens.await("Phone storage › Download › Quick Share")
+        screens.picture("folders-mine")
         log.clear()
         parts(MainTab.FOLDERS) { ShareSheet(shares[1], names, null, { log += "$it" }, { log += "$it" }, { log += "stop" }) {} }
         screens.await("Nobody can see this yet")
@@ -271,14 +306,22 @@ class MainScreensTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         NearbyHub.settings(context).update { it.copy(setupDone = true) }
         fun back() = InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        // Real people on the same network are offered for a new chat.
+        fun chats() {
+            val end = System.currentTimeMillis() + 15_000
+            while (screens.find("No chats yet") == null && screens.find("New chat") == null) {
+                assertTrue("the chats are not shown", System.currentTimeMillis() < end)
+                Thread.sleep(100)
+            }
+        }
         screens.open()
-        screens.await("No chats yet")
+        chats()
         screens.picture("app-chats")
         screens.tap(screens.control("Channels"))
         screens.await("Walkie-talkie options")
         screens.picture("app-channels")
         back()
-        screens.await("No chats yet")
+        chats()
         screens.tap(screens.control("Folders"))
         screens.await("You share no folder yet")
         screens.tap(screens.control("Settings"))
@@ -287,11 +330,11 @@ class MainScreensTest {
         back()
         screens.await("Account and devices")
         back()
-        screens.await("No chats yet")
+        chats()
         screens.tap(screens.control("Devices"))
         screens.await("Lightsout")
         back()
-        screens.await("No chats yet")
+        chats()
     }
 
     @Test
@@ -407,5 +450,38 @@ class MainScreensTest {
         screens.show(ThemeMode.LIGHT) { LiveAskDialog("Karim", control = true, "ctrl", {}, {}) }
         screens.await("Karim wants to see and control this phone. Your whole screen is shown.")
         screens.picture("live-ask-control-light")
+    }
+
+    @Test
+    fun transfersAndConnection() {
+        val long = "A very long name of a film that nobody would type by hand, part 2.mkv"
+        val list = listOf(
+            TransferEntry("1", "send", true, "1", long, 3, 900_000_000, 300_000_000, 24_000_000, "running", at = 0),
+            TransferEntry("chat:2", "chat", false, "1", "holiday.zip", 1, 400_000_000, 90_000_000, state = "paused", by = "me"),
+            TransferEntry("3", "send", true, "1", "notes.pdf", 1, 80_000, 0, state = "failed", why = "changed", end = 1_790_000_000_000)
+        )
+        val nameOf = { _: String -> "Living room PC" }
+        fun page(entries: List<TransferEntry>) = parts(MainTab.DEVICES) {
+            TransfersView(entries, nameOf, {}, {}, { e, act -> log += "${e.id} $act" }, {})
+        }
+        page(list)
+        screens.await("Paused at")
+        screens.assertUsable("Pause", "Continue", "Try again")
+        screens.picture("transfers")
+        for (button in listOf("Pause", "Continue", "Try again")) screens.tap(screens.control(button))
+        assertEquals(listOf("1 PAUSE", "chat:2 RESUME", "3 AGAIN"), log.toList())
+        assertEquals(3, list.count { transferActs(it).isNotEmpty() })
+        page(emptyList())
+        screens.await("No transfers yet")
+        screens.picture("transfers-empty")
+        val facts = ConnectionFacts(
+            "Pixel", now = listOf(ConnectionLine("Connected by", "Internet"), ConnectionLine("Their address", "203.0.113.24:51820", true), ConnectionLine("Answers in", "38 ms")),
+            whenAway = listOf(ConnectionLine("Messages", "Straight to this device")), server = listOf(ConnectionLine("In use", "home-1 · eu"), ConnectionLine("Relay for this device", "home-1 over port 443"))
+        )
+        parts(MainTab.DEVICES) { ConnectionView("Connection", listOf(facts), {}) { log += "copy" } }
+        screens.await("over port 443")
+        screens.picture("connection-443")
+        screens.tap(screens.control("Copy"))
+        assertEquals("copy", log.last())
     }
 }

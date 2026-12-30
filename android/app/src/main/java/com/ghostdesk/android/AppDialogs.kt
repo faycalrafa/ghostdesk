@@ -112,7 +112,8 @@ internal fun AppDialogs(
             groups = groups,
             onSelect = { target ->
                 viewModel.share.value = null
-                if (waiting.uris.isNotEmpty()) onSendFiles(target, waiting.uris)
+                if (waiting.own) viewModel.sendFiles(target, waiting.uris, own = true)
+                else if (waiting.uris.isNotEmpty()) onSendFiles(target, waiting.uris)
                 else viewModel.sendText(target, waiting.text.orEmpty())
             },
             onDismiss = { viewModel.share.value = null },

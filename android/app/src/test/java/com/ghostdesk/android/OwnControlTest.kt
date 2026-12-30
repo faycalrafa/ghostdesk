@@ -90,11 +90,12 @@ class OwnControlTest {
     @Test
     fun liveVideoTuneByRoute() {
         val lan = liveVideoTune(lan = true)
-        assertEquals(8_000_000, lan.maxBitrateBps)
+        assertEquals(12_000_000, lan.maxBitrateBps)
         assertEquals(60, lan.maxFramerate)
         assertEquals(300_000, lan.minBitrateBps)
-        assertEquals(3_000_000, lan.startBitrateBps)
-        assertEquals(10_000_000, lan.maxPcBitrateBps)
+        assertEquals(5_000_000, lan.startBitrateBps)
+        assertEquals(14_000_000, lan.maxPcBitrateBps)
+        assertEquals(1920, lan.longest)
 
         val remote = liveVideoTune(lan = false)
         assertEquals(3_000_000, remote.maxBitrateBps)
@@ -102,5 +103,6 @@ class OwnControlTest {
         assertNull(remote.minBitrateBps)
         assertNull(remote.startBitrateBps)
         assertNull(remote.maxPcBitrateBps)
+        assertEquals(1280, remote.longest)
     }
 }

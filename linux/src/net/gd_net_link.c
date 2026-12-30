@@ -33,6 +33,8 @@ net_link_t *gd_net_link_new(struct gd_net *net, const uint8_t n[8], const char *
         l->knocker = knocker;
         l->handed = l->dead = l->answered = l->peer_many = l->want_way = l->way_relay = false;
         l->meets = l->ep_count = 0;
+        l->has_found = false;
+        memset(&l->found, 0, sizeof(l->found));
         l->stream = NULL;
         l->fd = l->engine_fd = -1;
         l->out_at = l->out_len = l->in_at = l->in_len = 0;
@@ -73,6 +75,8 @@ static void met(void *user, const lo_addr_t *found) {
     }
     l->fd = pair[0];
     l->engine_fd = pair[1];
+    l->found = *found;
+    l->has_found = true;
     l->handed = true;
     if (l->peer_many) lo_stream_ways(l->stream, l->ep, (size_t)l->ep_count);
     fprintf(stderr, "Internet: a device was met\n");
@@ -165,4 +169,37 @@ void gd_net_people_clear(struct gd_net *net) {
         t->lookup_ms = t->knock_ms = t->delay_ms = 0;
     }
     pthread_cond_broadcast(&net->cond);
+}
+
+bool gd_net_way(gd_net_t *net, const char *id, char addr[32], int64_t *since_ms) {
+    if (!net || !id || !addr) return false;
+    bool ok = false;
+    pthread_mutex_lock(&net->mu);
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        const net_link_t *l = &net->link[i];
+        if (!l->used || !l->stream || l->dead || strcmp(l->id, id) != 0) continue;
+        if (l->has_found && l->found.port) {
+            snprintf(addr, 32, "%u.%u.%u.%u:%u", l->found.ip[0], l->found.ip[1], l->found.ip[2], l->found.ip[3],
+                     (unsigned)l->found.port);
+            if (since_ms) *since_ms = l->made_ms;
+            ok = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&net->mu);
+    return ok;
+}
+
+void gd_net_way_relay(gd_net_t *net, const char *id, char relay[16]) {
+    if (relay) relay[0] = '\0';
+    if (!net || !id || !relay) return;
+    pthread_mutex_lock(&net->mu);
+    for (size_t i = 0; i < NET_LINKS; ++i) {
+        const net_link_t *l = &net->link[i];
+        if (!l->used || !l->stream || l->dead || strcmp(l->id, id) != 0) continue;
+        const char *w = gd_net_link_way(net, l);
+        snprintf(relay, 16, "%s", strcmp(w, "relay443") == 0 ? "443" : strcmp(w, "relay") == 0 ? "udp" : "");
+        break;
+    }
+    pthread_mutex_unlock(&net->mu);
 }

@@ -152,21 +152,32 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
 
     tr_nearby_offer_t offer = {0};
     tr_nearby_entry_t *e = NULL;
+    tr_nearby_part_info_t part = {0};
+    tr_nearby_part_verdict_t known = TR_NEARBY_PART_NEW;
     if (refusal) {
         /* nothing else matters */
     } else if (!json || !tr_nearby_offer_parse(json, len, &offer)) {
         refusal = "invalid";
-    } else if (!trusted && tr_nearby_request_busy(n, init.peer_id, c->addr)) {
+    } else if (tr_nearby_part_known(n, &init, &offer, &part, &known, &refusal)) {
+        /* refused */
+    } else if (!trusted && known == TR_NEARBY_PART_NEW && tr_nearby_request_busy(n, init.peer_id, c->addr)) {
         refusal = "busy";
     } else if (init.via_bluetooth && offer.total > TR_NEARBY_BT_FILES_MAX) {
         refusal = "slow";
-    } else if (!(refusal = tr_nearby_space_problem(offer.total))) {
+    } else if (!(refusal = tr_nearby_space_problem(offer.total - part.before - part.at))) {
         snprintf(init.peer_name, sizeof(init.peer_name), "%s", offer.name);
         snprintf(init.peer_type, sizeof(init.peer_type), "%s", offer.device);
         memcpy(init.user, offer.user, sizeof(init.user));
         snprintf(init.file, sizeof(init.file), "%s", offer.files[0].name);
         init.count = offer.count;
         init.total = offer.total;
+        if (known == TR_NEARBY_PART_GO_ON) {
+            memcpy(init.id, part.id, sizeof(init.id));
+            memcpy(init.where, part.where, sizeof(init.where));
+            init.done = part.before + part.at;
+        }
+        memcpy(init.tid, offer.tid, sizeof(init.tid));
+        trusted = trusted || known == TR_NEARBY_PART_GO_ON; /* its owner said yes before */
         if (trusted) init.state = TR_NEARBY_ACTIVE; /* nobody is asked */
         e = tr_nearby_transfer_add(n, &init, c->addr); /* checks again: others ran meanwhile */
         if (!e) refusal = "busy";
@@ -174,8 +185,9 @@ static void handle(tr_nearby_t *n, tr_nearby_conn_t *c, tr_nearby_tls_t *t, bool
     free(json);
     if (e) {
         t->stop_fd[1] = e->stop_fd;
-        tr_nearby_run_request(n, c, t, e, &offer, trusted);
+        tr_nearby_run_request(n, c, t, e, &offer, trusted, known == TR_NEARBY_PART_GO_ON ? &part : NULL);
     } else {
+        if (known == TR_NEARBY_PART_GO_ON) tr_nearby_parts_end(n->parts, offer.tid, true);
         refuse(t, refusal, TR_NEARBY_HANDSHAKE_MS);
     }
     tr_nearby_offer_free(&offer);

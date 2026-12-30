@@ -78,7 +78,21 @@ typedef struct {
     tr_upload_handle_t down;
     char *queue[PUTS_MAX]; /* local files still to be sent */
     size_t queued, next;
+    char log_id[49], saved[1024]; /* in the list of transfers, and where a download went */
+    char *ref;                    /* what begins it again */
+    char *pending;                /* a `ref` to begin with once the device answers */
+    double speed;
+    uint64_t told, told_ms;
 } visit_t;
+
+/* What a device shares with this computer, as it last said. */
+typedef struct {
+    char id[TR_NEARBY_ID_LEN + 1]; /* "": free */
+    size_t count;                  /* 0: nothing, or not known */
+    char name[GD_SHARES_MAX][GD_SHARE_LABEL_CAP];
+    char channel[17]; /* while it is asked */
+    uint64_t asked_ms;
+} seen_t;
 
 typedef enum { PICK_IDLE, PICK_OPEN, PICK_DONE, PICK_UNAVAILABLE } pick_state_t;
 
@@ -95,6 +109,9 @@ struct gd_folder {
     gd_share_store_t store;
     link_t links[LINKS_MAX];
     visit_t visit;
+    seen_t *seen; /* TR_NEARBY_DEVICES_MAX of them */
+    char seen_path[PATH_MAX];
+    uint64_t looked_ms, look_ms; /* when the page asked, and when it was last seen to */
     bool progress; /* the page has not heard of the newest bytes */
     pick_state_t pick;
     bool pick_files; /* files to upload, else a folder to share */
@@ -137,6 +154,19 @@ bool gd_share_visit_put(gd_folder_t *f, const char *share, const char *path, cha
 bool gd_share_visit_change(gd_folder_t *f, const char *t, const char *share, const char *path, const char *to,
                            bool recursive);
 void gd_share_visit_cancel(gd_folder_t *f);
+/* Tells the list of transfers how the present one is. */
+void gd_share_visit_log(gd_folder_t *f);
+/* A gd_transfer_act_fn (gd_transfer_log.h); locks. */
+struct gd_transfer;
+int gd_share_transfer(void *user, const char *what, const struct gd_transfer *t, char *err, size_t cap);
+
+/* gd_share_look.c: who shares with this computer. With the lock held. */
+void gd_share_look_load(gd_folder_t *f, const char *path);
+/* Asks the devices in reach, at most four at once, while the page looks. */
+void gd_share_look_tick(gd_folder_t *f);
+void gd_share_look_open(gd_folder_t *f, tr_nearby_channel_t *ch, const tr_jv_t *args);
+void gd_share_look_closed(gd_folder_t *f, const tr_nearby_channel_t *ch, const char *reason);
+void gd_share_look_json(const gd_folder_t *f, tr_jb_t *jb);
 
 /* gd_share_page.c: both lock. */
 void gd_share_state(void *self, tr_jb_t *jb);

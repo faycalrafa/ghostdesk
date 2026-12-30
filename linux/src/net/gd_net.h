@@ -46,6 +46,11 @@ bool gd_net_want(gd_net_t *net, const char *id);
 bool gd_net_mail(gd_net_t *net, const char *job, const char (*devices)[TR_NEARBY_ID_LEN + 1], size_t count,
                  const uint8_t *data, size_t len);
 
+/* The address found by met() of a living Internet link with this device. */
+bool gd_net_way(gd_net_t *net, const char *id, char addr[32], int64_t *since_ms);
+/* The relay way of a living link with this device: "udp", "443", or "". */
+void gd_net_way_relay(gd_net_t *net, const char *id, char relay[16]);
+
 /* "wss://host[:port][/path]" */
 bool gd_net_relay_url(const char *url);
 
@@ -66,6 +71,8 @@ bool gd_net_relay_url(const char *url);
 #define NET_SERVERS 8
 #define NET_QUEUE 16
 #define NET_BUF 16384
+#define NET_KNOCKED 16
+#define NET_KNOCKED_MS 120000
 #define NET_RESEND_MS 4000 /* a knock that nobody answered */
 
 /* ---- gd_net_ws.c ---- */
@@ -124,6 +131,8 @@ typedef struct {
     uint8_t n[8];
     lo_addr_t ep[LO_EP_MAX];
     int ep_count;
+    lo_addr_t found;
+    bool has_found;
     char id[TR_NEARBY_ID_LEN + 1], name[64], user[TR_NEARBY_USER_CAP];
     lo_stream_t *stream;
     int fd, engine_fd; /* our end of the socket pair, and the one not yet handed over */
@@ -198,6 +207,10 @@ struct gd_net {
     net_target_t target[NET_TARGETS];
     net_link_t link[NET_LINKS];
     net_relay_t relay;
+    struct {
+        char id[TR_NEARBY_ID_LEN + 1];
+        int64_t ms;
+    } knocked[NET_KNOCKED]; /* who answered, for the page: there, but perhaps without a way */
     net_item_t outbox[NET_QUEUE], inbox[NET_QUEUE];
     char seen[64][65]; /* mail events taken */
     size_t seen_next;

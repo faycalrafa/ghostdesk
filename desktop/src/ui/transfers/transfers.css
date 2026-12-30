@@ -1,0 +1,2 @@
+.transferRow { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; }
+.transferRow .progress { width: 100%; }

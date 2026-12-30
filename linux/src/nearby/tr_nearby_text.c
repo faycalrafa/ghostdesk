@@ -313,7 +313,7 @@ void tr_nearby_escape(const char *text, char *out, size_t cap) {
 }
 
 const char *tr_nearby_state_name(tr_nearby_state_t state) {
-    static const char *const names[] = {"waiting", "active", "done", "refused", "failed", "cancelled"};
+    static const char *const names[] = {"waiting", "active", "done", "refused", "failed", "cancelled", "paused"};
     return (size_t)state < sizeof(names) / sizeof(names[0]) ? names[state] : "failed";
 }
 

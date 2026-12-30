@@ -2,6 +2,7 @@ package com.ghostdesk.android.cast
 
 import android.content.Context
 import com.ghostdesk.android.folders.DocumentsTree
+import com.ghostdesk.android.folders.FileTree
 import com.ghostdesk.android.folders.FolderHost
 import com.ghostdesk.android.folders.ShareStore
 import com.ghostdesk.android.nearby.NearbyDevice
@@ -22,8 +23,8 @@ internal fun createFolderHost(
     context: Context, services: NearbyServices, known: (String) -> Boolean, upgrade: (String) -> NearbyDevice?,
     cast: () -> CastService
 ): FolderHost = FolderHost(
-    services, ShareStore(File(context.noBackupFilesDir, "folders")), { DocumentsTree(context, it) }, known,
-    NearbyStorage(context), release = { DocumentsTree.release(context, it) }, upgrade = upgrade,
+    services, ShareStore(File(context.noBackupFilesDir, "folders")), { if (it.startsWith("/")) FileTree(it) else DocumentsTree(context, it) }, known,
+    NearbyStorage(context), release = { if (!it.startsWith("/")) DocumentsTree.release(context, it) }, upgrade = upgrade,
     play = { peer, stream, size, name -> cast().playShared(peer, stream, size, name) },
     endShared = { cast().endShared() }, expect = { cast().expect(it) }
 )

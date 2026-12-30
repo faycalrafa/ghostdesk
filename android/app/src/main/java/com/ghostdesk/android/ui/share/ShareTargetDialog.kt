@@ -61,7 +61,10 @@ private const val NAMES_SHOWN = 3
 private const val PERSON_FILES_MAX = 10
 
 /** What another app shared: files, or else text. [castOnly]: a link that was opened, which is only cast. */
-data class PendingShare(val uris: List<Uri> = emptyList(), val text: String? = null, val castOnly: Boolean = false)
+data class PendingShare(val uris: List<Uri> = emptyList(), val text: String? = null, val castOnly: Boolean = false,
+    /** The owner chose them in `My files`: only this app may set it. */
+    val own: Boolean = false
+)
 
 private val CASTABLE = listOf("video/", "audio/", "image/")
 
@@ -104,7 +107,7 @@ private fun sharePeople(): List<Person> {
 /** Into the chat with a person: the text, or else each file, a picture as a photo. */
 private fun sendToPerson(context: Context, person: Person, share: PendingShare, onMessage: (String) -> Unit) = NearbyHub.inChat {
     val problem = if (share.uris.isEmpty()) send(person.id, share.text.orEmpty())
-    else share.uris.take(PERSON_FILES_MAX).mapNotNull { attach(context, person.id, it) }.firstOrNull()
+    else share.uris.take(PERSON_FILES_MAX).mapNotNull { attach(context, person.id, it, own = share.own) }.firstOrNull()
     onMessage(problem ?: "Sent to ${person.name}")
 }
 

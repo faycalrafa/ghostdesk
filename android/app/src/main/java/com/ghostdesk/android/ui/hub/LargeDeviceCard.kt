@@ -51,7 +51,7 @@ internal fun LargeDeviceCard(item: HubItem, status: MachineStatus?, waiting: Boo
     var options by remember { mutableStateOf(false) }
     if (options) DeviceSheet(item, status, waiting, actions) { options = false }
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).cardClicks(actions.onOpen) { options = true },
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).cardClicks(actions.onOpen, actions.onConnection ?: { options = true }),
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = hairlineBorder()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

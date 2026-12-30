@@ -23,6 +23,17 @@
 
 #define LOOK_MS 15000
 
+bool gd_call_can_ring(void);
+bool gd_call_is_busy(gd_call_t *c) {
+    if (!c) return false;
+    gd_call_t *l = c->live ? c : c->other;
+    if (!l) return false;
+    pthread_mutex_lock(&l->mu);
+    bool busy = l->state != CALL_IDLE;
+    pthread_mutex_unlock(&l->mu);
+    return busy;
+}
+
 static gd_net_t *net_of(gd_call_t *c) {
     gd_net_t *net = gd_net_on ? gd_services_net(c->services) : NULL;
     return net && gd_net_on(net) ? net : NULL;
@@ -140,6 +151,18 @@ void gd_call_state(void *self, tr_jb_t *jb) {
         tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "urls", turns[i].urls);
         tr_jb_kv_str(jb, "username", turns[i].username); tr_jb_kv_str(jb, "credential", turns[i].credential);
         tr_jb_obj_end(jb);
+    }
+    tr_jb_arr_end(jb);
+    tr_jb_kv_arr_begin(jb, "relay");
+    for (size_t i = 0; i < tn; ++i) {
+        if (!turn_is_udp(turns[i].urls)) continue;
+        const char *p = strncmp(turns[i].urls, "turn:", 5) == 0 ? turns[i].urls + 5 : turns[i].urls;
+        const char *q = strchr(p, '?');
+        char addr[96];
+        size_t al = q ? (size_t)(q - p) : strlen(p);
+        if (al >= sizeof(addr)) al = sizeof(addr) - 1;
+        memcpy(addr, p, al); addr[al] = '\0';
+        tr_jb_obj_begin(jb); tr_jb_kv_str(jb, "addr", addr); tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
     tr_jb_kv_uint(jb, "seq", c->seq);

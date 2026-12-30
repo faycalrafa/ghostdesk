@@ -128,6 +128,7 @@ class NearbyAutoTest : NearbyPairingPeers() {
         }
         repeat(5) { fake(drop = it % 2 == 0) }
         assertEquals(5, proofs.get())
+        for (i in 0 until 1000) if (a.pauses.get() == 0) Thread.sleep(5) // it is told just after the end is shown
         assertEquals("told once", 1, a.pauses.get())
         val b = peer("B").join()
         assertEquals("Several devices tried a wrong passkey. Automatic pairing is paused.", a.pairer.start(b.device()))

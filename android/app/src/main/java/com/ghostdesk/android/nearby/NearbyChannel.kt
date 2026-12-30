@@ -45,7 +45,8 @@ private val watch = ScheduledThreadPoolExecutor(1) { Thread(it, "nearby-channels
 class NearbyChannel(
     private val link: NearbyLink, val peer: String, private val ticket: NearbyTicket, val incoming: Boolean = false,
     val tag: Any? = null, private val idleMs: Long = NEARBY_IDLE_MS, private val clock: () -> Long = ::nearbyClock,
-    private val quietMs: Long = 0, val overBluetooth: Boolean = false, private val revoked: () -> String? = { null }
+    private val quietMs: Long = 0, val overBluetooth: Boolean = false, val route: NearbyRoute? = null,
+    private val revoked: () -> String? = { null }
 ) {
     val queueBytes: Int = if (overBluetooth) BT_QUEUE_BYTES else QUEUE_BYTES
     val id: String = UUID.randomUUID().toString()

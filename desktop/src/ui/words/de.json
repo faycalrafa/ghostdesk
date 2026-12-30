@@ -99,8 +99,6 @@
   "desk.callNoAnswer": "Keine Antwort",
   "desk.you": "Du:",
   "desk.showDevice": "Dieses Gerät anzeigen",
-  "desk.fromDevices": "Von meinen Geräten",
-  "desk.sharesText": "Ordner dieses Computers, die andere öffnen können",
   "desk.noSharesText": "Wähle einen Ordner und dann, wer ihn öffnen darf.",
   "desk.noneShared": "Teile auf {name} einen Ordner mit diesem Computer.",
   "desk.stopShareAsk": "„{name}“ nicht mehr teilen?",
@@ -489,5 +487,7 @@
   "desk.versionRestart": "Lightsout wurde auf {version} aktualisiert. Starten Sie die App neu, um die neue Version zu nutzen.",
   "desk.versionRestartDo": "App neu starten",
   "desk.versionOld": "Diese App ist älter als Lightsout {version}, daher passt manches nicht zusammen.",
-  "desk.versionGet": "Update holen"
+  "desk.versionGet": "Update holen",
+  "desk.sharesText": "Ordner dieses Computers, die andere öffnen dürfen. Wähle für jeden, wer ihn sieht.",
+  "desk.fromDevices": "Mit mir geteilt"
 }

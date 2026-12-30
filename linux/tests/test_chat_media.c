@@ -356,6 +356,71 @@ static void test_retries(void) {
     gd_chat_fetch_test_clock(NULL);
     stop_two();
 }
+/* "state by" of the one download at `s`, and its bytes; "" without one. */
+static uint64_t download(side_t *s, const char *list, char out[32]) {
+    tr_jv_t *root;
+    const tr_jv_t *f = tr_jv_at(tr_jv_get(chat_state(s, &root), list), 0);
+    const uint64_t done = (uint64_t)tr_jv_i64(tr_jv_get(f, "done"), 0);
+    snprintf(out, 32, "%s%s%s", tr_jv_str(tr_jv_get(f, "state"), ""), f ? " " : "", tr_jv_str(tr_jv_get(f, "by"), ""));
+    tr_json_free(root);
+    return done;
+}
+static bool shows(side_t *s, const char *list, const char *want) {
+    char got[32];
+    (void)download(s, list, got);
+    return strcmp(got, want) == 0;
+}
+static size_t parts(void) {
+    DIR *d = opendir(g_down); size_t n = 0;
+    for (struct dirent *e; d && (e = readdir(d));) n += strncmp(e->d_name, ".ghostdesk.part.", 16) == 0;
+    if (d) closedir(d);
+    return n;
+}
+/* R27: paused at either end, and stopped with its program, a download goes on from the bytes it has. */
+static void test_goes_on(void) {
+    two_friends("ga", "gb");
+    char path[600], id[128], now[32];
+    snprintf(path, sizeof(path), "%s", in_root("goes.bin"));
+    const size_t size = 200u << 20;
+    fill_file(path, SMALL_MAX + 5, 3);
+    assert(truncate(path, (off_t)size) == 0 && send_file(path) == 200);
+    meet_both();
+    WAIT(is(&g_b, size, "state", "read"));
+    field(&g_b, size, "id", id);
+    assert(on_b("fetch", id) == 200);
+    WAIT(download(&g_b, "fetches", now) > (4u << 20));
+    assert(on_b("fetch-pause", id) == 200 && shows(&g_b, "fetches", "paused me"));
+    WAIT(shows(&g_a, "sends", "paused them"));
+    const uint64_t kept = download(&g_b, "fetches", now);
+    assert(kept < size && parts() == 1);
+    stop_side(&g_b); /* paused by its owner, it stays so after a restart */
+    assert(parts() == 1);
+    start_side(&g_b);
+    assert(act(&g_b, "open", g_a.id, NULL) == 200);
+    meet_both();
+    usleep(1500 * 1000);
+    assert(shows(&g_b, "fetches", "paused me") && download(&g_b, "fetches", now) >= kept);
+    assert(on_b("fetch-go", id) == 200);
+    WAIT(download(&g_b, "fetches", now) > kept + (4u << 20));
+    assert(post(&g_a, "send-pause", "{\"id\":\"%s\",\"message\":\"%s\"}", g_b.id, id) == 200);
+    WAIT(shows(&g_b, "fetches", "paused them") && shows(&g_a, "sends", "paused me"));
+    assert(on_b("fetch-go", id) == 200); /* asked again, the holder still says no */
+    usleep(300 * 1000); WAIT(shows(&g_b, "fetches", "paused them"));
+    assert(post(&g_a, "send-go", "{\"id\":\"%s\",\"message\":\"%s\"}", g_b.id, id) == 200);
+    assert(on_b("fetch-go", id) == 200);
+    WAIT(download(&g_b, "fetches", now) > kept + (8u << 20));
+    stop_side(&g_b); /* in the middle, not paused: it goes on by itself */
+    start_side(&g_b);
+    assert(act(&g_b, "open", g_a.id, NULL) == 200);
+    assert(download(&g_b, "fetches", now) > kept);
+    meet_both();
+    WAIT(is_saved(&g_b, id));
+    char saved_at[600], cmd[1400];
+    assert(saved(&g_b, id, saved_at));
+    snprintf(cmd, sizeof(cmd), "cmp -s '%s' '%s'", path, saved_at);
+    assert(system(cmd) == 0 && parts() == 0 && unlink(saved_at) == 0);
+    stop_two();
+}
 /* A name from the other side is text: it is stored as sent and saved inside Downloads only. */
 static void test_name(void) {
     two_friends("na", "nb");
@@ -423,6 +488,7 @@ int main(void) {
     test_wrong_hash();
     test_large();
     test_retries();
+    test_goes_on();
     test_name();
     tr_transfer_destroy(g_transfer);
     char cmd[128];

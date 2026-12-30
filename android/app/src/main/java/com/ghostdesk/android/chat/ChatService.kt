@@ -34,7 +34,7 @@ internal const val CHAT_QUIET_MS = 15_000L
  * first use, so making it costs the main thread nothing.
  */
 class ChatService(
-    private val folder: File, internal val services: NearbyServices,
+    internal val folder: File, internal val services: NearbyServices,
     /** What the lists call a device; empty when nobody knows it. */
     private val known: (String) -> String,
     internal val people: ChatPeople, val files: ChatFiles,

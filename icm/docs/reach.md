@@ -260,3 +260,20 @@ A receiver opens a job only from an accepted contact or a friend, or treats it a
 - 10 s without a good `Allocate`: closed. At most 256 KiB wait for a client; what comes above that is dropped, as on a line that is full.
 - Used when three STUN questions to the relay over UDP stay without an answer, and tried again over UDP after 10 min and at a change of network.
 - The TLS is that of the web server in front, on the usual port with the usual certificate. The server speaks plain HTTP to it on 127.0.0.1.
+
+## R26 — What a device can do now (service `can`)
+
+- `args` `{"v":1}`; let in for OWN and FRIEND, STRANGER `unpaired`, blocked `hidden`. It is not `fast_only` and never asks the owner. `quiet` 15 s.
+- `accept` args: `{"v":1,"app":"3.6.0","control":bool,"picture":bool,"live":bool,"busy":bool}`. `control`: `remote` would act now (a phone: Lightsout is on under Accessibility; a computer: pointer or keyboard can be made). `picture`: the service `screen` can take a picture. `live`: mode `screen` of R21 can be asked for. `busy`: a screen is shared already.
+- `{"t":"ping","n":int}` → `{"t":"pong","n":int}`, at most 5 for each channel; others are ignored. The asker sends 3, 200 ms apart, takes the median, and closes with `ended`.
+- An answer counts for 60 s. A device before 3.6 refuses with `unavailable`: then everything counts as possible. Neither side keeps or logs it.
+
+## R27 — Transfers that pause and go on (extends R20 and the offer)
+
+- **Chat downloads**: either side may close the channel with `paused`. The side that paused remembers it; the holder that paused refuses `fetch` with `paused`. A reader that is told `paused` keeps the part, shows who paused, and asks again only after 60 s, then every 60 s, or when its owner says so.
+- **The part** of a download and what is wanted are kept on disk: message, contact, holder, name, size, bytes, last progress. After a start the reader goes on from the bytes that are really in the part. 7 days without progress end it.
+- **`offer`** gets `"tid":16 hex`, random for each transfer, only towards devices of 3.6 or later (R26 `app`). The receiver keeps the part of a transfer with `tid`. `accept` then gets `"file":int,"at":int`: files before `file` are complete, and of `file` it has `at` bytes. The sender goes on from there. Without them: from the start.
+- The same `tid` from the same device with the same names and sizes goes on without a question for 7 days after the first yes. Another list of files under a known `tid` is refused with `invalid`.
+- A cut: the sender offers again after 2, 4, 8, 16, 32, then every 60 s, for 7 days. `{"type":"refuse","reason":"paused"}` or `{"type":"error","reason":"paused"}` from the receiver: the sender waits and offers again every 60 s. A sender that paused closes, and offers again when its owner says so.
+- A file whose size or time of change is not what it was at the first offer: the sender ends the transfer with `changed`.
+- **History**, on each device alone, 200 entries: `{"id","kind":"chat"|"send"|"folder","out":bool,"peer":device id,"name":first file,"count","size","done","state":"running"|"waiting"|"paused"|"done"|"failed"|"cancelled","by":"me"|"them"|"","why","at":ms,"end":ms,"where":string}`. It is not synchronised and not logged.

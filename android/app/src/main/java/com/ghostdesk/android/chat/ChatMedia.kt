@@ -13,6 +13,7 @@ import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -137,7 +138,7 @@ class ChatMedia(private val folder: File) {
 }
 
 /** What an offer of a large file was made with; it is served only while that still holds. */
-internal class ChatOffer(val uri: String, val size: Long, val mtime: Long)
+internal class ChatOffer(val uri: String, val size: Long, val mtime: Long, /** Its owner paused it. */ val paused: Boolean = false)
 
 /** The media folder, offers.json and saved.json in the chat's [folder], and the ways to the files of other apps. */
 class ChatFiles(private val folder: File, val sources: ChatSources, val store: NearbyStore) {
@@ -155,8 +156,12 @@ class ChatFiles(private val folder: File, val sources: ChatSources, val store: N
         val o = offers()[id] as? JsonObject ?: return null
         val uri = (o["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         fun number(key: String) = (o[key] as? JsonPrimitive)?.longOrNull
-        return ChatOffer(uri, number("size") ?: return null, number("mtime") ?: return null)
+        return ChatOffer(uri, number("size") ?: return null, number("mtime") ?: return null, (o["paused"] as? JsonPrimitive)?.booleanOrNull == true)
     }
+
+    /** False when it is not offered any more. */
+    internal fun pauseOffer(id: String, paused: Boolean): Boolean =
+        offer(id)?.let { putOffer(id, ChatOffer(it.uri, it.size, it.mtime, paused)) } == true
 
     internal fun putOffer(id: String, offer: ChatOffer): Boolean {
         val files = offers().entries.filter { it.key != id }.takeLast(MAP_KEEP)
@@ -164,7 +169,7 @@ class ChatFiles(private val folder: File, val sources: ChatSources, val store: N
             put("v", 1)
             put("files", buildJsonObject {
                 files.forEach { put(it.key, it.value) }
-                put(id, buildJsonObject { put("uri", offer.uri); put("size", offer.size); put("mtime", offer.mtime) })
+                put(id, buildJsonObject { put("uri", offer.uri); put("size", offer.size); put("mtime", offer.mtime); if (offer.paused) put("paused", true) })
             })
         }
         folder.mkdirs()

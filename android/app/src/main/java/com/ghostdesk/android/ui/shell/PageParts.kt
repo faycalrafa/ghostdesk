@@ -125,8 +125,8 @@ internal fun PageRow(
 }
 
 @Composable
-internal fun RowLine(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
-    Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+internal fun RowLine(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, lines: Int = 2) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 @Composable
 private fun Chevron() = Icon(

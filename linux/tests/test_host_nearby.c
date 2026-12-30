@@ -127,6 +127,8 @@ const char *tr_nearby_id(const tr_nearby_t *n) { return (void)n, "0123456789abcd
 const char *tr_nearby_name(const tr_nearby_t *n) { return (void)n, "here"; }
 bool tr_nearby_answer(tr_nearby_t *n, const char *id, bool accept) { return (void)n, (void)id, accept; }
 bool tr_nearby_cancel(tr_nearby_t *n, const char *id) { return (void)n, (void)id, true; }
+bool tr_nearby_pause(tr_nearby_t *n, const char *id) { return (void)n, (void)id, true; }
+bool tr_nearby_resume(tr_nearby_t *n, const char *id) { return (void)n, (void)id, true; }
 bool tr_nearby_send(tr_nearby_t *n, const char *id, const char *const *paths, size_t count, char out[17], char *err, size_t cap) {
     return (void)n, (void)id, (void)paths, (void)count, (void)out, (void)err, (void)cap, false;
 }

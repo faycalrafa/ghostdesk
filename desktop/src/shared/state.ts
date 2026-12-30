@@ -73,6 +73,8 @@ export interface NetState {
   directory?: DirState;
   relay?: NetRelayState;
   links?: { id: string; way: 'direct' | 'relay' | 'relay443' }[];
+  /** Devices that answered a knock in the last two minutes although no way to them was found. */
+  knocked?: string[];
   servers?: ServerState[];
 }
 export interface Prompt {
@@ -113,6 +115,7 @@ export interface Call {
   why: string;
   /** Still looked for over the Internet, before it can ring. */
   looking?: boolean;
+  relay?: { addr: string }[];
   ice: unknown[]; seq: number; signals: CallSignal[];
 }
 export interface Live extends Call { want?: LiveWant }
@@ -134,8 +137,16 @@ export interface Thread {
   v2: boolean; last: ChatMessage | null;
 }
 export interface Fetch {
-  message: string; done: number; total: number; state: 'waiting' | 'running' | 'failed'; why: string;
+  message: string; done: number; total: number; state: 'waiting' | 'running' | 'paused' | 'failed'; why: string;
   speed?: number;
+  /** Who paused it: 'me', 'them' or ''. */
+  by?: string;
+  /** Its part was gone, so it began again. */
+  again?: boolean;
+}
+/** A large file that another device fetches from here. */
+export interface Sending {
+  message: string; done: number; total: number; speed: number; state: 'waiting' | 'running' | 'paused'; by: string;
 }
 export interface Chat {
   threads: Thread[];
@@ -143,6 +154,7 @@ export interface Chat {
   recording: { id: string; ms: number; level: number } | null;
   playing: { message: string; ms: number } | null;
   fetches: Fetch[];
+  sends?: Sending[];
   /** False when this computer cannot record or play voice messages. */
   voice: boolean;
 }
@@ -160,6 +172,7 @@ export interface Visit {
 export interface FolderMove {
   op: 'put' | 'get'; name: string; done: number; total: number; left: number;
   state: 'running' | 'done' | 'failed' | 'cancelled'; why: string;
+  speed?: number;
 }
 export interface Member {
   n: number; callsign: string; you: boolean;
@@ -235,7 +248,20 @@ export interface NodeState {
 }
 /** A send to the clipboard of an own device; finished ones stay for 10 s. */
 export interface ClipSend { id: string; device: string; state: 'sending' | 'done' | 'failed'; why: string }
+export interface CanWay { kind: string; addr: string; through: string; code: string; since: number; relay?: string }
+export interface CanEntry {
+  id: string; app: string; control: boolean; picture: boolean; live: boolean; busy: boolean; old: boolean;
+  rtt: number; at: number; ways: CanWay[];
+}
+export interface TransferEntry {
+  id: string; kind: 'chat' | 'send' | 'folder'; out: boolean; peer: string; name: string;
+  count: number; size: number; done: number; speed?: number;
+  state: 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'cancelled';
+  by: string; why: string; at: number; end: number; here?: boolean;
+}
 export interface Services {
+  can?: { devices: CanEntry[] };
+  transfers?: { list: TransferEntry[] };
   clip?: { sends: ClipSend[] };
   node?: NodeState;
   net?: NetState;
@@ -243,7 +269,7 @@ export interface Services {
   call?: Call;
   live?: Live;
   remote?: { unavailable?: string; controllers: { id: string; name: string }[]; sessions: RemoteSession[] };
-  folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null };
+  folder?: { shares: Share[]; visit: Visit | null; transfer: FolderMove | null; from?: { id: string; folders: string[]; online: boolean }[] };
   walkie?: Walkie;
   av?: { sessions: AvSession[]; playing: AvSession[] };
   cast?: Cast;

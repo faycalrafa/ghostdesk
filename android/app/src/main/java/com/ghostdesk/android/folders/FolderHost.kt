@@ -75,6 +75,10 @@ class FolderHost(
     /** Looking into the folders of another device. */
     val visit = FolderVisit(services, saves, clock, idleMs, upgrade, expect)
 
+    /** Who shares with this phone; set once, before the first channel. */
+    lateinit var look: FolderLook
+        internal set
+
     private class Transfer(
         val r: Long, val share: String, val path: String, val replace: Boolean,
         val put: ShareFiles.Put? = null, val from: InputStream? = null, var left: Long = 0
@@ -195,6 +199,10 @@ class FolderHost(
         else NearbyVerdict.LetIn(offer(ask.id))
 
     override fun onOpen(channel: NearbyChannel, ask: NearbyServiceAsk) {
+        (channel.tag as? FolderLook.Ask)?.let {
+            look.answered(it, folderOffers(ask.accepted).map { offer -> offer.name })
+            return channel.close("ended")
+        }
         if (!channel.incoming) return visit.opened(channel, ask.accepted)
         val link = Link(channel)
         synchronized(links) {
@@ -216,6 +224,7 @@ class FolderHost(
     }
 
     override fun onClose(channel: NearbyChannel, reason: String) {
+        (channel.tag as? FolderLook.Ask)?.let { return look.ended(it.id, reason) }
         if (!channel.incoming) return visit.closed(channel, reason)
         val link = link(channel) ?: return
         synchronized(links) { links.remove(link) }

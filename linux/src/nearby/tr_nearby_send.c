@@ -1,8 +1,6 @@
 #define TR_NEARBY_INTERNAL
 #include "tr_nearby.h"
-#include "tr_reach.h"
 
-#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -11,23 +9,19 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define CONNECT_MS 5000
-#define FIRST_ROUTE_MS 2000 /* to reach the device on the local network when Tailscale remains */
 #define ANSWER_WAIT_MS 70000 /* longer than any receiver waits for its user */
-
-typedef struct {
-    char *path;
-    dev_t dev;
-    ino_t ino;
-} source_t;
 
 typedef struct {
     tr_nearby_t *owner;
     tr_nearby_entry_t *entry;
     tr_nearby_target_t target;
     tr_nearby_offer_t offer; /* files[i] describes sources[i] */
-    source_t *sources;
+    tr_nearby_source_t *sources;
     bool via_bluetooth;
+    char tid[17];        /* of its entry in the outbox */
+    bool again;          /* a later attempt */
+    size_t from;         /* what the receiver has: files before it, and `at` bytes of it */
+    uint64_t at, done;
 } job_t;
 
 typedef struct {
@@ -41,9 +35,11 @@ static outcome_t outcome(tr_nearby_state_t state, const char *reason) {
     return out;
 }
 
-static outcome_t broken_off(tr_nearby_io_t io) {
-    /* The receiver says goodbye without a word only when its user cancels. */
-    if (io == TR_NEARBY_IO_STOPPED || io == TR_NEARBY_IO_CLOSED) {
+/* `goes_on`: the receiver knows this transfer by its tid. */
+static outcome_t broken_off(tr_nearby_io_t io, bool goes_on) {
+    /* The receiver says goodbye without a word only when its user cancels. One that can go on says so when
+     * it is asked again; until then, its program may as well have been closed. */
+    if (io == TR_NEARBY_IO_STOPPED || (io == TR_NEARBY_IO_CLOSED && !goes_on)) {
         return outcome(TR_NEARBY_CANCELLED, "");
     }
     return outcome(TR_NEARBY_FAILED, io == TR_NEARBY_IO_BAD ? "invalid" : "connection");
@@ -74,7 +70,7 @@ static outcome_t final_reply(job_t *j, tr_nearby_tls_t *t, bool complete) {
     size_t len = 0;
     tr_nearby_reply_t r;
     tr_nearby_io_t io = tr_nearby_frame_read(t, &json, &len, tr_nearby_now_ms() + TR_NEARBY_IDLE_MS);
-    if (io != TR_NEARBY_IO_OK) return broken_off(io);
+    if (io != TR_NEARBY_IO_OK) return broken_off(io, j->offer.tid[0] != 0);
     bool ok = tr_nearby_reply_parse(json, len, &r);
     free(json);
     if (ok && strcmp(r.type, "error") == 0) return outcome(TR_NEARBY_FAILED, r.reason);
@@ -85,11 +81,11 @@ static outcome_t final_reply(job_t *j, tr_nearby_tls_t *t, bool complete) {
 }
 
 /* The file checked before connecting, or -1 when it was replaced since. */
-static int reopen(const source_t *s) {
+static int reopen(const tr_nearby_source_t *s, bool strict) {
     struct stat st;
     int fd = open(s->path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
     if (fd >= 0 && (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_dev != s->dev ||
-                    st.st_ino != s->ino)) {
+                    st.st_ino != s->ino || (strict && !tr_nearby_source_same(s, &st)))) {
         close(fd);
         fd = -1;
     }
@@ -97,12 +93,16 @@ static int reopen(const source_t *s) {
 }
 
 /* DONE when exactly `size` bytes of the file were sent. */
-static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *buf, size_t chunk,
-                             uint64_t *done) {
-    int fd = reopen(&j->sources[index]);
-    if (fd < 0) return outcome(TR_NEARBY_FAILED, "size");
+static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, uint64_t at, char *buf, size_t chunk) {
+    const bool strict = j->offer.tid[0] != '\0';
+    int fd = reopen(&j->sources[index], strict);
+    if (fd < 0) return outcome(TR_NEARBY_FAILED, strict ? "changed" : "size");
+    if (at > 0 && lseek(fd, (off_t)at, SEEK_SET) != (off_t)at) {
+        close(fd);
+        return outcome(TR_NEARBY_FAILED, "storage");
+    }
     outcome_t out = outcome(TR_NEARBY_DONE, "");
-    for (uint64_t left = j->offer.files[index].size; left > 0;) {
+    for (uint64_t left = j->offer.files[index].size - at; left > 0;) {
         ssize_t n = read(fd, buf, left < chunk ? (size_t)left : chunk);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
@@ -119,92 +119,15 @@ static outcome_t stream_file(job_t *j, tr_nearby_tls_t *t, size_t index, char *b
             io = tr_nearby_tls_write(t, buf, (size_t)n, TR_NEARBY_IDLE_MS);
         }
         if (io != TR_NEARBY_IO_OK) {
-            out = broken_off(io);
+            out = broken_off(io, j->offer.tid[0] != 0);
             break;
         }
         left -= (uint64_t)n;
-        *done += (uint64_t)n;
-        tr_nearby_transfer_progress(j->owner, j->entry, *done);
+        j->done += (uint64_t)n;
+        tr_nearby_transfer_progress(j->owner, j->entry, j->done);
     }
     close(fd);
     return out;
-}
-
-/* As tr_nearby_reach(), by one route. `last`: no other one remains. */
-static const char *reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int route, bool last) {
-    const tr_nearby_route_t *r = &to->routes[route];
-    int64_t start = tr_nearby_now_ms();
-    int64_t deadline = start + (last ? CONNECT_MS : FIRST_ROUTE_MS);
-    tr_nearby_io_t io;
-    if (route == TR_NEARBY_REACH) { /* a stream is a socket like any other */
-        t->ssl = NULL;
-        t->broken = false;
-        t->fd = r->given ? tr_reach_dial_given(n, to->id) : tr_reach_dial(n, r->via, to->id, deadline);
-        io = t->fd >= 0 ? TR_NEARBY_IO_OK : TR_NEARBY_IO_LOST;
-    } else {
-        io = tr_nearby_dial(t, route, r, deadline);
-    }
-    if (io == TR_NEARBY_IO_STOPPED) return "";
-    uint32_t local;
-    if (io != TR_NEARBY_IO_OK ||
-        (route == TR_NEARBY_TAILNET && !tr_nearby_through_tailnet(n, t->fd, inet_addr(r->ip), &local))) {
-        return "unreachable";
-    }
-    io = tr_nearby_tls_handshake(t, n->ctx, false,
-                                 last ? tr_nearby_now_ms() + TR_NEARBY_HANDSHAKE_MS : start + FIRST_ROUTE_MS);
-    if (io == TR_NEARBY_IO_STOPPED) return "";
-    if (io != TR_NEARBY_IO_OK) return "connection";
-    char id[TR_NEARBY_ID_LEN + 1];
-    return tr_nearby_tls_peer_id(t, id) && strcmp(id, to->id) == 0 ? NULL : "identity";
-}
-
-/* Priority order: LAN -> DIRECT -> TAILNET -> REACH -> BLUETOOTH. */
-const char *tr_nearby_reach_route(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, int *route_out) {
-    const char *why = "unreachable";
-    bool stranger = false;
-    if (route_out) *route_out = -1;
-    for (int route = 0; route < TR_NEARBY_ROUTES; ++route) {
-        if (!tr_nearby_route_present(&to->routes[route], route)) continue;
-        bool last = true;
-        for (int k = route + 1; k < TR_NEARBY_ROUTES && last; ++k) {
-            last = !tr_nearby_route_present(&to->routes[k], k);
-        }
-        why = reach(n, to, t, route, last);
-        if (route_out) *route_out = route;
-        if (!why || !why[0]) return why;
-        stranger = stranger || strcmp(why, "identity") == 0;
-        tr_nearby_tls_close(t, false);
-    }
-    return stranger ? "identity" : why;
-}
-
-const char *tr_nearby_reach(tr_nearby_t *n, const tr_nearby_target_t *to, tr_nearby_tls_t *t, bool *via_tailnet) {
-    int route = -1;
-    const char *why = tr_nearby_reach_route(n, to, t, &route);
-    if (via_tailnet) *via_tailnet = route == TR_NEARBY_TAILNET;
-    return why;
-}
-
-bool tr_nearby_target(tr_nearby_t *n, const char *device_id, tr_nearby_target_t *to, char name[64], char type[8],
-                      char user[64]) {
-    pthread_mutex_lock(&n->mu);
-    const tr_nearby_seen_t *d = tr_nearby_listed_locked(n, device_id);
-    if (d) {
-        memcpy(to->id, d->found.id, sizeof(to->id));
-        memcpy(to->routes, d->routes, sizeof(to->routes));
-        snprintf(name, 64, "%s", d->found.name);
-        snprintf(type, 8, "%s", strcmp(d->found.type, "phone") == 0 ? "phone" : "desktop");
-        snprintf(user, 64, "%s", d->found.user);
-    }
-    pthread_mutex_unlock(&n->mu);
-    return d != NULL;
-}
-
-const tr_nearby_seen_t *tr_nearby_listed_locked(const tr_nearby_t *n, const char *id) {
-    for (size_t i = 0; id && i < n->device_count; ++i) {
-        if (strcmp(n->devices[i].found.id, id) == 0) return &n->devices[i];
-    }
-    return NULL;
 }
 
 /* Once the offer is written there is no second try: the user there may have seen it. */
@@ -243,18 +166,29 @@ static outcome_t ask(job_t *j, tr_nearby_tls_t *t) {
     j->entry->pub.via_direct = route == TR_NEARBY_DIRECT;
     pthread_mutex_unlock(&j->owner->mu);
     tr_nearby_io_t io = tr_nearby_frame_write(t, tr_nearby_offer_build(&j->offer), TR_NEARBY_OFFER_MS);
-    if (io != TR_NEARBY_IO_OK) return broken_off(io);
+    if (io != TR_NEARBY_IO_OK) return broken_off(io, j->offer.tid[0] != 0);
 
     char *json = NULL;
     size_t len = 0;
     io = tr_nearby_frame_read(t, &json, &len, tr_nearby_now_ms() + ANSWER_WAIT_MS);
     if (io == TR_NEARBY_IO_TIMEOUT) return outcome(TR_NEARBY_FAILED, "timeout");
-    if (io != TR_NEARBY_IO_OK) return broken_off(io);
+    if (io != TR_NEARBY_IO_OK) return broken_off(io, j->offer.tid[0] != 0);
     tr_nearby_reply_t r;
     bool ok = tr_nearby_reply_parse(json, len, &r);
     free(json);
     if (ok && strcmp(r.type, "refuse") == 0) return outcome(TR_NEARBY_REFUSED, r.reason);
+    if (ok && strcmp(r.type, "error") == 0) return outcome(TR_NEARBY_FAILED, r.reason);
     if (!ok || strcmp(r.type, "accept") != 0) return outcome(TR_NEARBY_FAILED, "invalid");
+    if (r.file >= 0) { /* where to go on, which must be within what was offered */
+        const size_t file = (size_t)r.file;
+        if (!j->offer.tid[0] || file > j->offer.count ||
+            (uint64_t)r.at > (file < j->offer.count ? j->offer.files[file].size : 0)) {
+            return outcome(TR_NEARBY_FAILED, "invalid");
+        }
+        j->from = file;
+        j->at = j->done = (uint64_t)r.at;
+        for (size_t i = 0; i < file; ++i) j->done += j->offer.files[i].size;
+    }
     return outcome(TR_NEARBY_ACTIVE, "");
 }
 
@@ -263,9 +197,9 @@ static outcome_t stream_all(job_t *j, tr_nearby_tls_t *t) {
     char *buf = malloc(chunk);
     if (!buf) return outcome(TR_NEARBY_FAILED, "storage");
     outcome_t out = outcome(TR_NEARBY_DONE, "");
-    uint64_t done = 0;
-    for (size_t i = 0; i < j->offer.count && out.state == TR_NEARBY_DONE; ++i) {
-        out = stream_file(j, t, i, buf, chunk, &done);
+    tr_nearby_transfer_progress(j->owner, j->entry, j->done);
+    for (size_t i = j->from; i < j->offer.count && out.state == TR_NEARBY_DONE; ++i) {
+        out = stream_file(j, t, i, i == j->from ? j->at : 0, buf, chunk);
     }
     free(buf);
     return out.state == TR_NEARBY_DONE ? final_reply(j, t, true) : out;
@@ -273,8 +207,7 @@ static outcome_t stream_all(job_t *j, tr_nearby_tls_t *t) {
 
 static void job_free(job_t *j) {
     if (!j) return;
-    for (size_t i = 0; j->sources && i < j->offer.count; ++i) free(j->sources[i].path);
-    free(j->sources);
+    tr_nearby_sources_free(j->sources, j->offer.count);
     tr_nearby_offer_free(&j->offer);
     free(j);
 }
@@ -285,16 +218,49 @@ static void release_send(tr_nearby_t *n) {
     pthread_mutex_unlock(&n->mu);
 }
 
+/* What becomes of a transfer whose connection ended: over, or paused until the next attempt. */
+static outcome_t settle(job_t *j, outcome_t out) {
+    tr_nearby_t *n = j->owner;
+    tr_nearby_out_t now = {0};
+    (void)tr_nearby_outbox_get(n->outbox, j->tid, &now, NULL);
+    const char *why = out.reason;
+    const bool tid = j->offer.tid[0] != '\0', quit = atomic_load(&n->quit), mine = strcmp(now.by, "me") == 0;
+    const bool lost = !strcmp(why, "connection") || !strcmp(why, "unreachable") || !strcmp(why, "identity") ||
+                      (out.state == TR_NEARBY_REFUSED && !strcmp(why, "busy"));
+    const bool theirs = !strcmp(why, "paused");
+    if (out.state == TR_NEARBY_DONE) {
+        tr_nearby_outbox_remove(n->outbox, j->tid);
+        return out;
+    }
+    if (mine || (tid && (quit || lost || theirs))) {
+        const char *by = mine ? "me" : theirs ? "them" : "";
+        tr_nearby_outbox_ended(n->outbox, j->tid, j->done, by, NULL);
+        tr_nearby_transfer_note(n, j->entry, NULL, by, NULL);
+        /* After a week without a byte the outbox gave it up. */
+        if (!tr_nearby_outbox_get(n->outbox, j->tid, &now, NULL) || !now.over) return outcome(TR_NEARBY_PAUSED, "");
+        return outcome(TR_NEARBY_FAILED, "connection");
+    }
+    tr_nearby_outbox_ended(n->outbox, j->tid, j->done, "", why[0] ? why : "cancelled");
+    return out;
+}
+
 static void *send_main(void *arg) {
     job_t *j = arg;
     tr_nearby_t *n = j->owner;
     tr_nearby_tls_t t = {.fd = -1, .stop_fd = {n->stop_fd, j->entry->stop_fd}};
-    tr_nearby_transfer_announce(n, j->entry);
+    if (!j->again) tr_nearby_transfer_announce(n, j->entry);
+    if (j->again || (!tr_nearby_routes_bt_only(j->target.routes) && tr_nearby_can_resume(n, j->target.id))) {
+        memcpy(j->offer.tid, j->tid, sizeof(j->tid));
+        tr_nearby_transfer_note(n, j->entry, j->tid, NULL, NULL);
+    } else {
+        tr_nearby_outbox_plain(n->outbox, j->tid);
+    }
     outcome_t out = ask(j, &t);
     if (out.state == TR_NEARBY_ACTIVE) {
         tr_nearby_transfer_activate(n, j->entry);
         out = stream_all(j, &t);
     }
+    out = settle(j, out);
     tr_nearby_transfer_finish(n, j->entry, &t, out.state, out.reason);
     tr_nearby_tls_close(&t, false);
     job_free(j);
@@ -331,7 +297,7 @@ static bool sendable_text(const char *name, const tr_nearby_file_t *file) {
  * the wait could leave the host without descriptors. */
 static bool check_file(job_t *j, size_t i, const char *path, char *err, size_t err_cap) {
     tr_nearby_file_t *file = &j->offer.files[i];
-    source_t *s = &j->sources[i];
+    tr_nearby_source_t *s = &j->sources[i];
     base_name(path, file->name);
     if (!sendable_text(j->offer.name, file)) {
         snprintf(err, err_cap, "A file name cannot be read as text.");
@@ -346,17 +312,20 @@ static bool check_file(job_t *j, size_t i, const char *path, char *err, size_t e
         snprintf(err, err_cap, "%s is not a file that can be sent.", file->name);
         return false;
     }
-    s->dev = st.st_dev;
-    s->ino = st.st_ino;
-    file->size = (uint64_t)st.st_size;
+    tr_nearby_source_take(s, &st);
+    file->size = s->size;
     return true;
+}
+
+static void introduce(job_t *j) {
+    snprintf(j->offer.name, sizeof(j->offer.name), "%s", j->owner->name);
+    snprintf(j->offer.device, sizeof(j->offer.device), "desktop");
+    tr_nearby_own_user(j->owner, j->offer.user);
 }
 
 static bool prepare(job_t *j, const char *const *paths, size_t count, char *err, size_t err_cap) {
     tr_nearby_offer_t *offer = &j->offer;
-    snprintf(offer->name, sizeof(offer->name), "%s", j->owner->name);
-    snprintf(offer->device, sizeof(offer->device), "desktop");
-    tr_nearby_own_user(j->owner, offer->user);
+    introduce(j);
     offer->files = calloc(count, sizeof(*offer->files));
     j->sources = calloc(count, sizeof(*j->sources));
     if (!offer->files || !j->sources) {
@@ -411,6 +380,34 @@ static bool claim_send(tr_nearby_t *n, const char *device_id, job_t *j, tr_nearb
     return d && room;
 }
 
+/* Lists the transfer, puts a new one into the outbox and starts its thread. On failure `j` stays the caller's. */
+static bool launch(job_t *j, tr_nearby_transfer_t *init, char out_id[17], char *err, size_t err_cap) {
+    tr_nearby_t *n = j->owner;
+    snprintf(init->file, sizeof(init->file), "%s", j->offer.files[0].name);
+    init->total = j->offer.total;
+    j->entry = j->again || tr_nearby_random_id(j->tid) ? tr_nearby_transfer_add(n, init, 0) : NULL;
+    bool kept = j->entry != NULL;
+    if (kept && !j->again) {
+        tr_nearby_out_t e = {.count = init->count, .total = init->total};
+        memcpy(e.tid, j->tid, sizeof(e.tid));
+        memcpy(e.id, j->entry->pub.id, sizeof(e.id));
+        snprintf(e.peer, sizeof(e.peer), "%s", init->peer_id);
+        snprintf(e.peer_name, sizeof(e.peer_name), "%s", init->peer_name);
+        snprintf(e.peer_type, sizeof(e.peer_type), "%s", init->peer_type);
+        kept = tr_nearby_outbox_add(n->outbox, &e, j->sources);
+    }
+    /* Copied now: once the worker runs, the entry is its own. */
+    if (kept) snprintf(out_id, 17, "%s", j->entry->pub.id);
+    if (kept && tr_nearby_spawn(n, send_main, j)) return true;
+    out_id[0] = '\0';
+    snprintf(err, err_cap, kept || !j->entry ? "The transfer could not be started."
+                                            : "Too many transfers wait. Try again when one ends.");
+    tr_nearby_tls_t none = {.fd = -1, .stop_fd = {-1, -1}};
+    if (j->entry) tr_nearby_transfer_finish(n, j->entry, &none, TR_NEARBY_FAILED, "");
+    if (!j->again) tr_nearby_outbox_remove(n->outbox, j->tid);
+    return false;
+}
+
 bool tr_nearby_send(tr_nearby_t *n, const char *device_id, const char *const *paths, size_t count,
                     char out_transfer_id[17], char *err, size_t err_cap) {
     if (err_cap) err[0] = '\0';
@@ -430,20 +427,42 @@ bool tr_nearby_send(tr_nearby_t *n, const char *device_id, const char *const *pa
         job_free(j);
         return false;
     }
-    bool ok = prepare(j, paths, count, err, err_cap);
-    if (ok) {
-        snprintf(init.file, sizeof(init.file), "%s", j->offer.files[0].name);
-        init.total = j->offer.total;
-        j->entry = tr_nearby_transfer_add(n, &init, 0);
-        /* Copied now: once the worker runs, the entry is its own. */
-        if (j->entry) snprintf(out_transfer_id, 17, "%s", j->entry->pub.id);
-        if (j->entry && tr_nearby_spawn(n, send_main, j)) return true;
-        out_transfer_id[0] = '\0';
-        snprintf(err, err_cap, "The transfer could not be started.");
-        tr_nearby_tls_t none = {.fd = -1, .stop_fd = {-1, -1}};
-        if (j->entry) tr_nearby_transfer_finish(n, j->entry, &none, TR_NEARBY_FAILED, "");
-    }
+    bool ok = prepare(j, paths, count, err, err_cap) && launch(j, &init, out_transfer_id, err, err_cap);
+    if (ok) return true;
     job_free(j);
     release_send(n);
     return false;
+}
+
+void tr_nearby_send_go_on(tr_nearby_t *n, const tr_nearby_out_t *out, tr_nearby_source_t *files) {
+    char err[320], id[17];
+    job_t *j = calloc(1, sizeof(*j));
+    tr_nearby_transfer_t init = {.count = out->count, .done = out->done};
+    if (j) {
+        j->owner = n;
+        j->again = true;
+        j->done = out->done;
+        memcpy(j->tid, out->tid, sizeof(j->tid));
+        memcpy(init.id, out->id, sizeof(init.id));
+        memcpy(init.tid, out->tid, sizeof(init.tid));
+    }
+    if (!j || !claim_send(n, out->peer, j, &init, err, sizeof(err))) {
+        free(j);
+        tr_nearby_sources_free(files, out->count);
+        tr_nearby_outbox_ended(n->outbox, out->tid, out->done, "", NULL);
+        return;
+    }
+    introduce(j);
+    j->sources = files;
+    j->offer.count = out->count;
+    j->offer.total = out->total;
+    j->offer.files = calloc(out->count, sizeof(*j->offer.files));
+    for (size_t i = 0; j->offer.files && i < out->count; ++i) {
+        base_name(files[i].path, j->offer.files[i].name);
+        j->offer.files[i].size = files[i].size;
+    }
+    if (j->offer.files && launch(j, &init, id, err, sizeof(err))) return;
+    job_free(j);
+    release_send(n);
+    tr_nearby_outbox_ended(n->outbox, out->tid, out->done, "", NULL);
 }

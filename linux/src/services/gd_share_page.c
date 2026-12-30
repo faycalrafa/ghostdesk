@@ -100,6 +100,7 @@ void gd_share_state(void *self, tr_jb_t *jb) {
     tr_jb_obj_end(jb);
     const visit_t *v = &f->visit;
     add_visit(v, jb);
+    gd_share_look_json(f, jb);
     tr_jb_key(jb, "transfer");
     if (v->move == MOVE_NONE) {
         tr_jb_null(jb);
@@ -110,6 +111,7 @@ void gd_share_state(void *self, tr_jb_t *jb) {
         tr_jb_kv_uint(jb, "done", v->done);
         tr_jb_kv_uint(jb, "total", v->size);
         tr_jb_kv_uint(jb, "left", v->queued - v->next);
+        tr_jb_kv_uint(jb, "speed", v->move == MOVE_RUNNING ? (uint64_t)v->speed : 0);
         tr_jb_kv_str(jb, "state", MOVES[v->move]);
         tr_jb_kv_str(jb, "why", v->move_why);
         tr_jb_obj_end(jb);
@@ -341,6 +343,10 @@ static int run(gd_folder_t *f, const char *what, const tr_jv_t *body, tr_jb_t *o
         return 200;
     }
     if (!strcmp(what, "browse")) return browse(f, body, err, cap);
+    if (!strcmp(what, "look")) {
+        f->looked_ms = gd_share_now_ms();
+        return 200;
+    }
     if (!strcmp(what, "cancel")) {
         gd_share_visit_cancel(f);
         return 200;

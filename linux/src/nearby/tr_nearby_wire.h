@@ -25,6 +25,7 @@ typedef struct {
     char name[64];
     char device[8]; /* "desktop" or "phone" */
     char user[TR_NEARBY_USER_CAP]; /* this and every `user` below: empty when absent */
+    char tid[17]; /* 16 hex digits for R27 resumable transfers, or empty */
     tr_nearby_file_t *files;
     size_t count;
     uint64_t total;
@@ -69,6 +70,8 @@ typedef struct {
     char type[16];   /* "accept", "refuse", "done" or "error" */
     char reason[16]; /* a contract reason; empty when absent or unknown */
     int64_t saved;   /* only for "done" */
+    int64_t file;    /* R27: -1 when absent */
+    int64_t at;      /* R27: -1 when absent */
 } tr_nearby_reply_t;
 
 /* What a client's first message claims to be; its parser still has to agree. */
@@ -96,6 +99,8 @@ bool tr_nearby_reply_parse(const char *json, size_t len, tr_nearby_reply_t *out)
 /* Caller frees. `reason` is used by "refuse" and "error", `saved` by "done".
  * NULL for an unknown type or reason, or a negative count. */
 char *tr_nearby_reply_build(const char *type, const char *reason, int64_t saved);
+/* The yes to an offer with a `tid` (R27). */
+char *tr_nearby_accept_build(size_t file, uint64_t at);
 
 /* {"v":1,"type":"join","token","name","device"}: the token of a shown QR code, 32 hex digits.
  * `token` is empty on failure. */

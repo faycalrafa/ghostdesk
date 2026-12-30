@@ -7,6 +7,7 @@
 #include "nearby/tr_nearby_text.h"
 #include "nearby/tr_nearby_wire.h"
 #include "nearby/tr_person.h"
+#include "services/gd_transfer_log.h"
 #include "transfer/tr_transfer_internal.h"
 #include "tr_settings.h"
 #include "tr_tailscale.h"
@@ -25,6 +26,7 @@
 /* Weak: tests that fake the nearby engine have no person. */
 #pragma weak tr_nearby_set_person
 #pragma weak tr_nearby_person_of
+#pragma weak gd_transfer_log_nearby
 
 static pthread_mutex_t g_person_mu = PTHREAD_MUTEX_INITIALIZER;
 static tr_nearby_account_t g_account; /* the one the person key belongs to */
@@ -86,8 +88,11 @@ static void on_pairing(void *user, const tr_nearby_pairing_t *pairing) {
 static void on_change(void *user, const tr_nearby_transfer_t *t) {
     struct tr_host_nearby *h = user;
     pthread_mutex_lock(&h->mu);
-    tr_nearby_notify_change(h->notify, t);
+    /* One that goes on by itself is no news. */
+    if (t->state != TR_NEARBY_PAUSED) tr_nearby_notify_change(h->notify, t);
+    gd_services_t *services = h->services; /* outlives the engine, whose thread this is */
     pthread_mutex_unlock(&h->mu);
+    if (gd_transfer_log_nearby) gd_transfer_log_nearby(services ? gd_services_transfers(services) : NULL, t);
 }
 
 /* Reading the list under the lock keeps an older one from replacing a newer one. */
@@ -103,7 +108,6 @@ void tr_host_nearby_refresh(struct tr_host_nearby *h) {
 }
 
 static void on_devices(void *user) { tr_host_nearby_refresh(user); }
-
 static tr_nearby_menu_t *start_menu(tr_host_t *host) {
     char self[PATH_MAX], ota[PATH_MAX] = "";
     ssize_t len = readlink("/proc/self/exe", self, sizeof(self) - 1);
@@ -128,10 +132,7 @@ static void on_cancel(void *user, const char *transfer_id) {
 }
 
 static bool ipv4(const char *text, uint32_t *out) {
-    struct in_addr in;
-    if (inet_pton(AF_INET, text, &in) != 1) return false;
-    *out = in.s_addr;
-    return true;
+    return inet_pton(AF_INET, text, out) == 1;
 }
 
 /* The devices worth asking: online, and with a GhostDesk that shares files. */
@@ -382,6 +383,8 @@ static void handle_list(struct tr_host_nearby *h, tailhttp_conn_t *conn) {
         tr_jb_kv_uint(&jb, "done", t->done);
         tr_jb_kv_str(&jb, "state", tr_nearby_state_name(t->state));
         tr_jb_kv_str(&jb, "reason", t->reason);
+        tr_jb_kv_str(&jb, "by", t->by);
+        tr_jb_kv_uint(&jb, "speed", (uint64_t)t->speed);
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);
@@ -426,6 +429,8 @@ static void handle_action(struct tr_host_nearby *h, tailhttp_conn_t *conn, const
         ok = tr_nearby_answer(h->n, transfer, tr_jv_bool(accept, false));
     } else if (strcmp(action, "cancel") == 0) {
         ok = tr_nearby_cancel(h->n, transfer);
+    } else if (strcmp(action, "pause") == 0 || strcmp(action, "resume") == 0) {
+        ok = action[0] == 'p' ? tr_nearby_pause(h->n, transfer) : tr_nearby_resume(h->n, transfer);
     } else if (strcmp(action, "visible") == 0 && tr_jv_is_bool(visible)) {
         /* Showing a device that only paired ones may see does not show it to everybody. */
         bool show = tr_jv_bool(visible, true);
@@ -472,7 +477,7 @@ void tr_host_handle_nearby(tr_host_t *host, tailhttp_conn_t *conn, const tailhtt
         tr_host_nearby_send_ok(conn);
         return;
     }
-    static const char *const actions[] = {"send", "answer", "cancel", "visible"};
+    static const char *const actions[] = {"send", "answer", "cancel", "pause", "resume", "visible"};
     for (size_t i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i) {
         if (strcmp(req->method, "POST") != 0 || rest[0] != '/' || strcmp(rest + 1, actions[i]) != 0) {
             continue;

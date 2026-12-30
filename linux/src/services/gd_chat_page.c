@@ -135,9 +135,11 @@ static void fetches_json(const gd_chat_t *c, tr_jb_t *jb) {
         tr_jb_kv_str(jb, "message", f->message);
         tr_jb_kv_uint(jb, "done", f->done);
         tr_jb_kv_uint(jb, "total", f->size);
-        tr_jb_kv_str(jb, "state", f->failed ? "failed" : f->channel[0] ? "running" : "waiting");
+        tr_jb_kv_str(jb, "state", gd_chat_fetch_state(f));
         tr_jb_kv_str(jb, "why", f->failed ? f->failed : "");
         tr_jb_kv_uint(jb, "speed", !f->failed && f->channel[0] ? (uint64_t)f->speed : 0);
+        tr_jb_kv_str(jb, "by", f->by);
+        tr_jb_kv_bool(jb, "again", f->again);
         tr_jb_obj_end(jb);
     }
     tr_jb_arr_end(jb);
@@ -151,6 +153,7 @@ void gd_chat_state(void *self, tr_jb_t *jb) {
     open_json(c, jb);
     gd_chat_voice_json(c->voice, jb);
     fetches_json(c, jb);
+    gd_chat_sends_json(c, jb);
     tr_jb_kv_bool(jb, "voice", gd_voice_available());
     pthread_mutex_unlock(&c->mu);
 }

@@ -12,6 +12,7 @@ import { faceOf } from '../parts/Face.ts';
 import { Button, IconButton } from '../parts/Button.tsx';
 import { Dialog } from '../parts/Dialog.tsx';
 import { Empty } from '../parts/Empty.tsx';
+import { blockedWhy, reachOf } from '../devices/blocked.ts';
 import { Menu } from '../parts/Menu.tsx';
 import type { MenuItem } from '../parts/Menu.tsx';
 import { Badge } from '../parts/Row.tsx';
@@ -148,6 +149,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
   useEffect(() => { if (forgotten && !document.hidden) quietly('chatOpen', id, limit.current); }, [forgotten, id]); // GhostDesk was restarted
 
   const items: MenuItem[] = [
+    ...(device ? [{ label: t('desk.chatInfo'), icon: 'info' as const, onClick: () => go({ tab: 'devices', device: device.id, view: 'connection' }) }] : []),
     ...(device ? [{ label: t('desk.showDevice'), icon: 'devices' as const, onClick: () => go({ tab: 'devices', device: device.id }) }] : []),
     ...(thread && full && !blocked ? [{ label: t('desk.callsFrom', { name }), icon: 'call' as const, onClick: () => setAsked('calls') }] : []),
     ...(thread?.last ? [{ label: t('hub.chat.clear'), icon: 'trash' as const, onClick: () => setAsked('clear') }] : []),
@@ -158,6 +160,10 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
   else if (!full) note = t('desk.updateTheirs', { name });
   else if (!online) note = `${thread ? `${t('desk.callUnreachable', { name })} ` : ''}${t('hub.chat.later', { name })}`;
   const near = knownDevices(app.hub, app.nearby).filter((entry) => (thread ? thread.devices : [id]).includes(entry.id));
+  // Calls also reach somebody who is not listed, through the Internet.
+  const there = near.find((entry) => entry.online) ?? near[0];
+  const callWhy = online && there?.online ? blockedWhy('call', there, app.hub?.services.can?.devices.find((d) => d.id === there.id))
+    : online || app.hub?.services.net?.on ? null : blockedWhy('call', { name, type: 'phone', online: false, route: '' }, undefined, reachOf(app, there?.id ?? id));
   const byId = new Map(messages.map((message) => [message.id, message]));
   return (
     <div
@@ -175,7 +181,7 @@ export function ThreadPage({ app, entry }: { app: AppState; entry: ChatEntry }) 
           <p className="headState"><span>{t(online ? 'hub.online' : 'hub.offline')}</span></p>
         </div>
         <div className="headEnd">
-          {(thread || device?.relation === 'friend') && full && !blocked && <IconButton icon="call" label={t('desk.call', { name })} disabled={!online} onClick={() => void act('callStart', id)} />}
+          {(thread || device?.relation === 'friend') && full && !blocked && <IconButton icon="call" label={t('desk.call', { name })} why={callWhy} onClick={() => void act('callStart', id)} />}
           <Menu label={t('hub.chat.more')} items={items} />
         </div>
       </PageHead>

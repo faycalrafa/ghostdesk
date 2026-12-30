@@ -7,6 +7,7 @@ import com.ghostdesk.android.nearby.NearbyServiceAsk
 import com.ghostdesk.android.nearby.NearbyStore
 import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.nearby.nearbyFileName
+import com.ghostdesk.android.transfers.entryOf
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,13 +27,16 @@ private const val SPARE_SPACE = 64L shl 20
 private const val WANT_GAP_MS = 30_000L
 private const val PUB_GAP_MS = 250L
 private const val SPEED_GAP_MS = 500L
+private const val SAVE_GAP_MS = 5_000L
 
 /** Wired by ChatHub to NearbyHub.net.want. */
 internal var chatFetchKnock: (String) -> Unit = {}
 
-/** One large file that is wanted: `waiting`, `running` or `failed` with [why]. */
+/** One large file that is wanted: `waiting`, `running`, `paused` or `failed` with [why]. */
 data class ChatFetchState(
-    val message: String, val done: Long, val total: Long, val state: String, val why: String, val speed: Long = 0L
+    val message: String, val done: Long, val total: Long, val state: String, val why: String,
+    val speed: Long = 0L, val by: String = "", val again: Boolean = false,
+    val name: String = "", val holder: String = "", val contact: String = "", val where: String = ""
 )
 
 private fun be64(v: Long) = ByteArray(8) { i -> (v ushr (56 - i * 8)).toByte() }
@@ -55,9 +59,21 @@ internal class ChatFetches(private val chat: ChatService) {
         var pubMs = Long.MIN_VALUE
         var speed = 0.0
         var failed = ""
+        var by = ""
+        var again = false
+        var location = ""
+        /** The wall clock at the last progress. */
+        var savedAt = System.currentTimeMillis()
         var saver: NearbyStore.Saver? = null
     }
 
+    private val serve = ChatFetchServe(chat)
+    private val store: ChatFetchStore? = runCatching {
+        val dir = java.io.File(chat.folder, "fetches.json")
+        ChatFetchStore(dir)
+    }.getOrNull()
+
+    private var savedMs = Long.MIN_VALUE
     private val list = mutableListOf<Fetch>()
     private val now = MutableStateFlow(emptyList<ChatFetchState>())
     val states: StateFlow<List<ChatFetchState>> = now.asStateFlow()
@@ -79,61 +95,65 @@ internal class ChatFetches(private val chat: ChatService) {
         if (more) wake()
     }
 
-    private fun publish() {
-        now.value = list.map {
-            val state = if (it.failed.isNotEmpty()) "failed" else if (it.running) "running" else "waiting"
-            ChatFetchState(it.message, it.done, it.size, state, it.failed, if (state == "running") it.speed.toLong() else 0L)
+    private fun stateOf(it: Fetch): ChatFetchState {
+        val state = when {
+            it.failed.isNotEmpty() -> "failed"
+            it.by.isNotEmpty() -> "paused"
+            it.running -> "running"
+            else -> "waiting"
         }
+        return ChatFetchState(
+            it.message, it.done, it.size, state, it.failed, if (state == "running") it.speed.toLong() else 0L, it.by, it.again, it.name, it.holder, it.contact
+        )
+    }
+
+    private fun publish() {
+        now.value = list.map(::stateOf).onEach { chatTransfer(entryOf(it)) }
+    }
+
+    /** It left the list. */
+    private fun ended(f: Fetch, state: String, where: String = "") =
+        chatTransfer(entryOf(stateOf(f).copy(state = state, speed = 0, by = "", done = if (where.isEmpty()) f.done else f.size, where = where)))
+
+    /** What is wanted, now or at most every 5 s while bytes come. */
+    private fun persist(force: Boolean = false) {
+        val at = chat.clock()
+        if (!force && savedMs != Long.MIN_VALUE && at - savedMs < SAVE_GAP_MS) return
+        savedMs = at
+        store?.save(list.filter { it.failed.isEmpty() }.map { SavedFetch(it.message, it.contact, it.holder, it.name, it.size, it.done, it.location, it.by, it.savedAt) })
+    }
+
+    /** After a start: each goes on, or stays paused by its owner. Parts of more than a week are gone. */
+    fun loadSaved() {
+        val saved = store?.load { chat.files.store.drop(it) } ?: return
+        for (s in saved) {
+            if (list.any { it.message == s.message }) continue
+            val f = Fetch(s.message, s.contact, s.holder, s.name, s.size).apply { by = s.by; savedAt = s.at }
+            if (s.done > 0L) {
+                // A fetch from the end is no fetch: the last byte is asked for again.
+                val at = minOf(s.done, s.size - 1)
+                f.saver = runCatching { chat.files.store.reopen(s.location, at, nearbyFileName(s.name)) }.getOrNull()
+                if (f.saver != null) { f.done = at; f.location = s.location } else f.again = true
+            } else if (s.location.isNotEmpty()) chat.files.store.drop(s.location)
+            list.add(f)
+        }
+        publish(); pump(); wake()
     }
 
     /* ---- serving ---- */
 
-    private fun held(device: String, card: PersonCard?, id: String): Pair<String, ChatMessage>? {
-        if (card == null || !chatIdOk(id) || chat.book.find(card.id) == null) return null
-        val contact = chat.resolve(card.id) ?: return null
-        val k = chat.book.find(contact)
-        // A key that was given up counts only if its successor names the device too.
-        if (k == null || k.blocked || contact != card.id && k.card?.names(device) != true) return null
-        val m = chat.log(contact).messages.find { it.id == id } ?: return null
-        val file = m.file
-        return (contact to m).takeIf {
-            m.out && !m.gone && file != null && file.size > CHAT_SMALL && file.holder == chat.people.ownId()
-        }
-    }
-
-    private fun offered(m: ChatMessage): ChatSource? {
-        val offer = chat.files.offer(m.id) ?: return null
-        val source = chat.files.sources.source(offer.uri) ?: return null
-        return source.takeIf { it.size == m.file?.size && offer.size == it.size && offer.mtime == it.modified }
-    }
-
-    private fun wanted(args: JsonObject) = (args["fetch"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-
-    /** Null to let the asker in, else why not. */
-    fun refusal(ask: NearbyServiceAsk, card: PersonCard?): String? {
-        if (ask.overBluetooth) return "slow"
-        if (chat.blobs.jobs.any { it.fetch && !it.sent && it.channel.peer == ask.id }) return "busy"
-        val m = held(ask.id, card, wanted(ask.args))?.second ?: return "missing"
-        return if (offered(m) == null) "missing" else null
-    }
-
-    fun serve(channel: NearbyChannel, ask: NearbyServiceAsk, card: PersonCard?) {
-        val why = refusal(ask, card)
-        val found = if (why == null) held(ask.id, card, wanted(ask.args)) else null
-        val source = found?.let { offered(it.second) }
-        val hasFrom = "from" in ask.args
-        val from = if (!hasFrom) 0L else (ask.args["from"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
-        if (found == null || source == null) return channel.close(why ?: "missing")
-        if (from == null || from < 0L || from >= source.size) return channel.close("missing")
-        val stream = runCatching { source.open() }.getOrNull() ?: return channel.close("missing")
-        chat.blobs.send(channel, found.first, found.second.id, stream, source.size, true, from, hasFrom)
-    }
+    fun refusal(ask: NearbyServiceAsk, card: PersonCard?): String? = serve.refusal(ask, card)
+    fun serve(channel: NearbyChannel, ask: NearbyServiceAsk, card: PersonCard?) = serve.serve(channel, ask, card)
+    fun pauseSend(message: String, on: Boolean) = serve.pause(message, on)
+    fun sent(job: ChatBlobs.Job) = serve.got(job)
+    fun sendClosed(channel: NearbyChannel, reason: String) = serve.closed(channel, reason)
+    val sends: StateFlow<List<ChatSendState>> get() = serve.states
 
     /* ---- fetching ---- */
 
     private fun discard(f: Fetch) = synchronized(f.io) {
         f.saver?.let { runCatching { it.discard() } }
-        f.saver = null; f.done = 0L; f.told = 0L; f.toldMs = Long.MIN_VALUE; f.pubMs = Long.MIN_VALUE; f.speed = 0.0
+        f.saver = null; f.location = ""; f.done = 0L; f.told = 0L; f.toldMs = Long.MIN_VALUE; f.pubMs = Long.MIN_VALUE; f.speed = 0.0
     }
 
     private fun remove(f: Fetch) {
@@ -141,7 +161,8 @@ internal class ChatFetches(private val chat: ChatService) {
     }
 
     private fun giveUp(f: Fetch, why: String) {
-        discard(f); f.failed = why; f.running = false; f.channel?.close("ended"); f.channel = null; publish()
+        discard(f); f.failed = why; f.by = ""; f.running = false; f.channel?.close("ended"); f.channel = null
+        publish(); persist(true)
     }
 
     private fun reachable(holder: String) =
@@ -151,7 +172,7 @@ internal class ChatFetches(private val chat: ChatService) {
     fun pump() {
         val now = chat.clock()
         for (f in list.toList()) {
-            if (f.failed.isNotEmpty() || f.running || now < f.tryMs) continue
+            if (f.failed.isNotEmpty() || f.running || f.by == "me" || now < f.tryMs) continue
             val device = reachable(f.holder) ?: continue
             if (list.count { it.running } >= RUNNING_MAX || list.any { it.running && it.holder == f.holder }) continue
             val base = chat.chatArgs(f.message)
@@ -177,6 +198,8 @@ internal class ChatFetches(private val chat: ChatService) {
         if (!fits(f.size)) { giveUp(f, "space"); return false }
         synchronized(f.io) { f.saver = runCatching { chat.files.store.create(nearbyFileName(f.name)) }.getOrNull() }
         if (f.saver == null) { giveUp(f, "storage"); return false }
+        f.location = f.saver!!.location
+        persist(true)
         return true
     }
 
@@ -208,11 +231,13 @@ internal class ChatFetches(private val chat: ChatService) {
         when {
             bad != null -> synchronized(chat) { if (f in list && f.channel === channel) giveUp(f, bad!!) }
             committed != null -> synchronized(chat) {
-                if (f in list && !f.gone) { chat.files.putSaved(f.message, committed!!); remove(f); pump(); chat.publish() }
+                if (f in list && !f.gone) {
+                    chat.files.putSaved(f.message, committed!!); ended(f, "done", committed!!); remove(f); persist(true); pump(); chat.publish()
+                }
             }
             data.isNotEmpty() -> synchronized(chat) {
                 if (f in list && f.channel === channel) {
-                    f.tries = 0; f.tryMs = Long.MIN_VALUE
+                    f.tries = 0; f.tryMs = Long.MIN_VALUE; f.savedAt = System.currentTimeMillis()
                     val now = chat.clock()
                     if (f.toldMs == Long.MIN_VALUE) { f.toldMs = now; f.told = f.done }
                     else if (now - f.toldMs >= SPEED_GAP_MS) {
@@ -220,7 +245,7 @@ internal class ChatFetches(private val chat: ChatService) {
                         f.speed = if (f.speed > 0.0) 0.5 * f.speed + 0.5 * inst else inst
                         f.told = f.done; f.toldMs = now
                     }
-                    if (f.pubMs == Long.MIN_VALUE || now - f.pubMs >= PUB_GAP_MS) { f.pubMs = now; publish() }
+                    if (f.pubMs == Long.MIN_VALUE || now - f.pubMs >= PUB_GAP_MS) { f.pubMs = now; publish(); persist() }
                 }
             }
         }
@@ -232,6 +257,7 @@ internal class ChatFetches(private val chat: ChatService) {
         if (f.channel !== channel) return
         if (kind == CHAT_BLOB) { bytes(channel, kind, data); return }
         if (kind != NearbyPacket.JSON || (root?.get("t") as? JsonPrimitive)?.content != "blob") return
+        f.by = "" // whoever paused it lets it go on
         if ((root["size"] as? JsonPrimitive)?.longOrNull != f.size) return giveUp(f, "missing")
         if ("from" in root) {
             val from = (root["from"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
@@ -251,12 +277,16 @@ internal class ChatFetches(private val chat: ChatService) {
         f.running = false; f.channel = null; f.speed = 0.0; f.told = f.done
         f.toldMs = Long.MIN_VALUE; f.pubMs = Long.MIN_VALUE
         if (reason == "missing" || reason == "hidden") {
-            discard(f); f.failed = "missing"
+            discard(f); f.failed = "missing"; f.by = ""
+        } else if (reason == "paused") {
+            if (f.by.isEmpty()) f.by = "them"
+            f.tryMs = chat.clock() + 60_000L; wake()
         } else {
             f.tries++
             f.tryMs = chat.clock() + minOf(60L, 1L shl minOf(f.tries, 6)) * 1000L
             wake()
         }
+        persist(true)
         pump()
     }
 
@@ -266,6 +296,8 @@ internal class ChatFetches(private val chat: ChatService) {
         pump()
         val now = chat.clock()
         val holders = LinkedHashSet<String>()
+        val old = System.currentTimeMillis() - FETCH_KEEP_MS
+        list.filter { it.failed.isEmpty() && it.savedAt < old }.forEach { giveUp(it, "missing") }
         for (f in list) {
             if (f.failed.isNotEmpty() || f.running || reachable(f.holder) != null) continue
             if (now >= f.wantMs) { f.wantMs = now + WANT_GAP_MS; holders.add(f.holder) }
@@ -281,11 +313,30 @@ internal class ChatFetches(private val chat: ChatService) {
         old?.let(::remove)
         if (list.size >= FETCHES_MAX) return "Too many files wait."
         list.add(Fetch(message, contact, file.holder, file.name, file.size))
-        pump(); wake()
+        pump(); wake(); persist(true)
         return null
     }
 
-    fun stop(message: String) { list.find { it.message == message }?.let(::remove); pump() }
+    /** The part stays open while it is paused; only the channel ends. */
+    fun pause(message: String) {
+        val f = list.find { it.message == message && it.failed.isEmpty() } ?: return
+        f.by = "me"; f.running = false; f.speed = 0.0
+        val channel = f.channel
+        synchronized(f.io) { f.channel = null } // no packet after this is written
+        channel?.close("paused")
+        persist(true); publish(); pump()
+    }
+
+    fun resume(message: String) {
+        val f = list.find { it.message == message && it.failed.isEmpty() } ?: return
+        f.by = ""; f.tryMs = Long.MIN_VALUE; f.tries = 0
+        pump(); persist(true); wake()
+    }
+
+    fun stop(message: String) {
+        list.find { it.message == message }?.let { ended(it, "cancelled"); remove(it) }
+        persist(true); pump()
+    }
 
     /** A contact was blocked: nothing comes from it any more. */
     fun recheck() { list.filter { chat.book.find(it.contact)?.blocked == true }.forEach(::remove); publish() }
@@ -293,3 +344,10 @@ internal class ChatFetches(private val chat: ChatService) {
 
 /** One second tick for retries and internet knocks; returns holders to knock. */
 internal fun ChatService.fetchTick(): List<String> = synchronized(this) { fetching.tickLocked().second }
+fun ChatService.pauseFetch(message: String) = synchronized(this) { fetching.pause(message) }
+fun ChatService.resumeFetch(message: String) = synchronized(this) { fetching.resume(message) }
+/** The holder's side. False when the file is not offered any more. */
+fun ChatService.pauseSend(message: String, on: Boolean): Boolean = fetching.pauseSend(message, on)
+/** After a start, once the services are there. */
+internal fun ChatService.loadFetches() = synchronized(this) { fetching.loadSaved() }
+val ChatService.sends: StateFlow<List<ChatSendState>> get() = fetching.sends

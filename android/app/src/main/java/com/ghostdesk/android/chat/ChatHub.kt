@@ -6,9 +6,13 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import com.ghostdesk.android.call.CallContact
+import com.ghostdesk.android.call.CallPeople
 import com.ghostdesk.android.data.AppLog
 import com.ghostdesk.android.data.NearbyWho
 import com.ghostdesk.android.data.isOthersContent
+import com.ghostdesk.android.folders.LocalFiles
 import com.ghostdesk.android.nearby.NearbyFriends
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.NearbyParted
@@ -18,8 +22,6 @@ import com.ghostdesk.android.nearby.NearbyTrust
 import com.ghostdesk.android.nearby.Person
 import com.ghostdesk.android.nearby.PersonCard
 import com.ghostdesk.android.walkie.WalkiePeople
-import com.ghostdesk.android.call.CallContact
-import com.ghostdesk.android.call.CallPeople
 import com.ghostdesk.android.walkie.WalkieReach
 import java.io.File
 import java.io.IOException
@@ -66,6 +68,11 @@ internal class AndroidChatSources(private val context: Context) : ChatSources {
 
     override fun source(uri: String): ChatSource? = try {
         val link = Uri.parse(uri)
+        // Only `My files` makes such a link: what other apps share is refused before it comes here.
+        if (link.scheme == "file") LocalFiles.checked(link.path.orEmpty())?.takeIf { it.isFile }?.let { file ->
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()).orEmpty()
+            return ChatSource(file.name, type, file.length(), file.lastModified()) { LocalFiles.checked(file.path)?.inputStream() }
+        }
         if (!isOthersContent(link.scheme, link.authority, context.packageName)) null else {
             var name = ""
             var modified = 0L
@@ -230,6 +237,7 @@ internal fun createChat(
     val folder = File(context.noBackupFilesDir, "chat")
     val files = ChatFiles(folder, AndroidChatSources(context), NearbyStorage(context))
     val chat = ChatService(folder, services, known, owner, files, notify, unnotify)
+    chatTransfer = { NearbyHub.log.put(it) }
     chatFetchKnock = { holder -> NearbyHub.net.want(holder) }
     services.welcomeHook = { service, id -> service == CHAT_SERVICE && who() == NearbyWho.PAIRED && chat.welcomed(id) }
     val sync = SyncService(folder, services, chat, owner::person, remove, owner.friendStore)

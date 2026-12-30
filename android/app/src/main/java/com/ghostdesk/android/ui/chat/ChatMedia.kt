@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,8 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatMessage
+import com.ghostdesk.android.chat.ChatSendState
 import com.ghostdesk.android.chat.here
 import com.ghostdesk.android.nearby.NearbyHub
 import com.ghostdesk.android.nearby.nearbyPlain
@@ -125,11 +125,34 @@ internal fun fetchLine(context: android.content.Context, fetch: com.ghostdesk.an
     lost -> "No longer available"
     fetch?.state == "failed" && fetch.why == "space" -> "Not enough free space."
     fetch?.state == "failed" && fetch.why == "storage" -> "The file could not be saved."
+    fetch?.again == true && fetch.done == 0L -> "Started again"
+    fetch?.state == "paused" && fetch.by == "them" -> "$name paused this"
+    fetch?.state == "paused" -> "Paused at ${sizeText(context, fetch.done)}"
     fetch?.state == "waiting" && fetch.done > 0L -> "Paused at ${sizeText(context, fetch.done)}. Waiting for ${name}'s device"
     fetch?.state == "waiting" -> "Waiting for ${name}'s device"
     fetch?.state == "running" && fetch.speed > 0L -> "${sizeText(context, fetch.done)} of ${sizeText(context, fetch.total)} · ${sizeText(context, fetch.speed)}/s"
     fetch?.state == "running" -> "${sizeText(context, fetch.done)} of ${sizeText(context, fetch.total)}"
     else -> sizeText(context, size)
+}
+
+/** The same for a file that the other side fetches from here. */
+internal fun sendLine(context: android.content.Context, send: ChatSendState, name: String): String {
+    val done = sizeText(context, send.done)
+    return when {
+        send.state == "paused" && send.by == "them" -> "$name paused this"
+        send.state == "paused" -> "Paused at $done"
+        send.state == "running" && send.speed > 0 -> "$done of ${sizeText(context, send.total)} · ${sizeText(context, send.speed)}/s"
+        else -> "$done of ${sizeText(context, send.total)}"
+    }
+}
+
+/** How far it is, around the button that pauses it or lets it go on. */
+@Composable
+private fun PauseRing(done: Long, total: Long, paused: Boolean, modifier: Modifier, onClick: () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    CircularProgressIndicator({ if (total > 0) done.toFloat() / total else 0f }, Modifier.size(36.dp), strokeWidth = 2.dp)
+    IconButton(onClick, modifier) {
+        Icon(if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, contentDescription = if (paused) "Continue" else "Pause", Modifier.size(18.dp))
+    }
 }
 
 @Composable
@@ -143,7 +166,8 @@ internal fun FileRow(message: ChatMessage, around: BubbleContext) {
         value = withContext(Dispatchers.IO) { NearbyHub.chat.here(message) to NearbyHub.chat.files.savedAt(message.id).isNotEmpty() }
     }
     val (here, saved) = where
-    val line = fetchLine(context, fetch, around.name, file.size, lost)
+    val send = if (message.out) around.sends.find { it.message == message.id } else null
+    val line = if (send != null && !lost) sendLine(context, send, around.name) else fetchLine(context, fetch, around.name, file.size, lost)
     Row(
         Modifier.width(276.dp).padding(start = 10.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -156,10 +180,11 @@ internal fun FileRow(message: ChatMessage, around: BubbleContext) {
             Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val button = Modifier.size(48.dp).tvFocus()
-        if (fetch != null && fetch.state != "failed") Box(contentAlignment = Alignment.Center) {
-            val part = if (fetch.total > 0) fetch.done.toFloat() / fetch.total else 0f
-            CircularProgressIndicator({ part }, Modifier.size(36.dp), strokeWidth = 2.dp)
-            IconButton({ around.actions.stopFetch(message) }, button) { Icon(Icons.Outlined.Stop, contentDescription = "Stop", Modifier.size(18.dp)) }
+        if (fetch != null && fetch.state != "failed") {
+            val mine = fetch.by.isNotEmpty() // also what the other side paused: it is asked again at once
+            PauseRing(fetch.done, fetch.total, mine, button) { around.actions.pause(message, !mine) }
+        } else if (send != null && !lost) {
+            PauseRing(send.done, send.total, send.by == "me", button) { around.actions.pause(message, send.by != "me") }
         } else if (fetch != null && !lost) IconButton({ around.actions.fetch(message) }, button) {
             Icon(Icons.Outlined.Refresh, contentDescription = "Try again")
         } else if (saved && !message.out) IconButton({

@@ -1,6 +1,7 @@
 /* What the hub page can do in the chat (C3, K8). */
 
 #include "gd_chat_internal.h"
+#include "gd_transfer_log.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -193,8 +194,9 @@ static int act(gd_chat_t *c, const char *what, const char *given, const char *id
         mark_read(c, gd_chat_find(c, id));
         return 200;
     }
-    static const char *const actions[] = {"send",  "file",   "record", "talk",  "block",      "react", "remove",
-                                          "fetch", "save",   "play",   "clear", "fetch-stop", "unblock", "ask"};
+    static const char *const actions[] = {"send",  "file",   "record", "talk",  "block",       "react",       "remove",
+                                          "fetch", "save",   "play",   "clear", "fetch-stop",  "fetch-pause", "fetch-go",
+                                          "unblock", "ask",    "send-pause", "send-go"};
     size_t a = 0, total = sizeof(actions) / sizeof(*actions);
     while (a < total && strcmp(actions[a], what) != 0) ++a;
     if (a == total) return fail(404, "Endpoint not implemented", err, cap);
@@ -219,6 +221,10 @@ static int act(gd_chat_t *c, const char *what, const char *given, const char *id
     if (!strcmp(what, "remove")) return remove_message(c, id, message, err, cap);
     if (!strcmp(what, "play")) return play(c, id, message, body, err, cap);
     if (!strcmp(what, "save")) return save(c, id, message, err, cap);
+    if (!strcmp(what, "fetch-pause")) return gd_chat_fetch_pause(c, message, true, err, cap);
+    if (!strcmp(what, "fetch-go")) return gd_chat_fetch_pause(c, message, false, err, cap);
+    if (!strcmp(what, "send-pause")) return gd_chat_send_pause(c, message, true, err, cap);
+    if (!strcmp(what, "send-go")) return gd_chat_send_pause(c, message, false, err, cap);
     return gd_chat_fetch_ask(c, id, message, !strcmp(what, "fetch"), err, cap);
 }
 
@@ -239,5 +245,25 @@ int gd_chat_action(void *self, const char *what, const tr_jv_t *body, tr_jb_t *o
     pthread_mutex_unlock(&c->mu);
     if (status == 200 && !strcmp(what, "block")) gd_chat_files_recheck(c);
     if (status == 200) gd_services_changed(c->services);
+    return status;
+}
+
+/* What the list of transfers asks for: its id is "chat:" or "sent:" and the message, `ref` the contact. */
+int gd_chat_transfer(void *user, const char *what, const gd_transfer_t *t, char *err, size_t cap) {
+    gd_chat_t *c = user;
+    const char *message = strlen(t->id) > 5 ? t->id + 5 : "", *contact = t->ref ? t->ref : "";
+    const bool pause = !strcmp(what, "pause");
+    if (!gd_chat_id_ok(message)) return fail(404, "That transfer is not in the list.", err, cap);
+    int status;
+    pthread_mutex_lock(&c->mu);
+    if (t->out) {
+        status = pause || !strcmp(what, "resume") ? gd_chat_send_pause(c, message, pause, err, cap)
+                                                  : fail(409, "The other device ends this download.", err, cap);
+    } else if (pause || !strcmp(what, "resume")) {
+        status = gd_chat_fetch_pause(c, message, pause, err, cap);
+    } else {
+        status = gd_chat_fetch_ask(c, contact, message, !strcmp(what, "again"), err, cap);
+    }
+    pthread_mutex_unlock(&c->mu);
     return status;
 }

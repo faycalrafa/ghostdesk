@@ -27,7 +27,7 @@ Part of the [feature catalog](../features.md), which holds the summary table.
   - Over Tailscale both devices need 1.8.0. Phones do not find other phones there. IPv6-only networks and Tailscale without a network interface (userspace mode) are not supported. A phone knows Tailscale by its two addresses, IPv4 and IPv6, so with IPv6 turned off in Tailscale it does not use it for sharing.
   - When Tailscale can connect two devices only through its relay, transfers work but are slower.
   - The file manager menu takes files, not folders or links. After a crash of the host it shows the last devices until the next start.
-  - Files only, 256 per request. No folders, and an interrupted transfer starts again from the beginning.
+  - Files only, 256 per request. No folders. An interrupted transfer goes on where it stopped when both devices have 3.6.0 (see Transfers); with an older one it starts again.
   - Automatic pairing needs 1.10.0 on both devices; pairings made with 1.9 end. With an older one, sending with Accept still works. At most 64 paired devices.
   - Tailscale still lets your whole tailnet open this computer without asking.
   - With `Paired devices only`, this device's name stays visible on the local network, because paired devices find it that way. A computer's separate announcement for remote control carries its name too.
@@ -86,13 +86,37 @@ Part of the [feature catalog](../features.md), which holds the summary table.
 - **Owning files:** `android/.../remote/{BluetoothRemote,HidReports,HidKeymap}.kt`, `android/.../ui/remote/BluetoothPane.kt`.
 - **Status:** `beta`
 
+### Connection Details
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** The owner sees how each device is reached, and is not offered what cannot work.
+- **What it shows:** The way in words, both addresses, who passes the connection on, how long an answer takes, since when, the other known ways, the server and relay in use (UDP or port 443), this month's use of an own server (desktop), and how the sound and pictures of a running live screen or call go. For a device that is away: why, and how messages go. `Copy` puts it into the clipboard; nothing is logged or sent.
+- **Dimmed actions:** An action that cannot work now stays in its place and says why on a tap: away, no relay, the month used up, only Bluetooth, no Accessibility on the phone, a screen shared already. `See live` works without Accessibility.
+- **Limits:** The other device answers what it can do (contract R26) to own devices and friends only, at most once a minute. One before 3.6.0 does not answer: then nothing is dimmed for that reason. The Android page does not show this month's use of an own server.
+- **Tested:** `test_can`, `CanTest`, `BlockedTest`, `desktop/test/connection.test.tsx`, `MainScreensTest`. Not tried between real devices over a relay.
+- **Entry points:** Long press on a device or friend, `Connection` in the three dots, right click in the desktop list, `Info` in a chat.
+- **Owning files:** `linux/src/services/gd_{can,ways}.c`, `android/.../nearby/{CanService,NearbyWays}.kt`, `android/.../ui/hub/{Connection*,Blocked}.kt`, `desktop/src/ui/devices/{Connection.tsx,connectionModel.ts,blocked.ts}`.
+- **Status:** `beta`
+
+### Transfers
+
+- **Area / Module:** `linux/`, `android/`, `desktop/`
+- **Purpose:** Large files survive a lost connection, a pause and a restart, and all of them stand in one list.
+- **How:** Chat downloads and `Send files` can be paused by either side, go on by themselves after a cut (2 to 60 s) and keep their part for 7 days without progress (contract R27). A file that changed meanwhile ends the transfer and says so. The list holds 200 entries on each device alone: running, waiting, paused and past, with speed, time left and the actions that apply.
+- **Limits:** `Send files` goes on only between two devices with 3.6.0, and not over Bluetooth. Folder transfers show speed and can be cancelled, not paused; a download can be started again from the list, an upload has to be chosen again. On Android a file from an app that gives no lasting permission has to be chosen again after a restart. A sender that cancels leaves the receiver waiting until its owner cancels there or a week has passed.
+- **Tested:** `test_nearby_resume`, `test_nearby_parts`, `test_transfer_log`, `test_chat_media`, `NearbyPartsTest`, `TransferLogTest`, `ChatMediaTest`, `desktop/test/transfers.test.tsx`; `fetch-e2e` (`restart`, `pause`, `send`, `old` with a 3.5.0 host). `nearby-e2e --android` (the Android code cut and going on against a Linux host). Not tried on a real phone, or with one that was restarted.
+- **Entry points:** `Transfers` in the bar of Devices on both apps, the notification of a running transfer, the buttons on a file in a chat, `ghostdesk nearby`, `ghostdesk nearby pause|resume <transfer>`.
+- **Owning files:** `linux/src/nearby/tr_nearby_{outbox,parts,resume,transfers}.c`, `linux/src/services/gd_{transfer_log,chat_fetch*}.c`, `android/.../nearby/{NearbyOutbox,NearbyParts,NearbySends}.kt`, `android/.../transfers/`, `android/.../ui/transfers/`, `desktop/src/ui/transfers/`.
+- **Status:** `beta`
+
 ### Shared Folders
 
 - **Area / Module:** `linux/`, `android/`, `web/`
 - **Purpose:** Let chosen devices browse a folder of yours and fetch files, without sending them one by one.
+- **On the phone:** `My files` shows the phone's folders and cards, opens and sends files and shares a folder from where it is. It needs Android's `All files access`, asked for only there; sharing with `Choose a folder` works without. `Shared with me` lists only devices and friends that share something, also on the computer; one that is away stays, dimmed.
 - **Levels:** `Download only`, `Download and upload` or `Full`, with a list of ticked devices for each folder. Taking a share away stops a transfer or deletion within 1 s.
-- **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection.
-- **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
+- **Limits:** Own devices and friends. Home, settings, key folders and system folders can never be shared on Linux; links are not followed. One transfer at a time on each connection. Nothing can be renamed or deleted in `My files`; private folders of apps are never shown or shared.
+- **Tested:** Automated tests (`test_share`, `test_share_fs`, `FolderTest`, `LocalFilesTest`, `tests/hub-folders.test.mjs`); not tried on real devices yet.
 - **Entry points:** `Folders` in the Android app and the desktop app, `Shared folders` in the local hub page.
 - **Owning files:** `linux/src/services/gd_share*.c`, `desktop/src/shared/hub/folders-model.js`, `android/.../folders/`, `android/.../ui/folders/`.
 - **Status:** `beta`

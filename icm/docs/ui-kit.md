@@ -64,7 +64,7 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | Row of a long list | `ChatRow` | `ui/chat/ChatListScreen.kt` | `Avatar`, 72dp high, no card |
 | Views of one thing | `Segments` | `ui/shell/PageParts.kt` | two to four |
 | Sheet | `AppSheet` | `ui/shell/AppSheet.kt` | never `ModalBottomSheet` directly |
-| Tiles and rows of actions in a sheet | `ActionTile`, `ActionRow` | `ui/hub/DeviceSheet.kt` | `internal`, one `SheetAction` each |
+| Tiles and rows of actions in a sheet | `ActionTile`, `ActionRow` | `ui/hub/DeviceSheet.kt` | `internal`, one `SheetAction` each; `blocked`: dimmed, stays focusable, a tap says why in a toast (`blockedWhy`). A long press on a device or friend opens `Connection` |
 | Question | `AlertDialog` with `dialogHairline()`, `containerColor = surfaceContainer`, `tonalElevation = 0.dp` | `ui/hub/DeviceSheet.kt` | cancel first; loss in `LocalAppTokens.current.danger` |
 | Request of another device | `PromptDialog`, `SafeDialog` | `ui/nearby/` | guards against early and covered taps |
 | Switch with explanation | `SettingSwitchRow` in `SettingsCard`, `CardLine` between | `ui/settings/SettingRow.kt` | |
@@ -80,6 +80,8 @@ A place in the window is a field of `Place` in `nav.ts`; `shell/Shell.tsx` pairs
 | The other screen of a call or live session | `SharedScreen` | `ui/live/SharedScreen.kt` | a border in `primary` while controlled |
 | Live screen request | `LiveAsk`, `LiveAskDialog` | `ui/live/LiveAsk.kt` | friend's view/control request (R21) using `Question` |
 | Transfer in progress | `TransferProgressCard` | `ui/hub/HubParts.kt` | |
+| A transfer in the list | `TransferRow` | `ui/transfers/TransferRow.kt` | one button for what is next, the rest in its menu |
+| A file or folder in a list | `EntryRow` | `ui/folders/FolderParts.kt` | `note` beside size and date |
 | TV focus | `tvFocus()`, `tvPadding()`, `tvFieldExit()` | `theme/Focus.kt` | on every new control and page |
 
 ## Android page frames

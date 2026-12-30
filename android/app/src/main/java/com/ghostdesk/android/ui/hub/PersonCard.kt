@@ -1,7 +1,8 @@
 package com.ghostdesk.android.ui.hub
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,8 +85,11 @@ internal fun PersonCard(
     var sheet by remember { mutableStateOf(false) }
     if (sheet) PersonSheet(person, statuses, waiting, actionsFor, actions) { sheet = false }
     val open: () -> Unit = { if (person.friend) sheet = true else actions.onStranger() }
+    val longTarget = person.items.firstOrNull { it.device != null } ?: person.items.firstOrNull()
+    val longAction = longTarget?.let { actionsFor(it).onConnection }
     Surface(
-        modifier = Modifier.fillMaxWidth().tvFocus(MaterialTheme.shapes.medium).clip(MaterialTheme.shapes.medium).clickable(onClick = open),
+        modifier = @OptIn(ExperimentalFoundationApi::class) Modifier.fillMaxWidth().tvFocus(MaterialTheme.shapes.medium).clip(MaterialTheme.shapes.medium)
+            .combinedClickable(onLongClickLabel = "Connection", onLongClick = longAction, onClick = open),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = hairlineBorder()

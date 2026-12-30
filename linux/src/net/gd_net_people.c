@@ -326,6 +326,16 @@ void gd_net_people_heard(struct gd_net *net, const uint8_t *sealed, size_t len) 
     snprintf(l->name, sizeof(l->name), "%s", name);
     snprintf(l->user, sizeof(l->user), "%s", user);
     l->answered = true;
+    size_t at = 0; /* its own place, or the oldest */
+    for (size_t i = 0; i < NET_KNOCKED; ++i) {
+        if (strcmp(net->knocked[i].id, l->id) == 0) {
+            at = i;
+            break;
+        }
+        if (net->knocked[i].ms < net->knocked[at].ms) at = i;
+    }
+    snprintf(net->knocked[at].id, sizeof(net->knocked[at].id), "%s", l->id);
+    net->knocked[at].ms = tr_nearby_now_ms();
     if (!l->stream) {
         l->peer_many = r.w != 0;
         gd_net_link_meet(net, l, &r);

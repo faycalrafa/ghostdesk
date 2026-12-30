@@ -3,10 +3,13 @@
 
 #include "gd_chat_internal.h"
 
+#include "gd_transfer_log.h"
 #include "net/gd_net.h"
 #include "transfer/tr_transfer_internal.h"
 
 #pragma weak gd_net_want
+#pragma weak gd_transfer_log_put
+#pragma weak gd_services_transfers
 
 #include <errno.h>
 #include <stdio.h>
@@ -19,6 +22,7 @@
 #define SPARE_SPACE (UINT64_C(64) << 20)
 #define WANT_MS 30000
 #define PROGRESS_MS 500
+#define SAVE_MS 5000
 
 #ifdef TR_NEARBY_TEST_HOOKS
 typedef int64_t (*fetch_clock_fn)(void);
@@ -40,69 +44,21 @@ static void retry_later(gd_chat_fetch_t *f) {
     f->speed = 0, f->told = f->done, f->told_ms = 0;
 }
 
-/* ---- serving ---- */
-
-/* The message this device holds for the asker, whose card was checked; NULL else. */
-static const gd_chat_msg_t *held(gd_chat_t *c, const char *device, const tr_card_t *card, const char *id,
-                                 char contact[GD_CHAT_ID_LEN + 1]) {
-    if (!card || !gd_chat_id_ok(id) || !gd_contacts_find(c->contacts, card->id) ||
-        !gd_chat_resolve(c, card->id, contact)) {
-        return NULL;
-    }
-    const gd_contact_t *k = gd_contacts_find(c->contacts, contact);
-    /* A key that was given up counts only if its successor names the device too. */
-    if (!k || k->blocked ||
-        (strcmp(contact, card->id) != 0 && (!k->card || !tr_card_names(k->card, device)))) {
-        return NULL;
-    }
-    const thread_t *t = gd_chat_find(c, contact);
-    for (size_t i = 0; t && i < t->log.count; ++i) {
-        const gd_chat_msg_t *m = &t->log.msg[i];
-        if (strcmp(m->id, id) != 0) continue;
-        return m->out && !m->gone && m->file && m->file->size > GD_CHAT_SMALL &&
-                       strcmp(m->file->holder, tr_nearby_id(c->n)) == 0
-                   ? m
-                   : NULL;
-    }
-    return NULL;
-}
-
-/* NULL to let the asker in, else why not. */
-const char *gd_chat_fetch_refusal(gd_chat_t *c, const tr_nearby_service_ask_t *ask, const tr_card_t *card) {
-    if (ask->via_bluetooth) return "slow";
-    for (size_t i = 0; i < GD_CHAT_JOBS; ++i) {
-        const gd_chat_job_t *j = c->files.jobs[i];
-        if (j && j->fetch && !atomic_load(&j->sent) && strcmp(tr_nearby_channel_device(j->ch), ask->id) == 0) {
-            return "busy";
-        }
-    }
-    char contact[GD_CHAT_ID_LEN + 1];
-    const gd_chat_msg_t *m = held(c, ask->id, card, tr_jv_str(tr_jv_get(ask->args, "fetch"), ""), contact);
-    if (!m) return "missing";
-    const tr_jv_t *fv = tr_jv_get(ask->args, "from");
-    int64_t fval = fv ? tr_jv_i64(fv, -1) : 0;
-    if (fv && (fval < 0 || (uint64_t)fval >= m->file->size)) return "missing";
-    int fd = gd_chat_offer_open(c, m->id, m->file->size);
-    if (fd < 0) return "missing";
-    close(fd);
-    return NULL;
-}
-
-void gd_chat_fetch_serve(gd_chat_t *c, tr_nearby_channel_t *ch, const tr_nearby_service_ask_t *ask,
-                         const tr_card_t *card) {
-    const char *why = gd_chat_fetch_refusal(c, ask, card);
-    char contact[GD_CHAT_ID_LEN + 1];
-    const gd_chat_msg_t *m =
-        why ? NULL : held(c, ask->id, card, tr_jv_str(tr_jv_get(ask->args, "fetch"), ""), contact);
-    const tr_jv_t *fv = tr_jv_get(ask->args, "from");
-    uint64_t from = fv ? (uint64_t)tr_jv_i64(fv, 0) : 0;
-    int fd = m ? gd_chat_offer_open(c, m->id, m->file->size) : -1;
-    if (fd < 0 || !gd_chat_send_start(c, ch, contact, m->id, fd, m->file->size, true, from, fv != NULL)) {
-        tr_nearby_channel_close(ch, why ? why : "missing");
-    }
-}
-
 /* ---- fetching ---- */
+
+const char *gd_chat_fetch_state(const gd_chat_fetch_t *f) {
+    return f->failed ? "failed" : f->channel[0] && !f->by[0] ? "running" : f->by[0] ? "paused" : "waiting";
+}
+
+void gd_chat_fetch_log(gd_chat_t *c, const gd_chat_fetch_t *f, const char *state, const char *where) {
+    char id[48];
+    snprintf(id, sizeof(id), "chat:%s", f->message);
+    gd_transfer_log_t *log = gd_transfer_log_put && gd_services_transfers ? gd_services_transfers(c->services) : NULL;
+    const gd_transfer_t e = {.id = id, .kind = "chat", .peer = f->holder, .name = f->name, .count = 1, .size = f->size,
+                             .done = where ? f->size : f->done, .speed = f->speed, .state = state ? state : gd_chat_fetch_state(f),
+                             .by = f->by, .why = f->failed, .where = where, .ref = f->contact};
+    if (log && f->name) gd_transfer_log_put(log, &e);
+}
 
 static void drop_upload(gd_chat_t *c, gd_chat_fetch_t *f) {
     if (f->writing) tr_transfer_abort_upload(c->files.transfer, &f->upload);
@@ -137,6 +93,9 @@ static void give_up(gd_chat_t *c, gd_chat_fetch_t *f, const char *why) {
     if (f->ch) tr_nearby_channel_close(f->ch, "ended");
     tr_nearby_channel_unref(f->ch);
     f->ch = NULL;
+    f->by[0] = '\0';
+    gd_chat_fetch_log(c, f, NULL, NULL);
+    gd_chat_fetch_save(c);
 }
 
 static bool in_reach(gd_chat_t *c, const char *device) {
@@ -168,7 +127,7 @@ void gd_chat_fetch_pump(gd_chat_t *c) {
     int64_t now = fetch_now();
     for (size_t i = 0; i < GD_CHAT_FETCHES; ++i) {
         gd_chat_fetch_t *f = &c->files.fetch[i];
-        if (!f->name || f->failed || f->channel[0] || now < f->try_ms || !in_reach(c, f->holder)) continue;
+        if (!f->name || f->failed || f->channel[0] || strcmp(f->by, "me") == 0 || now < f->try_ms || !in_reach(c, f->holder)) continue;
         size_t running = 0;
         bool same = false;
         for (size_t k = 0; k < GD_CHAT_FETCHES; ++k) {
@@ -196,7 +155,7 @@ static gd_chat_fetch_t *fetch_of(gd_chat_t *c, const tr_nearby_channel_t *ch) {
 
 void gd_chat_fetch_open(gd_chat_t *c, tr_nearby_channel_t *ch) {
     gd_chat_fetch_t *f = fetch_of(c, ch);
-    if (f) f->ch = tr_nearby_channel_ref(ch);
+    if (f) f->ch = tr_nearby_channel_ref(ch), gd_chat_fetch_log(c, f, NULL, NULL);
     else tr_nearby_channel_close(ch, "ended"); /* stopped meanwhile */
 }
 
@@ -251,6 +210,7 @@ bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, c
     gd_chat_fetch_t *f = fetch_of(c, ch);
     if (!f) return false;
     if (kind == TR_NEARBY_PACKET_JSON && strcmp(tr_jv_str(tr_jv_get(root, "t"), ""), "blob") == 0) {
+        f->by[0] = '\0'; /* whoever paused it lets it go on */
         const tr_jv_t *fv = tr_jv_get(root, "from");
         if ((uint64_t)tr_jv_i64(tr_jv_get(root, "size"), 0) != f->size) {
             give_up(c, f, "missing");
@@ -277,7 +237,7 @@ bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, c
         f->busy = false;
         if (!err) {
             f->done += len;
-            if (len) f->tries = 0;
+            if (len) f->tries = 0, f->saved_at = gd_chat_clock_ms(CLOCK_REALTIME);
         }
         if (f->gone) {
             const char *why = f->failed;
@@ -309,6 +269,7 @@ bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, c
                 f->speed = f->speed > 0 ? 0.5 * f->speed + 0.5 * cur : cur;
             }
             f->told_ms = now, f->told = f->done;
+            gd_chat_fetch_log(c, f, NULL, NULL);
             return false;
         }
         f->writing = false;
@@ -316,7 +277,9 @@ bool gd_chat_fetch_packet(gd_chat_t *c, tr_nearby_channel_t *ch, uint8_t kind, c
             give_up(c, f, "storage");
         } else {
             gd_chat_saved_put(c, f->message, f->upload.full_path);
+            gd_chat_fetch_log(c, f, "done", f->upload.full_path);
             remove_fetch(c, f);
+            gd_chat_fetch_save(c);
             gd_chat_fetch_pump(c);
         }
         return false;
@@ -328,6 +291,8 @@ void gd_chat_fetch_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const cha
     gd_chat_fetch_t *f = fetch_of(c, ch);
     if (!f) return;
     bool permanent = strcmp(reason, "missing") == 0 || strcmp(reason, "hidden") == 0;
+    if (strcmp(reason, "paused") == 0 && !f->by[0]) snprintf(f->by, sizeof(f->by), "them");
+    if (strcmp(f->by, "them") == 0) f->tries = 6; /* asks again after a minute */
     if (f->busy) {
         tr_nearby_channel_unref(f->ch);
         f->ch = NULL;
@@ -340,8 +305,10 @@ void gd_chat_fetch_closed(gd_chat_t *c, const tr_nearby_channel_t *ch, const cha
     tr_nearby_channel_unref(f->ch);
     f->ch = NULL;
     f->channel[0] = '\0';
-    if (permanent) f->failed = "missing";
+    if (permanent) f->failed = "missing", f->by[0] = '\0';
     else retry_later(f);
+    gd_chat_fetch_log(c, f, NULL, NULL);
+    gd_chat_fetch_save(c);
     gd_chat_fetch_pump(c);
 }
 
@@ -350,6 +317,17 @@ void gd_chat_fetch_devices(gd_chat_t *c) { gd_chat_fetch_pump(c); }
 void gd_chat_fetch_tick(gd_chat_t *c) {
     gd_chat_fetch_pump(c);
     int64_t now = fetch_now();
+    const int64_t wall = gd_chat_clock_ms(CLOCK_REALTIME);
+    bool moves = false;
+    for (size_t i = 0; i < GD_CHAT_FETCHES; ++i) {
+        gd_chat_fetch_t *f = &c->files.fetch[i];
+        moves = moves || (f->name && f->channel[0]);
+        if (f->name && !f->failed && f->saved_at && wall - f->saved_at > GD_CHAT_FETCH_KEEP_MS) give_up(c, f, "missing");
+    }
+    if (moves && now - c->files.saved_ms >= SAVE_MS) {
+        c->files.saved_ms = now;
+        gd_chat_fetch_save(c);
+    }
     char want[GD_CHAT_FETCHES][GD_CHAT_ID_LEN + 1];
     size_t nwant = 0;
     for (size_t i = 0; i < GD_CHAT_FETCHES; ++i) {
@@ -376,7 +354,11 @@ int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bo
         else if (!o->name && !empty) empty = o;
     }
     if (!start) {
-        if (f) remove_fetch(c, f);
+        if (f) {
+            gd_chat_fetch_log(c, f, "cancelled", NULL);
+            remove_fetch(c, f);
+            gd_chat_fetch_save(c);
+        }
         gd_chat_fetch_pump(c);
         return 200;
     }
@@ -397,11 +379,13 @@ int gd_chat_fetch_ask(gd_chat_t *c, const char *contact, const char *message, bo
         snprintf(err, cap, "Too many files wait.");
         return 503;
     }
-    *f = (gd_chat_fetch_t){.name = name, .size = m->file->size};
+    *f = (gd_chat_fetch_t){.name = name, .size = m->file->size, .saved_at = gd_chat_clock_ms(CLOCK_REALTIME)};
     snprintf(f->message, sizeof(f->message), "%s", message);
     snprintf(f->contact, sizeof(f->contact), "%s", contact);
     snprintf(f->holder, sizeof(f->holder), "%s", m->file->holder);
+    gd_chat_fetch_log(c, f, NULL, NULL);
     gd_chat_fetch_pump(c);
+    gd_chat_fetch_save(c);
     return 200;
 }
 
@@ -423,8 +407,45 @@ void gd_chat_files_recheck(gd_chat_t *c) {
     pthread_mutex_unlock(&c->mu);
 }
 
-void gd_chat_fetch_free(gd_chat_t *c) {
+/* The part stays open while it is paused; only the channel ends. */
+int gd_chat_fetch_pause(gd_chat_t *c, const char *message, bool pause, char *err, size_t cap) {
+    gd_chat_fetch_t *f = NULL;
     for (size_t i = 0; i < GD_CHAT_FETCHES; ++i) {
-        if (c->files.fetch[i].name) remove_fetch(c, &c->files.fetch[i]);
+        gd_chat_fetch_t *o = &c->files.fetch[i];
+        if (o->name && !o->failed && strcmp(o->message, message) == 0) f = o;
+    }
+    if (!f) {
+        snprintf(err, cap, "This file is not on its way.");
+        return 404;
+    }
+    snprintf(f->by, sizeof(f->by), "%s", pause ? "me" : "");
+    if (pause) {
+        f->speed = 0, f->told_ms = 0;
+        if (f->ch) tr_nearby_channel_close(f->ch, "paused");
+        if (!f->busy) { /* else closed() and the writer deal with it */
+            tr_nearby_channel_unref(f->ch);
+            f->ch = NULL;
+            f->channel[0] = '\0';
+        }
+    } else {
+        f->try_ms = 0;
+        f->tries = 0;
+        gd_chat_fetch_pump(c);
+    }
+    gd_chat_fetch_log(c, f, NULL, NULL);
+    gd_chat_fetch_save(c);
+    return 200;
+}
+
+void gd_chat_fetch_free(gd_chat_t *c) {
+    gd_chat_fetch_save(c);
+    for (size_t i = 0; i < GD_CHAT_FETCHES; ++i) {
+        gd_chat_fetch_t *f = &c->files.fetch[i];
+        if (!f->name) continue;
+        if (f->writing) tr_transfer_keep_upload(&f->upload);
+        if (f->ch) tr_nearby_channel_close(f->ch, "ended");
+        tr_nearby_channel_unref(f->ch);
+        free(f->name);
+        *f = (gd_chat_fetch_t){0};
     }
 }

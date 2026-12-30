@@ -1,5 +1,6 @@
 package com.ghostdesk.android.ui.chat
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,14 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ghostdesk.android.chat.ChatFetchState
 import com.ghostdesk.android.chat.ChatKind
-import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.ChatMessage
+import com.ghostdesk.android.chat.ChatSendState
+import com.ghostdesk.android.chat.ChatState
 import com.ghostdesk.android.chat.ChatTalk
 import com.ghostdesk.android.chat.VoiceState
 import com.ghostdesk.android.theme.tvFocus
@@ -72,7 +77,11 @@ internal data class Conversation(
     /** What a device in reach can be asked for: `control`, `screen`, `folders`. */
     val asks: List<String> = emptyList(),
     /** Whose picture it shows. */
-    val person: String = ""
+    val person: String = "",
+    /** Files that the other side fetches from here. */
+    val sends: List<ChatSendState> = emptyList(),
+    /** Why a call, and each of [asks], cannot be made now; it stays there, dimmed. */
+    val callWhy: String? = null, val askWhy: Map<String, String> = emptyMap()
 )
 
 internal class ConversationActions(
@@ -80,7 +89,7 @@ internal class ConversationActions(
     val block: (Boolean) -> Unit = {}, val react: (ChatMessage, String) -> Unit = { _, _ -> }, val reply: (ChatMessage) -> Unit = {},
     val copy: (ChatMessage) -> Unit = {}, val delete: (ChatMessage) -> Unit = {}, val bubble: BubbleActions = BubbleActions(),
     val composer: ComposerActions = ComposerActions(), val photos: () -> Unit = {}, val camera: () -> Unit = {}, val files: () -> Unit = {},
-    val ask: (String) -> Unit = {}
+    val ask: (String) -> Unit = {}, val info: () -> Unit = {}
 )
 
 /** One entry of the list: a message, or the day above the first one of it. */
@@ -116,6 +125,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
     var attaching by remember { mutableStateOf(false) }
     val answerable = state.full && !state.blocked
     val title = state.title
+    val context = LocalContext.current
 
     Scaffold(
         modifier = Modifier.tvPadding(),
@@ -125,8 +135,8 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
                 title, actions.back, lead = { Avatar(title, state.online, 36.dp, person = state.person) }, state = if (state.online) "Online" else "Offline"
             ) {
                 if (state.talk != null && answerable) IconButton(
-                    actions.call, Modifier.tvFocus().semantics { if (!state.online) stateDescription = "$title cannot be reached now." },
-                    enabled = state.online
+                    { if (state.callWhy == null) actions.call() else Toast.makeText(context, state.callWhy, Toast.LENGTH_SHORT).show() },
+                    Modifier.tvFocus().alpha(if (state.callWhy == null) 1f else 0.4f).semantics { state.callWhy?.let { stateDescription = it; disabled() } }
                 ) { Icon(Icons.Outlined.Call, contentDescription = "Call $title") }
                 IconButton({ menu = true }, Modifier.tvFocus()) { Icon(Icons.Outlined.MoreVert, contentDescription = "Options for this chat") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
@@ -134,6 +144,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
                         menu = false
                         action()
                     }
+                    DropdownMenuItem({ Text("Info") }, choose(actions.info), Modifier.tvFocus())
                     if (state.talk != null && answerable) DropdownMenuItem(
                         { Text("Calls from $title") }, choose { talking = true }, Modifier.tvFocus()
                     )
@@ -193,7 +204,7 @@ internal fun ConversationView(state: Conversation, actions: ConversationActions)
     if (clearing) LossDialog("Clear this history?", "The messages are removed from your devices only.", "Clear", actions.clear) { clearing = false }
     val talkRule = state.talk
     if (talking && talkRule != null) CallsDialog(title, talkRule, actions.setTalk) { talking = false }
-    if (attaching) AttachSheet(actions.photos, actions.camera, actions.files, state.asks, actions.ask) { attaching = false }
+    if (attaching) AttachSheet(actions.photos, actions.camera, actions.files, state.asks, actions.ask, state.askWhy) { attaching = false }
 }
 
 /** The list follows new messages only while its end is in sight. */
@@ -212,8 +223,8 @@ private fun Messages(state: Conversation, actions: ConversationActions, answerab
         state.title, answerable, state.fetches, state.voice, state.canPlay, state.saves,
         BubbleActions(
             onMore, actions.reply, actions.bubble.photo, actions.bubble.fetch, actions.bubble.stopFetch, actions.bubble.save,
-            actions.bubble.play, actions.bubble.stop
-        )
+            actions.bubble.play, actions.bubble.stop, actions.bubble.pause
+        ), state.sends
     )
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()

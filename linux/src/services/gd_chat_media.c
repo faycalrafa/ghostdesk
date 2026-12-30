@@ -223,19 +223,23 @@ static bool map_write(const gd_chat_t *c, const char *name, tr_jb_t *jb) {
     return ok;
 }
 
-static void offer_json(tr_jb_t *jb, const char *id, const char *path, int64_t size, int64_t sec, int64_t ns) {
+static void offer_json(tr_jb_t *jb, const char *id, const char *path, int64_t size, int64_t sec, int64_t ns,
+                       bool paused) {
     tr_jb_kv_obj_begin(jb, id);
     tr_jb_kv_str(jb, "path", path);
     tr_jb_kv_int(jb, "size", size);
     tr_jb_kv_int(jb, "mtime", sec);
     tr_jb_kv_int(jb, "ns", ns);
+    if (paused) tr_jb_kv_bool(jb, "paused", true);
     tr_jb_obj_end(jb);
 }
 
-bool gd_chat_offer_put(const gd_chat_t *c, const char *id, const char *path, const struct stat *st) {
+/* Writes the list again: `id` paused or not, or with `st` as a new one at the end. */
+static bool offers_write(const gd_chat_t *c, const char *id, const char *path, const struct stat *st, bool pause) {
     tr_jv_t *old = map_read(c, "offers.json");
     const tr_jv_t *files = tr_jv_get(old, "files");
     size_t count = tr_jv_is_obj(files) ? files->u.obj.count : 0;
+    bool found = st != NULL;
     tr_jb_t jb;
     tr_jb_init(&jb, 1024);
     tr_jb_obj_begin(&jb);
@@ -243,15 +247,32 @@ bool gd_chat_offer_put(const gd_chat_t *c, const char *id, const char *path, con
     tr_jb_kv_obj_begin(&jb, "files");
     for (size_t i = count > MAP_KEEP ? count - MAP_KEEP : 0; i < count; ++i) {
         const tr_jv_t *f = files->u.obj.pairs[i].val;
+        const bool this = !st && strcmp(files->u.obj.pairs[i].key, id) == 0;
+        found = found || this;
         offer_json(&jb, files->u.obj.pairs[i].key, tr_jv_str(tr_jv_get(f, "path"), ""),
                    tr_jv_i64(tr_jv_get(f, "size"), 0), tr_jv_i64(tr_jv_get(f, "mtime"), 0),
-                   tr_jv_i64(tr_jv_get(f, "ns"), 0));
+                   tr_jv_i64(tr_jv_get(f, "ns"), 0), this ? pause : tr_jv_bool(tr_jv_get(f, "paused"), false));
     }
-    offer_json(&jb, id, path, st->st_size, st->st_mtim.tv_sec, st->st_mtim.tv_nsec);
+    if (st) offer_json(&jb, id, path, st->st_size, st->st_mtim.tv_sec, st->st_mtim.tv_nsec, false);
     tr_jb_obj_end(&jb);
     tr_jb_obj_end(&jb);
     tr_json_free(old);
-    return map_write(c, "offers.json", &jb);
+    if (found) return map_write(c, "offers.json", &jb);
+    tr_jb_free(&jb);
+    return false;
+}
+
+bool gd_chat_offer_put(const gd_chat_t *c, const char *id, const char *path, const struct stat *st) {
+    return offers_write(c, id, path, st, false);
+}
+
+bool gd_chat_offer_pause(const gd_chat_t *c, const char *id, bool pause) { return offers_write(c, id, NULL, NULL, pause); }
+
+bool gd_chat_offer_paused(const gd_chat_t *c, const char *id) {
+    tr_jv_t *all = map_read(c, "offers.json");
+    const bool paused = tr_jv_bool(tr_jv_get(tr_jv_get(tr_jv_get(all, "files"), id), "paused"), false);
+    tr_json_free(all);
+    return paused;
 }
 
 int gd_chat_offer_open(const gd_chat_t *c, const char *id, uint64_t size) {

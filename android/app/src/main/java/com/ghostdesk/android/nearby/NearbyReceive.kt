@@ -13,6 +13,12 @@ private const val HELLO_MS = 10_000L
 /** A sender that brings less than this while [NearbyWaits.idle] passes counts as idle. */
 private const val PROGRESS_MIN = 1024
 
+/** So often is written down how far a file that can go on has come. */
+private const val TELL_BYTES = 16L shl 20
+
+/** Transfers with a `tid` that are being received, by it. */
+private val running = java.util.concurrent.ConcurrentHashMap<String, NearbyTicket>()
+
 /** Where received files go. A [NearbyException] thrown here gives its own reason, anything else is `storage`. */
 interface NearbyStore {
     fun freeBytes(): Long
@@ -20,13 +26,25 @@ interface NearbyStore {
     /** [name] is a plain file name. An existing file must be kept. */
     fun create(name: String): Saver
 
-    /** Exactly one of [commit] and [discard] ends it; [discard] also follows a failed [commit]. */
+    /** Goes on with the part at [location], cut to [at] bytes, of a file called [name]; null when it is gone or shorter. */
+    fun reopen(location: String, at: Long, name: String): Saver? = null
+
+    /** Removes a part that nobody goes on with. */
+    fun drop(location: String) {}
+
+    /** Exactly one of [commit], [discard] and [keep] ends it; [discard] also follows a failed [commit]. */
     interface Saver {
         fun write(buffer: ByteArray, count: Int)
         fun commit()
         fun discard()
 
-        /** Where the committed file is, a link or a path; empty when not told. */
+        /** Leaves the part for [reopen] and returns its [location]; empty when that is not possible. */
+        fun keep(): String {
+            discard()
+            return ""
+        }
+
+        /** Where the file is, also while it is written: a link or a path; empty when not told. */
         val location: String get() = ""
     }
 }
@@ -46,13 +64,15 @@ fun receiveFiles(
     answerIps: () -> List<String> = { emptyList() },
     answerPeers: (String) -> List<NearbyPeerHint> = { emptyList() },
     /** Answers the message `join`: peer, text, over Bluetooth, blocked. */
-    join: ((String, String, Boolean, Boolean) -> String)? = null
+    join: ((String, String, Boolean, Boolean) -> String)? = null,
+    /** What was received of transfers that can go on (R27). */
+    parts: NearbyParts? = null
 ): NearbyResult? = visit.use {
     try {
         ticket.attach(socket, orderly = true)
         val helloEnd = clock() + HELLO_MS
         val link = nearbyAccept(socket, identity, clock, waits.handshake)
-        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd, answerIps, answerPeers, join).run(visible)
+        Receiving(link, visit, store, events, clock, waits, ticket, name, pairing, services, helloEnd, answerIps, answerPeers, join, parts).run(visible)
     } catch (_: NearbyException) {
         null // the handshake failed
     } catch (e: Throwable) { // errors too, such as a full stack or no memory
@@ -69,7 +89,7 @@ private class Receiving(
     private val ticket: NearbyTicket, private val name: () -> String, private val pairing: NearbyPairer?,
     private val services: NearbyServices?, private val helloEnd: Long,
     private val answerIps: () -> List<String>, private val answerPeers: (String) -> List<NearbyPeerHint>,
-    private val join: ((String, String, Boolean, Boolean) -> String)?
+    private val join: ((String, String, Boolean, Boolean) -> String)?, private val parts: NearbyParts?
 ) {
     private var done = 0L
 
@@ -135,35 +155,59 @@ private class Receiving(
         } catch (_: NearbyException) {
             null
         }
+        // Not over Bluetooth, and not for what this phone does not know how to keep.
+        val tid = offer?.tid.orEmpty().takeIf { parts != null && !visit.bluetooth }.orEmpty()
+        var part: NearbyPart? = null
         val refusal = when {
             closed != null -> closed
             offer == null -> "invalid"
             visit.bluetooth && offer.total > BT_FILES_MAX -> "slow"
-            !direct && !visit.ask(link.peerId) -> "busy"
-            else -> spaceProblem(offer.total)?.also { visit.withdraw() }
+            else -> try {
+                if (tid.isNotEmpty()) part = parts!!.offered(link.peerId, offer)
+                when {
+                    part == null && !direct && !visit.ask(link.peerId) -> "busy"
+                    else -> spaceProblem(offer.total - (part?.let { it.before + it.at } ?: 0))?.also { if (part == null) visit.withdraw() else parts?.end(tid, keep = true) }
+                }
+            } catch (e: NearbyException) {
+                // The old connection is dead, or the sender would not come again: it makes room.
+                if (e.reason == "busy") running.remove(tid)?.cancel()
+                e.reason
+            }
         }
         if (refusal != null || offer == null) {
             close(NearbyReply.refuse(refusal ?: "invalid"))
             return null
         }
-        if (direct) events.onDirect(link.peerId, offer, ticket) else events.onRequest(link.peerId, offer, ticket)
+        return receive(offer, tid, part, direct)
+    }
+
+    /** The owner said yes to a transfer that goes on already. */
+    private fun receive(offer: NearbyOffer, tid: String, part: NearbyPart?, trusted: Boolean): NearbyResult {
+        val direct = trusted || part != null
+        if (part != null) events.onGoOn(link.peerId, offer, ticket, part) else if (direct) events.onDirect(link.peerId, offer, ticket) else events.onRequest(link.peerId, offer, ticket)
         var accepted = direct
         val result = try {
             val answer = if (direct) NearbyResult(NearbyState.ACTIVE) else waitForAnswer()
             accepted = answer.state == NearbyState.ACTIVE
             if (!direct) visit.answered(accepted, clock())
             if (accepted) {
+                val goesOn = tid.isNotEmpty() && (part != null || parts!!.begin(link.peerId, offer.name, offer))
+                if (goesOn) running[tid] = ticket
                 events.onActive()
-                save(offer.files)
+                save(offer.files, if (goesOn) tid else "", part).let { if (goesOn) settle(tid, it) else it }
             } else answer
         } catch (e: Throwable) {
+            if (tid.isNotEmpty()) parts?.end(tid, keep = true)
             events.onEnd(failed("storage")) // or it would stay on the screen for good
             throw e
+        } finally {
+            running.remove(tid, ticket)
         }
         events.onEnd(result)
         close(
             when {
                 result.state == NearbyState.DONE -> NearbyReply.done(offer.files.size)
+                result.state == NearbyState.PAUSED -> if (result.reason == BY_ME) NearbyReply.error("paused") else null
                 result.reason.isEmpty() || result.reason == "connection" -> null // closing says it all
                 accepted -> NearbyReply.error(result.reason)
                 else -> NearbyReply.refuse(result.reason)
@@ -171,6 +215,18 @@ private class Receiving(
         )
         return result
     }
+
+    /** The connection of a transfer with a `tid` ended: is it over, or paused? As settle() in tr_nearby_receive_files.c. */
+    private fun settle(tid: String, result: NearbyResult): NearbyResult {
+        val by = parts!!.by(tid)
+        val cut = result.reason == "connection" || result.reason == "size" && !tooMuch || result.state == NearbyState.CANCELLED
+        val keep = result.state != NearbyState.DONE && cut && by != BY_GONE
+        parts.end(tid, keep || result.state == NearbyState.DONE) // what is complete is remembered: our last word may get lost
+        return if (keep) NearbyResult(NearbyState.PAUSED, by) else result
+    }
+
+    /** More bytes came than were announced. */
+    private var tooMuch = false
 
     /** A device says that it is no longer paired with this one. */
     private fun unpaired(pairing: NearbyPairer, closed: String?, left: Boolean) {
@@ -238,16 +294,29 @@ private class Receiving(
         }
     }
 
-    private fun save(files: List<NearbyFile>): NearbyResult {
+    /** [tid] empty: nothing is kept of a transfer that is cut. */
+    private fun save(files: List<NearbyFile>, tid: String, part: NearbyPart?): NearbyResult {
         val buffer = ByteArray(NEARBY_CHUNK)
         link.allow(waits.idle)
+        val from = part?.file ?: 0
+        // Without the part, that file comes from its start.
+        var open = part?.takeIf { it.location.isNotEmpty() && from < files.size }
+            ?.let { runCatching { store.reopen(it.location, it.at, nearbyFileName(files[from].name)) }.getOrNull() }
+        val at = if (open != null) part!!.at else 0L
         try {
-            writeFrame(link.output, NearbyReply.accept.encode())
-            files.forEachIndexed { index, file ->
-                val saver = storing { store.create(nearbyFileName(file.name)) }
+            writeFrame(link.output, (if (tid.isEmpty()) NearbyReply.accept else NearbyReply.acceptAt(from, at)).encode())
+            done = (part?.before ?: 0) + at
+            mark = done
+            events.onProgress(done)
+            for ((index, file) in files.withIndex().drop(from)) {
+                val had = if (open != null) at else 0L
+                val saver = open ?: storing { store.create(nearbyFileName(file.name)) }
+                open = null
                 var kept = false
+                var told = had
+                if (tid.isNotEmpty()) parts!!.at(tid, index, had, saver.location)
                 try {
-                    var left = file.size
+                    var left = file.size - had
                     while (left > 0) {
                         val got = link.input.read(buffer, 0, minOf(left, NEARBY_CHUNK.toLong()).toInt())
                         if (got < 0) throw EOFException()
@@ -259,21 +328,40 @@ private class Receiving(
                             link.allow(waits.idle)
                         }
                         events.onProgress(done)
+                        // For a crash: what is told here is there.
+                        if (tid.isNotEmpty() && file.size - left - told >= TELL_BYTES) {
+                            told = file.size - left
+                            parts!!.at(tid, index, told, saver.location)
+                        }
                     }
                     if (index == files.lastIndex) {
                         // More bytes than announced: the sender may only wait for our reply now.
                         link.allow(1_000)
-                        if ((link.listen() ?: -1) >= 0) return failed("size")
+                        if ((link.listen() ?: -1) >= 0) {
+                            tooMuch = true
+                            return failed("size")
+                        }
                     }
                     storing { saver.commit() }
                     kept = true
+                    events.onSaved(saver.location)
+                    if (tid.isNotEmpty()) parts!!.at(tid, index + 1, 0, "", saver.location)
+                } catch (e: Exception) {
+                    val problem = (e as? Stopped)?.result?.reason
+                    if (tid.isNotEmpty() && (problem == null || problem.isEmpty() || problem == "connection")) {
+                        kept = true
+                        parts!!.at(tid, index, done - files.take(index).sumOf { it.size }, runCatching { saver.keep() }.getOrDefault(""))
+                    }
+                    throw e
                 } finally {
                     if (!kept) runCatching { saver.discard() }
                 }
             }
         } catch (e: Stopped) {
+            runCatching { open?.keep() }
             return e.result
         } catch (e: Exception) { // Android's TLS throws more than IOException when its socket closes
+            runCatching { open?.keep() }
             if (ticket.cancelled) return cancelled
             val ended = !link.late && (e is EOFException || e.cause is EOFException)
             return failed(if (ended) "size" else "connection")

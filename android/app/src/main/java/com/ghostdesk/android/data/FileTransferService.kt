@@ -1,6 +1,5 @@
 package com.ghostdesk.android.data
 
-import com.ghostdesk.android.nearby.DirectNetwork
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +17,8 @@ import android.provider.OpenableColumns
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.ghostdesk.android.MainActivity
+import com.ghostdesk.android.folders.LocalFiles
+import com.ghostdesk.android.nearby.DirectNetwork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,8 +55,8 @@ class FileTransferService : Service() {
         private const val NOTIF_PROGRESS_ID = 4101
         private const val NOTIF_DONE_ID = 4102
 
-        fun startUpload(context: Context, machine: SavedMachine, uris: List<Uri>) {
-            if (uris.isEmpty() || !uris.all { isOthersContent(it.scheme, it.authority, context.packageName) }) return
+        fun startUpload(context: Context, machine: SavedMachine, uris: List<Uri>, own: Boolean = false) {
+            if (uris.isEmpty() || !uris.all { isOthersContent(it.scheme, it.authority, context.packageName) || own && it.scheme == "file" && LocalFiles.checked(it.path.orEmpty()) != null }) return
             try {
                 ContextCompat.startForegroundService(context, uploadIntent(context, machine, uris))
             } catch (e: SecurityException) {

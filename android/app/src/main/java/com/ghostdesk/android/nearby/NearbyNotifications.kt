@@ -41,6 +41,7 @@ private const val CHAT_SHOWN = 6
 private const val CHAT_CUT = 120
 internal const val NEARBY_REPLY_TEXT = "reply"
 internal const val NEARBY_CHAT_ACTION = "com.ghostdesk.android.CHAT"
+internal const val NEARBY_TRANSFERS_ACTION = "com.ghostdesk.android.TRANSFERS"
 private const val PROGRESS_EVERY_MS = 500L
 
 /** How a transfer ended, in the words of the desktop. */
@@ -48,6 +49,7 @@ fun nearbyOutcome(incoming: Boolean, state: NearbyState, reason: String): String
     fun either(sending: String, receiving: String) = if (incoming) receiving else sending
     if (state == NearbyState.DONE) return either("Sent.", "Saved in Downloads.")
     if (state == NearbyState.CANCELLED) return "The transfer was cancelled."
+    if (state == NearbyState.PAUSED) return if (reason.isEmpty()) "Goes on when the other device is back." else if (reason == "them") "The other device paused this." else "Paused."
     return when (reason) {
         "declined" -> either("The other device refused.", "The request was refused.")
         "timeout" -> "Nobody answered in time."
@@ -63,6 +65,8 @@ fun nearbyOutcome(incoming: Boolean, state: NearbyState, reason: String): String
         "unreachable" -> "The other device could not be reached."
         "identity" -> either("Another device answered in its place, so nothing was sent.", "Another device answered in its place.")
         "connection" -> "The connection was lost."
+        "changed" -> "The file changed. Send it again."
+        "full" -> "Too many transfers wait. Try again when one ends."
         else -> if (state == NearbyState.REFUSED) "Refused." else "The transfer failed."
     }
 }
@@ -200,7 +204,7 @@ internal class NearbyNotifications(private val context: Context) {
                 removeRequest(transfer.id)
                 next.remove(transfer.id)
                 manager?.cancel(transfer.id, PROGRESS_ID)
-                result(transfer)
+                if (transfer.state != NearbyState.PAUSED) result(transfer) // one that goes on by itself is no news
             }
         }
     }
@@ -378,11 +382,13 @@ internal class NearbyNotifications(private val context: Context) {
         val icon = if (transfer.incoming) android.R.drawable.stat_sys_download else android.R.drawable.stat_sys_upload
         val notification = builder(TRANSFERS, icon)
             .setContentTitle(title(transfer, "Receiving", "Sending"))
-            .setContentText("$percent% · ${nearbySize(transfer.done)} of ${nearbySize(transfer.total)}")
+            .setContentText("$percent% · ${nearbySize(transfer.done)} of ${nearbySize(transfer.total)}" + if (transfer.speed > 0) " · ${nearbySize(transfer.speed)}/s" else "")
+            .setContentIntent(activity(Intent(context, MainActivity::class.java).setAction(NEARBY_TRANSFERS_ACTION).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)))
             .setProgress(100, percent, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(90_000) // left behind only if Android ended the app
+            .apply { if (transfer.tid.isNotEmpty()) addAction(0, "Pause", action(NearbyActionReceiver.PAUSE, transfer.id)) }
             .addAction(0, "Cancel", action(NearbyActionReceiver.CANCEL, transfer.id))
             .build()
         manager?.notify(transfer.id, PROGRESS_ID, notification)

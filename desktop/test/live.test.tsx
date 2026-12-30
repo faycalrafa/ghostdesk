@@ -27,7 +27,7 @@ const call: Call = {
   ...live, id: '1'.repeat(16), mode: 'call', media: { ...media, mic: true }, theirs: { ...media, mic: true },
 };
 const baseView: LiveView = {
-  live, name: 'Karim', screen: false, stats: null, asking: false, sources: null, theirs: { screen: null },
+  live, name: 'Karim', screen: false, stats: null, slow: false, asking: false, sources: null, theirs: { screen: null },
   accept: async () => {}, pick: async () => {}, decline: () => {}, askControl: () => {}, end: () => {},
   closing: false, keep: () => {}, endAndClose: () => {},
 };

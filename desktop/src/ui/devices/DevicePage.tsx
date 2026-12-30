@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { AppState, TailscalePeer } from '../../shared/api.ts';
-import { act, say } from '../act.ts';
+import { act, quietly, say } from '../act.ts';
 import { bridge } from '../bridge.ts';
 import { useDrop } from '../drop.ts';
 import { t } from '../i18n.ts';
@@ -15,6 +15,7 @@ import { SwitchRow } from '../parts/Switch.tsx';
 import { PageHead } from '../shell/Layout.tsx';
 import { shownName } from '../web.ts';
 import { Activity } from './Activity.tsx';
+import { blockedWhy, reachOf } from './blocked.ts';
 import { contactOf, deviceIcon, deviceTiles, kindKey, peerStateLine, stateLine } from './deviceModel.ts';
 import type { Action, Known } from './deviceModel.ts';
 import { control, QuickPaste } from './quick.tsx';
@@ -65,6 +66,14 @@ function Manage({ device }: { device: Known }) {
 export function DevicePage({ app, device }: { app: AppState; device: Known }) {
   const { go } = useNav();
   const name = shownName(device.name);
+  const can = app.hub?.services.can?.devices.find((d) => d.id === device.id);
+  useEffect(() => {
+    if (!device.online) return;
+    const look = () => quietly('canLook', device.id);
+    look();
+    const timer = setInterval(look, 60_000);
+    return () => clearInterval(timer);
+  }, [device.id, device.online]);
   const { over, handlers } = useDrop(device.online && !device.removed, (paths) => void sendFiles(device.id, paths));
   const asking = app.nearby?.access.some((a) => a.peerId === device.id && !a.incoming && a.state === 'waiting');
   const run: Record<Action, () => void> = {
@@ -95,32 +104,38 @@ export function DevicePage({ app, device }: { app: AppState; device: Known }) {
           </p>
         </div>
         {device.code && <span className="codeChip plainChip">{device.code}</span>}
-        {device.type !== 'phone' && (
-          <Menu
-            label={t('desk.manage')}
-            items={[{
+        <Menu
+          label={t('desk.manage')}
+          items={[
+            { label: t('desk.connection'), icon: 'info', onClick: () => go({ view: 'connection' }) },
+            ...(device.type !== 'phone' ? [{
               label: t('desk.copyControlUrl'),
-              icon: 'copy',
+              icon: 'copy' as const,
               onClick: () => {
                 void (async () => {
                   if (await act('copyControlUrl', device.id)) say(t('desk.copyingUrl', { name }));
                 })();
               },
-            }]}
-          />
-        )}
+            }] : []),
+          ]}
+        />
       </PageHead>
       <div className="pageBody">
         <div className="tiles">
-          {deviceTiles(device, app.hub?.services).map(({ action, icon, label, enabled }) => (
-            <button
-              key={action} type="button" className="actionTile" disabled={!enabled || (action === 'control' && asking)}
-              data-action={action} onClick={run[action]}
-            >
-              <Icon name={icon} size={22} />
-              <span>{action === 'control' && asking ? t('desk.asking') : label}</span>
-            </button>
-          ))}
+          {deviceTiles(device, app.hub?.services).map(({ action, icon, label }) => {
+            const why = blockedWhy(action, device, can, reachOf(app, device.id));
+            const busy = action === 'control' && asking;
+            return (
+              <button
+                key={action} type="button" className="actionTile"
+                disabled={busy || undefined} aria-disabled={why ? true : undefined} title={why ?? undefined}
+                data-action={action} onClick={why ? () => say(why) : run[action]}
+              >
+                <Icon name={icon} size={22} />
+                <span>{busy ? t('desk.asking') : label}</span>
+              </button>
+            );
+          })}
           <QuickPaste device={device} app={app} tile />
         </div>
         <Activity app={app} device={device} />

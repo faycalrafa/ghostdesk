@@ -100,6 +100,7 @@ class NearbyInteropTest {
         assertEquals(done, send())
         assertEquals(declined, send())
         assertEquals("cancelled there", cancelled, send())
+        goesOn(NearbyDevice(peer, "", "", here, port.toInt()), phone, big)
 
         val listener = ServerSocket(0, 5)
         val guard = NearbyGuard({ tailnet })

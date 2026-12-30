@@ -4,7 +4,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 
 export const TABS = ['chats', 'devices', 'folders', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
-export type DeviceView = 'home' | 'remote' | 'screen' | 'av' | 'cast';
+export type DeviceView = 'home' | 'connection' | 'remote' | 'screen' | 'av' | 'cast' | 'transfers';
 
 export interface Place {
   tab: Tab;

@@ -34,7 +34,7 @@
 /* 1. Service cap 12 -> 16 and "slow" reason wire roundtrip */
 static void test_caps_and_reason(void) {
     assert(TR_NEARBY_SERVICES_MAX == 16);
-    assert(GD_SERVICES_MAX == 16);
+    assert(GD_SERVICES_MAX == 20);
     char *json = tr_nearby_reply_build("refuse", "slow", 0);
     assert(json != NULL);
     tr_nearby_reply_t r;

@@ -14,6 +14,7 @@ typedef enum {
     TR_NEARBY_REFUSED,
     TR_NEARBY_FAILED,
     TR_NEARBY_CANCELLED,
+    TR_NEARBY_PAUSED, /* it goes on later: by itself, or when `by` says so (R27) */
 } tr_nearby_state_t;
 
 typedef struct {
@@ -32,6 +33,10 @@ typedef struct {
     /* A contract reason, or "unreachable", "identity" (the device is not the
      * announced one), "connection" (lost); empty when there is none. */
     char reason[16];
+    char tid[17];       /* when it can go on after a cut, else empty */
+    char by[8];         /* who paused it: "me", "them" or nobody */
+    double speed;       /* bytes a second while active */
+    char where[1024];   /* incoming: the first file that was saved */
 } tr_nearby_transfer_t;
 
 #endif

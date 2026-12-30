@@ -48,6 +48,7 @@ fun LiveScreen(onBack: () -> Unit) {
         track = view.theirScreen.takeIf { state.theirs.screen },
         egl = live.eglContext,
         isPhone = live.isPhone(state.device),
+        fps = view.fps, ms = view.ms, slow = view.slow,
         onBack = onBack,
         onControl = { on -> if (on) live.ask("control") else live.stopControl() },
         onStop = live::hangUp

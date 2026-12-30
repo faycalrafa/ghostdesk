@@ -30,7 +30,8 @@ class NearbyWaits(
     val crossing: Long = 5_000
 )
 
-enum class NearbyState { ACTIVE, DONE, REFUSED, FAILED, CANCELLED }
+/** PAUSED: it goes on later; the reason says who paused it, "me" or "them", or is empty when it goes on by itself (R27). */
+enum class NearbyState { ACTIVE, DONE, REFUSED, FAILED, CANCELLED, PAUSED }
 
 /** How a transfer ended. [reason] is one of [NearbyException], or empty. */
 data class NearbyResult(val state: NearbyState, val reason: String = "")
@@ -53,7 +54,13 @@ data class NearbyTransfer(
     /** The stored one of a paired device and otherwise the claimed one; empty when there is none. */
     val peerUser: String = "",
     /** Somebody who is not paired uses this phone's username. */
-    val claimsOwnUser: Boolean = false
+    val claimsOwnUser: Boolean = false,
+    /** Set when it can go on after a cut. */
+    val tid: String = "",
+    /** Bytes a second while it runs. */
+    val speed: Long = 0,
+    /** The first file that was saved. */
+    val where: String = ""
 ) {
     val total: Long get() = files.sumOf { it.size }
     val finished: Boolean get() = state != null && state != NearbyState.ACTIVE
@@ -113,7 +120,11 @@ interface NearbyEvents {
     fun onDirect(peerId: String, offer: NearbyOffer, ticket: NearbyTicket) {}
     /** A device told where it can be reached. Only possible instead of a request. */
     fun onHello(peerId: String, hello: NearbyHello) {}
+    /** A transfer that began before goes on, and nobody is asked again. Comes instead of the two above. */
+    fun onGoOn(peerId: String, offer: NearbyOffer, ticket: NearbyTicket, part: NearbyPart) = onDirect(peerId, offer, ticket)
     fun onActive() {}
+    /** Where a file was saved. */
+    fun onSaved(where: String) {}
     fun onProgress(bytes: Long) {}
 
     /** Only after [onRequest] or [onDirect], or when sending. The connection may stay open a moment longer. */
@@ -122,6 +133,16 @@ interface NearbyEvents {
 
 /** A file to send. [open] is called when its turn comes. */
 class NearbySource(val name: String, val size: Long, val open: () -> InputStream?)
+
+/** False when the stream ends before. */
+internal fun InputStream.skipFully(count: Long): Boolean {
+    var left = count
+    while (left > 0) {
+        val n = skip(left)
+        if (n > 0) left -= n else if (read() < 0) return false else left--
+    }
+    return true
+}
 
 /** A steady clock in milliseconds. */
 fun nearbyClock(): Long = System.nanoTime() / 1_000_000
@@ -152,10 +173,15 @@ fun sendFiles(
     dialBluetooth: NearbyBluetoothDialer? = null,
     ensureFast: ((String) -> Boolean)? = null,
     /** The device as it is listed now, with the route [ensureFast] added. */
-    current: (String) -> NearbyDevice? = { null }
+    current: (String) -> NearbyDevice? = { null },
+    /** Set when the other device can go on with this transfer (R27). */
+    tid: String = "",
+    /** Decides whether an end, with so many bytes over there, is one; before [NearbyEvents.onEnd]. */
+    settle: (NearbyResult, Long) -> NearbyResult = { result, _ -> result }
 ): NearbyResult {
+    var sent = 0L
     val result = try {
-        val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user).encode()
+        val offer = NearbyOffer(nearbyName(name), "phone", sources.map { NearbyFile(it.name, it.size) }, user = user, tid = tid).encode()
         val total = sources.sumOf { it.size }
         val btOnly = device.routes.isNotEmpty() && device.routes.all { it.bluetooth }
         var triedFast = false
@@ -173,11 +199,14 @@ fun sendFiles(
             if (!triedFast) ensureFast?.invoke(device.id)
             throw NearbyException("slow")
         }
-        Sending(link, ticket, waits, events, if (overBt) BT_CHUNK_BYTES else PIECE).run(offer, sources)
+        Sending(link, ticket, waits, events, if (overBt) BT_CHUNK_BYTES else PIECE, tid.isNotEmpty()).let { work ->
+            try { work.run(offer, sources) } finally { sent = work.done }
+        }
     } catch (e: NearbyException) {
         failed(e.reason)
     }
-    return (if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result).also(events::onEnd)
+    val end = if (ticket.cancelled && result.state != NearbyState.DONE) cancelled else result
+    return settle(end, sent).also(events::onEnd)
 }
 
 /** How `reach/` opens a stream to a device: over its own channel when [via] is empty, else passed on by [via]. */
@@ -262,8 +291,13 @@ private fun reach(
 private class Sending(
     private val link: NearbyLink, private val ticket: NearbyTicket,
     private val waits: NearbyWaits, private val events: NearbyEvents,
-    private val pieceSize: Int = PIECE
+    private val pieceSize: Int = PIECE, private val goesOn: Boolean = false
 ) {
+    /** The bytes that the other side has or that are on their way. */
+    var done = 0L
+        private set
+    private var from = 0 // files that it has already
+    private var at = 0L // and bytes of the next one
     private val replies = LinkedBlockingQueue<Result<NearbyReply>>()
 
     @Volatile
@@ -287,7 +321,7 @@ private class Sending(
         link.allow(waits.offer)
         thread(name = "nearby-replies", isDaemon = true) { listen() }
         val result = try {
-            ask(offer) ?: stream(sources)
+            ask(offer, sources) ?: stream(sources)
         } catch (_: IOException) {
             // Writing failed. What the receiver said last, or how reading ended, tells why.
             link.allow(1_000)
@@ -299,30 +333,44 @@ private class Sending(
     }
 
     /** Null when accepted. */
-    private fun ask(offer: String): NearbyResult? {
+    private fun ask(offer: String, sources: List<NearbySource>): NearbyResult? {
         writeFrame(link.output, offer)
         late = "timeout"
         link.allow(waits.reply)
         val reply = replies.take().getOrElse { return broken(it) }
         late = "connection"
         return when (reply.type) {
-            "accept" -> null
+            "accept" -> begin(reply, sources)
+            "error" -> failed(reply.reason.orEmpty())
             "refuse" -> NearbyResult(NearbyState.REFUSED, reply.reason.orEmpty())
             else -> failed("invalid")
         }
     }
 
+    /** Where the receiver wants to go on, which must lie within what was offered. */
+    private fun begin(reply: NearbyReply, sources: List<NearbySource>): NearbyResult? {
+        val file = reply.file ?: return null
+        val bytes = reply.at ?: 0L
+        if (!goesOn || file > sources.size || bytes > (sources.getOrNull(file.toInt())?.size ?: 0L)) return failed("invalid")
+        from = file.toInt()
+        at = bytes
+        done = sources.take(from).sumOf { it.size } + bytes
+        return null
+    }
+
     private fun stream(sources: List<NearbySource>): NearbyResult {
         events.onActive()
+        events.onProgress(done)
         val buffer = ByteArray(pieceSize)
-        var done = 0L
-        for (source in sources) {
+        for ((index, source) in sources.withIndex().drop(from)) {
             val input = attempt { source.open() } ?: return failed("storage")
             input.use {
-                var left = source.size
+                val skip = if (index == from) at else 0L
+                if (attempt { it.skipFully(skip) } != true) return failed(if (goesOn) "changed" else "storage")
+                var left = source.size - skip
                 while (left > 0) {
                     val got = attempt { it.read(buffer, 0, minOf(left, pieceSize.toLong()).toInt()) } ?: return failed("storage")
-                    if (got < 0) return failed("size")
+                    if (got < 0) return failed(if (goesOn) "changed" else "size")
                     // The receiver speaks early only to report a problem.
                     if (replies.isNotEmpty()) return conclude(null)
                     link.allow(waits.idle)
@@ -354,7 +402,9 @@ private class Sending(
     private fun broken(e: Throwable) = when (e) {
         is Stopped -> e.result
         is NearbyException -> failed(e.reason)
-        is EOFException -> cancelled // the receiver leaves without a word only when its user cancels
+        // The receiver leaves without a word when its user cancels. One that can go on says so when it is asked again;
+        // until then this may as well be a connection that was cut.
+        is EOFException -> if (goesOn) failed("connection") else cancelled
         else -> failed("connection")
     }
 }

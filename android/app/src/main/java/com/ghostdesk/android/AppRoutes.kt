@@ -12,6 +12,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.core.util.Consumer
 import com.ghostdesk.android.chat.chatIdOk
 import com.ghostdesk.android.nearby.NEARBY_CHAT_ACTION
+import com.ghostdesk.android.nearby.NEARBY_TRANSFERS_ACTION
 import com.ghostdesk.android.ui.av.AvScreen
 import com.ghostdesk.android.ui.call.CallScreen
 import com.ghostdesk.android.ui.cast.CastScreen
@@ -20,6 +21,7 @@ import com.ghostdesk.android.ui.chat.ChatScreen
 import com.ghostdesk.android.ui.chat.PhotoScreen
 import com.ghostdesk.android.ui.folders.FolderScreen
 import com.ghostdesk.android.ui.folders.SharesScreen
+import com.ghostdesk.android.ui.hub.ConnectionPage
 import com.ghostdesk.android.ui.link.LinkPage
 import com.ghostdesk.android.ui.live.LiveScreen
 import com.ghostdesk.android.ui.qr.QrScanScreen
@@ -27,10 +29,11 @@ import com.ghostdesk.android.ui.qr.QrShowScreen
 import com.ghostdesk.android.ui.remote.RemoteScreen
 import com.ghostdesk.android.ui.screen.PictureScreen
 import com.ghostdesk.android.ui.settings.SettingsPage
+import com.ghostdesk.android.ui.transfers.TransfersPage
 import com.ghostdesk.android.ui.walkie.WalkieScreen
 
 /** The screens of the features. */
-internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO, QR_SCAN, QR_SHOW, CALL, LIVE, LINK }
+internal enum class FeatureRoutes { CHATS, CHAT, REMOTE, WALKIE, FOLDERS, SHARES, AV, CAST, SCREEN, PHOTO, QR_SCAN, QR_SHOW, CALL, LIVE, LINK, CONNECTION, TRANSFERS }
 
 /** The parts of the app in its bar, in their order. */
 enum class MainTab(val title: String) { CHATS("Chats"), DEVICES("Devices"), FOLDERS("Folders"), SETTINGS("Settings") }
@@ -85,6 +88,12 @@ internal fun rememberRouteStack(): SnapshotStateList<AppRoute> {
     val activity = LocalActivity.current as? ComponentActivity
     DisposableEffect(activity) {
         fun follow(intent: Intent) {
+            if (intent.action == NEARBY_TRANSFERS_ACTION) {
+                intent.action = Intent.ACTION_MAIN
+                val route = AppRoute.Feature(FeatureRoutes.TRANSFERS)
+                if (stack.lastOrNull() != route) stack.add(route)
+                return
+            }
             val id = intent.data?.schemeSpecificPart.orEmpty()
             if (intent.action != NEARBY_CHAT_ACTION || !chatIdOk(id)) return
             intent.action = Intent.ACTION_MAIN // once, also when the screen is built again
@@ -109,7 +118,7 @@ internal fun FeatureRoute(
             onBack, onOpen = { stack.showChat(it) }, onChannels = { stack.add(AppRoute.Feature(FeatureRoutes.WALKIE)) },
             onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
         )
-        FeatureRoutes.CHAT -> ChatScreen(route.id, onBack) { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }
+        FeatureRoutes.CHAT -> ChatScreen(route.id, onBack, onPhoto = { stack.add(AppRoute.Feature(FeatureRoutes.PHOTO, it)) }, onInfo = { stack.add(AppRoute.Feature(FeatureRoutes.CONNECTION, "c:$it")) })
         FeatureRoutes.PHOTO -> PhotoScreen(route.id, onBack)
         FeatureRoutes.REMOTE -> RemoteScreen(route.id.ifEmpty { null }, onBack)
         FeatureRoutes.WALKIE -> WalkieScreen(onBack)
@@ -127,5 +136,7 @@ internal fun FeatureRoute(
         FeatureRoutes.CALL -> CallScreen(onBack)
         FeatureRoutes.LIVE -> LiveScreen(onBack)
         FeatureRoutes.LINK -> LinkPage(onBack)
+        FeatureRoutes.CONNECTION -> ConnectionPage(route.id, onBack, say)
+        FeatureRoutes.TRANSFERS -> TransfersPage(onBack, say)
     }
 }

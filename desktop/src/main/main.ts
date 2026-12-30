@@ -107,6 +107,12 @@ const SYSTEM: Record<string, (...values: unknown[]) => unknown> = {
     clipboard.writeText(url);
   },
   revealDownloads: () => shell.openPath(app.getPath('downloads')).then(() => undefined),
+  // The host names the file of that entry; a path from the page is never opened.
+  transferShow: async (id) => {
+    if (typeof id !== 'string' || !/^[\w:]{1,48}$/.test(id)) throw new Error('Invalid request.');
+    const { path } = await callHost({ method: 'POST', path: '/api/hub/transfers/show', body: { id } }) as { path?: string };
+    if (typeof path === 'string' && path.startsWith('/')) shell.showItemInFolder(path);
+  },
   shareSources: (kind) => {
     if (kind !== 'screen' && kind !== 'window') throw new Error('Invalid request.');
     return shares.sources(kind);

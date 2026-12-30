@@ -346,6 +346,7 @@ internal class NetPeople(private val hub: NetHub, private val host: NetHost) {
         link.name = name
         link.user = user
         link.answered = true
+        hub.answered(link.id)
         if (r.w == 1) link.peerMany = true
         hub.meetWays(link, r.endpoints)
         if (link.stream == 0L) hub.meet(link, r.endpoints)

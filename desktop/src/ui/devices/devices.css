@@ -7,8 +7,9 @@
 .actionTile:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-active); }
 .actionTile:hover:not(:disabled) .icon { color: var(--text-primary); }
 .actionTile:active:not(:disabled) { transform: scale(0.985); }
-.actionTile:disabled { background: transparent; color: var(--text-dim); }
-.actionTile:disabled .icon { color: var(--text-dim); }
+.actionTile:disabled, .actionTile[aria-disabled='true'] { background: transparent; color: var(--text-dim); opacity: 0.4; }
+.actionTile:disabled .icon, .actionTile[aria-disabled='true'] .icon { color: var(--text-dim); }
+.actionTile[aria-disabled='true']:hover, .actionTile[aria-disabled='true']:active { transform: none; border-color: var(--border-hairline); background: transparent; }
 .actionTile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dropPlace {

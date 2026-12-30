@@ -54,6 +54,7 @@ class World:
                      'table ip guard {\n chain in {\n  type filter hook input priority 0;\n  iifname "out0" ct state new drop\n }\n'
                      ' chain sent {\n  type filter hook forward priority 0;\n  ip daddr 203.0.113.0/24 counter\n }\n}\n')
         host = self.net.host(name)
+        host.bin = getattr(self, "old", {}).get(name, host.bin)  # an older build in its place
         self.env(host)
         return host
 

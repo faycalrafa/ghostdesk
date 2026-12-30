@@ -36,6 +36,7 @@ Canonical source for caller trust, tenant/scope isolation, input safety, and sec
   `open` or `ringing_out` (`mayUseMedia` in `desktop/src/main/calls.ts`); every other permission stays refused.
 - An own device controls an own phone without a question (`ownControl`, on by default), only while the phone is
   unlocked and its accessibility service is on; a notification with `Stop` stays up. Friends and strangers never get this.
+- All files access (`MANAGE_EXTERNAL_STORAGE`) on Android is used only in `My files`; `localPathOk` checks canonical containment and blocks `Android/data`, `Android/obb`, app private dirs, and symlinks on every list, open, share, and send.
 - A picture (R14) is taken only with a head signed by the person it is of, and only when it is a 256 px JPEG of at
   most 48 KB without metadata (`gd_face_jpeg_ok`, checked for own and foreign ones before storing); strangers get
   `unpaired`, blocked people `hidden`.

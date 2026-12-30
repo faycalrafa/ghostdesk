@@ -448,6 +448,11 @@ def android(binary, td, mb, classpath):
             need(answer, code == 0, text)
             step("answered", lambda: not (host.waiting() or {}).get("id") == req["id"])
         need("SHA-256", hashlib.sha256((host.down / "from phone.bin").read_bytes()).digest() == hashlib.sha256(big.read_bytes()).digest())
+        req = step("a transfer that can go on", host.waiting, 30)  # R27: the phone cuts it in the middle and comes again
+        need("accept", host.run("nearby", "accept", req["id"])[0] == 0)
+        step("it goes on without a question", lambda: (host.down / "go on.bin").exists(), 40)
+        need("SHA-256", hashlib.sha256((host.down / "go on.bin").read_bytes()).digest() == hashlib.sha256(big.read_bytes()).digest())
+        need("one transfer", [t["state"] for t in host.state()["transfers"] if t["file"] == "go on.bin"] == ["done"] and not list(host.down.glob(".ghostdesk.part.*")))
         ident, port = step("phone", lambda: (td / "phone").exists() and (td / "phone").read_text().split())
         step("discovery", lambda: announce(ident, int(port)) or host.state()["devices"])
         for files, code, text in (((big, empty), 0, "Sent."), ((empty,), 1, "refused"), ((big,), 1, "cancelled")):
@@ -458,7 +463,7 @@ def android(binary, td, mb, classpath):
         paired = android_pairing(host, td, step, lambda user="": announce(ident, int(port), user), ident)
         code = test.wait(90); need("Android test", code == 0 and "OK (3 tests)" in (td / "test.log").read_text(), (td / "test.log").read_text())
         host.stop()
-        return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "receive", "refuse", "cancel", "answer hello", *paired]}
+        return {"ok": True, "android": ["hello", "send", "refused", "cancelled", "goes on", "receive", "refuse", "cancel", "answer hello", *paired]}
     finally:
         if test and test.poll() is None: test.kill(); test.wait()
         if host.proc: host.proc.kill(); host.proc.wait()

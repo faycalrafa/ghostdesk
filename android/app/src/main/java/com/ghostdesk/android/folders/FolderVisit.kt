@@ -26,37 +26,6 @@ private const val PUTS_MAX = 64
 private const val PLAY_WAIT_MS = 10_000L
 private const val R_LAST = 1L shl 31
 
-data class FolderOffer(val id: String, val name: String, val level: ShareLevel)
-
-/** [name] is from the other device: show as plain text. */
-data class FolderEntry(val name: String, val dir: Boolean, val size: Long, val mtime: Long)
-
-enum class FolderMove { RUNNING, DONE, FAILED, CANCELLED }
-
-/** [left] files of an upload wait after this one; [why] is a word of the protocol. */
-data class FolderTransfer(
-    val put: Boolean, val name: String, val done: Long = 0, val size: Long = 0, val left: Int = 0,
-    val state: FolderMove = FolderMove.RUNNING, val why: String = ""
-)
-
-enum class FolderVisitState { NONE, OPENING, OPEN, CLOSED }
-
-data class FolderView(
-    val state: FolderVisitState = FolderVisitState.NONE, val device: String = "",
-    /** Why it closed. */
-    val why: String = "",
-    val shares: List<FolderOffer> = emptyList(),
-    /** The folder shown. */
-    val share: String = "", val path: String = "", val entries: List<FolderEntry> = emptyList(), val more: Boolean = false,
-    val transfer: FolderTransfer? = null,
-    /** Why the last request did not work. */
-    val note: String = "",
-    /** A list was asked for and has not come: an empty folder looks the same otherwise. */
-    val loading: Boolean = false,
-    /** A new folder, rename or delete waits for its answer. */
-    val busy: Boolean = false
-)
-
 /** The one device whose folders this phone looks into. Every function is safe from any thread. */
 class FolderVisit(
     private val services: NearbyServices, private val saves: NearbyStore, private val clock: () -> Long,
@@ -152,10 +121,28 @@ class FolderVisit(
         val open = channel ?: return false
         if (move != null) return false
         val m = Move(number(), share, path)
-        view = view.copy(transfer = FolderTransfer(false, path.substringAfterLast('/')))
+        view = view.copy(transfer = FolderTransfer(false, path.substringAfterLast('/'), ref = "$share\n$path"))
         begin(m)
         open.send(request("get", m.r, share, path))
         return true
+    }
+
+    /** Downloads what [ref] of an earlier [FolderTransfer] names from [device], and opens its folders for that. Returns what is wrong. */
+    fun again(device: NearbyDevice, ref: String): String? {
+        val share = ref.substringBefore('\n')
+        val path = ref.substringAfter('\n', "")
+        if (path.isEmpty() || !sharePathOk(path)) return "Open the folder to send this again."
+        val mine = synchronized(this) {
+            if (move != null) return "A transfer is running."
+            if (view.state != FolderVisitState.OPEN || view.device != device.id) browse(device)?.let { return it }
+            tries
+        }
+        thread(name = "folder-again", isDaemon = true) {
+            var waited = 0
+            while (waited++ < 150 && synchronized(this) { tries == mine && view.state == FolderVisitState.OPENING }) Thread.sleep(100)
+            synchronized(this) { if (tries == mine && view.state == FolderVisitState.OPEN) get(share, path) }
+        }
+        return null
     }
 
     /** Uploads [files] into the folder [path], one after the other. */
@@ -253,7 +240,7 @@ class FolderVisit(
     internal fun opened(next: NearbyChannel, args: JsonObject) {
         if (next.tag != tries || view.state != FolderVisitState.OPENING) return next.close("ended")
         channel = next
-        view = view.copy(state = FolderVisitState.OPEN, shares = offers(args))
+        view = view.copy(state = FolderVisitState.OPEN, shares = folderOffers(args))
     }
 
     @Synchronized
@@ -267,13 +254,6 @@ class FolderVisit(
         view = FolderView(FolderVisitState.CLOSED, view.device, why = reason, transfer = view.transfer)
     }
 
-    private fun offers(from: JsonObject): List<FolderOffer> = (from["shares"] as? JsonArray).orEmpty().mapNotNull {
-        val share = it as? JsonObject ?: return@mapNotNull null
-        val id = share.str("id")?.takeIf { id -> shareHex(id, 16) } ?: return@mapNotNull null
-        val name = share.str("name")?.takeIf(::shareLabelOk) ?: return@mapNotNull null
-        FolderOffer(id, name, ShareLevel.of(share.str("level")) ?: return@mapNotNull null)
-    }.take(SHARES_MAX)
-
     @Synchronized
     internal fun packet(from: NearbyChannel, kind: Int, data: ByteArray) {
         if (from !== channel) return
@@ -282,7 +262,7 @@ class FolderVisit(
         val root = folderJson(data) ?: return
         val t = root.str("t") ?: return
         if (t == "shares") {
-            view = view.copy(shares = offers(root))
+            view = view.copy(shares = folderOffers(root))
             if (view.share.isNotEmpty() && view.shares.none { it.id == view.share }) {
                 listing = 0
                 view = view.copy(share = "", path = "", entries = emptyList(), more = false, loading = false)
@@ -345,8 +325,20 @@ class FolderVisit(
 
     /* ---- the transfer ---- */
 
+    private var told = 0L
+    private var toldMs = 0L
+    private var speed = 0.0
+
     private fun progress(done: Long) {
-        view = view.copy(transfer = view.transfer?.copy(done = done))
+        val at = clock()
+        if (done < told || toldMs == 0L) {
+            told = done; toldMs = at; speed = 0.0
+        } else if (at - toldMs >= 500) {
+            val step = (done - told) * 1000.0 / (at - toldMs)
+            speed = if (speed > 0) 0.5 * speed + 0.5 * step else step
+            told = done; toldMs = at
+        }
+        view = view.copy(transfer = view.transfer?.copy(done = done, speed = speed.toLong()))
     }
 
     /** Closes the files of a transfer; what was half downloaded goes. */
@@ -361,7 +353,8 @@ class FolderVisit(
         if (move == null) return
         release()
         queue.clear()
-        view = view.copy(transfer = view.transfer?.copy(state = state, why = why))
+        toldMs = 0
+        view = view.copy(transfer = view.transfer?.copy(state = state, why = why, speed = 0))
     }
 
     /** Tells the other device to stop, and ends the transfer here. */
@@ -424,6 +417,7 @@ class FolderVisit(
         try {
             saver.commit()
             m.saver = null
+            view = view.copy(transfer = t.copy(where = saver.location))
             finish(FolderMove.DONE)
         } catch (e: Exception) {
             AppLog.w("Folders", "A file could not be saved: ${e.javaClass.simpleName}")
@@ -481,3 +475,11 @@ class FolderVisit(
         }
     }
 }
+
+/** The shares that a device offers; anything odd is left out. */
+internal fun folderOffers(from: JsonObject): List<FolderOffer> = (from["shares"] as? JsonArray).orEmpty().mapNotNull {
+    val share = it as? JsonObject ?: return@mapNotNull null
+    val id = share.str("id")?.takeIf { id -> shareHex(id, 16) } ?: return@mapNotNull null
+    val name = share.str("name")?.takeIf(::shareLabelOk) ?: return@mapNotNull null
+    FolderOffer(id, name, ShareLevel.of(share.str("level")) ?: return@mapNotNull null)
+}.take(SHARES_MAX)

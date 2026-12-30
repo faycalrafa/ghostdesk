@@ -77,35 +77,63 @@ internal fun awaitTurn(
     return creds()
 }
 
-/** H.264 constrained baseline first, then VP8, then what only repairs; nothing else. */
-internal fun <T> preferredCodecs(codecs: List<T>, mime: (T) -> String, profile: (T) -> String): List<T> {
+/** H.264 (High 640c before Constrained Baseline 42e0 on screen line), then VP8, then repair codecs. */
+internal fun <T> preferredCodecs(codecs: List<T>, mime: (T) -> String, profile: (T) -> String, screen: Boolean = false): List<T> {
     fun rank(codec: T): Int {
         val type = mime(codec).lowercase()
+        val p = profile(codec)
         return when {
-            type == "video/h264" -> if (profile(codec).startsWith("42e0", ignoreCase = true)) 0 else -1
-            type == "video/vp8" -> 1
-            type.substringAfter('/') in setOf("rtx", "red", "ulpfec", "flexfec-03") -> 2
+            type == "video/h264" -> when {
+                screen && p.startsWith("640c", ignoreCase = true) -> 0
+                p.startsWith("42e0", ignoreCase = true) -> 1
+                else -> -1
+            }
+            type == "video/vp8" -> 2
+            type.substringAfter('/') in setOf("rtx", "red", "ulpfec", "flexfec-03") -> 3
             else -> -1
         }
     }
     return codecs.filter { rank(it) >= 0 }.sortedBy(::rank)
 }
 
-/** Bitrate, framerate and width caps for the live screen sender. */
+internal data class LiveNumbers(
+    val fps: Int = 0,
+    val ms: Int = 0,
+    val dropped: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val rttMs: Int = 0,
+    /** `ip:port` of the relay that carries it, "" when it goes straight, null when that is not known. */
+    val relay: String? = null
+)
+
+/** The relay of the way that is used, from the entries of a report by their id, as (type, members). */
+internal fun relayOf(stats: Map<String, Pair<String, Map<String, Any?>>>): String? {
+    val chosen = stats.values.firstOrNull { it.first == "transport" }?.second?.get("selectedCandidatePairId") as? String
+    val pair = (stats[chosen] ?: stats.values.firstOrNull { it.first == "candidate-pair" && it.second["state"] == "succeeded" && it.second["nominated"] == true })?.second ?: return null
+    for (side in listOf("localCandidateId", "remoteCandidateId")) {
+        val at = stats[pair[side] as? String]?.second ?: continue
+        if (at["candidateType"] == "relay") return "${at["address"] ?: at["ip"] ?: ""}:${at["port"] ?: ""}"
+    }
+    return ""
+}
+
+/** Bitrate, framerate, width and longest-side caps for the live screen sender. */
 internal data class VideoTune(
     val maxBitrateBps: Int,
     val maxFramerate: Int,
     val minBitrateBps: Int? = null,
     val startBitrateBps: Int? = null,
     val maxPcBitrateBps: Int? = null,
-    val maxWidth: Int? = null
+    val maxWidth: Int? = null,
+    val longest: Int = 1280
 )
 
 internal fun liveVideoTune(lan: Boolean, relay: String = ""): VideoTune = when {
-    relay == "relay443" -> VideoTune(1_500_000, 15, maxWidth = 854)
-    relay == "relay" -> VideoTune(3_000_000, 30)
-    lan -> VideoTune(8_000_000, 60, 300_000, 3_000_000, 10_000_000)
-    else -> VideoTune(3_000_000, 30)
+    relay == "relay443" -> VideoTune(1_500_000, 15, maxWidth = 854, longest = 1280)
+    relay == "relay" -> VideoTune(3_000_000, 30, longest = 1280)
+    lan -> VideoTune(12_000_000, 60, 300_000, 5_000_000, 14_000_000, longest = 1920)
+    else -> VideoTune(3_000_000, 30, longest = 1280)
 }
 
 /** One per process: the native library loads once. */
@@ -131,7 +159,7 @@ internal class CallEngine(context: Context) {
                 networkIgnoreMask = LOOPBACK // what no options would mean
             })
             .setAudioDeviceModule(audio)
-            .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, false))
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
             .createPeerConnectionFactory()
         audio.release() // the factory holds it
@@ -248,6 +276,57 @@ internal class CallPeer(
         sender.parameters = params
         if (target.minBitrateBps != null && target.startBitrateBps != null && target.maxPcBitrateBps != null) {
             pc.setBitrate(target.minBitrateBps, target.startBitrateBps, target.maxPcBitrateBps)
+        }
+    }
+
+    private var delayBefore = 0.0
+    private var emittedBefore = 0.0
+
+    /** What the sender did with the pictures, without names or addresses, for the app's log. */
+    fun sent(done: (String) -> Unit) {
+        if (closed) return
+        pc.getStats { report ->
+            val m = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" && it.members["framesPerSecond"] != null }?.members
+            if (m != null) done(
+                "${m["encoderImplementation"]}, ${m["frameWidth"]}x${m["frameHeight"]}, ${m["framesPerSecond"]} pictures/s, " +
+                    "target ${m["targetBitrate"]}, limited by ${m["qualityLimitationReason"]} ${m["qualityLimitationDurations"]}"
+            )
+        }
+    }
+
+    /** Collects current inbound video statistics once without blocking. */
+    fun stats(done: (LiveNumbers?) -> Unit) {
+        if (closed) { done(null); return }
+        pc.getStats { report ->
+            var fps = 0
+            var dropped = 0L
+            var width = 0
+            var height = 0
+            var delay = 0.0
+            var emitted = 0.0
+            var rtt = 0.0
+            for (stat in report.statsMap.values) {
+                val m = stat.members
+                when (stat.type) {
+                    "inbound-rtp" -> if (m["kind"] == "video") {
+                        fps = (m["framesPerSecond"] as? Number)?.toInt() ?: fps
+                        dropped = (m["framesDropped"] as? Number)?.toLong() ?: dropped
+                        width = (m["frameWidth"] as? Number)?.toInt() ?: width
+                        height = (m["frameHeight"] as? Number)?.toInt() ?: height
+                        delay = (m["jitterBufferDelay"] as? Number)?.toDouble() ?: delay
+                        emitted = (m["jitterBufferEmittedCount"] as? Number)?.toDouble() ?: emitted
+                    }
+                    "candidate-pair" -> if (m["state"] == "succeeded") {
+                        rtt = (m["currentRoundTripTime"] as? Number)?.toDouble() ?: rtt
+                    }
+                }
+            }
+            // Since the last look: an average over the whole session would hide what happens now.
+            val shown = emitted - emittedBefore
+            val ms = if (shown > 0.0) ((delay - delayBefore) / shown * 1000.0).toInt() else (rtt * 1000.0).toInt()
+            delayBefore = delay
+            emittedBefore = emitted
+            done(LiveNumbers(fps, ms, dropped, width, height, (rtt * 1000.0).toInt(), relayOf(report.statsMap.mapValues { it.value.type to it.value.members })))
         }
     }
 

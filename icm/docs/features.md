@@ -64,8 +64,9 @@ Update this file in the same change whenever a feature is added, changed, rename
 | Relay Network | `relay/`, `linux/`, `desktop/`, `shared/` | Find relays and message nodes through master servers, closest first, and let suitable computers help. | `Settings -> Over the internet`, `Settings -> Node`, `ghostdesk internet status`, `ghostdesk node relay`, `ghostdesk node check`, `ghostdesk node traffic` | `beta` |
 | Your Own Server | `relay/`, `linux/`, `android/`, `desktop/`, `shared/` | A relay, mailbox and meeting point for your devices and friends, with limits; carries everything where no direct connection works, over port 443 too. | `Settings -> Over the internet -> Servers`, `ghostdesk server`, `relay/DEPLOY.md` | `beta` |
 | Desktop App | `desktop/`, `linux/` | Single desktop UI on Linux for devices, Tailscale peers, Copy remote desktop URL, chat, calls, node, people and QR codes, folders, walkie-talkie, remote and settings (`web/hub/` browser UI retired in 2.4.0; pure models moved to `desktop/src/shared/hub/`). | `ghostdesk panel`, tray, app menu | `beta` |
+| Connection Details | `linux/`, `android/`, `desktop/` | See how a device is connected, through what, and how messages go when it is away; what cannot work is dimmed and says why. | Long press on a device or friend, `Connection`, `Info` in a chat | `beta` |
+| Transfers | `linux/`, `android/`, `desktop/` | One list of running and past files; large ones pause, go on after a cut or a restart, and show their speed. | `Transfers` in the Devices bar, `ghostdesk nearby pause`, `ghostdesk nearby resume` | `beta` |
 
-## Feature details
 ## Feature details
 
 One file for each area, listed in [`features/CONTEXT.md`](features/CONTEXT.md).

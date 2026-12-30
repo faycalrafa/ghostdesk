@@ -144,10 +144,13 @@ fun NearbyTransferCard(
     transfer: NearbyTransfer,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
-    onOpenDownloads: () -> Unit
+    onOpenDownloads: () -> Unit,
+    /** To the list of transfers, with pause and more. */
+    onOpen: () -> Unit = {}
 ) {
     val saved = transfer.incoming && transfer.state == NearbyState.DONE
     Surface(
+        onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -207,6 +210,7 @@ internal fun transferTitle(transfer: NearbyTransfer): String {
     return when {
         !transfer.finished -> if (transfer.incoming) "Receiving $files from $name" else "Sending $files to $name"
         transfer.state == NearbyState.DONE -> if (transfer.incoming) "Received $files from $name" else "Sent $files to $name"
+        transfer.state == NearbyState.PAUSED -> if (transfer.incoming) "Receiving $files from $name" else "Sending $files to $name"
         transfer.incoming -> "Files from $name were not received"
         else -> "Files were not sent to $name"
     }
@@ -217,7 +221,7 @@ private fun transferDetail(transfer: NearbyTransfer): String {
     return when {
         state == null -> if (transfer.files.isEmpty()) "Reading the files…" else "Waiting for the other device to accept…"
         state == NearbyState.ACTIVE ->
-            "${(fraction(transfer) * 100).toInt()}% · ${nearbySize(transfer.done)} of ${nearbySize(transfer.total)}"
+            "${(fraction(transfer) * 100).toInt()}% · ${nearbySize(transfer.done)} of ${nearbySize(transfer.total)}" + if (transfer.speed > 0) " · ${nearbySize(transfer.speed)}/s" else ""
         state == NearbyState.DONE && transfer.incoming && Build.VERSION.SDK_INT < 29 -> "Saved in this app's Download folder."
         else -> nearbyOutcome(transfer.incoming, state, transfer.reason)
     }
